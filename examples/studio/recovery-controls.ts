@@ -7,7 +7,7 @@ import type { DraftEntry, StudioDraft } from './draft-store.js';
 import { localizeUi, setUiText, getUiLocale } from '../ui-language.js';
 import type { StudioDiagnostics } from './diagnostics.js';
 import { describeDiagnosticFailure } from '@0disoft/banora/diagnostics';
-import type { StudioWorkspace } from './workspace.js';
+import type { StudioTabTarget, StudioWorkspace } from './workspace.js';
 import { prepareDraftRestore } from './restore-input.js';
 
 const statusText: Record<AutosaveStatus, string> = {
@@ -30,12 +30,18 @@ export function mountRecoveryControls(
   options: {
     diagnostics?: StudioDiagnostics;
     filename(): string;
-    replace(checkpoint: RecordCheckpoint, filename: string, signal: AbortSignal): Promise<boolean>;
+    replace(
+      checkpoint: RecordCheckpoint,
+      filename: string,
+      signal: AbortSignal,
+      target: StudioTabTarget,
+    ): Promise<boolean>;
     autosave: boolean;
-    workspace?: StudioWorkspace;
+    workspace: StudioWorkspace;
     onAutosaveChange(enabled: boolean): void;
   },
 ): () => void {
+  const { workspace } = options;
   host.innerHTML = `<button class="button" id="drafts-open" type="button">Local drafts</button>
     <span id="draft-status" class="muted small" role="status" aria-live="off"></span>
     <dialog id="drafts-dialog" aria-labelledby="draft-title"><h2 id="draft-title">Local drafts</h2>
@@ -93,9 +99,9 @@ export function mountRecoveryControls(
       find<HTMLButtonElement>('draft-retry').disabled =
         status === 'saved' || status === 'idle' || status === 'saving' || status === 'off';
     },
-    options.workspace ? { ownerKey: () => options.workspace!.active.draftOwner } : undefined,
+    { ownerKey: () => workspace.active.draftOwner },
   );
-  const disposeWorkspace = options.workspace?.beforeSwitch(() => {
+  const disposeWorkspace = workspace.beforeSwitch(() => {
     void autosave.flush();
   });
   setUiText(find('draft-status'), toggle.checked ? '' : statusText.off);
@@ -156,9 +162,10 @@ export function mountRecoveryControls(
     value: unknown,
     state: ReturnType<RecordController['getState']>,
     sequence: number,
+    target: StudioTabTarget,
   ): Promise<void> {
-    if (disposed || sequence !== requestSequence) return;
-    if (controller.getState() !== state) {
+    if (disposed || sequence !== requestSequence || !workspace.isCurrentTab(target)) return;
+    if (target.board.controller.getState() !== state) {
       setUiText(message, 'Record changed. Try again.');
       return;
     }
@@ -167,8 +174,9 @@ export function mountRecoveryControls(
       prepared.checkpoint,
       prepared.filename,
       operationAbort?.signal ?? signal,
+      target,
     );
-    if (disposed || sequence !== requestSequence) return;
+    if (disposed || sequence !== requestSequence || workspace.active !== target.board) return;
     if (result) {
       dialog.close();
       const opener = find('drafts-open');
@@ -178,19 +186,25 @@ export function mountRecoveryControls(
     }
   }
   async function operation(
-    action: (state: ReturnType<RecordController['getState']>, sequence: number) => Promise<void>,
+    action: (
+      state: ReturnType<RecordController['getState']>,
+      sequence: number,
+      target: StudioTabTarget,
+    ) => Promise<void>,
   ): Promise<void> {
     if (busy || disposed) return;
     busy = true;
     controls();
     setUiText(message, '');
-    const sequence = ++requestSequence,
-      state = controller.getState();
+    const sequence = ++requestSequence;
+    const target = workspace.captureActiveTab();
+    const state = target.board.controller.getState();
     operationAbort = new AbortController();
     try {
-      await action(state, sequence);
+      await action(state, sequence, target);
     } catch (error) {
-      if (!disposed && sequence === requestSequence) failure(error);
+      if (!disposed && sequence === requestSequence && workspace.isCurrentTab(target))
+        failure(error);
     } finally {
       if (!disposed && sequence === requestSequence) {
         busy = false;
@@ -319,7 +333,9 @@ export function mountRecoveryControls(
     'click',
     () => {
       const id = list.value;
-      void operation(async (state, sequence) => restore(await store.get(id), state, sequence));
+      void operation(async (state, sequence, target) =>
+        restore(await store.get(id), state, sequence, target),
+      );
     },
     { signal },
   );
@@ -363,17 +379,17 @@ export function mountRecoveryControls(
         file = input.files?.[0];
       input.value = '';
       if (!file) return;
-      void operation(async (state, sequence) => {
+      void operation(async (state, sequence, target) => {
         if (file.size > DRAFT_BACKUP_BYTES) throw new DraftError('invalid');
         let value: unknown;
         try {
           const text = await file.text();
-          if (disposed || sequence !== requestSequence) return;
+          if (disposed || sequence !== requestSequence || !workspace.isCurrentTab(target)) return;
           value = JSON.parse(text);
         } catch {
           throw new DraftError('invalid');
         }
-        await restore(value, state, sequence);
+        await restore(value, state, sequence, target);
       });
     },
     { signal },
@@ -389,7 +405,7 @@ export function mountRecoveryControls(
   return () => {
     if (disposed) return;
     disposed = true;
-    disposeWorkspace?.();
+    disposeWorkspace();
     abort.abort();
     disposeLanguage();
     requestSequence++;

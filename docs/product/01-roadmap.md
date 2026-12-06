@@ -1,20 +1,53 @@
 # Roadmap
 
 - Status: M1-M4 implementation/local exit evidence complete in the declared matrix;
-  see the [delivery audit](../engineering/10-delivery-audit.md). Follow-up `0.1.2`
-  is published on the default npm channel with independent installed-consumer
-  health; see the [release record](../engineering/32-notice-localization-release.md).
+  see the [delivery audit](../engineering/10-delivery-audit.md) and the
+  [0.1.3 maintenance release record](../engineering/36-maintenance-release.md).
 - Source of truth for capabilities: [Product specification](02-spec.md)
 
 Milestones establish delivery order, not release dates or completed functionality.
 Each implementation task should produce a small usable increment and a focused
 commit. The initial `0.1.0` family was published on the default channel under
 [ADR 0025](../adr/0025-initial-default-channel-release.md). The current published
-family is `0.1.2`, with compatible variation/assessment APIs, twelve-language
+family is `0.1.3`, with compatible variation/assessment APIs, twelve-language
 localization, transient notices and localized failure feedback in the refreshed Studio; see the
-[follow-up release](../engineering/32-notice-localization-release.md).
-Development packages retain `0.1.0-dev.1` on `dev`. Later release versions remain UNDECIDED. Local
+[release guide](../ops/release.md).
+Development packages retain `0.1.0-dev.1` on `dev`. Local
 implementation evidence alone does not establish publication or broader runtime support.
+
+## 0.2.0 Local Candidate
+
+| Priority | Work                       | Local evidence                                                                                                                                                                                   |
+| -------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P0       | Upgrade from 0.1.3         | SDK, CLI, and adapters advance together. See the [upgrade contract](../sdk/compatibility.md#upgrade-from-013-to-020) and the [SDK quick start](../../packages/sdk/README.md#upgrading-from-013). |
+| P0       | Studio tab ownership       | SGF open and recovery bind to the initiating tab. Switch and close regressions cover delayed completion and earlier approvals.                                                                   |
+| P1       | Game information edit cost | All six fields use a root-only check when canonical validation is available. SGF, Undo, scoring, and live KataGo checks cover the new path.                                                      |
+
+## 0.3.0 Local Candidate
+
+| Priority | Work                         | Local evidence                                                                                                                                                                                      |
+| -------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0       | Cancellable large SGF import | Studio offloads decoding and validation to an SDK worker and keeps replacement approval with the initiating tab. Browser checks exercise cancellation, supersession, tab switching and tab closure. |
+| P1       | Search page reuse            | Studio reuses one bounded traversal for the same immutable record and query, with locators materialized on demand. The SDK one-shot and terminal contracts remain available.                        |
+
+Performance results and the measured import latency trade-off are in [Validation](../../VALIDATION.md#030-large-sgf-import-and-search-pages).
+The 0.3.0 SDK, CLI and adapters used the same-minor peer policy.
+See the [0.2.0 upgrade contract](../sdk/compatibility.md#upgrade-from-020-to-030).
+
+## 0.4.0 Local Candidate
+
+| Priority | Work                    | Delivered behavior                                                                                                                                                                        |
+| -------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1       | Teaching diagram books  | Studio search selections produce ordered A4 SVG pages, captions, move-number ranges, a manifest and optional authored puzzle JSON. The SDK and CLI can generate the same book headlessly. |
+| P1       | Multi-position analysis | Studio compares selected rows using a bounded queue and the host-owned KataGo transport. The SDK accepts the existing provider contract and invalidates answers on record changes.        |
+
+The five packages advance together under the existing same-minor peer policy.
+See the [upgrade contract](../sdk/compatibility.md#upgrade-from-030-to-040).
+
+The local Studio launcher runs batch analysis against a selected KataGo executable
+and model. The retained Chromium candidate check covers both teaching export and
+the automatic connection using a deterministic engine process. The Windows
+real-engine check is separate. See the [release gate and evidence](../ops/release.md#040-local-candidate).
 
 ## M1: Banora Studio and Read-Only Embedding
 

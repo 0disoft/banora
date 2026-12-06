@@ -97,12 +97,17 @@ async (rootPage, studioControl) => {
     await page.locator('#comment').blur();
     await open();
     await page.locator('#search-preview').click();
-    await page.keyboard.press('Control+z');
+    const staleResult = await page.locator('.search-result button').elementHandle();
+    // The modal owns keyboard shortcuts. Trigger the existing Undo action while
+    // it is open to represent an external change to the underlying record.
+    await page.locator('#undo').evaluate((button) => button.click());
     check(
       (await page.locator('#search-apply').isDisabled()) &&
         (await page.locator('#search-status').textContent()) === 'Record changed. Preview again.',
       'Changed source did not invalidate preview',
     );
+    await staleResult.evaluate((button) => button.click());
+    check(await page.locator('#search-dialog').isVisible(), 'A stale result navigated after Undo');
     check(
       (await page.locator('#search-comment').inputValue()) === 'Edited <img> 한국어',
       'Stale preview discarded typed text',

@@ -205,6 +205,42 @@ export async function packedCliDiagrams(
     /* Absence is required after rejected rendering. */
   }
   check(!partial, 'Rejected SVG left a partial output');
+  const bookArgs = ['diagram-book', '--input', 'diagram.sgf', '--request', 'book-request.json'];
+  const bookTargets = [
+    { gameIndex: 1, path: [0] },
+    { gameIndex: 0, path: [0, 1] },
+  ];
+  await writeFile(
+    resolve(directory, 'book-request.json'),
+    JSON.stringify({
+      perPage: 1,
+      positions: [{ target: bookTargets[0], caption: '<First>' }, { target: bookTargets[1] }],
+    }),
+  );
+  check(cli([...bookArgs, '--output', 'book.json']).ok, 'Diagram book output failed');
+  const bookResult = JSON.parse(await readFile(resolve(directory, 'book.json'), 'utf8'));
+  check(
+    bookResult.kind === 'diagram-book' &&
+      bookResult.book.manifest.schemaVersion === 'banora.diagram-book/v1' &&
+      JSON.stringify(
+        bookResult.book.manifest.pages.map(
+          (page: { positions: { target: unknown }[] }) => page.positions[0]?.target,
+        ),
+      ) === JSON.stringify(bookTargets) &&
+      bookResult.book.pages[0].text.includes('&lt;First&gt;') &&
+      bookResult.book.pages[1].text.includes('Page 2 / 2'),
+    'Diagram book file lost pagination, caption or position order',
+  );
+  check(
+    cli([...bookArgs, '--output', 'diagram.sgf', '--force'], 4).error.code === 'output' &&
+      (await readFile(resolve(directory, 'diagram.sgf'), 'utf8')) === sgf,
+    'Diagram book overwrote its input',
+  );
+  await writeFile(
+    resolve(directory, 'book-request.json'),
+    '{"positions":[{"target":{"gameIndex":0,"path":[9]}}]}',
+  );
+  check(cli(bookArgs, 2).error.code === 'input', 'Diagram book accepted an invalid selection');
   const packagePath = resolve(directory, 'node_modules/@0disoft/banora/package.json');
   const originalPackage = await readFile(packagePath, 'utf8');
   try {

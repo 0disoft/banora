@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "banora.checkpoint/v1",
+  "sgf": "(;CA[UTF-8]FF[4]GM[1]GN[Release consumer]PB[Kim]SZ[9]XX[hidden\\:value];B[dd](;C[Main]W[ee])(;C[Draft ☃ 바둑]W[cc]))(;CA[UTF-8]FF[4]GM[1]GN[Second board]SZ[13];B[dd];W[jj])\n",
+  "baselineSgf": "(;CA[UTF-8]FF[4]GM[1]GN[Release consumer]PB[Kim]SZ[9]XX[hidden\\:value];B[dd](;C[Main]W[ee])(;C[Sample branch]W[cc]))(;CA[UTF-8]FF[4]GM[1]GN[Second board]SZ[13];B[dd];W[jj])\n",
+  "selection": {
+    "gameIndex": 0,
+    "path": [0, 1]
+  },
+  "rules": {
+    "suicide": "forbid",
+    "ko": "simple",
+    "passStones": false
+  }
+}

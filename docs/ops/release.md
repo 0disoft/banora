@@ -1,5 +1,24 @@
 # Release
 
+## 0.4.0 Local Candidate
+
+The release candidate includes teaching diagram books, selected-position batch
+analysis and the local Studio KataGo launcher. Source packages advance together
+to `0.4.0` with SDK peers `>=0.4.0 <0.5.0` for CLI and adapters.
+See the [upgrade contract](../sdk/compatibility.md#upgrade-from-030-to-040).
+
+The retained browser gate runs the large SGF import check and the selected
+position checks for this candidate. It exports the teaching SVGs and puzzle,
+then uses the local Studio launcher with a deterministic process that speaks
+KataGo JSON Lines. The check covers automatic queries, scoped cancellation,
+rejection of late responses and disconnect without an external engine download.
+The [Windows real-engine result](../../VALIDATION.md#studio-local-katago-connection)
+covers the bundled CPU configuration with KataGo 1.18.1.
+
+Local preparation binds the artifacts to a clean commit. The protected hosted
+preparation, review of its exact artifacts, publication, registry health and
+public recovery checks remain separate release steps.
+
 ## 0.1.3 Published Maintenance Release
 
 All five packages are published at `0.1.3` on `latest`. Hosted preparation,
@@ -149,12 +168,10 @@ those exact reviewed bytes rather than run preparation again to rebuild them.
 Maintainers own source review, compatibility and artifact retention. Start in a
 reviewed Banora checkout with `bun run setup` completed. Commit intended changes;
 `bun run release prepare` requires an actual clean Git checkout and private
-`banora-workspace` root. The five packages must use the same intentional version.
-The selected source release version is `0.1.3`; there is no automatic bump.
-This authorized maintenance release retains the existing compatible SDK peer
-ranges. Preparation, publication and recovery outcomes belong in its
-[execution record](../engineering/36-maintenance-release.md); candidate selection
-alone does not establish publication.
+`banora-workspace` root. The five packages must use the same intentional source
+version. The runner reads that version from the manifests. The earlier
+`0.1.3` maintenance release used its own reviewed peer ranges and
+[execution record](../engineering/36-maintenance-release.md).
 
 Preparation runs the root checks and private-file/dependency gates serially, builds
 production examples and packages SDK, CLI, React, Vue and Svelte with lifecycle

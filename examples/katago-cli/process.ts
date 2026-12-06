@@ -1,37 +1,44 @@
 import { spawn } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams, SpawnOptionsWithoutStdio } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { KataGoProvider } from '@0disoft/banora/katago';
 import type { KataGoPerspective } from '@0disoft/banora/katago';
 import { stopEngineProcess } from './shutdown.js';
 import { EngineWriter } from './writer.js';
 
-export interface LocalKataGoOptions {
+export interface KataGoProcessOptions {
   readonly binary: string;
   readonly model: string;
   readonly config: string;
   readonly cwd: string;
-  readonly perspective: KataGoPerspective;
   readonly onStdinLine?: (line: string) => void;
   readonly onStdoutLine?: (line: string) => void;
   readonly onStderr?: (text: string) => void;
+  readonly onDisconnect?: () => void;
 }
 
-/** Example host bridge. Importing this file does not start an engine. */
-export function startLocalKataGo(
-  options: LocalKataGoOptions,
-  runtime: {
-    spawn?: typeof spawn;
-    graceMs?: number;
-    confirmationMs?: number;
-  } = {},
-) {
+export interface LocalKataGoOptions extends Omit<KataGoProcessOptions, 'onDisconnect'> {
+  readonly perspective: KataGoPerspective;
+}
+
+interface ProcessRuntime {
+  spawn?: (
+    command: string,
+    args: readonly string[],
+    options: SpawnOptionsWithoutStdio,
+  ) => ChildProcessWithoutNullStreams;
+  graceMs?: number;
+  confirmationMs?: number;
+}
+
+/** Host-owned process, ordered writes, bounded stdout framing and confirmed shutdown. */
+export function startKataGoProcess(options: KataGoProcessOptions, runtime: ProcessRuntime = {}) {
   if (
     ![options.binary, options.model, options.config, options.cwd].every(
       (value) => typeof value === 'string' && value.length > 0,
-    ) ||
-    !['black', 'white', 'to-play'].includes(options.perspective)
+    )
   ) {
-    throw TypeError('Supply engine/model/config/working paths and a reporting perspective');
+    throw TypeError('Supply engine/model/config/working paths');
   }
   const child = (runtime.spawn ?? spawn)(
     options.binary,
@@ -62,22 +69,16 @@ export function startLocalKataGo(
       }),
     disconnect,
   );
-  const provider = new KataGoProvider(
-    {
-      sendLine(line) {
-        if (unavailable || closing) return Promise.reject(new Error('Engine is closed'));
-        return writer.sendLine(line);
-      },
-    },
-    { perspective: options.perspective },
-  );
-
   function disconnect(): void {
     if (unavailable) return;
     unavailable = true;
-    provider.fail();
     writer.close();
     buffer = '';
+    try {
+      options.onDisconnect?.();
+    } catch {
+      // A host notification must not prevent process cleanup.
+    }
     if (!processClosed)
       void stop().catch(() => {
         console.error('KataGo engine shutdown could not be confirmed.');
@@ -91,7 +92,6 @@ export function startLocalKataGo(
       buffer = buffer.slice(newline + 1);
       if (line.length > maxLine) throw Error('Engine stdout line exceeds the limit');
       options.onStdoutLine?.(line);
-      provider.receiveLine(line);
     }
     if (buffer.length > maxLine + 1) throw Error('Engine stdout framing exceeds the limit');
   }
@@ -154,11 +154,39 @@ export function startLocalKataGo(
           buffer = '';
         }
       });
-      // Block new provider work synchronously, while keeping termination writes ordered.
-      provider.dispose();
     }
     return stopPromise;
   }
 
-  return Object.freeze({ provider, exited, stop });
+  function sendLine(line: string) {
+    if (unavailable || closing || stopPromise) return Promise.reject(new Error('Engine is closed'));
+    return writer.sendLine(line);
+  }
+  return Object.freeze({ sendLine, exited, stop });
+}
+
+/** In-process example host bridge for headless SDK consumers. */
+export function startLocalKataGo(options: LocalKataGoOptions, runtime: ProcessRuntime = {}) {
+  if (!['black', 'white', 'to-play'].includes(options.perspective))
+    throw TypeError('Supply a reporting perspective');
+  const engine = startKataGoProcess(
+    {
+      ...options,
+      onStdoutLine(line) {
+        options.onStdoutLine?.(line);
+        provider.receiveLine(line);
+      },
+      onDisconnect: () => provider.fail(),
+    },
+    runtime,
+  );
+  const provider = new KataGoProvider(engine, { perspective: options.perspective });
+  return Object.freeze({
+    provider,
+    exited: engine.exited,
+    stop() {
+      provider.dispose();
+      return engine.stop();
+    },
+  });
 }

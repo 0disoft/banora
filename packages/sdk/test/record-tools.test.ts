@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { RecordController } from '../src/controller.js';
-import { searchRecord } from '../src/record-search.js';
+import { createRecordSearchSession, searchRecord } from '../src/record-search.js';
 import { createSgfNode, recordNodeAt } from '../src/sgf.js';
 
 test('whole-collection literal search covers branches, metadata, labels, passes and move overrides without navigation', () => {
@@ -64,6 +64,51 @@ test('search validates budgets and traverses deep linear records without recursi
   expect(searchRecord(record, { query: '', properties: ['B'], offset: 3950, limit: 1 }).total).toBe(
     4000,
   );
+});
+
+test('a search session traverses once and pages with the one-shot search ordering and bounds', () => {
+  const controller = new RecordController({
+    sgf: '(;GN[Match]SZ[9];B[aa]MN[9](;W[]C[MATCH one])(;W[cc]C[Match two]))(;SZ[5]GN[Match other])',
+  });
+  try {
+    const source = controller.getState().record;
+    const criteria = { query: 'match', properties: ['GN', 'C'] };
+    let visits = 0;
+    const measured = (node: (typeof source.games)[number]): typeof node => ({
+      ...node,
+      get children() {
+        visits++;
+        return node.children.map(measured);
+      },
+    });
+    const session = createRecordSearchSession({ games: source.games.map(measured) }, criteria);
+    expect(session.total).toBe(4);
+    const initialVisits = visits;
+    expect(initialVisits).toBeGreaterThan(0);
+    for (const [offset, limit] of [
+      [0, 1],
+      [2, 1],
+      [1, 2],
+      [20, 5],
+    ] as const)
+      expect(session.page({ offset, limit })).toEqual(
+        searchRecord(source, { ...criteria, offset, limit }),
+      );
+    expect(() => session.page({ limit: 101 })).toThrow(TypeError);
+    expect(visits).toBe(initialVisits);
+    expect(Object.isFrozen(session.page().hits[1]!.target.path)).toBe(true);
+    const deep = new RecordController({ sgf: `(;SZ[5]${';B[]C[match]'.repeat(4000)})` });
+    try {
+      const pages = createRecordSearchSession(deep.getState().record, { query: 'match' });
+      expect(pages.total).toBe(4000);
+      expect(() => pages.page({ offset: 3950, limit: 50 })).toThrow(RangeError);
+      expect(pages.page({ offset: 3950, limit: 1 }).hits[0]!.target.path).toHaveLength(3951);
+    } finally {
+      deep.dispose();
+    }
+  } finally {
+    controller.dispose();
+  }
 });
 
 test('comment previews are immutable and applying a cross-game batch emits once and preserves selection/export/rules', () => {

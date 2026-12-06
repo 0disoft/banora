@@ -139,8 +139,10 @@ property into the record.
 The controller exposes typed, atomic, undoable game-information patches for player
 names, game name, FF4 date, komi and result on the current game root. Unspecified
 authored properties and other games remain untouched; unknown SGF properties and
-raw values survive export/reopen/checkpoints. New values are checked before the
-existing full candidate validation and commit. Missing/removed komi remains absent.
+raw values survive export/reopen/checkpoints. When the current canonical export
+has been validated, game-information patches validate the game root and the exact
+collection byte limit before committing. Unverified exports and failed root
+validation use full candidate validation. Missing/removed komi remains absent.
 Studio's game-information dialog edits these six fields through the public API.
 Only fields changed from the opening snapshot are submitted; invalid input leaves
 the entire edit unapplied. Cancel/Escape and a changed record, game, tab or selected
@@ -311,6 +313,10 @@ changes discard approval while retaining typed text. Imports clear old selection
 Search and preview text stays local to the current session; authored text is never
 interpreted as markup or translated with the interface. Paginated results and
 before/after diffs scroll independently of the modal's controls.
+Within one immutable record and search criterion, paging and page-size changes
+reuse a bounded search session. Only the requested page builds portable locators.
+Changing records, including by edit or Undo, or switching tabs invalidates the
+previous results and navigation actions.
 
 Hosts may keep rules, records and revisions in an external server/native engine.
 The additive [controlled-board decision](../adr/0012-host-controlled-board-and-presentation-boundary.md)
@@ -361,12 +367,21 @@ of the board selects
 Large display-size preference. New board adds and activates an internal tab
 without replacing another record or requesting its discard. Each tab retains
 its actual SDK controller, selected node, comments, Undo/Redo and export baseline.
-Opening an SGF, example or backup replaces only the active tab through the existing
-dirty-record guard; SGF collection selection remains within that tab.
+Opening an SGF, example, shared record, backup or saved draft captures the active
+tab before reading or requesting approval. Switching tabs, including switching
+away and back, closing the source tab, or replacing its record cancels the pending
+operation. A late approval cannot export or discard work in either tab. The new
+filename is published with the replacement record, and SGF collection selection
+remains within that tab.
 Studio prepares a controller-owned immutable import before replacement approval
 and applies that exact preview afterward without decoding/parsing the input again.
 Approval freshness, issuing-controller/generation checks and custom SGF limits
 remain enforced. Cancelled preparation does not replace or mark the record saved.
+Local files from 128 KiB through 5 MiB use the SDK's worker when the browser can
+run it. Studio shows indeterminate progress with a Cancel button and keeps the
+current record available during preparation. New file selections and edits to
+the source record cancel the pending import. Smaller files, samples and shared
+records keep the synchronous parser flow.
 Tab titles use authored game names or localized defaults, with an unsaved indicator.
 An empty authored game name falls back to the filename, matching the main heading.
 Move navigation and comment edits reuse existing tab elements when titles, dirty
@@ -415,6 +430,23 @@ bounded options JSON, game/child-path selection and mainline-end defaults. It
 returns one JSON response containing either SVG or an atomically saved output
 path, preserves every input file and disposes its temporary record controller.
 Existing CLI commands do not require the new optional SDK diagram capability.
+
+Studio search can turn up to 32 distinct selected positions into A4 SVGs
+in selection order. The book includes a downloadable position manifest,
+captions, a move-number range and optional authored puzzle JSON. Opening a
+diagram or saving it does not edit the SGF. The headless SDK and
+`banora diagram-book` use the same renderer. See [diagram books](../sdk/diagrams.md#diagram-books).
+
+The same selection can start a comparison batch in Studio. At most two
+positions run at once there. Each row shows its current status, Black win
+probability, Black score lead and visits when available. The local KataGo
+launcher serves Studio and connects its batches to the user's engine over a
+same-origin loopback WebSocket. The regular static Studio retains the manual
+JSON Lines option. Closing Search, switching tabs or replacing the record
+cancels pending work and clears the comparison. Disconnecting closes the
+browser connection and stops its KataGo process.
+See [running Studio with local KataGo](../../examples/katago-cli/README.md#run-studio-with-local-katago).
+See [selected-position analysis](../sdk/analysis.md#selected-position-analysis).
 
 Studio's playback dock includes a localized placement-sound toggle. It defaults
 off and persists through the existing validated, per-field preferences. Enabling
@@ -535,6 +567,10 @@ dead stones. Document treatment of seki and rule-specific edge cases.
 Studio preserves manual scoring marks and adjustments across comment/annotation
 edits and their Undo. Navigation, import, move/setup history, board dimensions or
 komi/handicap metadata changes rebind scoring to the current position.
+An open Studio scoring pane uses recorded komi immediately after an edit or its
+Undo. An SDK analysis session following recorded komi updates its context and
+invalidates requests and results for the previous value. Explicit analysis komi
+overrides retain precedence.
 Counting-position reconstruction serializes and validates only the selected
 game's root-to-cursor path, preserving ancestor setup/turn/properties and recorded
 history. Other games, sibling branches and later moves are excluded. The source

@@ -1,16 +1,23 @@
-import type { RecordController, CommentBatchPreview } from '@0disoft/banora/controller';
-import { searchRecord } from '@0disoft/banora/record-search';
-import type { RecordSearchHit } from '@0disoft/banora/record-search';
+import type {
+  RecordController,
+  CommentBatchPreview,
+  ControllerState,
+} from '@0disoft/banora/controller';
+import { createRecordSearchSession } from '@0disoft/banora/record-search';
+import type { RecordSearchHit, RecordSearchSession } from '@0disoft/banora/record-search';
 import { describeDiagnosticFailure } from '@0disoft/banora/diagnostics';
 import type { StudioDiagnostics } from './diagnostics.js';
 import { createUiMessages, formatUiMessage } from '@0disoft/banora/locale';
 import { getUiLocale, localizeUi, setUiText, subscribeUiLanguage } from '../ui-language.js';
+import { mountSelectionTools } from './selection-tools.js';
+import type { SelectedPosition } from './selection-tools.js';
 
 /** Uses public SDK records/previews only; no saved query or implicit authored-data logging. */
 export function mountSearchControls(
   host: HTMLElement,
   controller: RecordController,
   diagnostics?: StudioDiagnostics,
+  filename: () => string = () => '',
 ): () => void {
   host.innerHTML = `<button id="search-open" class="button" type="button">Search record</button>
     <dialog id="search-dialog" aria-labelledby="search-title"><h2 id="search-title">Search record</h2>
@@ -25,6 +32,7 @@ export function mountSearchControls(
     <label class="search-editor"><span>Edit comments</span><textarea id="search-comment" rows="3" maxlength="65536"></textarea></label>
     <div class="search-actions"><button id="search-preview" class="button" type="button">Preview changes</button><button id="search-apply" class="button primary" type="button" disabled>Apply changes</button><button id="search-cancel" class="button" type="button" hidden>Cancel preview</button></div>
     <div id="search-diff" role="list" tabindex="0" aria-label="Comment changes"></div><p id="search-status" role="status"></p>
+    <section id="search-selection-tools"></section>
     <div class="dialog-actions"><button id="search-close" class="button" type="button">Close</button></div></dialog>`;
   const find = <T extends HTMLElement>(id: string): T =>
     (host.querySelector<T>(`#${id}`) ?? dialog.querySelector<T>(`#${id}`))!;
@@ -34,14 +42,24 @@ export function mountSearchControls(
   const limit = find<HTMLSelectElement>('search-limit');
   const text = find<HTMLTextAreaElement>('search-comment');
   const status = find('search-status');
-  const selected = new Map<string, { gameIndex: number; moveNumber: number }>();
+  const selected = new Map<string, SelectedPosition>();
   const select = (hit: RecordSearchHit) =>
     selected.set(hit.nodeId, {
+      nodeId: hit.nodeId,
+      target: hit.target,
       gameIndex: hit.target.gameIndex,
       moveNumber: hit.moveNumber,
     });
   let hits: readonly RecordSearchHit[] = [],
     offset = 0;
+  let cache:
+    | {
+        record: ControllerState['record'];
+        query: string;
+        field: string;
+        search: RecordSearchSession;
+      }
+    | undefined;
   let preview: CommentBatchPreview | undefined;
   let navigationClose = false;
   let disposed = false;
@@ -53,11 +71,13 @@ export function mountSearchControls(
   document.body.append(dialog);
   const disposeStatic = localizeUi(host);
   const disposeModalLanguage = localizeUi(dialog);
+  const selectionTools = mountSelectionTools(find('search-selection-tools'), controller, filename);
   const title = (game: number, move: number) => {
     const ui = createUiMessages({ locale: getUiLocale() });
     return `${formatUiMessage(ui.game, { number: game + 1 })} · ${formatUiMessage(ui.move, { number: move })}`;
   };
   function controls() {
+    selectionTools.setSelection([...selected.values()]);
     find('search-selected').textContent = `${selected.size} / 256`;
     find<HTMLButtonElement>('search-preview').disabled = !selected.size;
     find<HTMLButtonElement>('search-apply').disabled = !preview?.edits.length;
@@ -77,6 +97,7 @@ export function mountSearchControls(
   function closeSearch() {
     // Native close is queued; revoke approval before leaving the dialog.
     discardPreview();
+    selectionTools.reset();
     dialog.close();
   }
   function pruneSelection() {
@@ -90,7 +111,15 @@ export function mountSearchControls(
     for (const id of missing) selected.delete(id);
   }
   function renderResults() {
-    const generation = controller.getState().recordGeneration;
+    const source = controller.getState(),
+      page = hits;
+    const stillCurrent = () => {
+      if (disposed || !dialog.open || page !== hits) return false;
+      const current = controller.getState();
+      return (
+        current.record === source.record && current.recordGeneration === source.recordGeneration
+      );
+    };
     const fragment = document.createDocumentFragment();
     if (!hits.length) {
       const empty = document.createElement('p');
@@ -109,7 +138,7 @@ export function mountSearchControls(
       caption.textContent = title(hit.target.gameIndex, hit.moveNumber);
       label.append(checkbox, caption);
       checkbox.addEventListener('change', () => {
-        if (disposed || generation !== controller.getState().recordGeneration) return;
+        if (!stillCurrent()) return;
         if (checkbox.checked && selected.size < 256) select(hit);
         else selected.delete(hit.nodeId);
         discardPreview();
@@ -120,7 +149,7 @@ export function mountSearchControls(
       go.className = 'button';
       setUiText(go, 'Go to position');
       go.addEventListener('click', () => {
-        if (disposed || generation !== controller.getState().recordGeneration) return;
+        if (!stillCurrent()) return;
         const result = controller.goTo(hit.nodeId);
         if (!result.ok) {
           setUiText(status, 'Record changed. Search again.');
@@ -140,18 +169,25 @@ export function mountSearchControls(
   function search() {
     const complete = diagnostics?.begin('search');
     try {
-      const options = {
-        query: query.value,
-        ...(field.value === 'comments' ? { properties: ['C'] } : {}),
-        offset,
-        limit: Number(limit.value),
-      };
-      let result = searchRecord(controller.getState().record, options);
-      if (!result.total) offset = 0;
-      else if (offset >= result.total) {
-        offset = Math.floor((result.total - 1) / options.limit) * options.limit;
-        result = searchRecord(controller.getState().record, { ...options, offset });
+      const { record } = controller.getState();
+      const pageSize = Number(limit.value);
+      if (cache?.record !== record || cache.query !== query.value || cache.field !== field.value) {
+        cache = undefined;
+        cache = {
+          record,
+          query: query.value,
+          field: field.value,
+          search: createRecordSearchSession(record, {
+            query: query.value,
+            ...(field.value === 'comments' ? { properties: ['C'] } : {}),
+          }),
+        };
       }
+      const { search: session } = cache;
+      if (!session.total) offset = 0;
+      else if (offset >= session.total)
+        offset = Math.floor((session.total - 1) / pageSize) * pageSize;
+      const result = session.page({ offset, limit: pageSize });
       hits = result.hits;
       find('search-count').textContent =
         `${hits.length ? offset + 1 : 0}–${offset + hits.length} / ${result.total}`;
@@ -343,7 +379,14 @@ export function mountSearchControls(
     { signal },
   );
   find('search-close').addEventListener('click', closeSearch, { signal });
-  dialog.addEventListener('cancel', discardPreview, { signal });
+  dialog.addEventListener(
+    'cancel',
+    () => {
+      discardPreview();
+      selectionTools.reset();
+    },
+    { signal },
+  );
   dialog.addEventListener(
     'close',
     () => {
@@ -361,7 +404,9 @@ export function mountSearchControls(
     const changed = previous.record !== state.record;
     const imported = previous.recordGeneration !== state.recordGeneration;
     previous = state;
-    if (!changed) return;
+    if (!changed && !imported) return;
+    cache = undefined;
+    selectionTools.reset();
     const hadPreview = !!preview;
     if (imported) {
       selected.clear();
@@ -392,6 +437,7 @@ export function mountSearchControls(
     abort.abort();
     unsubscribe();
     disposeLanguage();
+    selectionTools.dispose();
     disposeStatic();
     dialog.close();
     disposeModalLanguage();

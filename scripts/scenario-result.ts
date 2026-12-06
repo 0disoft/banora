@@ -1,9 +1,9 @@
 import { studioControl } from './studio-control.js';
 
 /** The CLI parenthesizes its callback; a formatter's final semicolon is a statement terminator. */
-export function scenarioExpression(source: string): string {
+export function scenarioExpression(source: string, input?: string): string {
   const callback = source.trimEnd().replace(/;$/, '');
-  return `async (page) => { const studioControl = ${studioControl.toString()}; return (\n${callback}\n)(page, studioControl); }\n`;
+  return `async (page) => { const studioControl = ${studioControl.toString()}; return (\n${callback}\n)(page, studioControl, ${JSON.stringify(input)}); }\n`;
 }
 
 /** Only an actual CLI Result can prove the complete scenario returned. */

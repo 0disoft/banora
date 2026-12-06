@@ -93,6 +93,41 @@
   overflow: auto;
   scrollbar-gutter: stable;
 }
+#search-selection-tools details {
+  border-top: 1px solid var(--border);
+  padding-block: 12px;
+}
+#search-selection-tools summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#diagram-book-captions {
+  max-height: 14rem;
+  overflow: auto;
+}
+#search-selection-tools label:not(.search-actions label) {
+  display: grid;
+  gap: 4px;
+  margin-block: 8px;
+  min-width: 0;
+}
+#search-selection-tools :is(textarea, input, select) {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+}
+#batch-analysis-results {
+  width: 100%;
+  margin-block: 12px;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+#batch-analysis-results :is(th, td) {
+  padding: 4px;
+  text-align: start;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--border);
+}
 #search-comment {
   width: 100%;
   box-sizing: border-box;

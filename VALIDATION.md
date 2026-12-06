@@ -1,5 +1,250 @@
 # Validation
 
+## 0.4.0 Retained Browser Gate
+
+Chromium smoke exercises the 0.4.0 selected-position exports and local browser
+connection against retained examples as well as the current build. The host
+starts a deterministic KataGo-protocol child process. That process holds the
+initial two queries until it receives scoped terminations and then emits their
+late replies. The scenario checks that the bridge drops those replies, the
+restarted batch shows the correct per-game komi in selection order, and
+disconnect and board switching clear the connection or rows respectively.
+The versioned gate also runs the 0.3.0 worker/import check on retained examples.
+
+## Studio Local KataGo Connection
+
+Windows Chrome opened the loopback Studio launcher and selected three positions
+from two SGF games. No socket opened before the first analysis click. The first
+two automatic queries reached KataGo 1.18.1 with the Eigen CPU backend and sent
+two scoped terminations when cancelled. The next batch reused the connection,
+submitted komi `-0.5`, `6.5` and `6.5`, and reported 256 visits for each
+position in selection order. Those rows received their own responses after the
+cancelled request IDs were dropped. Closing Search and switching tabs cleared
+the comparison, and the disconnect control closed the socket. The launcher
+shutdown awaited the process stop.
+
+The launcher regression test checks same-origin admission, exact loopback Host,
+one connection at a time, refusal of unscoped engine commands and static file
+isolation. Existing process tests exercise ordered writes, EOF, forced stop and
+pending request cleanup. The manual transport remains covered by the Chromium
+Search smoke.
+
+## 0.4.0 Selected Position Workflows
+
+The SDK selection tests cover ordering, SGF and Undo preservation, authored
+puzzle attachment bytes, move-number ranges, escaped captions, provider
+concurrency, mismatched contexts, cancellation and record edit/Undo invalidation.
+The SDK, package compatibility and Studio workspace suites passed 420 tests.
+
+The Chromium Search smoke downloaded a two-page book and its manifest and authored
+puzzle. It checked exact game and branch paths, escaped captions and page order.
+The same browser test delivered responses out of order, switched tabs with two
+positions pending and rejected a previous batch response during a new run.
+
+A separate Windows Chrome run forwarded the Studio JSON-line queries to
+KataGo 1.18.1 with the Eigen CPU backend. The first two queries carried komi
+`-0.5` and `6.5`. A third query with komi `6.5` followed when a slot freed up.
+All three results reached their selected rows at 256 visits, with order
+preserved. Leaving Search and switching tabs cleared the rows and incoming
+response handler. This run used the manual transport surfaced in Studio.
+
+## 0.3.0 to 0.4.0 Upgrade Candidate
+
+An isolated Node 24 consumer installed all five local 0.4.0 tarballs over the
+archived 0.3.0 package set using strict npm peer resolution. All 127 non-Banora
+lock entries and 127 example source files matched across the upgrade. Vite
+built the existing examples and the standalone TypeScript starter checked
+against the installed packages. React, Vue and Svelte packed consumers passed
+their declaration and SSR checks separately.
+
+Seven unchanged consumer checks covered the existing starter SGF, SGF
+collection and branch selection, Latin-1 decoding, checkpoint and Undo
+boundaries, share links, authored puzzle v1 and CLI checkpoint reopening.
+The 0.4.0 CLI produced the same SGF bytes from the saved request. The archived
+0.1.3 fixture set also reopened and its CLI SGF output matched the earlier
+result. A comparison of 27 existing ESM entrypoints found all 150 retained
+runtime export names. Diagram books added one selective SDK entrypoint.
+
+## 0.2.0 to 0.3.0 Upgrade Candidate
+
+The five package manifests and lockfile identified that candidate as `0.3.0`.
+Its CLI and adapters accepted SDK versions `>=0.3.0 <0.4.0`. Strict npm peer
+resolution rejects mixing the 0.3.0 SDK with any 0.2.0 CLI or adapter. See the
+[upgrade contract](docs/sdk/compatibility.md#upgrade-from-020-to-030).
+
+On Windows with Node 24.21.0, npm 11.20.0 and Bun 1.4.5, a copy of the
+retained 0.2.0 consumer installation ran against the old SDK, CLI and adapters
+first. Strict npm installation then replaced the five Banora packages with the
+0.3.0 tarballs. All 127 non-Banora lock entries were identical across the upgrade.
+All 27 SDK ESM entrypoints and 148 named exports across those entrypoints were
+retained. The adapter export maps and CLI binary entry were unchanged.
+The same consumer reopened the SGF collection and Latin-1 recording, restored
+the selected dirty checkpoint branch and its export baseline, used the saved
+share link, and solved the puzzle. Both installed CLI versions resumed the
+same saved request and emitted byte-identical SGF. The incoming fixtures passed
+their original SHA-256 checks after the upgrade. The archived 0.1.3 fixture set
+also reopened directly under 0.3.0, with byte-identical CLI output to the original
+0.1.3 run.
+
+The existing example build and the standalone starter typecheck passed before
+and after the upgrade. The consumer source and test harness retained all 128
+checked file hashes. In Chrome 158, the upgraded builds of the existing React,
+Vue and Svelte examples passed their lifecycle and variation behavior checks.
+The plain SDK and all three adapters also passed the host-controlled board checks.
+
+The packed SDK and classic-script consumer, installed CLI's 446 checks,
+and isolated React, Vue and Svelte type and SSR checks passed. The rebuilt
+Studio also passed the Chrome large-SGF and cancellation smoke. This is
+local tarball evidence for Windows and Chrome.
+
+## 0.3.0 Large SGF Import and Search Pages
+
+Chrome 158.0.8127.38 on Windows ran the prior SDK build and the new build on
+the same 40,000-pass SGF with a comment on every move. The input contained
+948,941 bytes and its SHA-256 was
+`1dabfdb8420b12beb9580e788c41589d2a7b70c5898cc6c0bcb1092c9106a28f`.
+The local benchmark measured each build after one warmup, with five timed runs.
+It exercised the built SDK in the browser, excluding file selection and the
+Studio replacement dialog. The timer gap measures the longest interval between
+callbacks on a 4 ms timer during preparation and application.
+
+| Browser measure                                      | Before (ms) | After (ms) |
+| ---------------------------------------------------- | ----------: | ---------: |
+| Largest timer gap, median                            |       574.0 |       32.2 |
+| Prepare and apply, median elapsed                    |       573.8 |     1200.7 |
+| Subsequent search page, median (offset 999, limit 1) |        48.3 |        0.1 |
+| Small synchronous SGF import, median                 |         0.5 |        0.6 |
+
+The worker reduced the median peak timer gap by 94.4%. Starting the worker,
+transferring its result and reconstructing the immutable tree add elapsed time.
+The built Studio ran the actual module worker in Chrome. The browser smoke
+held real worker responses until after manual cancellation, tab switch, tab
+closure and a newer file selection. It verified that the current record was
+preserved in each case, that dirty replacement still needed approval, and
+that invalid large files reported parser diagnostics without replacement.
+A successful Latin-1 import exported its original branch comments and raw
+unknown property along with the correctly decoded game name.
+
+Search page timings exclude the initial scan, which still runs once per record
+and criteria. The search test checks identical result contents and no extra
+traversal across multiple pages. The browser search scenario checks Undo and
+rejects navigation from a stale row. These are local measurements from one
+desktop and one large-SGF fixture.
+
+## 0.1.3 to 0.2.0 Upgrade Candidate
+
+The five workspace packages and the lockfile identified the tested candidate as
+`0.2.0`. Its CLI and adapter SDK peers accepted `>=0.2.0 <0.3.0`. The
+[upgrade contract](docs/sdk/compatibility.md#upgrade-from-013-to-020) records
+the simultaneous install requirement and stable saved-file contracts.
+
+The fixed checkpoint and CLI request fixtures were produced by the installed
+0.1.3 SDK and CLI during the preceding upgrade check. The SDK test restores the
+selected branch, raw SGF property, dirty state and saved baseline. The packed CLI
+test resumes the unchanged JSON request and checks the SGF against the old CLI
+output. The packed Svelte check uses the consumer's own Svelte and TypeScript.
+
+On Windows with Node 24.21.0 and Bun 1.4.5, strict npm installation replaced
+the five 0.1.3 tarballs in one consumer with the then-current working tree's five
+0.2.0 tarballs. The old source and 127 non-Banora lock entries were retained.
+All 26 previous SDK ESM entrypoints and 141 named exports across those entrypoints
+remain available. Mixed installs with each 0.1.3 CLI or adapter failed peer
+resolution. The old starter build and typecheck passed. SGF, Latin-1 import,
+checkpoint, sharing link, puzzle and CLI recovery passed, with byte-identical
+CLI SGF output. The full 641-test suite and installed SDK and classic-script
+checks passed. The installed CLI passed 446 checks. The isolated React, Vue and
+Svelte declarations and SSR checks passed. Chrome 158 ran the 0.1.3 framework
+examples and host-controlled board scenarios against the upgraded consumer.
+The tested 0.2.0 candidate remained local, with published-version evidence tracked
+separately in the [release guide](docs/ops/release.md).
+
+## Live KataGo Komi Edit and Undo
+
+Chrome 158 ran Studio's game-information form and the built SDK analysis view
+in a local test page. Its KataGo provider sent JSON to an actual Windows x64
+KataGo 1.18.1 Eigen process over stdin. The executable and
+`b6c96-s175395328-d26788732` model matched the hashes in the
+[live-engine audit](docs/engineering/11-live-katago-evidence.md).
+
+Six 32-visit queries analyzed the same 9×9 position with identical move history
+and rules. Actual submitted komi was 6.5 initially, -0.5 after saving the
+change, and 6.5 again after Undo. The view displayed engine metrics matching
+the request ID, and Undo restored the authored `KM[+6.50]` and exact prior SGF.
+Saving or Undo cleared the previous summary, candidate table, PV, and
+ownership overlays. The test delayed delivery of genuine final stdout lines
+until after the browser invalidated their requests. Both terminate acknowledgments
+matched the previous IDs and turn, and delayed or repeated lines did not
+repopulate the cleared view or replace the latest result.
+
+Local evidence under `.tmp/katago-komi-browser` includes the browser harness,
+engine stdin/stdout/stderr, screenshots and `evidence.json`. The browser,
+engine and local test server shut down at completion. This was a targeted
+local CPU check with a controlled response-delivery order.
+
+## Date, Komi and Result Edits on Large Records
+
+`setGameInfo` uses the validated root and exact collection byte check for all
+six editable fields, including mixed patches. A fresh record still needs a full
+canonical validation to establish its byte count. A failing root probe falls
+back to full validation so error offsets refer to the actual collection.
+The mixed-patch regression verifies selected-position reuse, untouched games and
+branches, exact export and one-step Undo.
+
+The Studio scoring smoke keeps the panel open during a date/result edit and a
+komi change from 6.5 to -0.5. Date/result edits preserve the score. Komi and
+White's total update on save and return to 6.5 on Undo. The SDK analysis test
+checks immediate context and KataGo query updates, cancellation of obsolete
+requests on both changes, late-response rejection, exact authored komi on
+Undo, deletion, and explicit override precedence. The original SDK-only run
+covered KataGo query encoding and a controlled provider.
+
+The local Windows/Bun 1.4.5 benchmark reused the 40,000-pass, 948,941-byte SGF
+described below. A snapshot of the preceding name-only optimization and this
+checkout ran three alternating pairs per field, with five warmups and ten timed
+calls per run after establishing canonical validation. Exact canonical exports
+after editing and Undo matched in both builds.
+
+| SDK edit | Median before → after (ms) | P90 before → after (ms) |
+| -------- | -------------------------: | ----------------------: |
+| Date     |            659.122 → 0.211 |        1040.855 → 0.411 |
+| Komi     |            671.791 → 0.165 |        1050.965 → 0.424 |
+| Result   |            833.599 → 0.192 |        1116.832 → 0.278 |
+
+Timing covers the root `setGameInfo` call without attached scoring or analysis
+consumers. The 640-test suite, lint, format, boundaries, types, builds, docs,
+packed SDK and CLI checks, and Chrome game-information, scoring and analysis
+smokes passed. Browser timings and other browser engines were outside this run.
+
+## Game and Player Name Edits on Large Records
+
+After the active record has validated canonical export bytes, `setGameInfo`
+edits limited to GN/PB/PW validate the active game root and apply its exact
+UTF-8 byte delta to the collection limit. The accepted edit refreshes the root
+index entry and retains position caches. First edits on unverified imports,
+mixed field changes and a failed root probe still use full candidate validation.
+See the [Studio game-information contract](docs/product/02-spec.md).
+
+Local Windows source benchmark with Bun 1.4.5, baseline `4dcb475` and the changed
+checkout. Both received the same 40,000-pass SGF with a comment at every move
+(948,941 bytes, SHA-256
+`1dabfdb8420b12beb9580e788c41589d2a7b70c5898cc6c0bcb1092c9106a28f`).
+Each repeated-edit workload used three paired runs per build, with five warmups
+and 15 timed calls per run. The first edit used five fresh imports per build.
+
+| `setGameInfo` workload        | Median before → after (ms) | P90 before → after (ms) |
+| ----------------------------- | -------------------------: | ----------------------: |
+| Repeated game title           |            413.103 → 0.153 |         486.708 → 0.238 |
+| Repeated two-player names     |            398.994 → 0.126 |         487.446 → 0.197 |
+| First game title after import |          428.902 → 366.719 |       486.609 → 389.354 |
+
+The timer covered the SDK edit call at the root. File load, browser rendering,
+SGF export and Undo were outside timing. The large-record checks verified exact
+canonical exports after editing and Undo. SDK tests also cover raw escapes,
+strict limits and error offsets, other games and branches, and retained selection.
+The full 638-test suite, packed SDK and CLI checks, and Chrome Studio
+`--game-info-only` smoke passed. Browser timing and other browser engines were
+outside this run.
+
 ## Incremental Backward Variation Fork Keys
 
 `variationPathKey` now updates its existing checkpoint on a proven adjacent
@@ -4058,6 +4303,13 @@ not measured end-to-end latency gains. `scripts/studio-workspace.test.ts` and th
 draft-session tests cover controller ownership, monotonic freshness, bounded sessions and
 serialized draft revisions across rapid switches. This scope changes the Studio
 consumer, not the SDK session API or portable checkpoint schema.
+
+The workspace scenario also defers real SGF and backup file reads while switching
+or closing the initiating tab. It checks both records, tab titles and dirty state,
+and switches after native approval closes but before its queued export handler
+runs. No late file, recovery result or export may affect another tab. The workspace
+unit cases include switching away and back, changed approved records, failed
+replacement and a reentrant tab switch during the first replacement notification.
 
 `bun scripts/browser-smoke.ts --sound-only` checks actual nonzero native Web Audio
 buffers starting in a running context after a gesture, manual/recorded placements,

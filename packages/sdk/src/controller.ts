@@ -9,10 +9,10 @@ import {
   parseSgf,
   pointFromSgf,
   pointToSgf,
-  recordNodeAt,
   serializeSgf,
 } from './sgf.js';
 import type { RecordLocator, SgfDiagnostic, SgfLimits, SgfNode, SgfRecord } from './sgf.js';
+import { RecordImports } from './record-import.js';
 import {
   applyRecordNode,
   indexRecord,
@@ -36,7 +36,7 @@ import { inheritCommentNumbering } from './record-numbering-key.js';
 import { buildCommentBatch, CommentBatchError } from './comment-batch.js';
 import type { CommentChange, CommentBatchPreview } from './comment-batch.js';
 export type { CommentChange, CommentBatchPreview, CommentBatchEdit } from './comment-batch.js';
-import { buildGameInfo, readGameInfo } from './game-info.js';
+import { buildGameInfo, readGameInfo, validatedGameInfoByteDelta } from './game-info.js';
 import type { GameInfo, GameInfoPatch } from './game-info.js';
 export type { GameInfo, GameInfoPatch } from './game-info.js';
 
@@ -116,8 +116,9 @@ export type ImportPreparation =
   | Extract<CommandResult, { readonly ok: false }>;
 interface EditOptions {
   grouped?: boolean;
-  /** Only validated comment edits may retain rule-relevant positions. */
+  /** Validated comments and game information edits preserve replay positions. */
   commentOnly?: boolean;
+  gameInfoOnly?: boolean;
 }
 interface EditEntry {
   record: SgfRecord;
@@ -173,13 +174,14 @@ export class RecordController {
   #lastAcknowledged = 0;
   #tickets = new Map<number, { record: SgfRecord }>();
   #commentPreviews = new WeakSet<CommentBatchPreview>();
-  #importPreviews = new WeakMap<RecordImportPreview, number>();
+  #imports: RecordImports;
   /** Canonical exports checked with this controller's immutable limits. */
   #validatedExports = new WeakMap<SgfRecord, number>();
 
   constructor(options: ControllerOptions = {}) {
     this.#rules = options.rules ? Object.freeze({ ...options.rules }) : undefined;
     this.#limits = Object.freeze({ ...options.limits });
+    this.#imports = new RecordImports(this.#limits);
     const input = options.sgf ?? `(;FF[4]GM[1]CA[UTF-8]SZ[${options.size ?? 19}])`;
     const parsed =
       typeof input === 'string' ? parseSgf(input, this.#limits) : decodeSgf(input, this.#limits);
@@ -395,12 +397,17 @@ export class RecordController {
     } while (this.#index.nodes.has(id));
     return id;
   }
-  /** Only internal C-only builders may supply comments; all other edits fully reparse. */
+  /** Only internal builders may supply a comment or game information edit for incremental validation. */
   #validateCandidate(
     candidate: SgfRecord,
     comments?: readonly { nodeId: string; after: string }[],
+    gameInfo?: { before: SgfNode; after: SgfNode },
   ): readonly SgfDiagnostic[] | undefined {
     let bytes = this.#validatedExports.get(this.#record);
+    const gameInfoDelta =
+      gameInfo && bytes !== undefined
+        ? validatedGameInfoByteDelta(gameInfo.before, gameInfo.after, this.#limits)
+        : undefined;
     const encoder = new TextEncoder();
     let diagnostics: readonly SgfDiagnostic[] | undefined;
     if (comments && bytes !== undefined) {
@@ -442,12 +449,8 @@ export class RecordController {
           );
         bytes += lastProbeBytes - encoder.encode(serializeSgf({ games: [before] })).length;
       }
-      // Check the final batch, allowing deletions to offset additions elsewhere.
-      if (bytes > (this.#limits.maxBytes ?? DEFAULT_SGF_LIMITS.maxBytes))
-        return Object.freeze([
-          Object.freeze({ code: 'limit', message: 'SGF input exceeds byte limit' }),
-        ]);
-      if (diagnostics) return diagnostics;
+    } else if (gameInfoDelta !== undefined && bytes !== undefined) {
+      bytes += gameInfoDelta;
     } else {
       // Imports/checkpoints have only validated input, whose canonical headers
       // may exceed stricter value limits. Establish export validity first.
@@ -459,6 +462,12 @@ export class RecordController {
       // Rejected candidates must not evict the active record or its baseline.
       this.#rememberSerialized(candidate, text);
     }
+    // Check the final byte count, allowing deletions to offset additions elsewhere.
+    if (bytes > (this.#limits.maxBytes ?? DEFAULT_SGF_LIMITS.maxBytes))
+      return Object.freeze([
+        Object.freeze({ code: 'limit', message: 'SGF input exceeds byte limit' }),
+      ]);
+    if (diagnostics) return diagnostics;
     this.#validatedExports.set(candidate, bytes);
   }
   #edit(
@@ -487,6 +496,9 @@ export class RecordController {
       options.commentOnly
         ? [{ nodeId: target, after: replacement.properties.C?.[0] ?? '' }]
         : undefined,
+      options.gameInfoOnly
+        ? { before: this.#index.nodes.get(target)!, after: replacement }
+        : undefined,
     );
     if (diagnostics) return { ok: false, reason: 'limit', diagnostics };
     return this.#commit(candidate, selected, options);
@@ -504,7 +516,12 @@ export class RecordController {
     if (options.commentOnly) inheritCommentNumbering(this.#record, candidate);
     this.#record = candidate;
     this.#selected = selected;
-    this.#reindex(options.commentOnly);
+    if (options.gameInfoOnly) {
+      // Replay does not read game information. Subscribers still see the new root
+      // and invalidate any scoring or analysis state that depends on komi.
+      const root = candidate.games[this.#index.games.get(selected)!]!;
+      this.#index.nodes.set(root.id, root);
+    } else this.#reindex(options.commentOnly);
     this.#refreshDirty();
     this.#notify();
     return { ok: true };
@@ -601,7 +618,7 @@ export class RecordController {
     if (this.#record !== record || this.#selected !== selected)
       return { ok: false, reason: 'stale-preview' };
     if (result.node === root) return { ok: true };
-    return this.#edit(result.node, this.#selected, root.id);
+    return this.#edit(result.node, selected, root.id, { gameInfoOnly: true });
   }
   setComment(comment: string): CommandResult {
     this.#assertLive();
@@ -905,17 +922,15 @@ export class RecordController {
     options: { locator?: RecordLocator } = {},
   ): ImportPreparation {
     this.#assertLive();
-    const result =
-      typeof input === 'string' ? parseSgf(input, this.#limits) : decodeSgf(input, this.#limits);
-    if (!result.ok) return { ok: false, reason: 'import', diagnostics: result.diagnostics };
-    const target =
-      options.locator === undefined
-        ? result.record.games[0]!
-        : recordNodeAt(result.record, options.locator);
-    if (!target) return { ok: false, reason: 'node-not-found' };
-    const preview = Object.freeze({ record: result.record, node: target });
-    this.#importPreviews.set(preview, this.#recordGeneration);
-    return { ok: true, preview };
+    return this.#imports.prepare(input, options.locator);
+  }
+  /** Decode byte input in the SDK's browser worker when available. The preview still requires approval. */
+  async prepareImportAsync(
+    input: Uint8Array,
+    options: { locator?: RecordLocator; signal?: AbortSignal } = {},
+  ): Promise<ImportPreparation> {
+    this.#assertLive();
+    return this.#imports.prepareAsync(input, options);
   }
   /** Apply an issued immutable preview without parsing again. Imports invalidate every older preview. */
   applyImport(
@@ -923,8 +938,7 @@ export class RecordController {
     options: { discardChanges?: boolean } = {},
   ): CommandResult {
     this.#assertLive();
-    if (this.#importPreviews.get(preview) !== this.#recordGeneration)
-      return { ok: false, reason: 'stale-preview' };
+    if (!this.#imports.owns(preview)) return { ok: false, reason: 'stale-preview' };
     if (this.#dirty && !options.discardChanges) return { ok: false, reason: 'unsaved-changes' };
     this.#replaceRecord(preview.record, preview.node.id, preview.record);
     return { ok: true };
@@ -941,7 +955,7 @@ export class RecordController {
     this.#recordGeneration++;
     this.#selected = selected;
     if (recovery) this.#rules = recovery.rules;
-    this.#importPreviews = new WeakMap();
+    this.#imports.invalidate();
     this.#undo = [];
     this.#redo = [];
     this.#tickets.clear();
@@ -1031,12 +1045,12 @@ export class RecordController {
   }
   dispose(): void {
     this.#disposed = true;
+    this.#imports.dispose();
     this.endEditGroup();
     this.#snapshot = undefined;
     this.#listeners.clear();
     this.#notifications = [];
     this.#tickets.clear();
-    this.#importPreviews = new WeakMap();
     this.#positionCache.clear();
     this.#requestedPositions.clear();
     this.#baselineContent = new WeakMap();

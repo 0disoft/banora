@@ -3,6 +3,26 @@ import { RecordController } from '../src/controller.js';
 import { CHECKPOINT_SCHEMA, parseRecordCheckpoint } from '../src/checkpoint.js';
 import { executeAutomation } from '../src/automation.js';
 import * as sgf from '../src/sgf.js';
+import releasedCheckpoint from './fixtures/v0.1.3-checkpoint.json';
+
+test('a checkpoint produced by SDK 0.1.3 restores the selected dirty branch and export baseline', () => {
+  const source = new RecordController();
+  try {
+    expect(source.loadCheckpoint(releasedCheckpoint).ok).toBe(true);
+    expect<unknown>(source.createCheckpoint()).toEqual(releasedCheckpoint);
+    const state = source.getState();
+    expect(state.record.games).toHaveLength(2);
+    expect(state.record.games[0]?.rawProperties.XX).toEqual([String.raw`hidden\:value`]);
+    expect(state.node.properties.C).toEqual(['Draft ☃ 바둑']);
+    expect(state.dirty).toBe(true);
+    expect(state.canUndo).toBe(false);
+    expect(source.setComment('after upgrade').ok).toBe(true);
+    expect(source.undo().ok).toBe(true);
+    expect<unknown>(source.createCheckpoint()).toEqual(releasedCheckpoint);
+  } finally {
+    source.dispose();
+  }
+});
 
 test('canonical checkpoint headers round-trip under short SGF value limits', () => {
   const limits = { maxValueLength: 4 };

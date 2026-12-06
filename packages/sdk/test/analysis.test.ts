@@ -17,6 +17,7 @@ import type {
 } from '../src/analysis.js';
 import { RecordController } from '../src/controller.js';
 import * as core from '../src/core.js';
+import { createKataGoQuery } from '../src/katago.js';
 import { getRuleProfile } from '../src/rules.js';
 const settings: AnalysisSettings = { profile: 'japanese-territory' };
 
@@ -610,6 +611,91 @@ test('source navigation, settings and identical imports invalidate old requests;
   session.dispose();
   controller.dispose();
 });
+test('recorded komi edits and Undo refresh requests immediately and reject late responses', async () => {
+  const controller = new RecordController({
+    sgf: '(;SZ[5]KM[+6.50]RE[B+R];B[aa];W[bb])',
+  });
+  controller.next();
+  controller.next();
+  expect(controller.setGameInfo({ gameName: 'Validated' })).toEqual({ ok: true });
+  const { provider, jobs } = controlled();
+  const session = new AnalysisSession(controller, provider, settings);
+  try {
+    const initial = session.getState().context;
+    const initialResult = session.request();
+    jobs[0]!.resolve(report(jobs[0]!.request));
+    expect((await initialResult).ok).toBe(true);
+    const ready = session.getState();
+
+    expect(controller.setGameInfo({ date: '2024-02-29', result: 'W+R' })).toEqual({ ok: true });
+    expect(session.getState()).toBe(ready);
+    expect(controller.undo()).toEqual({ ok: true });
+    expect(session.getState()).toBe(ready);
+    const beforeKomi = controller.getState();
+
+    const oldRequest = session.request();
+    expect(controller.setGameInfo({ komi: -0.5 })).toEqual({ ok: true });
+    expect(controller.getState().position).toBe(beforeKomi.position);
+    expect(session.getState().context?.komi).toBe(-0.5);
+    expect(session.getState().result).toBeNull();
+    expect(jobs[1]!.cancellation.cancelled).toBe(true);
+    expect(failure(await oldRequest)).toBe('stale');
+
+    const changedRequest = session.request();
+    expect(jobs[2]!.request.context.komi).toBe(-0.5);
+    const kataGoOptions = { perspective: 'black' } as const;
+    expect(createKataGoQuery(jobs[2]!.request, kataGoOptions).komi).toBe(-0.5);
+    expect(controller.undo()).toEqual({ ok: true });
+    expect(controller.getGameInfo().komi).toBe('+6.50');
+    expect(session.getState().context?.komi).toBe(6.5);
+    expect(sameAnalysisContext(session.getState().context, initial)).toBe(true);
+    expect(jobs[2]!.cancellation.cancelled).toBe(true);
+    expect(failure(await changedRequest)).toBe('stale');
+
+    const restoredRequest = session.request();
+    expect(createKataGoQuery(jobs[3]!.request, kataGoOptions)).toMatchObject({
+      komi: 6.5,
+      moves: createKataGoQuery(jobs[0]!.request, kataGoOptions).moves,
+    });
+    jobs[3]!.resolve(report(jobs[3]!.request));
+    expect((await restoredRequest).ok).toBe(true);
+    const restored = session.getState();
+    for (const job of jobs.slice(1, 3)) job.resolve(report(job.request));
+    await Promise.resolve();
+    expect(session.getState()).toBe(restored);
+
+    expect(controller.setGameInfo({ komi: null })).toEqual({ ok: true });
+    expect(controller.getGameInfo().komi).toBeUndefined();
+    expect(session.getState().context?.komi).toBe(0);
+    expect(session.getState().result).toBeNull();
+    expect(controller.undo()).toEqual({ ok: true });
+    expect(session.getState().context?.komi).toBe(6.5);
+  } finally {
+    session.dispose();
+    controller.dispose();
+  }
+});
+
+test('an explicit analysis komi keeps precedence across recorded komi edits and Undo', async () => {
+  const controller = new RecordController({ sgf: '(;SZ[5]KM[6.5])' });
+  const { provider, jobs } = controlled();
+  const session = new AnalysisSession(controller, provider, { ...settings, komi: 7.5 });
+  try {
+    const pending = session.request();
+    const active = session.getState();
+    expect(controller.setGameInfo({ komi: -0.5 })).toEqual({ ok: true });
+    expect(controller.undo()).toEqual({ ok: true });
+    expect(jobs[0]!.request.context.komi).toBe(7.5);
+    expect(jobs[0]!.cancellation.cancelled).toBe(false);
+    expect(session.getState()).toBe(active);
+    jobs[0]!.resolve(report(jobs[0]!.request));
+    expect((await pending).ok).toBe(true);
+  } finally {
+    session.dispose();
+    controller.dispose();
+  }
+});
+
 test('provider errors/invalid results stay in analysis; local record/Undo remain usable and arbitrary errors are redacted', async () => {
   const controller = new RecordController({ size: 5 }),
     { provider, jobs } = controlled(),

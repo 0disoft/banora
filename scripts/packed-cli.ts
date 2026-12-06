@@ -514,6 +514,22 @@ check(
   (await readFile(resolve(directory, 'resumed.sgf'), 'utf8')).includes('C[continued]'),
   'Checkpoint CLI output was not saved',
 );
+const releasedRequest = await readFile(
+  resolve(root, 'scripts/fixtures/v0.1.3-cli-request.json'),
+  'utf8',
+);
+const upgraded = cli(['run', '--output', 'resumed-from-v0.1.3.sgf'], 0, releasedRequest);
+check(
+  upgraded.ok &&
+    upgraded.history.dirty &&
+    upgraded.checkpoint.baselineSgf === JSON.parse(releasedRequest).checkpoint.baselineSgf,
+  'Installed CLI did not resume the 0.1.3 export baseline',
+);
+check(
+  (await readFile(resolve(directory, 'resumed-from-v0.1.3.sgf'), 'utf8')) ===
+    '(;CA[UTF-8]FF[4]GM[1]SZ[5];B[cc]C[Resumed draft])\n',
+  'Resumed SGF differs from CLI 0.1.3 output',
+);
 check(
   cli(
     ['run'],

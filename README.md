@@ -61,7 +61,8 @@ const viewer = mountViewer(document.getElementById('viewer')!, {
 
 The viewer owns its controller when one is not supplied. You can also share a
 `RecordController`, mount only a board, or use headless modules independently.
-See the [SDK quick start](packages/sdk/README.md) and
+See the [SDK quick start](packages/sdk/README.md), the
+[0.1.3 upgrade guide](packages/sdk/README.md#upgrading-from-013), and
 [public API](docs/sdk/public-api.md).
 
 ## Packages

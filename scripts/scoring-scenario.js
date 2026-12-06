@@ -81,6 +81,32 @@ async (page, studioControl) => {
     await studioControl(page, '#score-profile', 'scoring', () =>
       page.locator('#score-profile').selectOption('japanese-territory'),
     );
+    // Leave scoring open across edits to the SGF, including the Undo.
+    await page.locator('#game-info-open').click();
+    await page.locator('#game-info-date').fill('2024-02-29');
+    await page.locator('#game-info-result').fill('B+R');
+    await page.locator('#game-info-save').click();
+    verify(
+      (await component('total', 'white')) === 6.5,
+      'Date or result unexpectedly changed the score',
+    );
+    await page.locator('#game-info-open').click();
+    await page.locator('#game-info-komi').fill('-0.5');
+    await page.locator('#game-info-save').click();
+    verify(
+      (await page.locator('#score-komi').inputValue()) === '-0.5' &&
+        (await component('komi', 'white')) === -0.5 &&
+        (await component('total', 'white')) === -0.5,
+      'Open scoring did not adopt recorded komi',
+    );
+    await studioControl(page, '#undo', 'record', () => page.locator('#undo').click());
+    verify(
+      (await page.locator('#score-komi').inputValue()) === '6.5' &&
+        (await component('komi', 'white')) === 6.5 &&
+        (await component('total', 'white')) === 6.5,
+      'Open scoring did not restore its original komi and total after Undo',
+    );
+    await studioControl(page, '#undo', 'record', () => page.locator('#undo').click());
     await studioControl(page, '#score-close', 'scoring', () =>
       page.locator('#score-close').click(),
     );

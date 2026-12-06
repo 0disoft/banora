@@ -99,6 +99,161 @@ test('deletion, no-op, authored legacy information and current-game isolation', 
   }
 });
 
+test('validated name edits only reparse the active root and preserve raw values, selection and Undo', () => {
+  const source = new RecordController({
+    sgf: '(;SZ[5]GN[other];W[ee])(;SZ[9]GN[Old\\] title]PB[B\\lack]PW[White]XX[a\\]b];B[aa]C[note](;W[bc])(;W[cb]))',
+  });
+  const parser = spyOn(sgf, 'parseSgf');
+  try {
+    const original = source.prepareExport().text;
+    const root = source.getState().record.games[1]!;
+    const variation = root.children[0]!.children[1]!;
+    source.goTo(variation.id);
+    expect(source.setGameInfo({ gameName: 'First' })).toEqual({ ok: true });
+    expect(parser.mock.calls[0]![0]).toContain('C[note]');
+    const before = source.getState();
+    const beforeText = source.prepareExport().text;
+    const beforeRoot = source.inspectNode(root.id)!;
+    parser.mockClear();
+
+    expect(
+      source.setGameInfo({ gameName: '새 ] \\', blackPlayer: null, whitePlayer: '白\r\n石' }),
+    ).toEqual({ ok: true });
+    expect(parser).toHaveBeenCalledTimes(1);
+    expect(parser.mock.calls[0]![0]).toBe(
+      '(;CA[UTF-8]FF[4]GM[1]GN[새 \\] \\\\]PW[白 石]SZ[9]XX[a\\]b])\n',
+    );
+    const after = source.getState();
+    expect(after.node).toBe(variation);
+    expect(after.position).toBe(before.position);
+    expect(after.path).toBe(before.path);
+    expect(after.record.games[0]).toBe(before.record.games[0]);
+    expect(source.inspectNode(root.id)?.node).toBe(after.record.games[1]!);
+    expect(beforeRoot.node.properties.PB).toEqual(['Black']);
+    expect(source.getGameInfo()).toEqual({ gameName: '새 ] \\', whitePlayer: '白 石' });
+
+    // Restoring a decoded value can reuse the original raw escape spelling.
+    expect(source.setGameInfo({ blackPlayer: 'Black' })).toEqual({ ok: true });
+    expect(parser.mock.calls[1]![0]).toContain('PB[B\\lack]');
+    const final = source.prepareExport().text;
+    expect(final).toBe(
+      beforeText.replace('GN[First]', 'GN[새 \\] \\\\]').replace('PW[White]', 'PW[白 石]'),
+    );
+    const reopened = new RecordController({ sgf: final });
+    try {
+      reopened.goTo(reopened.getState().record.games[1]!.id);
+      expect(reopened.getGameInfo()).toEqual(source.getGameInfo());
+    } finally {
+      reopened.dispose();
+    }
+    expect(source.undo()).toEqual({ ok: true });
+    expect(source.getGameInfo().blackPlayer).toBeUndefined();
+    expect(source.undo()).toEqual({ ok: true });
+    expect(source.prepareExport().text).toBe(beforeText);
+    expect(source.getState().node).toBe(variation);
+    expect(source.undo()).toEqual({ ok: true });
+    expect(source.getState().dirty).toBe(false);
+    expect(source.prepareExport().text).toBe(original);
+    expect(source.redo()).toEqual({ ok: true });
+    expect(source.redo()).toEqual({ ok: true });
+    expect(source.redo()).toEqual({ ok: true });
+    expect(source.prepareExport().text).toBe(final);
+  } finally {
+    parser.mockRestore();
+    source.dispose();
+  }
+});
+
+test('validated name byte deltas match the full collection limit after additions and removals', () => {
+  const input = '(;SZ[5]PB[long];B[aa])(;GN[Other]XX[retain])';
+  const boundary =
+    '(;CA[UTF-8]FF[4]GM[1]GN[한\\]]PW[白]SZ[5];B[aa])(;CA[UTF-8]FF[4]GM[1]GN[Other]XX[retain])\n';
+  const limits = { maxBytes: new TextEncoder().encode(boundary).length };
+  const source = new RecordController({ sgf: input, limits });
+  try {
+    expect(source.setGameInfo({ gameName: 'A' })).toEqual({ ok: true });
+    expect(source.setGameInfo({ gameName: '한]', whitePlayer: '白' }).ok).toBe(false);
+    expect(source.setGameInfo({ gameName: '한]', whitePlayer: '白', blackPlayer: null })).toEqual({
+      ok: true,
+    });
+    const ticket = source.prepareExport();
+    expect(ticket.text).toBe(boundary);
+    expect(sgf.parseSgf(boundary, limits).ok).toBe(true);
+    const over = sgf.parseSgf(boundary.replace('PW[白]', 'PW[白x]'), limits);
+    expect(over.ok).toBe(false);
+    if (over.ok) throw Error('The oracle export must exceed the byte limit');
+    const before = source.getState();
+    expect(source.setGameInfo({ whitePlayer: '白x' })).toEqual({
+      ok: false,
+      reason: 'limit',
+      diagnostics: over.diagnostics,
+    });
+    expect(source.getState()).toBe(before);
+    expect(source.acknowledgeExport(ticket.id)).toEqual({ ok: true });
+    expect(source.undo()).toEqual({ ok: true });
+    expect(source.getGameInfo()).toEqual({ gameName: 'A', blackPlayer: 'long' });
+  } finally {
+    source.dispose();
+  }
+});
+
+test('mixed game information uses the root probe and failures keep the full collection diagnostic', () => {
+  const limits = { maxValueLength: 10 };
+  const source = new RecordController({
+    sgf: '(;GN[Other];B[aa])(;PB[Before];B[bb])',
+    limits,
+  });
+  const parser = spyOn(sgf, 'parseSgf');
+  try {
+    source.goTo(source.getState().record.games[1]!.id);
+    expect(source.setGameInfo({ blackPlayer: 'New' })).toEqual({ ok: true });
+    const oracle = sgf.parseSgf(
+      source.prepareExport().text.replace('PB[New]', 'PB[123456789\\]]'),
+      limits,
+    );
+    if (oracle.ok) throw Error('The escaped value must exceed the raw value limit');
+    parser.mockClear();
+    const before = source.getState();
+    const result = source.setGameInfo({ blackPlayer: '123456789]' });
+    expect(result.ok).toBe(false);
+    expect(parser).toHaveBeenCalledTimes(2);
+    expect(parser.mock.calls[0]![0]).not.toContain('GN[Other]');
+    expect(parser.mock.calls[1]![0]).toContain('GN[Other]');
+    expect(result).toEqual({
+      ok: false,
+      reason: 'limit',
+      diagnostics: oracle.diagnostics,
+    });
+    expect(source.getState()).toBe(before);
+    parser.mockClear();
+    source.next();
+    const branch = source.getState();
+    expect(
+      source.setGameInfo({ blackPlayer: 'Both', date: '2024-02-29', komi: 6.5, result: 'W+R' }),
+    ).toEqual({ ok: true });
+    expect(parser).toHaveBeenCalledTimes(1);
+    expect(parser.mock.calls[0]![0]).toBe(
+      '(;CA[UTF-8]DT[2024-02-29]FF[4]GM[1]KM[6.5]PB[Both]RE[W+R])\n',
+    );
+    expect(source.getState().position).toBe(branch.position);
+    expect(source.getGameInfo()).toEqual({
+      blackPlayer: 'Both',
+      date: '2024-02-29',
+      komi: '6.5',
+      result: 'W+R',
+    });
+    expect(source.prepareExport().text).toBe(
+      '(;CA[UTF-8]FF[4]GM[1]GN[Other];B[aa])(;CA[UTF-8]DT[2024-02-29]FF[4]GM[1]KM[6.5]PB[Both]RE[W+R];B[bb])\n',
+    );
+    expect(source.undo()).toEqual({ ok: true });
+    expect(source.getGameInfo()).toEqual({ blackPlayer: 'New' });
+    expect(source.getState().node).toBe(branch.node);
+  } finally {
+    parser.mockRestore();
+    source.dispose();
+  }
+});
+
 test('FF4 partial dates, shortcuts and Gregorian leap boundaries are checked without the system clock', () => {
   const source = new RecordController();
   try {

@@ -141,3 +141,32 @@ Errors remain confined to analysis; they do not disable play/edit/Undo/export.
 See [ADR 0009](../adr/0009-analysis-context-and-external-provider-contract.md). The
 KataGo and the isolated display have separate contracts/evidence. Their compatibility
 is not established by the headless coordinator alone; see implementation status.
+
+## Selected-position analysis
+
+```ts
+import { AnalysisBatchSession } from '@0disoft/banora/analysis';
+
+const batch = new AnalysisBatchSession(controller, provider, settings, [
+  { gameIndex: 0, path: [0, 0] },
+  { gameIndex: 0, path: [0, 1] },
+], { concurrency: 2, request: { maxVisits: 256 } });
+const unsubscribe = batch.subscribe(renderComparison);
+await batch.start();
+unsubscribe();
+batch.dispose();
+```
+
+A batch accepts up to 32 distinct positions and 100,000 total path steps.
+It starts one existing provider request per selected position and runs at most
+two requests by default. The caller can choose a limit from one through four.
+The caller still owns the controller, provider and transport.
+
+Rows stay in input order while responses arrive independently. Each row is
+queued, running, ready, cancelled or failed. The coordinator checks the result
+against the recorded position, request identity and analysis context. It uses the
+selected game's recorded komi when settings request record komi. A cursor move
+within an unchanged record leaves the batch valid. Record edits, replacements,
+and Undo clear any results and mark the batch stale. Explicit cancellation
+keeps completed rows for the current record and stops pending and queued work.
+Create a new session to run a different selection or settings.

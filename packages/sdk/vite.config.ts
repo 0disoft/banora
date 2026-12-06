@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 
 export default defineConfig({
+  base: './',
   build: {
     target: 'es2022',
     outDir: resolve(import.meta.dirname, 'dist'),
@@ -17,6 +18,7 @@ export default defineConfig({
         'record-search': resolve(import.meta.dirname, 'src/record-search.ts'),
         diagnostics: resolve(import.meta.dirname, 'src/diagnostics.ts'),
         diagram: resolve(import.meta.dirname, 'src/diagram.ts'),
+        'diagram-book': resolve(import.meta.dirname, 'src/diagram-book.ts'),
         automation: resolve(import.meta.dirname, 'src/automation.ts'),
         playback: resolve(import.meta.dirname, 'src/playback.ts'),
         'playback-controls': resolve(import.meta.dirname, 'src/playback-controls.ts'),

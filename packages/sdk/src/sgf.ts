@@ -40,6 +40,25 @@ export function recordNodeAt(record: SgfRecord, locator: RecordLocator): SgfNode
   }
   return node ?? null;
 }
+
+/** Translate an inspected controller path to portable child indices. */
+export function recordLocatorFor(
+  record: SgfRecord,
+  gameIndex: number,
+  nodePath: readonly string[],
+): RecordLocator | null {
+  if (!Array.isArray(nodePath) || nodePath.length > 50_000) return null;
+  let node = record.games[gameIndex];
+  if (!node || nodePath[0] !== node.id) return null;
+  const path: number[] = [];
+  for (let offset = 1; offset < nodePath.length; offset++) {
+    const index: number = node.children.findIndex((child) => child.id === nodePath[offset]);
+    if (index < 0) return null;
+    path.push(index);
+    node = node.children[index]!;
+  }
+  return Object.freeze({ gameIndex, path: Object.freeze(path) });
+}
 export interface SgfLimits {
   readonly maxBytes: number;
   readonly maxNodes: number;

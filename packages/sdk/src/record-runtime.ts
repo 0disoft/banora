@@ -70,8 +70,8 @@ export function indexedSnapshotNodes(
   root: SgfNode,
 ): ReadonlyMap<string, SgfNode> | undefined {
   const nodes = snapshotNodes.get(state)?.deref();
-  // A comment edit can update the same index in place. An older snapshot may
-  // use it only if the root still owns the exact unchanged subtree.
+  // Comment and game information edits can update the same index in place. An older
+  // snapshot may use it only if the root still owns the exact unchanged subtree.
   return nodes?.get(root.id) === root ? nodes : undefined;
 }
 

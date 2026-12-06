@@ -1,9 +1,12 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { spawnSync } from 'node:child_process';
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { resolve, sep } from 'node:path';
 import { requireScenarioResult, scenarioExpression } from './scenario-result.js';
 import { releaseInput } from './release-artifacts.js';
+import type { ReleaseManifest } from './release-artifacts.js';
+import { serveLocalStudio } from '../examples/katago-cli/studio.js';
+import { startKataGoProcess } from '../examples/katago-cli/process.js';
 import { syntheticReview } from './performance.js';
 import { browserMemory } from './browser-memory.js';
 import { browserZoom } from './browser-zoom.js';
@@ -13,6 +16,12 @@ import { RecordController, PuzzleSession } from '@0disoft/banora';
 const root = process.cwd();
 const { browser, engine, scope } = parseBrowserOptions(process.argv.slice(2));
 const release = await releaseInput();
+const releaseVersion = release
+  ? ((await Bun.file(resolve(release, 'manifest.json')).json()) as ReleaseManifest).packages[0]!
+      .version
+  : undefined;
+const supports = (version: string) =>
+  !releaseVersion || Bun.semver.satisfies(releaseVersion, version);
 const output = resolve(root, 'output/playwright');
 await mkdir(output, { recursive: true });
 const session = `banora-smoke-${process.pid}`;
@@ -61,12 +70,12 @@ async function cli(...args: string[]): Promise<string> {
     throw new Error(`Browser command failed:\n${stdout}\n${stderr}`);
   return stdout;
 }
-async function scenario(file: string, expected: string): Promise<void> {
+async function scenario(file: string, expected: string, input?: string): Promise<void> {
   // File transport avoids Windows' command-line limit, including CRLF expansion.
   const script = resolve(output, `${session}-scenario.js`);
   await writeFile(
     script,
-    scenarioExpression(await readFile(resolve(root, `scripts/${file}-scenario.js`), 'utf8')),
+    scenarioExpression(await readFile(resolve(root, `scripts/${file}-scenario.js`), 'utf8'), input),
   );
   const result = await cli('run-code', '--filename', script);
   requireScenarioResult(result, expected);
@@ -150,6 +159,12 @@ async function treeNavigation(): Promise<void> {
 }
 async function dropSmoke(): Promise<void> {
   await scenario('drop', 'banora-drop-complete');
+  if (supports('>=0.3.0') && engine === 'chromium') {
+    await scenario('background-import', 'banora-background-import-complete');
+    const exported = await readFile(resolve(output, 'background-import.sgf'), 'utf8');
+    for (const value of ['CA[UTF-8]', 'GN[Café]', 'XX[keep\\]wire]', 'C[fork 1]', 'C[fork 2]'])
+      if (!exported.includes(value)) throw Error(`Background SGF export lost ${value}`);
+  }
   const saved = await readFile(resolve(output, 'drop-preserved.sgf'), 'utf8');
   for (const value of [
     'CA[UTF-8]',
@@ -337,6 +352,47 @@ async function searchSmoke() {
     (sgf.match(/C\[Edited <img> 한국어\]/g) ?? []).length !== 4
   )
     throw Error('Search batch SGF export lost content');
+  if (!supports('>=0.4.0') || engine !== 'chromium') return;
+  await scenario('selected-positions', 'banora-selected-positions-complete');
+  const book = JSON.parse(await readFile(resolve(output, 'selected-book.json'), 'utf8'));
+  const targets = book.pages.flatMap((page: { positions: { target: unknown }[] }) =>
+    page.positions.map(({ target }) => target),
+  );
+  const first = await readFile(resolve(output, 'selected-book-page-01.svg'), 'utf8');
+  const last = await readFile(resolve(output, 'selected-book-page-02.svg'), 'utf8');
+  const puzzle = await readFile(resolve(output, 'selected-book-puzzle.json'), 'utf8');
+  if (
+    book.schemaVersion !== 'banora.diagram-book/v1' ||
+    JSON.stringify(targets) !==
+      JSON.stringify([
+        { gameIndex: 1, path: [0] },
+        { gameIndex: 0, path: [0, 0] },
+        { gameIndex: 0, path: [0, 1] },
+      ]) ||
+    !first.includes('An &lt;authored&gt; caption') ||
+    !last.includes('Page 2 / 2') ||
+    book.puzzles[0] !== 'class-puzzle.puzzle.json' ||
+    JSON.parse(puzzle).id !== 'class-puzzle' ||
+    !puzzle.endsWith('\n')
+  )
+    throw Error('Downloaded diagram pages, selection manifest or puzzle lost content');
+  const cwd = resolve(root, '.tmp', session);
+  await mkdir(cwd, { recursive: true });
+  const child = resolve(root, 'scripts/fixtures/studio-katago-child.js');
+  const examples = resolve(release ?? root, release ? 'examples' : 'dist/examples');
+  const launcher = serveLocalStudio(
+    await realpath(examples),
+    { binary: process.execPath, model: child, config: child, cwd },
+    (options) =>
+      startKataGoProcess(options, {
+        spawn: (_binary, _args, spawnOptions) => spawn(process.execPath, [child], spawnOptions),
+      }),
+  );
+  try {
+    await scenario('studio-katago', 'banora-studio-katago-complete', launcher.url);
+  } finally {
+    await launcher.stop();
+  }
 }
 async function editingSmoke(): Promise<void> {
   await scenario('editing', 'banora-editing-complete');

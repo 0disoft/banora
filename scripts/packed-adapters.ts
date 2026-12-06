@@ -55,7 +55,7 @@ for (const framework of ['react', 'vue', 'svelte'] as const) {
       ? { react: '19.x', 'react-dom': '19.x', '@types/react': '19.x', '@types/react-dom': '19.x' }
       : framework === 'vue'
         ? { vue: '3.x' }
-        : { svelte: '5.x' }),
+        : { svelte: '5.x', 'svelte-check': '4.x', typescript: '6.x' }),
   };
   await writeFile(
     resolve(consumer, 'package.json'),
@@ -69,7 +69,10 @@ for (const framework of ['react', 'vue', 'svelte'] as const) {
   // Exercise npm consumers independently of workspace resolution. Bun 1.4.2's
   // simultaneous local-tarball peer resolution attempts a registry lookup for
   // the unpublished SDK; npm correctly binds the provided local artifact.
-  run(['npm', 'install', '--ignore-scripts', '--no-audit', '--no-fund'], consumer);
+  run(
+    ['npm', 'install', '--strict-peer-deps', '--ignore-scripts', '--no-audit', '--no-fund'],
+    consumer,
+  );
   // Read each isolated install, rather than resolving up to the workspace.
   for (const other of ['react', 'vue', 'svelte'].filter((name) => name !== framework)) {
     let present = false;
@@ -177,18 +180,17 @@ const record = $derived(createRecordStore(controller));
       'dist/ControlledBoard.svelte.d.ts',
     ])
       await readFile(resolve(installed, file));
-    run(
+    // Resolve declarations with the same Svelte and TypeScript installed by this consumer.
+    const diagnostics = run(
       [
-        process.execPath,
-        'run',
-        '--cwd',
-        resolve(root, 'packages/svelte'),
-        'svelte-check',
+        'node',
+        resolve(consumer, 'node_modules/svelte-check/bin/svelte-check'),
         '--tsconfig',
         resolve(consumer, 'tsconfig.json'),
       ],
-      root,
+      consumer,
     );
+    console.log(diagnostics.trim());
     await build({
       configFile: false,
       root: consumer,

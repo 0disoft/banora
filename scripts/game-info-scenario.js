@@ -29,6 +29,25 @@ async (page, studioControl) => {
     await input('gameName').fill('Edited <tag>');
     await page.locator('#game-info-save').click();
     await open();
+    await input('blackPlayer').fill('Black <tag>');
+    await input('whitePlayer').fill('White 日本');
+    await page.locator('#game-info-save').click();
+    await studioControl(page, '#undo', 'record', () => page.locator('#undo').click());
+    await open();
+    verify(
+      (await input('blackPlayer').inputValue()) === 'Original' &&
+        (await input('whitePlayer').inputValue()) === 'Opponent' &&
+        (await input('gameName').inputValue()) === 'Edited <tag>',
+      'One Undo did not restore both names while keeping the previous title edit',
+    );
+    await page.locator('#game-info-cancel').click();
+    await studioControl(page, '#redo', 'record', () => page.locator('#redo').click());
+    await open();
+    verify(
+      (await input('blackPlayer').inputValue()) === 'Black <tag>' &&
+        (await input('whitePlayer').inputValue()) === 'White 日本',
+      'Redo did not restore the names',
+    );
     verify(
       (await input('date').inputValue()) === 'legacy date' &&
         (await input('result').inputValue()) === 'legacy result',
@@ -42,15 +61,13 @@ async (page, studioControl) => {
       'Invalid date was accepted',
     );
     await input('date').fill('2024-02-29');
-    await input('blackPlayer').fill('Black <tag>');
-    await input('whitePlayer').fill('White 日本');
     await input('komi').fill('6.5');
     await input('result').fill('B+R');
     await page.locator('#game-info-save').click();
     await studioControl(page, '#undo', 'record', () => page.locator('#undo').click());
     await open();
     verify(
-      (await input('blackPlayer').inputValue()) === 'Original' &&
+      (await input('blackPlayer').inputValue()) === 'Black <tag>' &&
         (await input('komi').inputValue()) === '' &&
         (await input('date').inputValue()) === 'legacy date',
       'One Undo did not restore the complete patch',

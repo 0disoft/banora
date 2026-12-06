@@ -1,11 +1,16 @@
 import { RecordController } from '@0disoft/banora';
-import type { ControllerState } from '@0disoft/banora';
+import type { CommandResult, ControllerState, SgfRecord } from '@0disoft/banora';
 
 export interface StudioBoard {
   readonly id: number;
   readonly controller: RecordController;
   filename: string;
   draftOwner: object;
+}
+
+export interface StudioTabTarget {
+  readonly board: StudioBoard;
+  readonly generation: number;
 }
 
 /** Notify independent observers without allowing one failure to suppress saving. */
@@ -189,6 +194,35 @@ export class StudioWorkspace {
   rename(filename: string): void {
     this.active.filename = filename;
     notify(this.#changes, 'change', []);
+  }
+  captureActiveTab(): StudioTabTarget {
+    return { board: this.active, generation: this.#generation };
+  }
+  isCurrentTab(target: StudioTabTarget): boolean {
+    return (
+      !this.#disposed && target.board === this.#active && target.generation === this.#generation
+    );
+  }
+  replaceRecord(
+    target: StudioTabTarget,
+    approved: SgfRecord,
+    filename: string,
+    apply: (controller: RecordController) => CommandResult,
+  ): CommandResult {
+    const { board } = target;
+    if (!this.isCurrentTab(target) || board.controller.getState().record !== approved)
+      return { ok: false, reason: 'stale-preview' };
+    const previousName = board.filename;
+    let replaced = false;
+    // Publish the filename with the controller's first replacement notification.
+    board.filename = filename;
+    try {
+      const result = apply(board.controller);
+      replaced = result.ok;
+      return result;
+    } finally {
+      if (!replaced) board.filename = previousName;
+    }
   }
   /** A dirty board requires an explicit owner-approved discard or successful export. */
   close(id: number, discard = false): boolean {

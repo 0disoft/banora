@@ -1,5 +1,5 @@
-import { createSgfNode } from './sgf.js';
-import type { SgfNode } from './sgf.js';
+import { createSgfNode, parseSgf, serializeSgf } from './sgf.js';
+import type { SgfLimits, SgfNode } from './sgf.js';
 
 const properties = Object.freeze({
   blackPlayer: 'PB',
@@ -137,4 +137,20 @@ export function buildGameInfo(
     ok: true,
     node: dirty ? createSgfNode(root.id, changed, root.children, root.rawProperties) : root,
   };
+}
+
+/** Only fields from buildGameInfo may differ, with the collection already validated. */
+export function validatedGameInfoByteDelta(
+  before: SgfNode,
+  after: SgfNode,
+  limits: Partial<SgfLimits>,
+): number | undefined {
+  const exportRoot = (root: SgfNode) => serializeSgf({ games: [{ ...root, children: [] }] });
+  const text = exportRoot(after);
+  // If validation fails, the caller reparses the full candidate for exact offsets.
+  if (!parseSgf(text, limits).ok) return undefined;
+  // The isolated exports share the same delimiters. The canonical serializer
+  // handles UTF-8 text, escaping and reuse of original raw property values.
+  const encoder = new TextEncoder();
+  return encoder.encode(text).length - encoder.encode(exportRoot(before)).length;
 }

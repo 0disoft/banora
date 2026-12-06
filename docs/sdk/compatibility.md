@@ -225,7 +225,7 @@ checks masks, overlays, keyboard/ink/menu intentions and eight transforms.
 See the [host-controlled contract](controlled-board.md). External/native transports,
 physical devices, other browser engines and hydration remain outside this evidence.
 
-Adapters peer-depend on `@0disoft/banora` (`>=0.1.0-dev.0 <0.2.0`) and only their own
+Adapters peer-depend on the matching `@0disoft/banora` minor and only their own
 framework major (`19.x`, `3.x`, `5.x` respectively). Framework runtimes are not
 bundled into adapter artifacts. Independent tarball installations verify that the
 other two frameworks are absent, declarations resolve and license/README files ship.
@@ -424,16 +424,52 @@ deprecation path when feasible; never silently reinterpret saved records.
 
 The initial 0.1 release line preserves its published consumer contract through
 compatible patch updates. Intentionally incompatible API/consumer changes require
-a new 0.x minor with migration notes and new consumer evidence. CLI and adapter
-SDK peers retain the tested `0.1.0-dev.0` floor and stop before `0.2.0`; a broad
-`<1` range would accept a future incompatible 0.x minor. All five release units
-advance together for the initial family. Checkpoint/storage schema versions are
+a new 0.x minor with migration notes and new consumer evidence. Published 0.1
+CLI and adapter peers accept `>=0.1.0-dev.0 <0.2.0`. Each package family advances
+as one release. Checkpoint/storage schema versions are
 independent of package versions and unsupported future records remain preserved.
 
 Keep dependencies on explicit compatible major lines, allow stable updates within
 those lines, and promote a new major after focused consumer compatibility checks.
 Lockfiles capture the exact dependency graph used for a build; they are not a
 policy of permanently freezing dependencies.
+
+### Upgrade from 0.1.3 to 0.2.0
+
+The local 0.2.0 candidate's CLI and React, Vue and Svelte adapters declare
+`@0disoft/banora >=0.2.0 <0.3.0`. Upgrade the SDK and every installed Banora
+CLI/adapter to 0.2 together. npm strict peer resolution rejects the 0.2 SDK
+with any 0.1 CLI/adapter. The existing Node/framework major lines and public
+entrypoints, CLI commands and v1 saved-data contracts apply to the candidate.
+See the [0.1.3 migration notes](../../packages/sdk/README.md#upgrading-from-013).
+
+The release check uses the 0.1.3 SDK-produced checkpoint fixture and the
+0.1.3 CLI-issued request. Installed consumers also exercise SGF collections
+and raw properties, share links, puzzle data, and framework declarations/SSR.
+See the [local verification record](../../VALIDATION.md#013-to-020-upgrade-candidate).
+
+### Upgrade from 0.2.0 to 0.3.0
+
+Install the 0.3 SDK and all Banora CLI or adapter packages that your project
+uses together. The CLI and React, Vue and Svelte adapters declare
+`@0disoft/banora >=0.3.0 <0.4.0`. The SDK can also be upgraded on its own in
+an SDK-only project. See the [tarball installation instructions](../../packages/sdk/README.md#upgrading-to-030).
+
+The existing SDK entrypoints and one-shot record search, CLI arguments and
+automation request schema, and adapter public entrypoints carry over. SGF,
+checkpoint, share link and puzzle formats require no conversion for this upgrade.
+The worker import and paginated search session are additive SDK APIs.
+See the [local verification record](../../VALIDATION.md#020-to-030-upgrade-candidate).
+
+### Upgrade from 0.3.0 to 0.4.0
+
+Upgrade the SDK and each installed Banora CLI or adapter together. The 0.4
+CLI and adapters require `@0disoft/banora >=0.4.0 <0.5.0`.
+Existing imports, SGF, checkpoint v1, authored puzzle v1, share links and CLI
+requests keep their existing contracts. Diagram books introduce their own
+`banora.diagram-book/v1` manifest. Batch analysis is available through the
+existing analysis entrypoint and provider interface.
+See the [local upgrade evidence](../../VALIDATION.md#030-to-040-upgrade-candidate).
 
 ## Release Evidence
 
@@ -446,10 +482,9 @@ types/artifacts rather than inferring compatibility from the plain-browser examp
 Scope checks and releases to changed packages and affected consumers; common SDK
 changes may require adapter checks, but unrelated edits do not require a full matrix.
 Record actual tested runtime versions in the [implementation status](../engineering/08-implementation-status.md).
-The current published common package source is `0.1.2`; no automatic version bump or
-publication is configured. This compatible patch retains the existing SDK peer
-range and framework/runtime majors, as described in the
-[follow-up release](../engineering/32-notice-localization-release.md).
+The [maintenance release record](../engineering/36-maintenance-release.md)
+documents the published 0.1.3 package family. The 0.2.0 and 0.3.0 evidence above
+applies to locally packed candidates.
 
 Local [release preparation](../ops/release.md) checks retained exact tarballs and
 production examples from clean committed source, with independently installed

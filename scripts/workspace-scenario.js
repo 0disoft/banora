@@ -1,5 +1,5 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
-async (page) => {
+async (page, studioControl) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const origin = new URL(page.url()).origin;
@@ -162,6 +162,183 @@ async (page) => {
     'Tabs pushed default playback dock out of view',
   );
   await page.screenshot({ path: 'output/playwright/workspace-desktop.png', fullPage: true });
+
+  const checkpointSgf = '(;SZ[9]GN[Late replacement]C[Foreign comment])';
+  const backup = Buffer.from(
+    JSON.stringify({
+      schemaVersion: 'banora.studio-draft/v1',
+      id: 'workspace-late',
+      filename: 'late-replacement.sgf',
+      updatedAt: 1,
+      revision: 1,
+      checkpoint: {
+        schemaVersion: 'banora.checkpoint/v1',
+        sgf: checkpointSgf,
+        baselineSgf: checkpointSgf,
+        selection: { gameIndex: 0, path: [] },
+        rules: { suicide: 'forbid', ko: 'simple', passStones: false },
+      },
+    }),
+  );
+  const snapshot = () =>
+    page.evaluate(() => ({
+      tab: document.querySelector('[role="tab"][aria-selected="true"]').textContent,
+      title: document.querySelector('#game-name').textContent,
+      comment: document.querySelector('#comment').value,
+      dirty: document.querySelector('#dirty').textContent,
+    }));
+  const sameTab = async (expected, description) => {
+    verify(JSON.stringify(await snapshot()) === JSON.stringify(expected), description);
+  };
+  const startReplacement = async (kind, prefix) => {
+    if (kind === 'backup') {
+      await studioControl(page, '#drafts-open', 'drafts', () =>
+        page.locator('#drafts-open').click(),
+      );
+      await page.locator('#backup-file').setInputFiles({
+        name: `${prefix}.json`,
+        mimeType: 'application/json',
+        buffer: backup,
+      });
+    } else {
+      await page.locator('#file').setInputFiles({
+        name: `${prefix}.sgf`,
+        mimeType: 'application/x-go-sgf',
+        buffer: Buffer.from(checkpointSgf),
+      });
+    }
+  };
+  await tab(3).click();
+  await page.locator('#comment').fill('Keep this edit in the destination tab');
+  await page.locator('#comment').blur();
+  const destination = await snapshot();
+  await page.evaluate(() => {
+    const { arrayBuffer, text } = File.prototype;
+    const defer = (read) =>
+      function () {
+        if (!this.name.startsWith('owned-read-')) return read.call(this);
+        return new Promise((resolve) => {
+          window.finishOwnedRead = async () => {
+            delete window.finishOwnedRead;
+            resolve(await read.call(this));
+            await new Promise(requestAnimationFrame);
+          };
+        });
+      };
+    File.prototype.arrayBuffer = defer(arrayBuffer);
+    File.prototype.text = defer(text);
+    window.restoreOwnedRead = () => Object.assign(File.prototype, { arrayBuffer, text });
+  });
+  try {
+    for (const kind of ['sgf', 'backup']) {
+      for (const action of ['switch', 'close']) {
+        await page.locator('#new').click();
+        const id = Number(
+          (await page.locator('[role="tab"][aria-selected="true"]').getAttribute('id'))
+            .split('-')
+            .at(-1),
+        );
+        const source = await snapshot();
+        await startReplacement(kind, 'owned-read-late');
+        await page.waitForFunction(() => typeof window.finishOwnedRead === 'function');
+        await page.evaluate(
+          ({ id, action, kind }) => {
+            if (kind === 'backup') document.querySelector('#drafts-dialog').close();
+            document
+              .querySelector(action === 'switch' ? '#board-tab-3' : `[data-close-board="${id}"]`)
+              .click();
+          },
+          { id, action, kind },
+        );
+        if (action === 'close') {
+          await tab(id).waitFor({ state: 'detached' });
+          await tab(3).click();
+        }
+        verify(
+          (await tab(3).getAttribute('aria-selected')) === 'true',
+          'Destination tab was not selected',
+        );
+        await page.evaluate(() => window.finishOwnedRead());
+        await sameTab(destination, `Late ${kind} read after ${action} changed the destination`);
+        verify(
+          !(await page.locator('#unsaved').isVisible()),
+          `Late ${kind} read opened an approval`,
+        );
+        if (action === 'switch') {
+          await tab(id).click();
+          await sameTab(source, `Late ${kind} read changed the original tab`);
+          await close(id).click();
+          await tab(id).waitFor({ state: 'detached' });
+        }
+        await tab(3).click();
+      }
+    }
+  } finally {
+    await page.evaluate(() => {
+      window.restoreOwnedRead();
+      delete window.restoreOwnedRead;
+      delete window.finishOwnedRead;
+    });
+  }
+
+  await tab(2).click();
+  await page.locator('#comment').fill('Keep this unsaved edit');
+  await page.locator('#comment').blur();
+  const source = await snapshot();
+  const unexpectedDownloads = [];
+  const onDownload = (download) => unexpectedDownloads.push(download.suggestedFilename());
+  page.on('download', onDownload);
+  try {
+    for (const kind of ['sgf', 'backup']) {
+      await startReplacement(kind, 'queued-approval');
+      await page.locator('#unsaved').waitFor({ state: 'visible' });
+      // A native close is queued. Switch before the approval handler sees it.
+      await page.evaluate(async (kind) => {
+        const approval = document.querySelector('#unsaved');
+        const closed = new Promise((resolve) =>
+          approval.addEventListener('close', resolve, { once: true }),
+        );
+        approval.close('export');
+        if (kind === 'backup') document.querySelector('#drafts-dialog').close();
+        document.querySelector('#board-tab-3').click();
+        await closed;
+        await new Promise(requestAnimationFrame);
+      }, kind);
+      verify(
+        (await tab(3).getAttribute('aria-selected')) === 'true',
+        'Queued approval blocked the tab switch',
+      );
+      await sameTab(destination, `Queued ${kind} approval changed or saved the destination`);
+      await tab(2).click();
+      await sameTab(source, `Queued ${kind} approval changed or saved the original tab`);
+    }
+    await page.locator('#new').click();
+    const closeId = Number(
+      (await page.locator('[role="tab"][aria-selected="true"]').getAttribute('id'))
+        .split('-')
+        .at(-1),
+    );
+    await page.locator('#comment').fill('Discard only on close');
+    await page.locator('#comment').blur();
+    await startReplacement('sgf', 'approval-before-close');
+    await page.locator('#unsaved').waitFor({ state: 'visible' });
+    await page.evaluate(async (id) => {
+      const approval = document.querySelector('#unsaved');
+      const closed = new Promise((resolve) =>
+        approval.addEventListener('close', resolve, { once: true }),
+      );
+      approval.close('export');
+      document.querySelector(`[data-close-board="${id}"]`).click();
+      await closed;
+    }, closeId);
+    await page.locator('#unsaved button[value="discard"]').click();
+    await tab(closeId).waitFor({ state: 'detached' });
+    await tab(3).click();
+    await sameTab(destination, 'Closing the source during approval changed the destination');
+  } finally {
+    page.off('download', onDownload);
+  }
+  verify(unexpectedDownloads.length === 0, 'A stale approval exported a tab');
   verify(errors.length === 0, errors.join('; '));
   return 'banora-workspace-complete';
 };

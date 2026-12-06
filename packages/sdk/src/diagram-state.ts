@@ -8,7 +8,11 @@ import { numberNode } from './record-numbers.js';
 export type DiagramSource = BoardSnapshot | Position | ControllerState;
 
 /** Own a bounded snapshot; walk only the selected record path when numbers are requested. */
-export function diagramSnapshot(source: DiagramSource, moveNumbers: boolean): BoardSnapshotValue {
+export function diagramSnapshot(
+  source: DiagramSource,
+  moveNumbers: boolean,
+  range?: readonly [number, number],
+): BoardSnapshotValue {
   if (!source || typeof source !== 'object')
     throw new TypeError('Diagram source must be a position, controller state or board snapshot');
   if (!('position' in source)) {
@@ -77,7 +81,10 @@ export function diagramSnapshot(source: DiagramSource, moveNumbers: boolean): Bo
   return createBoardSnapshot({
     ...snapshot,
     numbers: [...numbers]
-      .filter(([index]) => snapshot.stones[index] !== null)
+      .filter(
+        ([index, value]) =>
+          snapshot.stones[index] !== null && (!range || (value >= range[0] && value <= range[1])),
+      )
       .map(([index, value]) => ({
         point: { x: index % position.width, y: Math.floor(index / position.width) },
         value,

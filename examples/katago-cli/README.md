@@ -38,6 +38,27 @@ confirm exit rejects with a fixed diagnostic and releases the process reference;
 it does not claim a successful stop. Working files/caches stay under
 `.tmp/katago-example`. No network connection, automatic download or retry is made.
 
+## Run Studio with local KataGo
+
+```sh
+bun run studio:katago "/path/to/katago" "/path/to/model.txt.gz"
+```
+
+Open the printed local URL. In Studio, open **Search record**, select the
+positions to compare, expand **Batch analysis**, and click **Analyze selected
+positions**. The launcher selects the local engine mode. Studio sends queries
+and receives results automatically. Select **Manual JSON Lines** to use a
+separate host transport. This launcher uses the checked CPU configuration above.
+
+The launcher serves Studio on a dynamically selected `127.0.0.1` port and
+accepts one browser connection from the same origin. The engine starts when
+Studio submits its first query. A batch runs up to two positions concurrently,
+with up to 256 visits and a two-minute host deadline per position. Cancelling
+sends scoped termination commands. Closing Search or changing records drops
+that batch while the connection remains available for another run.
+**Disconnect engine**, closing the browser page, or Ctrl+C stops the engine.
+Working files stay under `.tmp/studio-katago`.
+
 ## Ownership and failure handling
 
 [process.ts](process.ts) is host code, not part of the published SDK API. The SDK

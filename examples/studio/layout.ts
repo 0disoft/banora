@@ -68,6 +68,7 @@ export function arrangeStudio(): void {
       element === workspace ||
       element === reservoir ||
       element.tagName === 'FOOTER' ||
+      element.id === 'import-progress' ||
       element.id === 'comparison-panel' ||
       element.id === 'scoring-host'
     )

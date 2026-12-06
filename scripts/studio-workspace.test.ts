@@ -204,6 +204,87 @@ test('disposal during a change notification stops remaining delivery without rea
 });
 
 describe('Studio multi-board sessions', () => {
+  test.each(['switch', 'switch back', 'close'] as const)(
+    'rejects a prepared import and checkpoint restore after %s',
+    (action) => {
+      const workspace = new StudioWorkspace();
+      const first = workspace.active;
+      const target = workspace.captureActiveTab();
+      const approved = first.controller.getState().record;
+      const prepared = first.controller.prepareImport('(;SZ[9]GN[Late import])');
+      expect(prepared.ok).toBe(true);
+      if (!prepared.ok) throw Error('Invalid test fixture');
+      const checkpoint = first.controller.createCheckpoint();
+      const second = workspace.add(13);
+      const before = second.controller.getState();
+      if (action === 'switch back') workspace.select(first.id);
+      if (action === 'close') expect(workspace.close(first.id)).toBe(true);
+
+      expect(
+        workspace.replaceRecord(target, approved, 'late.sgf', (source) =>
+          source.applyImport(prepared.preview, { discardChanges: true }),
+        ),
+      ).toEqual({ ok: false, reason: 'stale-preview' });
+      expect(
+        workspace.replaceRecord(target, approved, 'restored.sgf', (source) =>
+          source.loadCheckpoint(checkpoint, { discardChanges: true }),
+        ),
+      ).toEqual({ ok: false, reason: 'stale-preview' });
+      expect(second.controller.getState()).toBe(before);
+      expect(second.filename).toBe('board-2.sgf');
+      expect(first.filename).toBe('board-1.sgf');
+      if (action !== 'close') expect(first.controller.getState().record).toBe(approved);
+      workspace.dispose();
+    },
+  );
+  test('publishes the new filename with the new record before observers can switch tabs', () => {
+    const workspace = new StudioWorkspace();
+    const first = workspace.active;
+    const second = workspace.add(13);
+    workspace.select(first.id);
+    const target = workspace.captureActiveTab();
+    const approved = first.controller.getState().record;
+    const before = second.controller.getState();
+    const observations: { name: string; width: number }[] = [];
+    workspace.subscribe(() => {
+      if (workspace.active.filename !== 'opened.sgf') return;
+      observations.push({
+        name: workspace.active.filename,
+        width: workspace.getState().position.width,
+      });
+      workspace.select(second.id);
+    });
+    expect(
+      workspace.replaceRecord(target, approved, 'invalid.sgf', (source) =>
+        source.loadCheckpoint({}),
+      ).ok,
+    ).toBe(false);
+    expect(first.filename).toBe('board-1.sgf');
+    expect(
+      workspace.replaceRecord(target, approved, 'opened.sgf', (source) =>
+        source.loadSgf('(;SZ[9])'),
+      ).ok,
+    ).toBe(true);
+    expect(observations).toEqual([{ name: 'opened.sgf', width: 9 }]);
+    expect(workspace.active).toBe(second);
+    expect(second.controller.getState()).toBe(before);
+    expect(second.filename).toBe('board-2.sgf');
+    workspace.dispose();
+  });
+  test('refuses replacement when the approved record changes within the same tab', () => {
+    const workspace = new StudioWorkspace();
+    const target = workspace.captureActiveTab();
+    const { controller } = target.board;
+    const approved = controller.getState().record;
+    controller.setComment('edited during approval');
+    expect(workspace.isCurrentTab(target)).toBe(true);
+    expect(
+      workspace.replaceRecord(target, approved, 'late.sgf', (source) => source.loadSgf('(;SZ[9])')),
+    ).toEqual({ ok: false, reason: 'stale-preview' });
+    expect(controller.getState().node.properties.C).toEqual(['edited during approval']);
+    expect(target.board.filename).toBe('board-1.sgf');
+    workspace.dispose();
+  });
   test('closing the initial and later tabs preserves the facade and detached snapshots', () => {
     const workspace = new StudioWorkspace();
     const controller = workspace.controller;

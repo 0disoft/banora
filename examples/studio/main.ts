@@ -50,6 +50,7 @@ import { arrangeStudio } from './layout.js';
 import { applyStudioIcons } from './icons.js';
 import { createStudioTextures } from './skin.js';
 import { StudioWorkspace } from './workspace.js';
+import type { StudioBoard, StudioTabTarget } from './workspace.js';
 import { mountWorkspaceTabs } from './workspace-tabs.js';
 import { mountPlacementSound } from './placement-sound.js';
 import { mountBoardSizing } from './board-sizing.js';
@@ -115,7 +116,11 @@ const file = find<HTMLInputElement>('file');
 const games = find<HTMLSelectElement>('games');
 let opening = false;
 let disposed = false;
-let fileReadSequence = 0;
+let cancelApproval: (() => void) | undefined;
+let fileImport: AbortController | undefined;
+let fileOpen: Promise<boolean> | undefined;
+const BACKGROUND_IMPORT_BYTES = 128 * 1024;
+const importProgress = find('import-progress');
 const variationTree = createVariationTree(find('tree'), find('tree-note'), (id) =>
   report(controller.goTo(id), 'navigate'),
 );
@@ -304,9 +309,9 @@ const renderState = (state: ControllerState) => {
 };
 const unsubscribe = controller.subscribe(renderState);
 
-function exportRecord(): boolean {
+function exportRecord({ controller: source, filename }: StudioBoard): boolean {
   const complete = diagnostics.begin('export');
-  const ticket = controller.prepareExport();
+  const ticket = source.prepareExport();
   let url: string | undefined;
   try {
     url = URL.createObjectURL(
@@ -314,18 +319,18 @@ function exportRecord(): boolean {
     );
     const link = document.createElement('a');
     link.href = url;
-    link.download = workspace.active.filename;
+    link.download = filename;
     // A second modal (recovery) may remain open after replacement approval.
     // Keep the download action inside the active modal's non-inert subtree.
     (document.querySelector<HTMLDialogElement>('dialog:modal') ?? document.body).append(link);
     link.click();
     link.remove();
-    report(controller.acknowledgeExport(ticket.id), 'export', false);
+    report(source.acknowledgeExport(ticket.id), 'export', false);
     showStatus('SGF download started.');
     complete({ status: 'success' });
     return true;
   } catch {
-    controller.cancelExport(ticket.id);
+    source.cancelExport(ticket.id);
     complete({ status: 'failure', failure: describeDiagnosticFailure('io', 'write') });
     showStatus(() => formatUiFailure('io-write', { locale: getUiLocale() }));
     return false;
@@ -333,19 +338,38 @@ function exportRecord(): boolean {
     if (url) setTimeout(() => URL.revokeObjectURL(url!), 30_000);
   }
 }
-async function mayReplace(signal?: AbortSignal): Promise<SgfRecord | null> {
-  if (signal?.aborted || dialog.open) return null;
-  if (!controller.getState().dirty) return controller.getState().record;
+async function mayReplace(
+  target: StudioTabTarget,
+  signal?: AbortSignal,
+): Promise<SgfRecord | null> {
+  if (signal?.aborted || dialog.open || !workspace.isCurrentTab(target)) return null;
+  cancelApproval?.();
+  const source = target.board.controller;
+  const { record, dirty } = source.getState();
+  if (!dirty) return record;
+  const current = () => workspace.isCurrentTab(target) && source.getState().record === record;
   const invokingControl = document.activeElement as HTMLElement | null;
   return new Promise((resolve) => {
     dialog.returnValue = 'cancel';
-    const cancel = () => {
+    const cleanup = () => {
       dialog.removeEventListener('close', closed);
+      signal?.removeEventListener('abort', cancel);
+      cancelApproval = undefined;
+    };
+    const cancel = () => {
+      cleanup();
       if (dialog.open) dialog.close('cancel');
       resolve(null);
     };
     const closed = () => {
-      signal?.removeEventListener('abort', cancel);
+      if (dialog.open) return;
+      cleanup();
+      if (!current()) {
+        if (workspace.isCurrentTab(target))
+          showStatus('Record changed during approval. Open it again.');
+        resolve(null);
+        return;
+      }
       const focused = document.activeElement;
       // Native close is queued: a user may already have focused their next control.
       if (
@@ -372,11 +396,16 @@ async function mayReplace(signal?: AbortSignal): Promise<SgfRecord | null> {
           });
       });
       const allowed =
-        dialog.returnValue === 'discard' ||
-        (dialog.returnValue === 'export' && exportRecord() && !controller.getState().dirty);
-      resolve(allowed ? controller.getState().record : null);
+        current() &&
+        (dialog.returnValue === 'discard' ||
+          (dialog.returnValue === 'export' &&
+            exportRecord(target.board) &&
+            current() &&
+            !source.getState().dirty));
+      resolve(allowed ? record : null);
     };
-    dialog.addEventListener('close', closed, { once: true });
+    cancelApproval = cancel;
+    dialog.addEventListener('close', closed);
     signal?.addEventListener('abort', cancel, { once: true });
     dialog.showModal();
   });
@@ -384,19 +413,31 @@ async function mayReplace(signal?: AbortSignal): Promise<SgfRecord | null> {
 async function openRecord(
   input: string | Uint8Array,
   name: string,
-  locator?: RecordLocator,
-  signal?: AbortSignal,
-  fileCompletion?: ReturnType<StudioDiagnostics['begin']>,
+  options: {
+    locator?: RecordLocator;
+    signal?: AbortSignal;
+    target?: StudioTabTarget;
+    fileCompletion?: ReturnType<StudioDiagnostics['begin']>;
+    background?: boolean;
+  } = {},
 ): Promise<boolean> {
+  const { locator, signal, fileCompletion } = options;
   if (opening || disposed || signal?.aborted) {
     fileCompletion?.({ status: 'cancelled' });
     return false;
   }
+  const target = options.target ?? workspace.captureActiveTab();
   const complete = fileCompletion ?? diagnostics.begin('import');
   let finished = false;
   opening = true;
   try {
-    const prepared = controller.prepareImport(input, { locator });
+    if (!workspace.isCurrentTab(target)) return false;
+    const source = target.board.controller;
+    const prepared =
+      options.background && typeof input !== 'string'
+        ? await source.prepareImportAsync(input, { locator, signal })
+        : source.prepareImport(input, { locator });
+    if (signal?.aborted || !workspace.isCurrentTab(target)) return false;
     if (!prepared.ok) {
       complete({
         status: 'failure',
@@ -411,34 +452,32 @@ async function openRecord(
       );
       return false;
     }
-    const approved = await mayReplace(signal);
-    if (!approved || disposed || signal?.aborted) return false;
-    if (controller.getState().record !== approved) {
-      complete({
-        status: 'failure',
-        failure: describeDiagnosticFailure('controller', 'stale-preview'),
-      });
-      finished = true;
-      showStatus('Record changed during approval. Open it again.');
-      return false;
-    }
-    const previousName = workspace.active.filename;
-    workspace.rename(safeDraftFilename(name));
-    const result = controller.applyImport(prepared.preview, { discardChanges: true });
+    const approved = await mayReplace(target, signal);
+    if (!approved || signal?.aborted || !workspace.isCurrentTab(target)) return false;
+    const result = workspace.replaceRecord(target, approved, safeDraftFilename(name), (source) =>
+      source.applyImport(prepared.preview, { discardChanges: true }),
+    );
     if (!result.ok) {
       complete({
         status: 'failure',
         failure: describeDiagnosticFailure('controller', result.reason),
       });
       finished = true;
-      workspace.rename(previousName);
       report(result, 'import', false);
       return false;
     }
-    showStatus(`Opened ${workspace.active.filename}.`);
+    if (!disposed && workspace.active === target.board)
+      showStatus(`Opened ${target.board.filename}.`);
     complete({ status: 'success' });
     finished = true;
     return true;
+  } catch (error) {
+    if (signal?.aborted || !workspace.isCurrentTab(target)) return false;
+    if (!fileCompletion) throw error;
+    complete({ status: 'failure', failure: describeDiagnosticFailure('io', 'read') });
+    finished = true;
+    showStatus(() => formatUiFailure('io-read', { locale: getUiLocale() }));
+    return false;
   } finally {
     if (!finished) complete({ status: 'cancelled' });
     opening = false;
@@ -447,24 +486,43 @@ async function openRecord(
 async function openFile(selected?: File): Promise<void> {
   if (!selected || disposed) return;
   const complete = diagnostics.begin('import');
-  const sequence = ++fileReadSequence;
-  const generation = controller.getState().recordGeneration;
-  const current = () =>
-    !disposed &&
-    sequence === fileReadSequence &&
-    generation === controller.getState().recordGeneration;
+  fileImport?.abort();
+  const target = workspace.captureActiveTab();
   if (selected.size > 5 * 1024 * 1024) {
     complete({ status: 'failure', failure: describeDiagnosticFailure('sgf', 'limit') });
     showStatus('SGF file exceeds the 5 MiB input limit.');
     return;
   }
+  const request = new AbortController();
+  fileImport = request;
+  const original = target.board.controller.getState().record;
+  const unsubscribe = target.board.controller.subscribe((state) => {
+    if (state.record !== original) request.abort();
+  });
+  const current = () => !request.signal.aborted && workspace.isCurrentTab(target);
+  const background = selected.size >= BACKGROUND_IMPORT_BYTES && typeof Worker !== 'undefined';
+  importProgress.hidden = !background;
   try {
     const bytes = new Uint8Array(await selected.arrayBuffer());
+    // A new selection cancels the previous worker and waits for its approval
+    // lease to clear before preparing the new file.
+    await fileOpen?.catch(() => false);
     if (!current()) {
       complete({ status: 'cancelled' });
       return;
     }
-    await openRecord(bytes, selected.name, undefined, undefined, complete);
+    const operation = openRecord(bytes, selected.name, {
+      target,
+      signal: request.signal,
+      background,
+      fileCompletion: complete,
+    });
+    fileOpen = operation;
+    try {
+      await operation;
+    } finally {
+      if (fileOpen === operation) fileOpen = undefined;
+    }
   } catch {
     complete(
       current()
@@ -472,6 +530,12 @@ async function openFile(selected?: File): Promise<void> {
         : { status: 'cancelled' },
     );
     if (current()) showStatus(() => formatUiFailure('io-read', { locale: getUiLocale() }));
+  } finally {
+    unsubscribe();
+    if (fileImport === request) {
+      fileImport = undefined;
+      importProgress.hidden = true;
+    }
   }
 }
 /** Only recovery controls supply prevalidated, independently owned checkpoint data. */
@@ -479,37 +543,28 @@ async function openCheckpoint(
   input: RecordCheckpoint,
   name: string,
   signal: AbortSignal,
+  target: StudioTabTarget,
 ): Promise<boolean> {
-  if (opening || disposed || signal.aborted) return false;
+  if (opening || disposed || signal.aborted || !workspace.isCurrentTab(target)) return false;
   const complete = diagnostics.begin('restore');
   let finished = false;
   opening = true;
   try {
-    const approved = await mayReplace(signal);
-    if (!approved || disposed || signal.aborted) return false;
-    if (controller.getState().record !== approved) {
-      complete({
-        status: 'failure',
-        failure: describeDiagnosticFailure('controller', 'stale-preview'),
-      });
-      finished = true;
-      showStatus('Record changed during approval. Open it again.');
-      return false;
-    }
-    const previousName = workspace.active.filename;
-    workspace.rename(safeDraftFilename(name));
-    const result = controller.loadCheckpoint(input, { discardChanges: true });
+    const approved = await mayReplace(target, signal);
+    if (!approved || signal.aborted || !workspace.isCurrentTab(target)) return false;
+    const result = workspace.replaceRecord(target, approved, safeDraftFilename(name), (source) =>
+      source.loadCheckpoint(input, { discardChanges: true }),
+    );
     if (!result.ok) {
       complete({
         status: 'failure',
         failure: describeDiagnosticFailure('controller', result.reason),
       });
       finished = true;
-      workspace.rename(previousName);
       report(result, 'restore', false);
       return false;
     }
-    showStatus('Draft restored.');
+    if (!disposed && workspace.active === target.board) showStatus('Draft restored.');
     complete({ status: 'success' });
     finished = true;
     return true;
@@ -519,6 +574,11 @@ async function openCheckpoint(
   }
 }
 find('open').addEventListener('click', () => file.click());
+find('import-cancel').addEventListener('click', () => {
+  fileImport?.abort();
+  importProgress.hidden = true;
+  showStatus('Opening cancelled. Current record retained.');
+});
 file.addEventListener('change', () => {
   void openFile(file.files?.[0]);
   file.value = '';
@@ -527,18 +587,25 @@ find('sample').addEventListener('click', () => {
   void openRecord(sample, 'opening-study.sgf');
 });
 const disposeWorkspaceTabs = mountWorkspaceTabs(workspace, {
-  canAct: () => !disposed && !opening && !document.querySelector('dialog:modal'),
+  canAct: () => !disposed && !document.querySelector('dialog:modal'),
   close: async (id) => {
     workspace.select(id);
-    const target = workspace.active;
-    const approved = await mayReplace();
-    if (!approved || disposed || workspace.active !== target) return false;
+    const target = workspace.captureActiveTab();
+    const approved = await mayReplace(target);
+    if (
+      !approved ||
+      !workspace.isCurrentTab(target) ||
+      target.board.controller.getState().record !== approved
+    )
+      return false;
     return workspace.close(id, true);
   },
 });
 const disposeBoardSizing = mountBoardSizing(find('board'), boardSize);
 const disposeWorkspaceSwitch = workspace.beforeSwitch(() => {
-  fileReadSequence++;
+  fileImport?.abort();
+  importProgress.hidden = true;
+  cancelApproval?.();
   connectionStart = undefined;
   playbackControls.playback.pause();
   comparison?.dispose();
@@ -546,7 +613,7 @@ const disposeWorkspaceSwitch = workspace.beforeSwitch(() => {
   find('comparison-panel').hidden = true;
   statusNotice.clear();
 });
-find('export').addEventListener('click', exportRecord);
+find('export').addEventListener('click', () => exportRecord(workspace.active));
 find('previous').addEventListener('click', () => report(controller.previous(), 'navigate'));
 find('next').addEventListener('click', () => report(controller.next(), 'navigate'));
 find('first').addEventListener('click', () =>
@@ -764,10 +831,12 @@ window.addEventListener('beforeunload', (event) => {
   }
 });
 window.addEventListener('pagehide', (event) => {
-  fileReadSequence++;
+  fileImport?.abort();
+  importProgress.hidden = true;
   playbackControls.playback.pause();
   if (!event.persisted) {
     disposed = true;
+    cancelApproval?.();
     placementSound.dispose();
     disposeFullscreen();
     statusNotice.dispose();
@@ -833,8 +902,7 @@ const disposeSharing = mountSharing(find('sharing-host'), controller, {
     openRecord(
       shared.sgf,
       shared.kind === 'position' ? 'shared-position.sgf' : 'shared-record.sgf',
-      shared.locator,
-      signal,
+      { locator: shared.locator, signal },
     ),
 });
 const disposeScoring = mountScoringControls(find('scoring-host'), controller, {
@@ -859,7 +927,12 @@ const disposePreferences = mountPreferenceControls(find('preferences-host'), pre
   playbackControls.playback.setInterval(preferences.get('playbackInterval'));
   playbackControls.playback.pause();
 });
-const disposeSearch = mountSearchControls(find('search-host'), controller, diagnostics);
+const disposeSearch = mountSearchControls(
+  find('search-host'),
+  controller,
+  diagnostics,
+  () => workspace.active.filename,
+);
 const disposeGameInfo = mountGameInfoControls(document.querySelector('.metadata')!, controller);
 const disposePuzzleAuthor = mountPuzzleAuthorControls(
   document.querySelector('.control-reservoir')!,

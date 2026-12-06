@@ -1,5 +1,12 @@
 import type { ControllerState } from './controller.js';
-import { createSgfNode, parseSgf, pointToSgf, recordNodeAt, serializeSgf } from './sgf.js';
+import {
+  createSgfNode,
+  parseSgf,
+  pointToSgf,
+  recordLocatorFor,
+  recordNodeAt,
+  serializeSgf,
+} from './sgf.js';
 import type { RecordLocator, SgfRecord } from './sgf.js';
 
 export type ShareKind = 'record' | 'node' | 'position';
@@ -71,16 +78,9 @@ function urlFor(text: string): URL {
   return url;
 }
 function locatorFor(state: ControllerState): RecordLocator | null {
-  let node = state.record.games[state.gameIndex];
-  if (!node || state.path[0] !== node.id || state.path.at(-1) !== state.node.id) return null;
-  const path: number[] = [];
-  for (const id of state.path.slice(1)) {
-    const index: number = node.children.findIndex((child) => child.id === id);
-    if (index < 0) return null;
-    path.push(index);
-    node = node.children[index]!;
-  }
-  return Object.freeze({ gameIndex: state.gameIndex, path: Object.freeze(path) });
+  return state.path.at(-1) === state.node.id
+    ? recordLocatorFor(state.record, state.gameIndex, state.path)
+    : null;
 }
 function positionRecord(state: ControllerState, comment: boolean): SgfRecord {
   const { width, height, board, toPlay, moveNumber } = state.position;

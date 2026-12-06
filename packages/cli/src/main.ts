@@ -6,6 +6,7 @@ import metadata from '../package.json';
 import { diagnose, diagnosticError } from './diagnostics.js';
 import { getRecipe, listRecipes } from './recipes.js';
 import { renderDiagramCommand } from './diagram.js';
+import { renderDiagramBookCommand } from './diagram-book.js';
 import { saveResponse, stringifyResponse } from './json-response.js';
 
 const commands = {
@@ -19,6 +20,7 @@ const commands = {
   create: ['size', 'operations', 'output', 'force', 'profile'],
   snapshot: ['input', 'output', 'force'],
   diagram: ['input', 'state', 'game', 'path', 'options', 'output', 'force'],
+  'diagram-book': ['input', 'request', 'puzzle', 'output', 'force'],
 } as const;
 const help = {
   schemaVersion: 'banora.cli/v1',
@@ -28,12 +30,14 @@ const help = {
     flags: flags.map((flag) => `--${flag}`),
   })),
   usage:
-    'banora schema | recipe [--name NAME] | run --request FILE | diagnose --request FILE | inspect --input SGF | search --input SGF --query TEXT | edit --input SGF --operations JSON | create --size N | snapshot --input JSON | diagram --input SGF [--output SVG]',
+    'banora schema | recipe [--name NAME] | run --request FILE | diagnose --request FILE | inspect --input SGF | search --input SGF --query TEXT | edit --input SGF --operations JSON | create --size N | snapshot --input JSON | diagram --input SGF [--output SVG] | diagram-book --input SGF --request JSON [--output JSON]',
   stdin: 'Use - instead of a filename. run and diagnose default to stdin.',
   output:
     'One JSON response on stdout. --output saves successful SGF, normalized snapshot JSON or SVG; existing files require --force. Inputs are never overwritten.',
   diagram:
     'Use exactly one of --input SGF or --state JSON. SGF defaults to the selected game mainline end; --game is zero-based, --path accepts root or comma-separated child indices. --options reads DiagramSvgOptions JSON. Without --output, JSON contains svg; with --output, JSON contains the saved path instead.',
+  diagramBook:
+    'Read an SGF and ordered DiagramBookOptions JSON. --puzzle adds an authored v1 puzzle. Results contain a manifest and named SVG/puzzle files in JSON. --output saves the book atomically.',
   coordinates: 'Zero-based x,y from top left. Discover operation fields with banora schema.',
   diagnostics:
     'diagnose executes a request once on isolated state and returns banora.cli-diagnostics/v1 without authored data. --output saves this report even on SDK failure; no SGF is saved.',
@@ -101,6 +105,14 @@ async function main(): Promise<string> {
       return saveResponse(flags.output, svg, result, inputPaths, flags.force === true);
     }
     return stringifyResponse({ ...result, svg });
+  }
+  if (command === 'diagram-book') {
+    const book = await renderDiagramBookCommand(flags, read);
+    const result = { schemaVersion: 'banora.cli/v1', ok: true, kind: 'diagram-book' };
+    const content = stringifyResponse({ ...result, book });
+    return typeof flags.output === 'string'
+      ? saveResponse(flags.output, content + '\n', result, inputPaths, flags.force === true)
+      : content;
   }
   if (command === 'diagnose') {
     let bytes: Buffer;

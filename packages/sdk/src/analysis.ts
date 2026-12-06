@@ -20,6 +20,8 @@ import {
 import { normalizeAnalysisResult } from './analysis-result.js';
 import { AnalysisToken } from './analysis-cancellation.js';
 import { analysisRequestLimits } from './analysis-request.js';
+import { providerFailure, providerSnapshot, settingsSnapshot } from './analysis-provider.js';
+export * from './analysis-batch.js';
 export type * from './analysis-types.js';
 export { AnalysisError, createAnalysisContext, sameAnalysisContext, normalizeAnalysisResult };
 interface PendingAnalysis {
@@ -29,21 +31,6 @@ interface PendingAnalysis {
   resolve: (result: AnalysisCompletion) => void;
 }
 let sessions = 0;
-function providerSnapshot(provider: AnalysisProvider): AnalysisProvider {
-  if (
-    !provider ||
-    typeof provider.id !== 'string' ||
-    !/^[A-Za-z0-9_-]{1,64}$/.test(provider.id) ||
-    typeof provider.analyze !== 'function'
-  )
-    throw TypeError('An analysis provider requires an ASCII ID and analyze method');
-  return Object.freeze({ id: provider.id, analyze: provider.analyze.bind(provider) });
-}
-const settingsSnapshot = (settings: AnalysisSettings): AnalysisSettings =>
-  Object.freeze({
-    ...settings,
-    ...(settings?.scoring === undefined ? {} : { scoring: Object.freeze({ ...settings.scoring }) }),
-  });
 
 /** Explicit-only external analysis over a borrowed record controller. */
 export class AnalysisSession {
@@ -323,15 +310,7 @@ export class AnalysisSession {
     if (this.#disposed || this.#pending !== pending) return;
     this.#sync();
     if (this.#pending !== pending) return;
-    this.#finish(
-      pending,
-      error instanceof AnalysisError
-        ? Object.freeze({
-            ...analysisFailure(error.reason, error.message),
-            messageSource: 'provider' as const,
-          })
-        : analysisFailure('provider', 'Analysis provider failed.'),
-    );
+    this.#finish(pending, providerFailure(error));
   }
   #finish(pending: PendingAnalysis, result: AnalysisCompletion): void {
     if (this.#pending !== pending) return;

@@ -1,9 +1,9 @@
 # Banora SDK
 
-Initial 0.1 Go SDK. Install with `npm install @0disoft/banora` on Node 24.x.
+Go SDK for Node 24.x and the browser. Install with `npm install @0disoft/banora`.
 Core, SGF, controller, SVG board and viewer are available through the root export
 and their respective subpaths. See the repository documentation
-for the executed compatibility matrix. Compatible 0.1 updates preserve the public
+for the executed compatibility matrix. Compatible patch updates preserve the public
 contract; breaking pre-1.0 changes require a new minor and migration notes. No third-party runtime
 dependencies or external assets are included.
 
@@ -45,6 +45,35 @@ host-owned `RecordController` and dispose that controller separately. See the
 [SDK guide](https://github.com/0disoft/banora/blob/main/docs/sdk/README.md),
 [standalone editor](https://github.com/0disoft/banora/blob/main/examples/standalone/README.md)
 and [live Studio](https://0disoft.github.io/banora/studio/).
+
+### Upgrading to 0.4.0
+
+Update the SDK and any installed Banora CLI, React, Vue or Svelte package
+together. The 0.4 CLI and adapters declare `@0disoft/banora >=0.4.0 <0.5.0`.
+Existing SGF, checkpoint v1, authored puzzle v1 and share files need no conversion.
+The selective `@0disoft/banora/diagram-book` entrypoint exports printable SVG
+pages. `@0disoft/banora/analysis` also exports `AnalysisBatchSession` for
+comparing selected positions through an existing provider.
+
+### Upgrading to 0.3.0
+
+Upgrade the SDK and any installed Banora CLI or adapters in the same install.
+The 0.3 CLI and adapters declare `@0disoft/banora >=0.3.0 <0.4.0`. Existing
+0.2 consumer imports, CLI requests and saved files work with the 0.3 family.
+An SDK-only consumer only needs the SDK.
+
+To try the full candidate family, install the five local tarballs together
+from your consumer project. Omit tarballs for optional packages you do not use.
+
+```sh
+npm install --strict-peer-deps ./sdk.tgz ./cli.tgz ./react.tgz ./vue.tgz ./svelte.tgz
+```
+
+### Upgrading from 0.1.3
+
+The 0.2.0 candidate preserved the 0.1.3 public imports, CLI commands and JSON
+v1 requests, and read its SGF, checkpoints, sharing links and puzzles. The 0.2
+CLI and adapters declared `@0disoft/banora >=0.2.0 <0.3.0`.
 
 ## Capabilities
 

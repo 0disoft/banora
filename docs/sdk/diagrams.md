@@ -73,12 +73,10 @@ is checked after each chunk before retaining the primitive. This preserves the
 exact 8 MiB boundary without allocating a fresh encoded byte array per shape.
 The buffer and encoder are not retained after the synchronous call.
 
-This API exports one selected position. It does not split move ranges into pages,
-reset numbering, generate replay/capture footnotes, rasterize PNG, or derive
-authored puzzle semantics. Those operations remain host workflows. Mounted
-browser `exportSvg`/`exportPng` methods retain their existing texture, inherited
-color and cancellation behavior; they share the static painter and export
-dimension policy with the headless API.
+`renderDiagramSvg` exports one selected position. Mounted browser
+`exportSvg` and `exportPng` retain their existing texture, inherited color
+and cancellation behavior. Both share the static painter and export dimension
+policy with the headless API.
 
 This addition is implemented locally; registry publication is a separate action.
 
@@ -126,3 +124,41 @@ disposed on success or failure. The new command requires the matching SDK build
 with the `diagram` entrypoint; older SDK peers retain existing CLI commands and
 receive an explicit capability error for `diagram`. No package version or
 published-registry capability is implied by this local addition.
+
+## Diagram books
+
+```ts
+import { createDiagramBook } from '@0disoft/banora/diagram-book';
+
+const book = createDiagramBook(controller, {
+  title: 'Corner variations',
+  perPage: 2,
+  positions: [
+    { target: { gameIndex: 0, path: [0, 0] }, caption: 'Main line', moveRange: [1, 20] },
+    { target: { gameIndex: 0, path: [0, 1] }, caption: 'Alternative' },
+  ],
+});
+```
+
+The caller supplies exact record locators. The book preserves their order and
+returns named A4 SVG files, named puzzle files and a `banora.diagram-book/v1`
+manifest. A move range controls visible move numbers while keeping the full
+position, original numbering and annotations. `puzzles` accepts complete UTF-8
+`banora.puzzle/v1` JSON texts and preserves the original text after validation.
+Save files and the manifest side by side to keep names resolvable.
+
+Each book accepts up to 32 distinct positions, 100,000 total path steps and six
+diagrams per page. Attach up to eight puzzle files totaling 1 MiB. The raw SVG,
+puzzle and serialized manifest content together are capped at 8 MiB. Creating
+pages leaves the current position, SGF and Undo history intact.
+
+```sh
+banora diagram-book --input collection.sgf --request teaching.json --puzzle authored.json --output lesson.json
+```
+
+Pass a JSON object with the same fields as the SDK options in `--request`.
+The CLI outputs a single JSON response containing `book.manifest`, `book.pages`
+and `book.puzzles`. When `--output` is set the command saves that response
+atomically and reports the output path. Use `--force` to replace an existing
+output. Input files remain protected. Studio Search offers separate downloads
+for the manifest and each file.

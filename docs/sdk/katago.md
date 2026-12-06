@@ -41,6 +41,11 @@ messages; never engine stderr logs. SDK `sendLine` strings contain no newline.
 `AnalysisActionResult` for host diagnostics and resolves/rejects the matching
 provider promise. No response stream is publicly exposed by this final-only adapter.
 
+The [local Studio launcher](../../examples/katago-cli/README.md#run-studio-with-local-katago)
+demonstrates this ownership boundary with a same-origin loopback WebSocket and
+the bundled CPU analysis configuration. Studio uses the existing provider for
+each selected position while the launcher manages the executable and connection.
+
 `new KataGoProvider(transport,{perspective,id?,maxBoardSize?,maxPending?})` snapshots
 the bound writer/configuration. Perspective is required: `black`, `white` or
 `to-play`, matching actual `reportAnalysisWinratesAs`. The SDK cannot discover a

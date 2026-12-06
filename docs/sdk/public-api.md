@@ -328,6 +328,9 @@ The selective headless `@0disoft/banora/analysis` entrypoint provides explicit e
 requests, exact context matching, validated Black-perspective metrics and advisory
 cancellation that rejects stale work. See the [analysis API contract](analysis.md)
 for settings, provider DTOs, limits, errors and lifecycle.
+`AnalysisBatchSession` uses the same provider to analyze an ordered selection
+and keeps each result with its original position. See
+[selected-position analysis](analysis.md#selected-position-analysis).
 The selective headless `@0disoft/banora/katago` entrypoint supplies host-owned JSON-line
 integration; see [KataGo integration](katago.md) for transport and supported contexts.
 `@0disoft/banora/analysis-view` supplies an isolated interactive display; see the
@@ -431,6 +434,17 @@ replacement invalidates prepared imports. The controller retains previews weakly
 dropping an unused preview releases it without cancellation. `loadSgf` uses the
 same prepare/apply path. `ImportPreparation` and `RecordImportPreview` are exported
 from root/controller. These objects contain authored data, unsuitable for logs.
+
+`prepareImportAsync(bytes, {locator?, signal?})` returns the same controller-owned
+preview or structured validation failure. It uses the same decoder and limits in
+a browser module worker and leaves the caller's `Uint8Array` intact. The browser
+bundler or host must serve the matching worker asset and permit same-origin workers.
+Server-side, worker-less and classic-script consumers use synchronous preparation
+behind the promise. Cancellation or disposal rejects with the signal's reason.
+A record replacement during preparation invalidates the result with `stale-preview`.
+Worker loading or runtime failures reject. Apply the preview through `applyImport`
+after the host's normal replacement approval.
+
 `createCheckpoint()` returns portable working/baseline SGF, selection and rules
 without marking an export complete. `loadCheckpoint(unknown, {discardChanges?})`
 validates before replacing; success starts a new generation/session with the exact
@@ -454,6 +468,14 @@ page sizes 1–100 (default 50) and offsets 0–50,000. Invalid options throw Ty
 Visits over 50,000 nodes, scans over 8 Mi text units or output over 100,000 total
 locator steps throw RangeError without partial results; lower page size for deep
 records. Searching never navigates, serializes SGF or changes export state.
+
+`createRecordSearchSession(record, criteria)` uses the same query and traversal
+rules for repeated paging without another scan. `criteria` takes `query`,
+`properties`, `caseSensitive` and `gameIndex`. The frozen session exposes the
+exact `total` and `page({offset?, limit?})`, which returns the usual frozen result
+and enforces the same per-page locator bound. The session keeps up to 50,000
+match descriptors with shared paths, materializing locators only for a requested
+page. Request a new session when the immutable record or search criteria change.
 
 `previewComments(changes)` accepts at most 256 distinct `{nodeId, text,
 expectedText?}` changes and returns `{ok: true, preview}` or a command failure.
@@ -540,9 +562,11 @@ Malformed patches/fields return `invalid-edit`, bounds return `limit`, and a
 reentrant host object changing the record/selection during validation returns
 `stale-preview`. Data-only plain objects from other realms and null-prototype
 dictionaries are accepted; unknown fields and accessors are rejected. Disposed
-controllers retain their existing rejection behavior. The complete candidate still
-passes the controller's existing SGF limits/semantic validation before commit;
-checkpoint/export reuse that exact checked serialization. This API does not save
+controllers retain their existing rejection behavior. With a validated canonical
+export, the updated root and exact collection byte limit are checked before
+commit. Unverified exports and failed root checks use full candidate validation.
+A komi edit or Undo updates consumers of the recorded value, including Studio
+scoring and analysis sessions without an explicit komi override. This API does not save
 scoring results implicitly. Studio's localized game-information dialog consumes this
 API, submitting only changed fields as one Undo unit and revoking stale forms on
 record/game/tab/selection changes. Studio's scoring consumer separately opts in to
