@@ -43,8 +43,10 @@ async (page) => {
       const canvas = document.createElement('canvas');
       canvas.width = image.naturalWidth;
       canvas.height = image.naturalHeight;
-      canvas.getContext('2d').drawImage(image, 0, 0);
-      return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      // Use CPU readback. GPU readback can differ by one channel value even for identical SVG.
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, canvas.width, canvas.height).data;
     };
     const options = {
       width: 325,

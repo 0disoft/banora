@@ -13,6 +13,9 @@ The versioned gate also runs the 0.3.0 worker/import check on retained examples.
 The workspace smoke owns a separate browser context. It can leave authored
 tabs dirty and exercise the real exit guard without blocking the next scenario
 with a native confirmation dialog.
+The diagram parity check uses CPU-backed canvas readback. On Windows Chrome
+158, GPU readback changed edge channels by one even when rasterizing identical
+SVG twice. CPU readback preserves the per-channel equality assertion.
 
 ## Studio Local KataGo Connection
 
