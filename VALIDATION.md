@@ -10,6 +10,9 @@ late replies. The scenario checks that the bridge drops those replies, the
 restarted batch shows the correct per-game komi in selection order, and
 disconnect and board switching clear the connection or rows respectively.
 The versioned gate also runs the 0.3.0 worker/import check on retained examples.
+The workspace smoke owns a separate browser context. It can leave authored
+tabs dirty and exercise the real exit guard without blocking the next scenario
+with a native confirmation dialog.
 
 ## Studio Local KataGo Connection
 

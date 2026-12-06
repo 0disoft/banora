@@ -70,12 +70,19 @@ async function cli(...args: string[]): Promise<string> {
     throw new Error(`Browser command failed:\n${stdout}\n${stderr}`);
   return stdout;
 }
-async function scenario(file: string, expected: string, input?: string): Promise<void> {
+async function scenario(
+  file: string,
+  expected: string,
+  options?: Parameters<typeof scenarioExpression>[1],
+): Promise<void> {
   // File transport avoids Windows' command-line limit, including CRLF expansion.
   const script = resolve(output, `${session}-scenario.js`);
   await writeFile(
     script,
-    scenarioExpression(await readFile(resolve(root, `scripts/${file}-scenario.js`), 'utf8'), input),
+    scenarioExpression(
+      await readFile(resolve(root, `scripts/${file}-scenario.js`), 'utf8'),
+      options,
+    ),
   );
   const result = await cli('run-code', '--filename', script);
   requireScenarioResult(result, expected);
@@ -389,7 +396,7 @@ async function searchSmoke() {
       }),
   );
   try {
-    await scenario('studio-katago', 'banora-studio-katago-complete', launcher.url);
+    await scenario('studio-katago', 'banora-studio-katago-complete', { input: launcher.url });
   } finally {
     await launcher.stop();
   }
@@ -425,12 +432,16 @@ async function fullscreenSmoke(): Promise<void> {
   )
     throw Error('Fullscreen changed the exported SGF');
 }
+async function workspaceSmoke(): Promise<void> {
+  // Ownership assertions intentionally leave dirty tabs and native beforeunload enabled.
+  await scenario('workspace', 'banora-workspace-complete', { isolated: true });
+}
 async function desktopSmoke(address: string): Promise<void> {
   // Preserve each scenario and its artifact assertions; CDP input scopes stay in full smoke.
   const checks: readonly [string, () => Promise<void>][] = [
     ['puzzle-author', puzzleAuthorSmoke],
     ['game-info', () => scenario('game-info', 'banora-game-info-complete')],
-    ['workspace', () => scenario('workspace', 'banora-workspace-complete')],
+    ['workspace', workspaceSmoke],
     ['sound', () => scenario('sound', 'banora-sound-complete')],
     ['sizing', () => scenario('sizing', 'banora-sizing-complete')],
     ['fullscreen', fullscreenSmoke],
@@ -593,7 +604,7 @@ try {
       'Focused sound smoke passed: actual native audio, mute, replay, silent history/tabs/imports, locales and preferences.',
     );
   } else if (scope === '--workspace-only') {
-    await scenario('workspace', 'banora-workspace-complete');
+    await workspaceSmoke();
     const first = await readFile(resolve(output, 'workspace-first.sgf'), 'utf8');
     const second = await readFile(resolve(output, 'workspace-second.sgf'), 'utf8');
     if (
@@ -728,7 +739,7 @@ try {
     console.log('Focused comparison smoke passed.');
   } else {
     await scenario('game-info', 'banora-game-info-complete');
-    await scenario('workspace', 'banora-workspace-complete');
+    await workspaceSmoke();
     await scenario('sound', 'banora-sound-complete');
     await scenario('sizing', 'banora-sizing-complete');
     await scenario('accessibility', 'banora-accessibility-complete');
