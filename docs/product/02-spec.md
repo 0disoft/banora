@@ -411,6 +411,19 @@ receive the current board after workspace-change observers. The source's initial
 subscription only captures state: its unsubscribe handle is installed before
 publishing, so a switch from an observer cannot overwrite the new tab's handle
 or let an inactive controller change the active draft owner or generation.
+Studio ties pending SGF opens, restores, selected-position analysis and exports
+to the originating tab activation and record revision. Switching tabs invalidates
+that work, including when the user returns to the same tab. Closing the active tab
+uses the same boundary. Closing an inactive clean tab leaves the active tab's
+work running. A dirty tab is selected for its close approval. Navigation within
+an unchanged record keeps its task ownership.
+Record edits and replacements invalidate pending results. A newer replacement
+request cancels the previous one, including between SGF and draft recovery.
+Where browser APIs cannot cancel a file read or image encoding, Studio ignores
+the late result and its error. Only an owned completion may replace a record,
+publish analysis rows, start a download or update its status. A connected local
+KataGo session can still be reused across tabs after its previous queries are
+terminated.
 Below 1001px the rail reflows above the board to preserve usable board width.
 SVG and PNG export buttons stay visible together on one row in the workspace rail,
 below display sizing and above the tabs. Compact format labels retain localized

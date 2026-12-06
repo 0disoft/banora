@@ -1,5 +1,5 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
-async (page, studioControl) => {
+async (page, studioControl, validation) => {
   const origin = new URL(page.url()).origin,
     errors = [],
     requests = [];
@@ -330,6 +330,38 @@ async (page, studioControl) => {
         (await page.locator('.sharing-controls').count()) === 1 &&
           (await notes.inputValue()) === 'pending edit retained',
         `${name}: remount reopened initial hash or duplicated UI`,
+      );
+    }
+    if (studio && validation === 'tab-ownership') {
+      await page.locator('#new').click();
+      await page.locator('#board-tab-1').click();
+      await studioControl(page, '[data-share="input"]', 'share', () =>
+        selector('input').fill(path + fixtures.node),
+      );
+      const previousFeedback = await selector('status').textContent();
+      await studioControl(page, '[data-share="open"]', 'share', () => selector('open').click());
+      await guard.waitFor();
+      await page.evaluate(async () => {
+        const approval = document.querySelector('#unsaved');
+        const closed = new Promise((resolve) =>
+          approval.addEventListener('close', resolve, { once: true }),
+        );
+        approval.close('discard');
+        document.querySelector('#board-tab-2').click();
+        await closed;
+        await new Promise(requestAnimationFrame);
+      });
+      verify(
+        (await page.locator('#board-tab-2').getAttribute('aria-selected')) === 'true' &&
+          (await svg.getAttribute('data-board-width')) === '19' &&
+          (await notes.inputValue()) === '' &&
+          (await selector('status').textContent()) === previousFeedback,
+        'The previous shared SGF changed the destination or published a late notice',
+      );
+      await page.locator('#board-tab-1').click();
+      verify(
+        (await notes.inputValue()) === 'pending edit retained',
+        'Shared SGF changed its source',
       );
     }
     await page.screenshot({ path: `output/playwright/${name}-sharing.png`, fullPage: true });

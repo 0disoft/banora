@@ -231,7 +231,9 @@ async function analysisSmoke(): Promise<void> {
     throw Error('Analysis diagram lost PV stones or retained prediction/cursor overlays');
 }
 async function shareSmoke(): Promise<void> {
-  await scenario('share', 'banora-sharing-complete: studio react vue svelte');
+  await scenario('share', 'banora-sharing-complete: studio react vue svelte', {
+    input: supports('>=0.5.0') ? 'tab-ownership' : undefined,
+  });
   for (const name of ['studio', 'react', 'vue', 'svelte']) {
     const saved = await readFile(resolve(output, `${name}-share-before-open.sgf`), 'utf8');
     if (
@@ -435,6 +437,10 @@ async function fullscreenSmoke(): Promise<void> {
 async function workspaceSmoke(): Promise<void> {
   // Ownership assertions intentionally leave dirty tabs and native beforeunload enabled.
   await scenario('workspace', 'banora-workspace-complete', { isolated: true });
+  if (supports('>=0.5.0'))
+    await scenario('studio-export-ownership', 'banora-studio-export-ownership-complete', {
+      isolated: true,
+    });
 }
 async function desktopSmoke(address: string): Promise<void> {
   // Preserve each scenario and its artifact assertions; CDP input scopes stay in full smoke.

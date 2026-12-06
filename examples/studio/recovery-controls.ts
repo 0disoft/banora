@@ -7,7 +7,7 @@ import type { DraftEntry, StudioDraft } from './draft-store.js';
 import { localizeUi, setUiText, getUiLocale } from '../ui-language.js';
 import type { StudioDiagnostics } from './diagnostics.js';
 import { describeDiagnosticFailure } from '@0disoft/banora/diagnostics';
-import type { StudioTabTarget, StudioWorkspace } from './workspace.js';
+import type { StudioTabTask, StudioWorkspace } from './workspace.js';
 import { prepareDraftRestore } from './restore-input.js';
 
 const statusText: Record<AutosaveStatus, string> = {
@@ -33,9 +33,9 @@ export function mountRecoveryControls(
     replace(
       checkpoint: RecordCheckpoint,
       filename: string,
-      signal: AbortSignal,
-      target: StudioTabTarget,
-    ): Promise<boolean>;
+      task: StudioTabTask,
+      restored: () => void,
+    ): Promise<void>;
     autosave: boolean;
     workspace: StudioWorkspace;
     onAutosaveChange(enabled: boolean): void;
@@ -66,10 +66,8 @@ export function mountRecoveryControls(
     { signal } = abort;
   const store = new DraftStore();
   let disposed = false,
-    busy = false,
-    listSequence = 0,
-    requestSequence = 0;
-  let operationAbort: AbortController | undefined;
+    listSequence = 0;
+  let pending: StudioTabTask | undefined;
   let deletion: { id: string; revision: number | null } | undefined;
   let entries = new Map<string, DraftEntry | null>();
   toggle.checked = options.autosave;
@@ -114,6 +112,7 @@ export function mountRecoveryControls(
     setUiText(message, statusText[error instanceof DraftError ? error.code : 'failed']);
   }
   function controls(): void {
+    const busy = pending !== undefined;
     for (const id of ['draft-restore', 'draft-delete', 'draft-backup'])
       find<HTMLButtonElement>(id).disabled = busy || !list.value;
     find<HTMLButtonElement>('backup-open').disabled = busy;
@@ -161,55 +160,46 @@ export function mountRecoveryControls(
   async function restore(
     value: unknown,
     state: ReturnType<RecordController['getState']>,
-    sequence: number,
-    target: StudioTabTarget,
+    task: StudioTabTask,
   ): Promise<void> {
-    if (disposed || sequence !== requestSequence || !workspace.isCurrentTab(target)) return;
-    if (target.board.controller.getState() !== state) {
+    if (!task.current() || !dialog.open) return;
+    if (task.target.board.controller.getState() !== state) {
       setUiText(message, 'Record changed. Try again.');
       return;
     }
     const prepared = prepareDraftRestore(value);
-    const result = await options.replace(
-      prepared.checkpoint,
-      prepared.filename,
-      operationAbort?.signal ?? signal,
-      target,
-    );
-    if (disposed || sequence !== requestSequence || workspace.active !== target.board) return;
-    if (result) {
+    await options.replace(prepared.checkpoint, prepared.filename, task, () => {
+      if (!dialog.open) return;
       dialog.close();
       const opener = find('drafts-open');
       (opener.checkVisibility() ? opener : document.getElementById('board-menu'))?.focus({
         preventScroll: true,
       });
-    }
+    });
   }
   async function operation(
-    action: (
-      state: ReturnType<RecordController['getState']>,
-      sequence: number,
-      target: StudioTabTarget,
-    ) => Promise<void>,
+    kind: 'replace' | 'recovery-export' | 'draft-delete',
+    action: (task: StudioTabTask) => Promise<void>,
   ): Promise<void> {
-    if (busy || disposed) return;
-    busy = true;
+    if (pending || disposed || !dialog.open) return;
+    const task = workspace.beginTask(kind);
+    pending = task;
+    const clear = () => {
+      if (pending !== task) return;
+      pending = undefined;
+      controls();
+    };
+    task.signal.addEventListener('abort', clear, { once: true });
     controls();
     setUiText(message, '');
-    const sequence = ++requestSequence;
-    const target = workspace.captureActiveTab();
-    const state = target.board.controller.getState();
-    operationAbort = new AbortController();
     try {
-      await action(state, sequence, target);
+      await action(task);
     } catch (error) {
-      if (!disposed && sequence === requestSequence && workspace.isCurrentTab(target))
-        failure(error);
+      if (task.current() && dialog.open) failure(error);
     } finally {
-      if (!disposed && sequence === requestSequence) {
-        busy = false;
-        controls();
-      }
+      task.finish();
+      task.signal.removeEventListener('abort', clear);
+      clear();
     }
   }
   function downloadBackup(backup: unknown, filename: string): void {
@@ -241,18 +231,22 @@ export function mountRecoveryControls(
     }
   }
   function download(): void {
+    const task = workspace.beginTask('recovery-export');
+    const { controller: source, filename } = task.target.board;
     try {
       const backup: StudioDraft = {
         schemaVersion: 'banora.studio-draft/v1',
         id: crypto.randomUUID(),
-        filename: safeDraftFilename(options.filename()),
+        filename: safeDraftFilename(filename),
         updatedAt: Date.now(),
         revision: 1,
-        checkpoint: controller.createCheckpoint(),
+        checkpoint: source.createCheckpoint(),
       };
       downloadBackup(backup, backup.filename);
     } catch (error) {
       failure(error);
+    } finally {
+      task.finish();
     }
   }
   find('draft-backup').addEventListener(
@@ -260,9 +254,9 @@ export function mountRecoveryControls(
     () => {
       const id = list.value,
         filename = entries.get(id)?.filename ?? 'unrecognized-draft';
-      void operation(async (_state, sequence) => {
+      void operation('recovery-export', async (task) => {
         const data = await store.get(id);
-        if (!disposed && sequence === requestSequence) {
+        if (task.current() && dialog.open) {
           if (data === undefined) throw new DraftError('invalid');
           downloadBackup(data, filename);
         }
@@ -283,10 +277,9 @@ export function mountRecoveryControls(
   dialog.addEventListener(
     'close',
     () => {
+      if (dialog.open) return;
       deletion = undefined;
-      operationAbort?.abort();
-      requestSequence++;
-      busy = false;
+      pending?.cancel();
       controls();
       const opener = find('drafts-open');
       (opener.checkVisibility() ? opener : document.getElementById('board-menu'))?.focus({
@@ -333,9 +326,10 @@ export function mountRecoveryControls(
     'click',
     () => {
       const id = list.value;
-      void operation(async (state, sequence, target) =>
-        restore(await store.get(id), state, sequence, target),
-      );
+      void operation('replace', async (task) => {
+        const state = task.target.board.controller.getState();
+        await restore(await store.get(id), state, task);
+      });
     },
     { signal },
   );
@@ -351,17 +345,17 @@ export function mountRecoveryControls(
       const { id, revision } = deletion;
       deletion = undefined;
       controls();
-      void operation(async (_state, sequence) => {
+      void operation('draft-delete', async (task) => {
         if (id === autosave.getOwnerId()) {
           toggle.checked = false;
           toggle.dispatchEvent(new Event('change'));
           await autosave.idle();
         }
-        if (disposed || sequence !== requestSequence) return;
+        if (!task.current() || !dialog.open) return;
         await store.remove(id, revision);
-        if (disposed || sequence !== requestSequence) return;
+        if (!task.current() || !dialog.open) return;
         await refresh();
-        if (!disposed && sequence === requestSequence) setUiText(message, 'Draft deleted.');
+        if (task.current() && dialog.open) setUiText(message, 'Draft deleted.');
       });
     },
     { signal },
@@ -379,17 +373,18 @@ export function mountRecoveryControls(
         file = input.files?.[0];
       input.value = '';
       if (!file) return;
-      void operation(async (state, sequence, target) => {
+      void operation('replace', async (task) => {
+        const state = task.target.board.controller.getState();
         if (file.size > DRAFT_BACKUP_BYTES) throw new DraftError('invalid');
         let value: unknown;
         try {
           const text = await file.text();
-          if (disposed || sequence !== requestSequence || !workspace.isCurrentTab(target)) return;
+          if (!task.current() || !dialog.open) return;
           value = JSON.parse(text);
         } catch {
           throw new DraftError('invalid');
         }
-        await restore(value, state, sequence, target);
+        await restore(value, state, task);
       });
     },
     { signal },
@@ -408,9 +403,8 @@ export function mountRecoveryControls(
     disposeWorkspace();
     abort.abort();
     disposeLanguage();
-    requestSequence++;
     listSequence++;
-    operationAbort?.abort();
+    pending?.cancel();
     if (dialog.open) dialog.close();
     void autosave.close().finally(() => store.close());
     disposeModalLanguage();

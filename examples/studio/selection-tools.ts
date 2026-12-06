@@ -8,6 +8,7 @@ import type { RecordLocator } from '@0disoft/banora/sgf';
 import type { RecordController } from '@0disoft/banora/controller';
 import { getUiLocale, subscribeUiLanguage } from '../ui-language.js';
 import { StudioKataGoConnection } from './katago-connection.js';
+import type { StudioTabTask, StudioWorkspace } from './workspace.js';
 
 const labels = {
   book: ['Diagram book', '교재용 도해'],
@@ -92,11 +93,7 @@ function save(text: string, name: string, type: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-export function mountSelectionTools(
-  host: HTMLElement,
-  controller: RecordController,
-  filename: () => string,
-) {
+export function mountSelectionTools(host: HTMLElement, workspace: StudioWorkspace) {
   host.innerHTML = `<p id="selection-tools-notice" role="status"></p>
     <details id="diagram-book-panel"><summary data-selection-label="book"></summary>
       <div class="search-actions">
@@ -155,8 +152,8 @@ export function mountSelectionTools(
   mode.value = new URLSearchParams(location.search).get('katago') === 'local' ? 'local' : 'manual';
   const local = new StudioKataGoConnection(controls);
   let selected: readonly SelectedPosition[] = [];
-  let bookJob = 0;
-  let analysisJob = 0;
+  let bookTask: StudioTabTask | undefined;
+  let analysisTask: StudioTabTask | undefined;
   let starting = false;
   let notice: Label | undefined;
   let batch: AnalysisBatchSession | undefined;
@@ -215,11 +212,18 @@ export function mountSelectionTools(
     controls();
   }
   function invalidateBook() {
-    bookJob++;
+    bookTask?.cancel();
+  }
+  function clearBook() {
+    bookTask = undefined;
     output.replaceChildren();
   }
   function resetAnalysis() {
-    analysisJob++;
+    if (analysisTask) analysisTask.cancel();
+    else clearAnalysis();
+  }
+  function clearAnalysis() {
+    analysisTask = undefined;
     starting = false;
     batch?.dispose();
     manualProvider?.dispose();
@@ -236,7 +240,7 @@ export function mountSelectionTools(
     invalidateBook();
     resetAnalysis();
   }
-  function targets(): readonly RecordLocator[] {
+  function targets(controller: RecordController): readonly RecordLocator[] {
     const source = controller.getState();
     return selected.map((item) => {
       if (recordNodeAt(source.record, item.target)?.id === item.nodeId) return item.target;
@@ -246,23 +250,22 @@ export function mountSelectionTools(
       return target;
     });
   }
-  function fileButton(name: string, text: string, type: string, title = name) {
+  function fileButton(task: StudioTabTask, name: string, text: string, type: string, title = name) {
     const button = document.createElement('button');
     button.className = 'button';
     button.type = 'button';
     button.textContent = title;
-    const job = bookJob;
     button.onclick = () => {
-      if (job === bookJob) save(text, name, type);
+      if (task.current()) save(text, name, type);
     };
     return button;
   }
   build.addEventListener(
     'click',
     async () => {
-      invalidateBook();
-      const job = bookJob;
-      const initial = controller.getState();
+      const task = workspace.beginTask('diagram-book');
+      bookTask = task;
+      task.signal.addEventListener('abort', clearBook, { once: true });
       try {
         const chosen = find<HTMLInputElement>('diagram-book-puzzle').files?.[0];
         if (chosen && chosen.size > DIAGRAM_BOOK_LIMITS.puzzleBytes)
@@ -272,21 +275,16 @@ export function mountSelectionTools(
           new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
             await chosen.arrayBuffer(),
           );
-        if (job !== bookJob) return;
-        const current = controller.getState();
-        if (
-          initial.record !== current.record ||
-          initial.recordGeneration !== current.recordGeneration
-        )
-          return;
+        if (!task.current()) return;
+        const { controller, filename } = task.target.board;
         const first = find<HTMLInputElement>('diagram-book-first').value;
         const last = find<HTMLInputElement>('diagram-book-last').value;
         if (Boolean(first) !== Boolean(last)) throw new RangeError('Supply both ends of the range');
         const book = createDiagramBook(controller, {
           title: find<HTMLInputElement>('diagram-book-title').value || message('book'),
-          sourceName: filename(),
+          sourceName: filename,
           perPage: Number(find<HTMLSelectElement>('diagram-book-size').value),
-          positions: targets().map((target, i) => ({
+          positions: targets(controller).map((target, i) => ({
             target,
             caption: captions.querySelectorAll('input')[i]?.value || positionTitle(selected[i]!),
             ...(first ? { moveRange: [Number(first), Number(last)] as const } : {}),
@@ -295,17 +293,21 @@ export function mountSelectionTools(
         });
         output.replaceChildren(
           fileButton(
+            task,
             'diagram-book.json',
             JSON.stringify(book.manifest, null, 2) + '\n',
             'application/json',
             message('manifest'),
           ),
-          ...book.pages.map((file) => fileButton(file.name, file.text, 'image/svg+xml')),
-          ...book.puzzles.map((file) => fileButton(file.name, file.text, 'application/json')),
+          ...book.pages.map((file) => fileButton(task, file.name, file.text, 'image/svg+xml')),
+          ...book.puzzles.map((file) => fileButton(task, file.name, file.text, 'application/json')),
         );
         announce();
       } catch {
-        if (job === bookJob) announce('invalid');
+        if (task.current()) {
+          task.cancel();
+          announce('invalid');
+        }
       }
     },
     listener,
@@ -315,7 +317,10 @@ export function mountSelectionTools(
     'click',
     async () => {
       resetAnalysis();
-      const job = analysisJob;
+      const task = workspace.beginTask('analysis');
+      analysisTask = task;
+      task.signal.addEventListener('abort', clearAnalysis, { once: true });
+      const { controller } = task.target.board;
       try {
         const source = controller.getState();
         const profile = getRuleProfile(
@@ -325,7 +330,7 @@ export function mountSelectionTools(
               ? 'tromp-taylor'
               : 'japanese-territory',
         );
-        const positions = targets();
+        const positions = targets(controller);
         if (mode.value === 'local') {
           starting = true;
           controls();
@@ -345,10 +350,10 @@ export function mountSelectionTools(
             },
           );
         const provider = manualProvider ?? (await local.connect().catch(() => undefined));
-        if (job !== analysisJob) return;
+        if (!task.current()) return;
         starting = false;
         if (!provider) {
-          controls();
+          task.cancel();
           return;
         }
         batch = new AnalysisBatchSession(
@@ -361,10 +366,12 @@ export function mountSelectionTools(
             request: { maxVisits: 256 },
           },
         );
-        batch.subscribe(render);
+        batch.subscribe((state) => {
+          if (task.current()) render(state);
+        });
         void batch.start();
       } catch {
-        if (job === analysisJob) {
+        if (task.current()) {
           resetAnalysis();
           announce('invalid');
         }

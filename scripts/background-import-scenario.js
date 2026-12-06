@@ -43,16 +43,31 @@ async (rootPage) => {
         buffer: Buffer.isBuffer(sgf) ? sgf : Buffer.from(sgf),
       });
     const waitResponse = (index) =>
-      page.waitForFunction((n) => globalThis.importGate.responses.length === n, index);
+      page
+        .waitForFunction((n) => globalThis.importGate.responses.length === n, index)
+        .catch((error) => {
+          throw Error(`Expected worker response ${index}`, { cause: error });
+        });
     const waitStop = (index) =>
-      page.waitForFunction((n) => globalThis.importGate.stopped === n, index);
+      page
+        .waitForFunction((n) => globalThis.importGate.stopped === n, index)
+        .catch(async (error) => {
+          const stopped = await page.evaluate(() => globalThis.importGate.stopped);
+          throw Error(`Expected ${index} worker terminations, received ${stopped}`, {
+            cause: error,
+          });
+        });
     const progress = page.locator('#import-progress');
     const gameName = () => page.locator('#game-name').textContent();
     const waitOpened = (name) =>
-      page.waitForFunction(
-        (filename) => document.querySelector('#status').textContent === `Opened ${filename}.`,
-        name,
-      );
+      page
+        .waitForFunction(
+          (filename) => document.querySelector('#status').textContent === `Opened ${filename}.`,
+          name,
+        )
+        .catch((error) => {
+          throw Error(`Expected successful open of ${name}`, { cause: error });
+        });
     const waitHidden = () => progress.waitFor({ state: 'hidden' });
     const late = async (index) => {
       await waitStop(index);

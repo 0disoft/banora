@@ -50,7 +50,7 @@ import { arrangeStudio } from './layout.js';
 import { applyStudioIcons } from './icons.js';
 import { createStudioTextures } from './skin.js';
 import { StudioWorkspace } from './workspace.js';
-import type { StudioBoard, StudioTabTarget } from './workspace.js';
+import type { StudioTabTask } from './workspace.js';
 import { mountWorkspaceTabs } from './workspace-tabs.js';
 import { mountPlacementSound } from './placement-sound.js';
 import { mountBoardSizing } from './board-sizing.js';
@@ -114,11 +114,8 @@ const disposeFullscreen = mountFullscreen(find<HTMLButtonElement>('fullscreen'),
 const dialog = find<HTMLDialogElement>('unsaved');
 const file = find<HTMLInputElement>('file');
 const games = find<HTMLSelectElement>('games');
-let opening = false;
 let disposed = false;
-let cancelApproval: (() => void) | undefined;
-let fileImport: AbortController | undefined;
-let fileOpen: Promise<boolean> | undefined;
+let fileImport: StudioTabTask | undefined;
 const BACKGROUND_IMPORT_BYTES = 128 * 1024;
 const importProgress = find('import-progress');
 const variationTree = createVariationTree(find('tree'), find('tree-note'), (id) =>
@@ -309,7 +306,9 @@ const renderState = (state: ControllerState) => {
 };
 const unsubscribe = controller.subscribe(renderState);
 
-function exportRecord({ controller: source, filename }: StudioBoard): boolean {
+function exportRecord(task: StudioTabTask): boolean {
+  if (!task.current()) return false;
+  const { controller: source, filename } = task.target.board;
   const complete = diagnostics.begin('export');
   const ticket = source.prepareExport();
   let url: string | undefined;
@@ -326,35 +325,30 @@ function exportRecord({ controller: source, filename }: StudioBoard): boolean {
     link.click();
     link.remove();
     report(source.acknowledgeExport(ticket.id), 'export', false);
-    showStatus('SGF download started.');
+    if (task.current()) showStatus('SGF download started.');
     complete({ status: 'success' });
     return true;
   } catch {
     source.cancelExport(ticket.id);
     complete({ status: 'failure', failure: describeDiagnosticFailure('io', 'write') });
-    showStatus(() => formatUiFailure('io-write', { locale: getUiLocale() }));
+    if (task.current()) showStatus(() => formatUiFailure('io-write', { locale: getUiLocale() }));
     return false;
   } finally {
     if (url) setTimeout(() => URL.revokeObjectURL(url!), 30_000);
   }
 }
-async function mayReplace(
-  target: StudioTabTarget,
-  signal?: AbortSignal,
-): Promise<SgfRecord | null> {
-  if (signal?.aborted || dialog.open || !workspace.isCurrentTab(target)) return null;
-  cancelApproval?.();
+async function mayReplace(task: StudioTabTask): Promise<SgfRecord | null> {
+  if (dialog.open || !task.current()) return null;
+  const { signal, target } = task;
   const source = target.board.controller;
   const { record, dirty } = source.getState();
   if (!dirty) return record;
-  const current = () => workspace.isCurrentTab(target) && source.getState().record === record;
   const invokingControl = document.activeElement as HTMLElement | null;
   return new Promise((resolve) => {
     dialog.returnValue = 'cancel';
     const cleanup = () => {
       dialog.removeEventListener('close', closed);
-      signal?.removeEventListener('abort', cancel);
-      cancelApproval = undefined;
+      signal.removeEventListener('abort', cancel);
     };
     const cancel = () => {
       cleanup();
@@ -364,9 +358,7 @@ async function mayReplace(
     const closed = () => {
       if (dialog.open) return;
       cleanup();
-      if (!current()) {
-        if (workspace.isCurrentTab(target))
-          showStatus('Record changed during approval. Open it again.');
+      if (!task.current()) {
         resolve(null);
         return;
       }
@@ -387,7 +379,7 @@ async function mayReplace(
       // Recover only an abandoned body focus, without overriding a new user target.
       requestAnimationFrame(() => {
         if (
-          !disposed &&
+          workspace.isCurrentTab(target) &&
           document.activeElement === document.body &&
           !document.querySelector('dialog:modal')
         )
@@ -396,17 +388,16 @@ async function mayReplace(
           });
       });
       const allowed =
-        current() &&
+        task.current() &&
         (dialog.returnValue === 'discard' ||
           (dialog.returnValue === 'export' &&
-            exportRecord(target.board) &&
-            current() &&
+            exportRecord(task) &&
+            task.current() &&
             !source.getState().dirty));
       resolve(allowed ? record : null);
     };
-    cancelApproval = cancel;
     dialog.addEventListener('close', closed);
-    signal?.addEventListener('abort', cancel, { once: true });
+    signal.addEventListener('abort', cancel, { once: true });
     dialog.showModal();
   });
 }
@@ -416,28 +407,38 @@ async function openRecord(
   options: {
     locator?: RecordLocator;
     signal?: AbortSignal;
-    target?: StudioTabTarget;
-    fileCompletion?: ReturnType<StudioDiagnostics['begin']>;
-    background?: boolean;
+    feedback?: (opened: boolean) => void;
   } = {},
-): Promise<boolean> {
-  const { locator, signal, fileCompletion } = options;
-  if (opening || disposed || signal?.aborted) {
-    fileCompletion?.({ status: 'cancelled' });
-    return false;
-  }
-  const target = options.target ?? workspace.captureActiveTab();
-  const complete = fileCompletion ?? diagnostics.begin('import');
-  let finished = false;
-  opening = true;
+): Promise<void> {
+  const { locator, signal, feedback } = options;
+  if (disposed || signal?.aborted) return;
+  const task = workspace.beginTask('replace');
+  signal?.addEventListener('abort', task.cancel, { once: true });
   try {
-    if (!workspace.isCurrentTab(target)) return false;
+    await importRecord(input, name, task, diagnostics.begin('import'), { locator, feedback });
+  } finally {
+    signal?.removeEventListener('abort', task.cancel);
+    task.finish();
+  }
+}
+async function importRecord(
+  input: string | Uint8Array,
+  name: string,
+  task: StudioTabTask,
+  complete: ReturnType<StudioDiagnostics['begin']>,
+  options: { locator?: RecordLocator; background?: boolean; feedback?: (opened: boolean) => void },
+): Promise<void> {
+  const { target, signal } = task;
+  const { locator, feedback } = options;
+  let finished = false;
+  try {
+    if (!task.current()) return;
     const source = target.board.controller;
     const prepared =
       options.background && typeof input !== 'string'
         ? await source.prepareImportAsync(input, { locator, signal })
         : source.prepareImport(input, { locator });
-    if (signal?.aborted || !workspace.isCurrentTab(target)) return false;
+    if (!task.current()) return;
     if (!prepared.ok) {
       complete({
         status: 'failure',
@@ -450,12 +451,24 @@ async function openRecord(
             ?.map((item) => formatUiFailure(`sgf-${item.code}`, { locale: getUiLocale() }))
             .join('; ') || formatUiFailure(prepared.reason, { locale: getUiLocale() }),
       );
-      return false;
+      feedback?.(false);
+      return;
     }
-    const approved = await mayReplace(target, signal);
-    if (!approved || signal?.aborted || !workspace.isCurrentTab(target)) return false;
-    const result = workspace.replaceRecord(target, approved, safeDraftFilename(name), (source) =>
-      source.applyImport(prepared.preview, { discardChanges: true }),
+    const approved = await mayReplace(task);
+    if (!task.current()) return;
+    if (!approved) {
+      feedback?.(false);
+      return;
+    }
+    const result = workspace.replaceRecord(
+      task,
+      approved,
+      safeDraftFilename(name),
+      (source) => source.applyImport(prepared.preview, { discardChanges: true }),
+      () => {
+        showStatus(`Opened ${target.board.filename}.`);
+        feedback?.(true);
+      },
     );
     if (!result.ok) {
       complete({
@@ -464,96 +477,79 @@ async function openRecord(
       });
       finished = true;
       report(result, 'import', false);
-      return false;
+      if (workspace.isCurrentTab(target)) feedback?.(false);
+      return;
     }
-    if (!disposed && workspace.active === target.board)
-      showStatus(`Opened ${target.board.filename}.`);
     complete({ status: 'success' });
     finished = true;
-    return true;
   } catch (error) {
-    if (signal?.aborted || !workspace.isCurrentTab(target)) return false;
-    if (!fileCompletion) throw error;
+    if (!task.current()) return;
+    if (options.background === undefined && !feedback) throw error;
     complete({ status: 'failure', failure: describeDiagnosticFailure('io', 'read') });
     finished = true;
     showStatus(() => formatUiFailure('io-read', { locale: getUiLocale() }));
-    return false;
+    feedback?.(false);
   } finally {
     if (!finished) complete({ status: 'cancelled' });
-    opening = false;
   }
 }
 async function openFile(selected?: File): Promise<void> {
   if (!selected || disposed) return;
   const complete = diagnostics.begin('import');
-  fileImport?.abort();
-  const target = workspace.captureActiveTab();
+  const task = workspace.beginTask('replace');
   if (selected.size > 5 * 1024 * 1024) {
+    task.finish();
     complete({ status: 'failure', failure: describeDiagnosticFailure('sgf', 'limit') });
     showStatus('SGF file exceeds the 5 MiB input limit.');
     return;
   }
-  const request = new AbortController();
-  fileImport = request;
-  const original = target.board.controller.getState().record;
-  const unsubscribe = target.board.controller.subscribe((state) => {
-    if (state.record !== original) request.abort();
-  });
-  const current = () => !request.signal.aborted && workspace.isCurrentTab(target);
+  fileImport = task;
+  const clearProgress = () => {
+    if (fileImport !== task) return;
+    fileImport = undefined;
+    importProgress.hidden = true;
+  };
+  task.signal.addEventListener('abort', clearProgress, { once: true });
   const background = selected.size >= BACKGROUND_IMPORT_BYTES && typeof Worker !== 'undefined';
   importProgress.hidden = !background;
   try {
     const bytes = new Uint8Array(await selected.arrayBuffer());
-    // A new selection cancels the previous worker and waits for its approval
-    // lease to clear before preparing the new file.
-    await fileOpen?.catch(() => false);
-    if (!current()) {
-      complete({ status: 'cancelled' });
-      return;
-    }
-    const operation = openRecord(bytes, selected.name, {
-      target,
-      signal: request.signal,
-      background,
-      fileCompletion: complete,
-    });
-    fileOpen = operation;
-    try {
-      await operation;
-    } finally {
-      if (fileOpen === operation) fileOpen = undefined;
-    }
+    await importRecord(bytes, selected.name, task, complete, { background });
   } catch {
     complete(
-      current()
+      task.current()
         ? { status: 'failure', failure: describeDiagnosticFailure('io', 'read') }
         : { status: 'cancelled' },
     );
-    if (current()) showStatus(() => formatUiFailure('io-read', { locale: getUiLocale() }));
+    if (task.current()) showStatus(() => formatUiFailure('io-read', { locale: getUiLocale() }));
   } finally {
-    unsubscribe();
-    if (fileImport === request) {
-      fileImport = undefined;
-      importProgress.hidden = true;
-    }
+    task.finish();
+    task.signal.removeEventListener('abort', clearProgress);
+    clearProgress();
   }
 }
 /** Only recovery controls supply prevalidated, independently owned checkpoint data. */
 async function openCheckpoint(
   input: RecordCheckpoint,
   name: string,
-  signal: AbortSignal,
-  target: StudioTabTarget,
-): Promise<boolean> {
-  if (opening || disposed || signal.aborted || !workspace.isCurrentTab(target)) return false;
+  task: StudioTabTask,
+  restored: () => void,
+): Promise<void> {
+  if (disposed || !task.current()) return;
   const complete = diagnostics.begin('restore');
   let finished = false;
-  opening = true;
   try {
-    const approved = await mayReplace(target, signal);
-    if (!approved || signal.aborted || !workspace.isCurrentTab(target)) return false;
-    const result = workspace.replaceRecord(target, approved, safeDraftFilename(name), (source) =>
-      source.loadCheckpoint(input, { discardChanges: true }),
+    const approved = await mayReplace(task);
+    if (!approved || !task.current()) return;
+    const result = workspace.replaceRecord(
+      task,
+      approved,
+      safeDraftFilename(name),
+      (source) => source.loadCheckpoint(input, { discardChanges: true }),
+      () => {
+        showStatus('Draft restored.');
+        restored();
+      },
     );
     if (!result.ok) {
       complete({
@@ -562,21 +558,17 @@ async function openCheckpoint(
       });
       finished = true;
       report(result, 'restore', false);
-      return false;
+      return;
     }
-    if (!disposed && workspace.active === target.board) showStatus('Draft restored.');
     complete({ status: 'success' });
     finished = true;
-    return true;
   } finally {
     if (!finished) complete({ status: 'cancelled' });
-    opening = false;
   }
 }
 find('open').addEventListener('click', () => file.click());
 find('import-cancel').addEventListener('click', () => {
-  fileImport?.abort();
-  importProgress.hidden = true;
+  fileImport?.cancel();
   showStatus('Opening cancelled. Current record retained.');
 });
 file.addEventListener('change', () => {
@@ -589,23 +581,19 @@ find('sample').addEventListener('click', () => {
 const disposeWorkspaceTabs = mountWorkspaceTabs(workspace, {
   canAct: () => !disposed && !document.querySelector('dialog:modal'),
   close: async (id) => {
+    if (id !== workspace.active.id && workspace.close(id)) return true;
     workspace.select(id);
-    const target = workspace.captureActiveTab();
-    const approved = await mayReplace(target);
-    if (
-      !approved ||
-      !workspace.isCurrentTab(target) ||
-      target.board.controller.getState().record !== approved
-    )
-      return false;
-    return workspace.close(id, true);
+    const task = workspace.beginTask('replace');
+    try {
+      const approved = await mayReplace(task);
+      return !!approved && task.current() && workspace.close(id, true);
+    } finally {
+      task.finish();
+    }
   },
 });
 const disposeBoardSizing = mountBoardSizing(find('board'), boardSize);
 const disposeWorkspaceSwitch = workspace.beforeSwitch(() => {
-  fileImport?.abort();
-  importProgress.hidden = true;
-  cancelApproval?.();
   connectionStart = undefined;
   playbackControls.playback.pause();
   comparison?.dispose();
@@ -613,7 +601,14 @@ const disposeWorkspaceSwitch = workspace.beforeSwitch(() => {
   find('comparison-panel').hidden = true;
   statusNotice.clear();
 });
-find('export').addEventListener('click', () => exportRecord(workspace.active));
+find('export').addEventListener('click', () => {
+  const task = workspace.beginTask();
+  try {
+    exportRecord(task);
+  } finally {
+    task.finish();
+  }
+});
 find('previous').addEventListener('click', () => report(controller.previous(), 'navigate'));
 find('next').addEventListener('click', () => report(controller.next(), 'navigate'));
 find('first').addEventListener('click', () =>
@@ -740,7 +735,9 @@ const transformView = () => {
 find('rotation').addEventListener('change', transformView);
 find('flip-x').addEventListener('change', transformView);
 async function exportDiagram(format: 'svg' | 'png') {
-  const name = `${workspace.active.filename.replace(/\.sgf$/i, '')}-move-${controller.getState().position.moveNumber}.${format}`;
+  const task = workspace.beginTask();
+  const { filename, controller: source } = task.target.board;
+  const name = `${filename.replace(/\.sgf$/i, '')}-move-${source.getState().position.moveNumber}.${format}`;
   try {
     // CSS wood grain decorates the consumer only. Capture an opaque SDK surface
     // synchronously so standalone diagrams remain independent of Studio CSS.
@@ -756,15 +753,18 @@ async function exportDiagram(format: 'svg' | 'png') {
       delete board.dataset.exporting;
     }
     const blob = await diagram;
+    if (!task.current()) return;
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
-    showStatus('Diagram download started.');
+    if (task.current()) showStatus('Diagram download started.');
   } catch {
-    showStatus(() => formatUiFailure('io-diagram', { locale: getUiLocale() }));
+    if (task.current()) showStatus(() => formatUiFailure('io-diagram', { locale: getUiLocale() }));
+  } finally {
+    task.finish();
   }
 }
 find('svg-export').addEventListener('click', () => {
@@ -831,12 +831,10 @@ window.addEventListener('beforeunload', (event) => {
   }
 });
 window.addEventListener('pagehide', (event) => {
-  fileImport?.abort();
-  importProgress.hidden = true;
+  workspace.cancelTasks();
   playbackControls.playback.pause();
   if (!event.persisted) {
     disposed = true;
-    cancelApproval?.();
     placementSound.dispose();
     disposeFullscreen();
     statusNotice.dispose();
@@ -898,11 +896,11 @@ const disposeTextures = mountTextureControls(find('texture-host'), {
   },
 });
 const disposeSharing = mountSharing(find('sharing-host'), controller, {
-  replace: (shared, signal) =>
+  replace: (shared, signal, feedback) =>
     openRecord(
       shared.sgf,
       shared.kind === 'position' ? 'shared-position.sgf' : 'shared-record.sgf',
-      { locator: shared.locator, signal },
+      { locator: shared.locator, signal, feedback },
     ),
 });
 const disposeScoring = mountScoringControls(find('scoring-host'), controller, {
@@ -927,12 +925,7 @@ const disposePreferences = mountPreferenceControls(find('preferences-host'), pre
   playbackControls.playback.setInterval(preferences.get('playbackInterval'));
   playbackControls.playback.pause();
 });
-const disposeSearch = mountSearchControls(
-  find('search-host'),
-  controller,
-  diagnostics,
-  () => workspace.active.filename,
-);
+const disposeSearch = mountSearchControls(find('search-host'), workspace, diagnostics);
 const disposeGameInfo = mountGameInfoControls(document.querySelector('.metadata')!, controller);
 const disposePuzzleAuthor = mountPuzzleAuthorControls(
   document.querySelector('.control-reservoir')!,

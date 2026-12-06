@@ -1,8 +1,4 @@
-import type {
-  RecordController,
-  CommentBatchPreview,
-  ControllerState,
-} from '@0disoft/banora/controller';
+import type { CommentBatchPreview, ControllerState } from '@0disoft/banora/controller';
 import { createRecordSearchSession } from '@0disoft/banora/record-search';
 import type { RecordSearchHit, RecordSearchSession } from '@0disoft/banora/record-search';
 import { describeDiagnosticFailure } from '@0disoft/banora/diagnostics';
@@ -11,14 +7,15 @@ import { createUiMessages, formatUiMessage } from '@0disoft/banora/locale';
 import { getUiLocale, localizeUi, setUiText, subscribeUiLanguage } from '../ui-language.js';
 import { mountSelectionTools } from './selection-tools.js';
 import type { SelectedPosition } from './selection-tools.js';
+import type { StudioWorkspace } from './workspace.js';
 
 /** Uses public SDK records/previews only; no saved query or implicit authored-data logging. */
 export function mountSearchControls(
   host: HTMLElement,
-  controller: RecordController,
+  workspace: StudioWorkspace,
   diagnostics?: StudioDiagnostics,
-  filename: () => string = () => '',
 ): () => void {
+  const { controller } = workspace;
   host.innerHTML = `<button id="search-open" class="button" type="button">Search record</button>
     <dialog id="search-dialog" aria-labelledby="search-title"><h2 id="search-title">Search record</h2>
     <form id="search-form" class="search-actions"><label><span>Search text</span><input id="search-query" type="search" maxlength="512"/></label>
@@ -71,7 +68,7 @@ export function mountSearchControls(
   document.body.append(dialog);
   const disposeStatic = localizeUi(host);
   const disposeModalLanguage = localizeUi(dialog);
-  const selectionTools = mountSelectionTools(find('search-selection-tools'), controller, filename);
+  const selectionTools = mountSelectionTools(find('search-selection-tools'), workspace);
   const title = (game: number, move: number) => {
     const ui = createUiMessages({ locale: getUiLocale() });
     return `${formatUiMessage(ui.game, { number: game + 1 })} · ${formatUiMessage(ui.move, { number: move })}`;

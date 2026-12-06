@@ -1,6 +1,6 @@
 import { createInterface } from 'node:readline';
 
-const firstBatch = new Map();
+const held = new Map();
 let commands = 0;
 function reply(query) {
   const last = query.moves.at(-1)?.[0];
@@ -19,11 +19,15 @@ for await (const line of createInterface({ input: process.stdin })) {
   const query = JSON.parse(line);
   if (query.action === 'terminate') {
     // A final response arriving after a scoped termination must stay in the host.
-    const late = firstBatch.get(query.terminateId);
+    const late = held.get(query.terminateId);
     if (late) {
-      firstBatch.delete(query.terminateId);
+      held.delete(query.terminateId);
       reply(late);
     }
-  } else if (++commands <= 2) firstBatch.set(query.id, query);
-  else reply(query);
+  } else {
+    commands++;
+    // The smoke cancels 1–2 explicitly, switches during 6–7 and closes during 8–9.
+    if (commands <= 2 || (commands >= 6 && commands <= 9)) held.set(query.id, query);
+    else reply(query);
+  }
 }

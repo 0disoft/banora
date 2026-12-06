@@ -1,5 +1,37 @@
 # Validation
 
+## 0.5.0 Studio Tab Task Ownership
+
+The [Studio contract](docs/product/02-spec.md) ties async work to the source
+tab's activation and record revision. Workspace tests cover cancellation on
+switch, switch back, close, record edit and disposal, with independent tasks
+surviving navigation and inactive-tab closure. A new replacement invalidates
+an older one. Observer-driven switches suppress a successful replacement's old
+UI completion. Tab histories, SDK APIs and persisted formats keep their contracts.
+
+Windows Chrome 158 exercised delayed SGF file reads and worker replies, delayed
+backup reads and queued native replacement approval. The destination record,
+comments, dirty state and download count stayed consistent after tab switches
+and closure. A shared-link approval queued before a tab switch also leaves both
+records intact and publishes no late notice. The PNG regression reproduced a
+stale download against the retained 0.4.0 build. The current build discards late
+encoding completions and errors after switching or closing, and downloads the
+surviving tab's PNG with its own filename and status. Closing a clean inactive
+tab lets the active PNG finish. The workspace and sharing runners gate these
+assertions for retained builds beginning with 0.5.0.
+
+The local KataGo protocol fixture emits final replies after scoped termination.
+The browser verifies old IDs never reach the destination after switch or close
+and a new destination batch returns its own score and komi on the same socket.
+A separate run against KataGo 1.18.1 on Windows exercised scoped cancellation,
+connection reuse, per-game komi and 256-visit results. Tab switching cleared
+the rows. Closing the source with two queries pending sent both scoped
+terminations, left the destination empty and preserved explicit disconnect.
+The protocol fixture forces a final reply from each terminated query.
+
+The repository `check` passed 651 tests, the packed SDK smoke and 459 installed
+CLI checks. The final workspace suite passed 22 tests and 130 assertions.
+
 ## 0.4.0 Retained Browser Gate
 
 Chromium smoke exercises the 0.4.0 selected-position exports and local browser

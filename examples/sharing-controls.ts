@@ -7,7 +7,11 @@ import './sharing-controls.css';
 // One initial address per document, not every controller swap/widget remount.
 let initialHandled = false;
 export interface SharingOptions {
-  readonly replace?: (record: SharedRecord, signal: AbortSignal) => Promise<boolean>;
+  readonly replace?: (
+    record: SharedRecord,
+    signal: AbortSignal,
+    feedback: (opened: boolean) => void,
+  ) => Promise<void>;
 }
 
 /** Example-only UI. The controller is borrowed; codec/import use public SDK APIs. */
@@ -162,39 +166,38 @@ export function mountSharing(
       report('', `share-${decoded.reason}`);
       return;
     }
+    const openedNotice =
+      decoded.value.kind === 'position'
+        ? 'Opened a static position. Capture and repetition history are not included.'
+        : 'Opened the shared record at its saved target.';
     busy = true;
     open.disabled = true;
     try {
       if (options.replace) {
-        if (!(await options.replace(decoded.value, signal))) {
-          report('Shared record was not opened.');
-          return;
-        }
-      } else {
-        const approved = await mayReplace();
-        if (signal.aborted) return;
-        if (!approved) {
-          report('Opening cancelled. Current record retained.');
-          return;
-        }
-        if (controller.getState().record !== approved) {
-          report('Record changed during approval. Open the link again.');
-          return;
-        }
-        const result = controller.loadSgf(decoded.value.sgf, {
-          locator: decoded.value.locator,
-          discardChanges: true,
-        });
-        if (!result.ok) {
-          report('', result.reason);
-          return;
-        }
+        await options.replace(decoded.value, signal, (opened) =>
+          report(opened ? openedNotice : 'Shared record was not opened.'),
+        );
+        return;
       }
-      report(
-        decoded.value.kind === 'position'
-          ? 'Opened a static position. Capture and repetition history are not included.'
-          : 'Opened the shared record at its saved target.',
-      );
+      const approved = await mayReplace();
+      if (signal.aborted) return;
+      if (!approved) {
+        report('Opening cancelled. Current record retained.');
+        return;
+      }
+      if (controller.getState().record !== approved) {
+        report('Record changed during approval. Open the link again.');
+        return;
+      }
+      const result = controller.loadSgf(decoded.value.sgf, {
+        locator: decoded.value.locator,
+        discardChanges: true,
+      });
+      if (!result.ok) {
+        report('', result.reason);
+        return;
+      }
+      report(openedNotice);
     } catch {
       report('', 'import');
     } finally {

@@ -204,12 +204,55 @@ test('disposal during a change notification stops remaining delivery without rea
 });
 
 describe('Studio multi-board sessions', () => {
+  test('tab tasks cancel on switch, close, record edit and disposal without reviving on return', () => {
+    const workspace = new StudioWorkspace();
+    const first = workspace.active;
+    const initialExport = workspace.beginTask();
+    const second = workspace.add(9);
+    expect(initialExport.signal.aborted).toBe(true);
+    workspace.select(first.id);
+    expect(initialExport.current()).toBe(false);
+    first.controller.play({ x: 1, y: 1 });
+    const analysis = workspace.beginTask('analysis');
+    expect(workspace.close(second.id)).toBe(true);
+    first.controller.previous();
+    expect(analysis.current()).toBe(true);
+    first.controller.setComment('new revision');
+    expect(analysis.signal.aborted).toBe(true);
+    const replacement = workspace.beginTask('replace');
+    expect(workspace.close(first.id, true)).toBe(true);
+    expect(replacement.current()).toBe(false);
+    expect(replacement.signal.aborted).toBe(true);
+    const lastExport = workspace.beginTask();
+    workspace.dispose();
+    expect(lastExport.signal.aborted).toBe(true);
+  });
+
+  test('new replacement supersedes old work without cancelling independent or newer work', () => {
+    const workspace = new StudioWorkspace();
+    try {
+      const exportTask = workspace.beginTask();
+      const oldTask = workspace.beginTask('replace');
+      const newTask = workspace.beginTask('replace');
+      expect(oldTask.signal.aborted).toBe(true);
+      oldTask.finish();
+      expect(newTask.current()).toBe(true);
+      expect(exportTask.current()).toBe(true);
+      newTask.finish();
+      expect(newTask.current()).toBe(false);
+      expect(newTask.signal.aborted).toBe(false);
+      expect(exportTask.current()).toBe(true);
+    } finally {
+      workspace.dispose();
+    }
+  });
+
   test.each(['switch', 'switch back', 'close'] as const)(
     'rejects a prepared import and checkpoint restore after %s',
     (action) => {
       const workspace = new StudioWorkspace();
       const first = workspace.active;
-      const target = workspace.captureActiveTab();
+      const task = workspace.beginTask('replace');
       const approved = first.controller.getState().record;
       const prepared = first.controller.prepareImport('(;SZ[9]GN[Late import])');
       expect(prepared.ok).toBe(true);
@@ -221,12 +264,12 @@ describe('Studio multi-board sessions', () => {
       if (action === 'close') expect(workspace.close(first.id)).toBe(true);
 
       expect(
-        workspace.replaceRecord(target, approved, 'late.sgf', (source) =>
+        workspace.replaceRecord(task, approved, 'late.sgf', (source) =>
           source.applyImport(prepared.preview, { discardChanges: true }),
         ),
       ).toEqual({ ok: false, reason: 'stale-preview' });
       expect(
-        workspace.replaceRecord(target, approved, 'restored.sgf', (source) =>
+        workspace.replaceRecord(task, approved, 'restored.sgf', (source) =>
           source.loadCheckpoint(checkpoint, { discardChanges: true }),
         ),
       ).toEqual({ ok: false, reason: 'stale-preview' });
@@ -242,7 +285,7 @@ describe('Studio multi-board sessions', () => {
     const first = workspace.active;
     const second = workspace.add(13);
     workspace.select(first.id);
-    const target = workspace.captureActiveTab();
+    const task = workspace.beginTask('replace');
     const approved = first.controller.getState().record;
     const before = second.controller.getState();
     const observations: { name: string; width: number }[] = [];
@@ -255,16 +298,23 @@ describe('Studio multi-board sessions', () => {
       workspace.select(second.id);
     });
     expect(
-      workspace.replaceRecord(target, approved, 'invalid.sgf', (source) =>
-        source.loadCheckpoint({}),
-      ).ok,
+      workspace.replaceRecord(task, approved, 'invalid.sgf', (source) => source.loadCheckpoint({}))
+        .ok,
     ).toBe(false);
     expect(first.filename).toBe('board-1.sgf');
+    let completed = false;
     expect(
-      workspace.replaceRecord(target, approved, 'opened.sgf', (source) =>
-        source.loadSgf('(;SZ[9])'),
+      workspace.replaceRecord(
+        workspace.beginTask('replace'),
+        approved,
+        'opened.sgf',
+        (source) => source.loadSgf('(;SZ[9])'),
+        () => {
+          completed = true;
+        },
       ).ok,
     ).toBe(true);
+    expect(completed).toBe(false);
     expect(observations).toEqual([{ name: 'opened.sgf', width: 9 }]);
     expect(workspace.active).toBe(second);
     expect(second.controller.getState()).toBe(before);
@@ -273,16 +323,16 @@ describe('Studio multi-board sessions', () => {
   });
   test('refuses replacement when the approved record changes within the same tab', () => {
     const workspace = new StudioWorkspace();
-    const target = workspace.captureActiveTab();
-    const { controller } = target.board;
+    const task = workspace.beginTask('replace');
+    const { controller } = task.target.board;
     const approved = controller.getState().record;
     controller.setComment('edited during approval');
-    expect(workspace.isCurrentTab(target)).toBe(true);
+    expect(workspace.isCurrentTab(task.target)).toBe(true);
     expect(
-      workspace.replaceRecord(target, approved, 'late.sgf', (source) => source.loadSgf('(;SZ[9])')),
+      workspace.replaceRecord(task, approved, 'late.sgf', (source) => source.loadSgf('(;SZ[9])')),
     ).toEqual({ ok: false, reason: 'stale-preview' });
     expect(controller.getState().node.properties.C).toEqual(['edited during approval']);
-    expect(target.board.filename).toBe('board-1.sgf');
+    expect(task.target.board.filename).toBe('board-1.sgf');
     workspace.dispose();
   });
   test('closing the initial and later tabs preserves the facade and detached snapshots', () => {
