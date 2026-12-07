@@ -4,6 +4,7 @@ import {
   serializeStudyProject,
 } from '@0disoft/banora/study-project';
 import type { StudyProject } from '@0disoft/banora/study-project';
+import type { CourseJobInputs, CourseJobOutputs } from './course-jobs.js';
 
 export interface PreparedTeachingFiles {
   readonly bundle: Blob;
@@ -11,11 +12,11 @@ export interface PreparedTeachingFiles {
   readonly pages: readonly { name: string; file: Blob }[];
 }
 
-export type StudyJobInputs = {
+export type StudyJobInputs = CourseJobInputs & {
   save: StudyProject;
   publish: { project: StudyProject; reviewVerified: boolean };
 };
-export type StudyJobOutputs = {
+export type StudyJobOutputs = CourseJobOutputs & {
   save: Blob;
   publish: PreparedTeachingFiles;
 };
@@ -29,6 +30,7 @@ export async function prepareStudyJob(job: StudyJob): Promise<Output> {
   const json = (text: string) => new Blob([text], { type: 'application/json' });
   if (job.kind === 'save')
     return json(serializeStudyProject(await openStudyProject(serializeStudyProject(job.input))));
+  if (job.kind !== 'publish') return (await import('./course-jobs.js')).prepareCourseJob(job);
   const { project, reviewVerified } = job.input;
   // A validated archive still counts toward the project limit, but isn't in the materials.
   if (reviewVerified) serializeStudyProject(project);

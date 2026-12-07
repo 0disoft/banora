@@ -78,9 +78,12 @@
     "study-open",
     "study-open-worker",
     "study-project",
-    "study-project-entry"
+    "study-project-entry",
+    "position-record",
+    "course"
   ],
   "browser": [
+    "course-player",
     "analysis-overlay",
     "analysis-view",
     "board",

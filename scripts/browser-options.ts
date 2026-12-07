@@ -17,6 +17,7 @@ export const browserSmokeScopes = Object.freeze([
   '--search-only',
   '--review-only',
   '--study-only',
+  '--course-only',
   '--preferences-only',
   '--recovery-only',
   '--locale-only',

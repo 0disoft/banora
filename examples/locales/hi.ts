@@ -83,6 +83,7 @@ export const hiUi = {
   'Search record': 'रिकॉर्ड खोजें',
   'Review game': 'खेल की समीक्षा करें',
   'Study project': 'अध्ययन परियोजना',
+  'Course lessons': 'पाठ्य सामग्री',
   'Search text': 'खोज पाठ',
   'Search field': 'खोज क्षेत्र',
   'Record text': 'रिकॉर्ड पाठ',

@@ -15,6 +15,10 @@ const focused: readonly [RegExp, string][] = [
   [/^scripts\/browser-performance-scenario\.js$/, '--performance-only'],
   [/^scripts\/study-performance(\.ts|-fixture\.ts|-scenario\.js)$/, '--study-performance-only'],
   [
+    /^(packages\/sdk\/(?:src|test)\/course|packages\/cli\/src\/course\.ts|examples\/studio\/course[.-]|scripts\/course-scenario\.js$)/,
+    '--course-only',
+  ],
+  [
     /^(packages\/sdk\/(src\/study-|test\/study-project\.test\.ts$)|examples\/studio\/study-project-|scripts\/study-project-scenario\.js$)/,
     '--study-only',
   ],

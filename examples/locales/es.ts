@@ -84,6 +84,7 @@ export const esUi = {
   'Search record': 'Buscar en la partida',
   'Review game': 'Revisar la partida',
   'Study project': 'Proyecto de estudio',
+  'Course lessons': 'Materiales del curso',
   'Search text': 'Texto de búsqueda',
   'Search field': 'Campo de búsqueda',
   'Record text': 'Texto de la partida',

@@ -31,3 +31,27 @@ await writeFile(
   resolve(output, 'banora.global.d.ts'),
   "export as namespace Banora;\nexport * from './index.js';\n",
 );
+
+const player = await Bun.build({
+  entrypoints: [resolve(directory, 'src/course-player.ts')],
+  target: 'browser',
+  format: 'iife',
+  minify: true,
+  define: { 'import.meta.url': 'undefined' },
+});
+if (!player.success || player.outputs.length !== 1)
+  throw new AggregateError(player.logs, 'Standalone course player build failed');
+const script = await player.outputs[0]!.text();
+if (/\bimport\.meta\b/.test(script))
+  throw new Error('Standalone course player must be a classic script');
+const runtime = `/*! Banora\n${license.replaceAll('*/', '* /')}*/\n${script}`;
+await writeFile(
+  resolve(output, 'course-lesson.js'),
+  "import { renderCourseLessonHtml } from './course.js';\n" +
+    `const player = ${JSON.stringify(runtime)};\n` +
+    'export function exportCourseLesson(text, locale) { return renderCourseLessonHtml(text, player, locale); }\n',
+);
+await writeFile(
+  resolve(output, 'course-lesson.d.ts'),
+  "export declare function exportCourseLesson(text: string, locale?: 'en' | 'ko'): Promise<string>;\n",
+);

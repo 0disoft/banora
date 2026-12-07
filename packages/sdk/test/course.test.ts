@@ -1,0 +1,150 @@
+import { expect, test } from 'bun:test';
+import { RecordController } from '../src/controller.js';
+import {
+  COURSE_LIMITS,
+  createCourseChapter,
+  getCourseChapterDetails,
+  openCourseBundle,
+  prepareCourseLesson,
+  renderCourseLessonHtml,
+  serializeCourseBundle,
+} from '../src/course.js';
+import type { CourseBundle } from '../src/course.js';
+import { createStudyProject, serializeStudyProject } from '../src/study-project.js';
+
+const escaped = '</script><img id="untrusted">';
+const rulesSgf =
+  '(;SZ[5]GN[Private teacher title]XX[private root];B[aa]C[' +
+  escaped +
+  '];W[bb]C[Unselected note])';
+const puzzle = (id: string) =>
+  JSON.stringify({
+    schemaVersion: 'banora.puzzle/v1',
+    id,
+    title: id,
+    prompt: 'Find the authored answer.',
+    sgf: '(;SZ[5])',
+    tree: { id: 'root', children: [{ id: 'answer', move: null, result: 'correct' }] },
+  });
+
+async function study(title: string) {
+  const controller = new RecordController({ sgf: rulesSgf });
+  try {
+    return (
+      '\uFEFF' +
+      serializeStudyProject(
+        await createStudyProject(controller, {
+          title,
+          positions: [
+            { target: { gameIndex: 0, path: [0] }, caption: escaped },
+            { target: { gameIndex: 0, path: [0, 0] }, caption: 'Unselected caption' },
+          ],
+          puzzles: [puzzle('shared'), puzzle('hidden')],
+        }),
+      )
+    );
+  } finally {
+    controller.dispose();
+  }
+}
+
+test('courses preserve native sources and publish ordered selected chapters without the teacher record', async () => {
+  const first = await study('First');
+  const second = await study('Second');
+  const before = await createCourseChapter(first, {
+    id: 'first',
+    positions: [0],
+    puzzles: ['shared'],
+  });
+  const after = await createCourseChapter(second, {
+    id: 'second',
+    positions: [],
+    puzzles: ['shared'],
+  });
+  const bundle: CourseBundle = {
+    schemaVersion: 'banora.course/v1',
+    title: 'Offline class',
+    chapters: [after, before],
+  };
+  const serialized = serializeCourseBundle(bundle);
+  const opened = await openCourseBundle(serialized);
+  expect(opened.chapters.map((chapter) => chapter.source)).toEqual([second, first]);
+  expect(serializeCourseBundle(opened)).toBe(serialized);
+  expect(getCourseChapterDetails(opened.chapters[1]!).positions[0]).toEqual({
+    moveNumber: 1,
+    caption: escaped,
+  });
+  const lesson = await prepareCourseLesson(serialized);
+  expect(lesson.chapters.map(({ id }) => id)).toEqual(['second', 'first']);
+  expect(lesson.chapters[1]!.positions[0]).toMatchObject({
+    moveNumber: 1,
+    comment: escaped,
+    caption: escaped,
+  });
+  expect(lesson.chapters[1]!.positions[0]!.sgf).toContain('AB[aa]');
+  expect(lesson.chapters[1]!.puzzles.map(({ id }) => id)).toEqual(['shared']);
+  for (const omitted of ['Private teacher title', 'private root', 'Unselected', '"hidden"'])
+    expect(JSON.stringify(lesson)).not.toContain(omitted);
+  expect((await prepareCourseLesson(serialized)).version).toBe(lesson.version);
+  expect(
+    (await prepareCourseLesson(serializeCourseBundle({ ...bundle, title: 'Updated course' })))
+      .version,
+  ).not.toBe(lesson.version);
+  const html = await renderCourseLessonHtml(serialized, 'void 0;');
+  expect(html).toContain("default-src 'none'");
+  expect(html).toContain('sha256-');
+  expect(html).not.toContain(escaped);
+  expect(html).toContain('\\u003c/script>');
+  await expect(renderCourseLessonHtml(serialized, '</script>')).rejects.toThrow('Unsafe inline');
+});
+
+test('course open rejects changed sources, invalid references, duplicate IDs and limits before publication', async () => {
+  const source = await study('Source');
+  const chapter = await createCourseChapter(source, {
+    id: 'original',
+    positions: [0],
+    puzzles: [],
+  });
+  const pack = (...chapters: CourseBundle['chapters']) =>
+    serializeCourseBundle({ schemaVersion: 'banora.course/v1', title: 'Course', chapters });
+
+  await expect(
+    openCourseBundle(pack({ ...chapter, source: await study('Changed') })),
+  ).rejects.toThrow('changed');
+  await expect(openCourseBundle(pack({ ...chapter, positions: [2] }))).rejects.toThrow('reference');
+  await expect(openCourseBundle(pack({ ...chapter, positions: [0, 0] }))).rejects.toThrow(
+    'chapter',
+  );
+  await expect(openCourseBundle(pack({ ...chapter, puzzles: ['SHARED'] }))).rejects.toThrow(
+    'reference',
+  );
+  await expect(openCourseBundle(pack(chapter, { ...chapter, id: 'ORIGINAL' }))).rejects.toThrow(
+    'Duplicate',
+  );
+  await expect(
+    openCourseBundle(
+      pack(
+        ...Array.from({ length: COURSE_LIMITS.chapters + 1 }, (_, index) => ({
+          ...chapter,
+          id: 'source-' + index,
+        })),
+      ),
+    ),
+  ).rejects.toThrow('bundle');
+
+  const replacement = await createCourseChapter(await study('New source'), {
+    id: chapter.id,
+    positions: [],
+    puzzles: [],
+  });
+  expect((await openCourseBundle(pack(replacement))).chapters[0]!.positions).toEqual([]);
+  await expect(prepareCourseLesson(pack(replacement))).rejects.toThrow('Select at least one');
+  await expect(openCourseBundle(' '.repeat(COURSE_LIMITS.bytes + 1))).rejects.toThrow('size limit');
+  await expect(
+    createCourseChapter(' '.repeat(COURSE_LIMITS.sourceBytes + 1), {
+      id: 'oversized',
+      positions: [],
+      puzzles: [],
+    }),
+  ).rejects.toThrow('size limit');
+});

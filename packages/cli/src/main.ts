@@ -8,6 +8,7 @@ import { getRecipe, listRecipes } from './recipes.js';
 import { renderDiagramCommand } from './diagram.js';
 import { renderDiagramBookCommand } from './diagram-book.js';
 import { exportStudyCommand } from './study-export.js';
+import { courseCommand } from './course.js';
 import { saveResponse, stringifyResponse } from './json-response.js';
 
 const commands = {
@@ -23,6 +24,8 @@ const commands = {
   diagram: ['input', 'state', 'game', 'path', 'options', 'output', 'force'],
   'diagram-book': ['input', 'request', 'puzzle', 'output', 'force'],
   'study-export': ['input', 'output', 'force'],
+  'course-export': ['input', 'output', 'force'],
+  'course-chapter': ['input', 'chapter', 'output', 'force'],
 } as const;
 const help = {
   schemaVersion: 'banora.cli/v1',
@@ -32,7 +35,7 @@ const help = {
     flags: flags.map((flag) => `--${flag}`),
   })),
   usage:
-    'banora schema | recipe [--name NAME] | run --request FILE | diagnose --request FILE | inspect --input SGF | search --input SGF --query TEXT | edit --input SGF --operations JSON | create --size N | snapshot --input JSON | diagram --input SGF [--output SVG] | diagram-book --input SGF --request JSON [--output JSON] | study-export --input PROJECT [--output JSON]',
+    'banora schema | recipe [--name NAME] | run --request FILE | diagnose --request FILE | inspect --input SGF | search --input SGF --query TEXT | edit --input SGF --operations JSON | create --size N | snapshot --input JSON | diagram --input SGF [--output SVG] | diagram-book --input SGF --request JSON [--output JSON] | study-export --input PROJECT [--output JSON] | course-export --input COURSE --output HTML | course-chapter --input COURSE --chapter ID --output PROJECT',
   stdin: 'Use - instead of a filename. run and diagnose default to stdin.',
   output:
     'One JSON response on stdout. --output saves successful SGF, normalized snapshot JSON or SVG; existing files require --force. Inputs are never overwritten.',
@@ -42,6 +45,8 @@ const help = {
     'Read an SGF and ordered DiagramBookOptions JSON. --puzzle adds an authored v1 puzzle. Results contain a manifest and named SVG/puzzle files in JSON. --output saves the book atomically.',
   studyExport:
     'Read a Banora study project and publish an ordered bundle of printable SVGs and read-only embed data. --output saves the same bundle Studio downloads.',
+  course:
+    'course-export publishes offline lesson HTML from a course bundle. course-chapter extracts the original study project identified by its chapter ID.',
   coordinates: 'Zero-based x,y from top left. Discover operation fields with banora schema.',
   diagnostics:
     'diagnose executes a request once on isolated state and returns banora.cli-diagnostics/v1 without authored data. --output saves this report even on SDK failure; no SGF is saved.',
@@ -130,6 +135,16 @@ async function main(): Promise<string> {
           flags.force === true,
         )
       : stringifyResponse({ ...result, materials });
+  }
+  if (command === 'course-export' || command === 'course-chapter') {
+    const { output, content } = await courseCommand(command, flags, read);
+    return saveResponse(
+      output,
+      content,
+      { schemaVersion: 'banora.cli/v1', ok: true, kind: command },
+      inputPaths,
+      flags.force === true,
+    );
   }
   if (command === 'diagnose') {
     let bytes: Buffer;

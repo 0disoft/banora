@@ -339,6 +339,9 @@ The headless [study project API](study-project.md) packages a checkpoint,
 ordered positions, authored puzzles and a compatible review. Import it from
 `@0disoft/banora/study-project` or the package root. Its materials exporter
 feeds the existing Viewer and Puzzle View interfaces.
+The selective [course entrypoint](course.md) validates multi-project bundles
+and builds selected learner data. `@0disoft/banora/course-lesson` generates
+standalone HTML using the existing board and puzzle views.
 The selective headless `@0disoft/banora/katago` entrypoint supplies host-owned JSON-line
 integration; see [KataGo integration](katago.md) for transport and supported contexts.
 `@0disoft/banora/analysis-view` supplies an isolated interactive display; see the

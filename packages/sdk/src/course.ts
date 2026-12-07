@@ -1,0 +1,304 @@
+import { positionRecord } from './position-record.js';
+import type { PuzzleDefinition } from './puzzle-types.js';
+import { serializeSgf } from './sgf.js';
+import { STUDY_PROJECT_LIMITS, withStudySource } from './study-project.js';
+
+const encoder = new TextEncoder();
+const courseSchema = 'banora.course/v1';
+const chapterId = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+const digestPattern = /^[0-9a-f]{64}$/;
+
+export const COURSE_LIMITS = Object.freeze({
+  bytes: 64 * 1024 * 1024,
+  lessonBytes: 12 * 1024 * 1024,
+  chapters: 12,
+  sourceBytes: STUDY_PROJECT_LIMITS.bytes,
+  title: STUDY_PROJECT_LIMITS.title,
+  positions: STUDY_PROJECT_LIMITS.positions,
+  puzzles: STUDY_PROJECT_LIMITS.puzzles,
+});
+
+export interface CourseSelection {
+  /** Zero-based indexes into the exact stored source, in lesson order. */
+  readonly positions: readonly number[];
+  /** Authored, case-sensitive puzzle IDs in lesson order. */
+  readonly puzzles: readonly string[];
+}
+
+export interface CourseChapter extends CourseSelection {
+  readonly id: string;
+  readonly title: string;
+  readonly source: string;
+  readonly sourceSha256: string;
+}
+
+export interface CourseBundle {
+  readonly schemaVersion: typeof courseSchema;
+  readonly title: string;
+  readonly chapters: readonly CourseChapter[];
+}
+
+export interface CourseChapterDetails {
+  readonly positions: readonly { readonly moveNumber: number; readonly caption?: string }[];
+  readonly puzzles: readonly { readonly id: string; readonly title: string }[];
+}
+
+interface LessonDiagram {
+  readonly moveNumber: number;
+  readonly caption?: string;
+  readonly comment: string;
+  readonly sgf: string;
+}
+
+interface LessonChapter {
+  readonly id: string;
+  readonly title: string;
+  readonly positions: readonly LessonDiagram[];
+  readonly puzzles: readonly PuzzleDefinition[];
+}
+
+export interface CourseLesson {
+  readonly schemaVersion: 'banora.course-lesson/v1';
+  readonly version: string;
+  readonly title: string;
+  readonly chapters: readonly LessonChapter[];
+}
+
+const details = new WeakMap<CourseChapter, CourseChapterDetails>();
+
+function fields(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Object.keys(value).every((key) => keys.includes(key))
+  );
+}
+
+function title(value: unknown): value is string {
+  return typeof value === 'string' && !!value.trim() && value.length <= COURSE_LIMITS.title;
+}
+
+function bounded(text: unknown, maximum: number): Uint8Array<ArrayBuffer> {
+  if (typeof text !== 'string' || text.length > maximum)
+    throw new RangeError('Course data exceeds its size limit');
+  const bytes = encoder.encode(text);
+  if (bytes.byteLength > maximum) throw new RangeError('Course data exceeds its size limit');
+  return bytes;
+}
+
+async function digest(bytes: Uint8Array<ArrayBuffer>) {
+  return new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
+}
+
+const hex = (bytes: Uint8Array) =>
+  Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+function parseChapter(value: unknown): CourseChapter {
+  if (
+    !fields(value, ['id', 'title', 'source', 'sourceSha256', 'positions', 'puzzles']) ||
+    typeof value.id !== 'string' ||
+    !chapterId.test(value.id) ||
+    !title(value.title) ||
+    typeof value.source !== 'string' ||
+    typeof value.sourceSha256 !== 'string' ||
+    !digestPattern.test(value.sourceSha256) ||
+    !Array.isArray(value.positions) ||
+    value.positions.length > COURSE_LIMITS.positions ||
+    !value.positions.every((index) => Number.isSafeInteger(index) && index >= 0) ||
+    new Set(value.positions).size !== value.positions.length ||
+    !Array.isArray(value.puzzles) ||
+    value.puzzles.length > COURSE_LIMITS.puzzles ||
+    !value.puzzles.every((id) => typeof id === 'string' && id.length <= 64) ||
+    new Set(value.puzzles).size !== value.puzzles.length
+  )
+    throw new TypeError('Invalid course chapter');
+  return Object.freeze({
+    id: value.id,
+    title: value.title,
+    source: value.source,
+    sourceSha256: value.sourceSha256,
+    positions: Object.freeze([...value.positions]),
+    puzzles: Object.freeze([...value.puzzles]),
+  });
+}
+
+function parseCourse(text: string): CourseBundle {
+  bounded(text, COURSE_LIMITS.bytes);
+  const value: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
+  if (
+    !fields(value, ['schemaVersion', 'title', 'chapters']) ||
+    value.schemaVersion !== courseSchema ||
+    !title(value.title) ||
+    !Array.isArray(value.chapters) ||
+    !value.chapters.length ||
+    value.chapters.length > COURSE_LIMITS.chapters
+  )
+    throw new TypeError('Invalid course bundle');
+  const chapters = value.chapters.map(parseChapter);
+  if (new Set(chapters.map(({ id }) => id.toLowerCase())).size !== chapters.length)
+    throw new TypeError('Duplicate course chapter ID');
+  return Object.freeze({
+    schemaVersion: courseSchema,
+    title: value.title,
+    chapters: Object.freeze(chapters),
+  });
+}
+
+type ChapterOptions = CourseSelection & { readonly id: string; readonly title?: string };
+
+async function compileChapter(
+  source: string,
+  options: ChapterOptions,
+  publish: boolean,
+  restored?: CourseChapter,
+) {
+  const sourceSha256 = hex(await digest(bounded(source, COURSE_LIMITS.sourceBytes)));
+  if (restored && sourceSha256 !== restored.sourceSha256)
+    throw new TypeError('Course chapter source has changed');
+  return withStudySource(source, (project, controller, puzzles, nodeIds) => {
+    const chapter =
+      restored ??
+      parseChapter({
+        ...options,
+        title: options.title ?? project.title,
+        source,
+        sourceSha256,
+      });
+    const definitions = new Map(puzzles.map(({ definition }) => [definition.id, definition]));
+    if (
+      chapter.positions.some((index) => index >= project.positions.length) ||
+      chapter.puzzles.some((id) => !definitions.has(id))
+    )
+      throw new RangeError('Course reference does not exist in this source chapter');
+    const describe = (index: number, moveNumber: number) => {
+      const { caption } = project.positions[index]!;
+      return { moveNumber, ...(caption !== undefined && { caption }) };
+    };
+    if (!publish) {
+      details.set(
+        chapter,
+        Object.freeze({
+          positions: Object.freeze(
+            project.positions.map((_, index) =>
+              Object.freeze(
+                describe(index, controller.inspectNode(nodeIds[index]!)!.position.moveNumber),
+              ),
+            ),
+          ),
+          puzzles: Object.freeze(
+            puzzles.map(({ definition }) =>
+              Object.freeze({ id: definition.id, title: definition.title }),
+            ),
+          ),
+        }),
+      );
+      return { chapter };
+    }
+    if (!chapter.positions.length && !chapter.puzzles.length)
+      throw new RangeError('Select at least one position or puzzle in every chapter');
+    const lesson: LessonChapter = {
+      id: chapter.id,
+      title: chapter.title,
+      positions: chapter.positions.map((index) => {
+        const state = controller.inspectNode(nodeIds[index]!)!;
+        return {
+          ...describe(index, state.position.moveNumber),
+          comment: state.node.properties.C?.join('\n') ?? '',
+          sgf: serializeSgf(positionRecord(state, false)),
+        };
+      }),
+      puzzles: chapter.puzzles.map((id) => definitions.get(id)!),
+    };
+    return { chapter, lesson };
+  });
+}
+
+/** Bind explicit selections to the provided study v1 text. Call again on replacement. */
+export async function createCourseChapter(
+  source: string,
+  options: ChapterOptions,
+): Promise<CourseChapter> {
+  return (await compileChapter(source, options, false)).chapter;
+}
+
+export function getCourseChapterDetails(chapter: CourseChapter): CourseChapterDetails {
+  const value = details.get(chapter);
+  if (!value) throw new TypeError('Open or create the course chapter before inspecting it');
+  return value;
+}
+
+/** Serialize without modifying source files or acknowledging their record exports. */
+export function serializeCourseBundle(bundle: CourseBundle): string {
+  const text = JSON.stringify(bundle);
+  bounded(text, COURSE_LIMITS.bytes);
+  return text;
+}
+
+/** Validate every source digest, project and exact selection before returning. */
+export async function openCourseBundle(text: string): Promise<CourseBundle> {
+  const course = parseCourse(text);
+  for (const chapter of course.chapters)
+    await compileChapter(chapter.source, chapter, false, chapter);
+  return course;
+}
+
+/** Produce learner data with only the selected position snapshots and puzzle definitions. */
+export async function prepareCourseLesson(text: string): Promise<CourseLesson> {
+  const course = parseCourse(text);
+  const chapters: LessonChapter[] = [];
+  let bytes = 0;
+  for (const chapter of course.chapters) {
+    const { lesson } = await compileChapter(chapter.source, chapter, true, chapter);
+    bytes += bounded(JSON.stringify(lesson), COURSE_LIMITS.lessonBytes).byteLength;
+    if (bytes > COURSE_LIMITS.lessonBytes) throw new RangeError('Course lesson is too large');
+    chapters.push(lesson!);
+  }
+  const lesson = {
+    schemaVersion: 'banora.course-lesson/v1' as const,
+    title: course.title,
+    chapters,
+  };
+  const version = hex(await digest(bounded(JSON.stringify(lesson), COURSE_LIMITS.lessonBytes)));
+  return { ...lesson, version };
+}
+
+/** Build a standalone document. The runtime is trusted code from the Banora build. */
+export async function renderCourseLessonHtml(
+  text: string,
+  runtime: string,
+  locale: 'en' | 'ko' = 'en',
+): Promise<string> {
+  if (locale !== 'en' && locale !== 'ko') throw new TypeError('Unsupported course lesson language');
+  const lesson = await prepareCourseLesson(text);
+  const payload = JSON.stringify(lesson).replaceAll('<', '\\u003c');
+  bounded(payload, COURSE_LIMITS.lessonBytes);
+  const script = runtime.replace(/\r\n?/g, '\n');
+  if (/<\/?script\b|<!--/i.test(script)) throw new TypeError('Unsafe inline lesson runtime');
+  const hash = btoa(String.fromCharCode(...(await digest(encoder.encode(script)))));
+  const csp =
+    "default-src 'none'; script-src 'sha256-" +
+    hash +
+    "'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
+  const label = locale === 'ko' ? '바둑 수업' : 'Go lesson';
+  return (
+    '<!doctype html>\n<html lang="' +
+    locale +
+    '"><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<meta http-equiv="Content-Security-Policy" content="' +
+    csp +
+    '">' +
+    '<title>' +
+    label +
+    '</title><main id="lesson" aria-label="' +
+    label +
+    '"></main>' +
+    '<script type="application/json" id="lesson-data">' +
+    payload +
+    '</script>' +
+    '<script>' +
+    script +
+    '</script></html>\n'
+  );
+}

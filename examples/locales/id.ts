@@ -83,6 +83,7 @@ export const idUi = {
   'Search record': 'Cari catatan',
   'Review game': 'Tinjau permainan',
   'Study project': 'Proyek studi',
+  'Course lessons': 'Materi kursus',
   'Search text': 'Teks pencarian',
   'Search field': 'Bidang pencarian',
   'Record text': 'Teks catatan',

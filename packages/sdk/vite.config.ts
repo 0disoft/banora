@@ -20,6 +20,7 @@ export default defineConfig({
         diagram: resolve(import.meta.dirname, 'src/diagram.ts'),
         'diagram-book': resolve(import.meta.dirname, 'src/diagram-book.ts'),
         'study-project': resolve(import.meta.dirname, 'src/study-project-entry.ts'),
+        course: resolve(import.meta.dirname, 'src/course.ts'),
         automation: resolve(import.meta.dirname, 'src/automation.ts'),
         playback: resolve(import.meta.dirname, 'src/playback.ts'),
         'playback-controls': resolve(import.meta.dirname, 'src/playback-controls.ts'),

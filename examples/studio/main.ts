@@ -43,6 +43,7 @@ import { applyPreferenceInputs, mountPreferenceControls } from './preference-con
 import { mountSearchControls } from './search-controls.js';
 import { mountGameReview } from './game-review.js';
 import { mountStudyProject } from './study-project-controls.js';
+import { mountCourseControls } from './course-controls.js';
 import { StudioKataGoConnection } from './katago-connection.js';
 import { mountGameInfoControls } from './game-info-controls.js';
 import { mountPuzzleAuthorControls } from './puzzle-author-controls.js';
@@ -858,6 +859,7 @@ window.addEventListener('pagehide', (event) => {
     disposeSearch();
     gameReview.dispose();
     studyProject.dispose();
+    disposeCourse();
     localKataGo.disconnect();
     disposeGameInfo();
     puzzleAuthor.dispose();
@@ -928,6 +930,9 @@ const studyProject = mountStudyProject(
   openCheckpoint,
   (board, attachment) => gameReview.openAttached(board, attachment),
   () => recoveryControls.studyChanged(),
+);
+const disposeCourse = mountCourseControls(find('course-dialog'), () =>
+  studyProject.snapshot(workspace.active),
 );
 const recoveryControls = mountRecoveryControls(find('drafts-host'), controller, {
   diagnostics,

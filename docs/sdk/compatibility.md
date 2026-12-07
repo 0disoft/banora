@@ -525,6 +525,14 @@ in the existing Studio database. The launcher still accepts two positional
 paths. Use the same host and port to reach a previously saved browser slot.
 See the [review contract](analysis.md#game-review).
 
+### Upgrade from 0.9.0 to 0.10.0
+
+Upgrade the SDK, CLI and installed adapters together. The CLI and the React,
+Vue and Svelte adapters require `@0disoft/banora >=0.10.0 <0.11.0`. Existing
+SGF, checkpoints, review archives, locally stored review progress, study projects
+and teaching material outputs retain their formats. The course and standalone
+lesson entrypoints are additive. See [course lessons](course.md).
+
 Record actual tested runtime versions in the [implementation status](../engineering/08-implementation-status.md).
 The [maintenance release record](../engineering/36-maintenance-release.md)
 documents the published 0.1.3 package family. The 0.2.0 and 0.3.0 evidence above

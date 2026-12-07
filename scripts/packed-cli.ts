@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, writeFile, access, copyFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { releaseInput } from './release-artifacts.js';
 import { packedCliDiagrams } from './packed-cli-diagrams.js';
 
@@ -814,6 +815,61 @@ check(
     )),
   'Malformed study output was partially published',
 );
+if (Bun.semver.satisfies(expectedCliVersion, '>=0.10.0')) {
+  const source = {
+    id: 'class-reading',
+    title: 'Class reading',
+    source: studyText,
+    sourceSha256: createHash('sha256').update(studyText).digest('hex'),
+    positions: [0],
+    puzzles: [],
+  };
+  const bundle = JSON.stringify({
+    schemaVersion: 'banora.course/v1',
+    title: 'Installed offline lesson',
+    chapters: [source],
+  });
+  await writeFile(resolve(directory, 'course.json'), bundle);
+  cli(['course-export', '--input', 'course.json', '--output', 'course.html']);
+  const html = await readFile(resolve(directory, 'course.html'), 'utf8');
+  check(
+    html.includes('Installed offline lesson') &&
+      html.includes('banora.course-lesson/v1') &&
+      html.includes('Content-Security-Policy') &&
+      !html.includes('XX[retain]'),
+    'Installed CLI did not publish the selected standalone lesson',
+  );
+  cli([
+    'course-chapter',
+    '--input',
+    'course.json',
+    '--chapter',
+    source.id,
+    '--output',
+    'course-source.json',
+  ]);
+  check(
+    (await readFile(resolve(directory, 'course-source.json'), 'utf8')) === studyText,
+    'Installed CLI altered the native study source',
+  );
+  check(
+    cli(['course-export', '--input', 'course.json', '--output', 'course.json', '--force'], 4).error
+      .code === 'output' && (await readFile(resolve(directory, 'course.json'), 'utf8')) === bundle,
+    'Course export overwrote its input',
+  );
+  check(
+    cli(
+      ['course-chapter', '--input', '-', '--chapter', 'absent', '--output', 'absent.json'],
+      2,
+      bundle,
+    ).error.code === 'input' &&
+      !(await access(resolve(directory, 'absent.json')).then(
+        () => true,
+        () => false,
+      )),
+    'Installed CLI partially extracted an unknown chapter',
+  );
+}
 check(
   (
     await readFile(resolve(directory, 'node_modules/@0disoft/banora-cli/README.md'), 'utf8')

@@ -71,6 +71,7 @@ export function arrangeStudio(): void {
       element.id === 'import-progress' ||
       element.id === 'review-panel' ||
       element.id === 'study-panel' ||
+      element.id === 'course-dialog' ||
       element.id === 'comparison-panel' ||
       element.id === 'scoring-host'
     )

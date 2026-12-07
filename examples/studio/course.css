@@ -1,0 +1,55 @@
+#course-dialog {
+  box-sizing: border-box;
+  width: min(46rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  padding: 1.25rem;
+  color: var(--ink, #223529);
+  background: var(--paper, #fff);
+  border: 1px solid var(--line, #ddd);
+  border-radius: 0.75rem;
+}
+
+#course-dialog::backdrop {
+  background: #1a281e80;
+}
+
+#course-dialog h2 {
+  margin: 0 0 1rem;
+}
+
+#course-dialog [hidden] {
+  display: none;
+}
+
+.course-actions,
+.course-field {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.75rem;
+}
+
+.course-field :is(input, select) {
+  min-width: 0;
+  width: min(100%, 24rem);
+}
+
+#course-material fieldset {
+  min-width: 0;
+  margin: 0.75rem 0;
+  border: 1px solid var(--line, #ddd);
+}
+
+#course-material fieldset label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding-block: 0.2rem;
+  overflow-wrap: anywhere;
+}
+
+#course-status:empty {
+  display: none;
+}

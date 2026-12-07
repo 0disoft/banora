@@ -9,6 +9,7 @@ if (!output.startsWith(resolve(import.meta.dirname, '..') + sep))
   throw new Error('Build output must stay in the repository');
 
 export default defineConfig({
+  worker: { format: 'es' },
   root: import.meta.dirname,
   plugins: [
     svelte({ configFile: false }),

@@ -6,6 +6,11 @@ Puzzle View data. The output file uses the same bundle schema as Studio. Omit
 `--output` to receive the bundle in the CLI JSON response's `materials` field.
 Use `--input -` to read the project from stdin.
 
+Use `banora course-export --input class.banora-course.json --output class.html`
+to publish one standalone offline lesson. Use
+`banora course-chapter --input class.banora-course.json --chapter opening --output opening.banora-study.json`
+to extract an original study project by chapter ID.
+
 An optional Node 24.x terminal consumer of the Banora SDK. Agents operate on
 logical board state and SGF with JSON requests/responses, without vision, a
 browser, an LLM service or a framework. Initial 0.1 release.

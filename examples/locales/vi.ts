@@ -83,6 +83,7 @@ export const viUi = {
   'Search record': 'Tìm trong kỳ phổ',
   'Review game': 'Xem lại ván cờ',
   'Study project': 'Dự án học tập',
+  'Course lessons': 'Tài liệu khóa học',
   'Search text': 'Từ khóa',
   'Search field': 'Phạm vi tìm kiếm',
   'Record text': 'Nội dung kỳ phổ',

@@ -1,7 +1,8 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
 async (page, _studioControl, releaseFeature) => {
   const reviewEnabled = Boolean(releaseFeature);
-  const studyEnabled = releaseFeature === 'study';
+  const courseEnabled = releaseFeature === 'course';
+  const studyEnabled = releaseFeature === 'study' || courseEnabled;
   const origin = new URL(page.url()).origin;
   await page.goto(`${origin}/studio/`);
   await page.locator('#language').selectOption('en');
@@ -25,6 +26,7 @@ async (page, _studioControl, releaseFeature) => {
     );
   };
   const dialogs = {
+    ...(courseEnabled && { course: ['#course-dialog', '#course-close'] }),
     'puzzle-author': ['#puzzle-author-dialog', '#puzzle-author-close'],
     drafts: ['#drafts-dialog', '#draft-close'],
     search: ['#search-dialog', '#search-close'],
@@ -45,6 +47,7 @@ async (page, _studioControl, releaseFeature) => {
         'search',
         ...(reviewEnabled ? ['review'] : []),
         ...(studyEnabled ? ['study'] : []),
+        ...(courseEnabled ? ['course'] : []),
         'puzzle-author',
         'comparison',
         'scoring',

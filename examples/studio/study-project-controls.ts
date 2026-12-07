@@ -450,13 +450,11 @@ export function mountStudyProject(
     return { title: draft.title, positions, ...attachments };
   }
 
-  async function emit(task: StudioTabTask, publish: boolean) {
-    announce(publish ? 'publishing' : 'saving');
-    const { board } = task.target;
+  function snapshot(board: StudioBoard): StudyProject | undefined {
     const draft = draftFor(board);
     const positions = locatePositions(board, draft);
-    if (!positions) return announce('missing');
-    const project: StudyProject = {
+    if (!positions) return;
+    return {
       schemaVersion: 'banora.study-project/v1',
       checkpoint: board.controller.createCheckpoint(),
       title: draft.title,
@@ -464,6 +462,14 @@ export function mountStudyProject(
       puzzles: draft.puzzles.map(({ text }) => text),
       review: draft.review,
     };
+  }
+
+  async function emit(task: StudioTabTask, publish: boolean) {
+    announce(publish ? 'publishing' : 'saving');
+    const { board } = task.target;
+    const project = snapshot(board);
+    if (!project) return announce('missing');
+    const draft = draftFor(board);
     if (!publish) {
       const file = await runStudyJob({ kind: 'save', input: project }, task.signal);
       if (!task.current()) return;
@@ -643,6 +649,7 @@ export function mountStudyProject(
     attachReview,
     restoreStudy,
     captureDraft,
+    snapshot,
     addPuzzle: (text: string) => !work && addPuzzle(workspace.active, text),
     dispose() {
       work?.cancel();

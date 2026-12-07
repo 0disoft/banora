@@ -82,6 +82,7 @@ export const koreanUi = {
   'Search record': '기보 검색',
   'Review game': '대국 복기',
   'Study project': '학습 프로젝트',
+  'Course lessons': '수업 교재',
   'Search text': '검색어',
   'Search field': '검색 범위',
   'Record text': '기보 텍스트',

@@ -514,6 +514,19 @@ download. The separately downloadable embed data uses the existing Viewer
 and Puzzle View APIs. The CLI uses the same exporter. See the
 [project and materials formats](../sdk/study-project.md).
 
+**Course lessons** groups existing study projects into ordered chapters. The
+teacher can add the current study or open study files, pick positions and puzzles,
+reorder chapters, recover each original project, and download a course bundle.
+References bind to the exact validated study source. Replacing a source requires
+selecting its material again. Course files have chapter and aggregate size limits.
+
+The offline lesson download contains selected position diagrams, captions,
+comments and playable puzzles. It opens directly in a browser using the same
+Viewer and Puzzle widgets. Learner results stay on the device and use the
+published material version, chapter and puzzle ID to distinguish attempts.
+The CLI can publish a lesson or extract a chapter. See the
+[course formats](../sdk/course.md).
+
 Studio's playback dock includes a localized placement-sound toggle. It defaults
 off and persists through the existing validated, per-field preferences. Enabling
 it permits a short locally synthesized Web Audio wood impact for a forward stone

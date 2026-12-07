@@ -98,6 +98,15 @@ uses the saved request limits after checking the engine identity. The local laun
 keeps a stable default origin across restarts. See the [review contract](../sdk/analysis.md#game-review)
 and [upgrade contract](../sdk/compatibility.md#upgrade-from-080-to-090).
 
+## 0.10.0 Local Development
+
+| Priority | Work                       | Delivered behavior                                                                                                          |
+| -------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| P0       | Course bundles             | Order chapters from multiple validated study projects. Bind selections to each source and extract each original study file. |
+| P1       | Standalone offline lessons | Export selected diagrams and playable puzzles from Studio or CLI. Store results by lesson version, chapter and puzzle.      |
+
+See [course lessons](../sdk/course.md) and the [upgrade contract](../sdk/compatibility.md#upgrade-from-090-to-0100).
+
 ## M1: Banora Studio and Read-Only Embedding
 
 The active post-release usability work is tracked separately in the

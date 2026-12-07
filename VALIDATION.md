@@ -1,5 +1,35 @@
 # Validation
 
+## 0.10.0 Course Bundles and Offline Lessons
+
+The course SDK tests exercise native source round trips, ordered selections,
+source fingerprint changes, missing and duplicate references, course and
+chapter limits, and selected material with hostile-looking text. The installed
+CLI exercises HTML publishing, byte-exact study extraction, and atomic output
+with the same input-file guard as `study-export`.
+
+The Chrome 158 and Firefox 156 Studio scenario adds the current board's study and independent
+saved studies. It reorders chapters, replaces a source and clears stale
+selections, downloads and reopens the course, and extracts the original source.
+The standalone artifact is opened via `file://` with HTTP requests blocked.
+The scenario renders the selected comment as text, completes a puzzle, reopens
+its saved result, checks an identical puzzle ID in another chapter, and checks
+progress isolation after replacing the same file with a revised lesson.
+
+On Windows with Node 24, an exploratory two-chapter run included the unchanged
+32 MiB study fixture and selected one diagram from each chapter. The course
+file was 46,319,273 bytes and the offline HTML was 236,078 bytes. Preparation
+and packing took 6.19 s, opening took 2.94 s, and publishing took 3.62 s in
+that run. The SDK preserved the large native source and refused a bundle with
+two copies that exceeded the aggregate limit. These are headless measurements.
+
+An isolated Node 24.21.0 consumer installed all five package tarballs with
+strict peers. The untouched v0.9.0 Studio and older framework and standalone
+examples build with v0.10.0. SGF, checkpoint, portable review, resumable
+review progress, and study files saved with the installed v0.9.0 SDK
+round-trip byte-for-byte. The 32 MiB study produced the same material hash
+with both versions.
+
 ## 0.9.0 Recoverable Local Reviews
 
 Studio stores one proven review per browser origin. The IndexedDB transaction

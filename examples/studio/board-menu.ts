@@ -88,6 +88,12 @@ export function mountBoardMenu(): () => void {
       launch: { button: 'study-open', dialog: 'study-panel' },
     },
     {
+      id: 'course',
+      label: 'Course lessons',
+      controls: [],
+      launch: { button: 'course-open', dialog: 'course-dialog' },
+    },
+    {
       id: 'puzzle-author',
       label: 'Create puzzle',
       controls: [],
@@ -283,6 +289,7 @@ export function mountBoardMenu(): () => void {
     'search',
     'review',
     'study',
+    'course',
     'puzzle-author',
     'comparison',
     'scoring',

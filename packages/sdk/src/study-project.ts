@@ -175,6 +175,21 @@ export async function openStudyProject(
 
 type ParsedCheckpoint = Extract<RecordCheckpointResult, { ok: true }>;
 
+/** Compile a bounded source once for downstream package-owned publishing code. */
+export function withStudySource<T>(
+  text: string,
+  read: (
+    project: StudyProject,
+    controller: RecordController,
+    puzzles: StudyMaterials['embed']['puzzles'],
+    nodeIds: readonly string[],
+  ) => T,
+): Promise<T> {
+  return withProject(parseProject(text), (project, controller, puzzles, { nodeIds }) =>
+    read(project, controller, puzzles, nodeIds),
+  );
+}
+
 async function withProject<T>(
   data: unknown,
   read: (

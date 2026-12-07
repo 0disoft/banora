@@ -77,6 +77,9 @@ or puzzle.
 
 ## Print and Embedding
 
+To publish selected material from several projects together, use
+[course lessons](course.md).
+
 **Publish materials** produces `banora.study-materials/v1`. Its `book` holds
 the same A4 SVG pages, manifest and exact puzzle file texts as a diagram
 book. A puzzle-only project has a null `book` and playable puzzle embed
