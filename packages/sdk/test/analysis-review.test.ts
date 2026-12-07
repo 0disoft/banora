@@ -133,3 +133,84 @@ test('review keeps the selected variation and setup break, and replays exact sav
   expect((await session.request(review.limits)).ok).toBe(false);
   session.dispose();
 });
+
+test('local progress can recover a job before its first result and remains separate from portable files', async () => {
+  const controller = new RecordController({ sgf: '(;SZ[9]KM[6.5];B[aa];W[bb])' });
+  const review = new AnalysisReview(controller, settings, { maxVisits: 32 });
+  const requests: AnalysisRequest[] = [];
+  const provider: AnalysisProvider = {
+    id: 'fixture-progress',
+    analyze(request) {
+      requests.push(request);
+      return new Promise(() => {});
+    },
+  };
+  const run = review.run(provider, engine);
+  await until(() => requests.length === 2);
+  const progress = await review.saveProgress();
+  expect(JSON.parse(progress).schemaVersion).toBe('banora.analysis-review-progress/v1');
+  await expect(AnalysisReview.open(controller, settings, progress)).rejects.toThrow();
+  await expect(review.save()).rejects.toThrow();
+  review.cancel();
+  await run;
+  const restored = await AnalysisReview.openProgress(controller, settings, progress);
+  expect(restored.readyCount).toBe(0);
+  expect(restored.running).toBe(false);
+  expect(restored.limits.maxVisits).toBe(32);
+  const calls: number[] = [];
+  await restored.run(
+    {
+      id: provider.id,
+      async analyze(request) {
+        calls.push(request.context.moves.length);
+        return answer(request);
+      },
+    },
+    engine,
+  );
+  expect(calls).toEqual([0, 1, 2]);
+  const portable = await restored.save();
+  await expect(AnalysisReview.openProgress(controller, settings, portable)).rejects.toThrow();
+  expect((await AnalysisReview.open(controller, settings, portable)).readyCount).toBe(3);
+  const changed = new RecordController({ sgf: '(;SZ[9]KM[7.5];B[aa];W[bb])' });
+  await expect(AnalysisReview.openProgress(changed, settings, progress)).rejects.toThrow();
+});
+
+test('mistakes use the recorded move and the preceding player perspective across custom numbering', async () => {
+  const controller = new RecordController({
+    sgf: '(;SZ[9]KM[6.5];B[aa]MN[7];W[bb];B[cc];AB[dd]PL[W];W[ee])',
+  });
+  const review = new AnalysisReview(controller, settings);
+  await review.run({
+    id: 'fixture-loss',
+    async analyze(request) {
+      const result = answer(request, 90);
+      const index = request.context.moves.length;
+      const best = { ...result.candidates[0]!, scoreLeadBlack: 0 };
+      if (index > 1) {
+        return { ...result, candidates: [best] };
+      }
+      const move = { x: index, y: index };
+      const actual = {
+        ...best,
+        move,
+        rank: 1,
+        principalVariation: [move],
+        scoreLeadBlack: index ? 5 : -3,
+      };
+      return { ...result, candidates: [best, actual] };
+    },
+  });
+  expect(
+    review.moves.map(({ color, scoreLoss, alternative }) => [color, scoreLoss, alternative]),
+  ).toEqual([
+    ['black', 3, [null]],
+    ['white', 5, [null]],
+    ['black', null, undefined],
+    ['white', null, undefined],
+  ]);
+  const rootMove = new RecordController({ sgf: '(;SZ[9]B[aa])' });
+  expect(new AnalysisReview(rootMove, settings).moves).toEqual([
+    { color: 'black', moveNumber: 1, positionIndex: null, scoreLoss: null },
+  ]);
+});

@@ -64,7 +64,10 @@ function prefix(state: ControllerState): string {
 }
 
 /** Project owned, bounded authoring data. SGF annotations never imply answer grades. */
-export function createPuzzleDraft(state: ControllerState): PuzzleDraft {
+export function createPuzzleDraft(
+  state: ControllerState,
+  suggested?: readonly (Point | null)[],
+): PuzzleDraft {
   const rows: (Omit<PuzzleDraftNode, 'children'> & { children: string[] })[] = [
     {
       id: 'root',
@@ -76,7 +79,33 @@ export function createPuzzleDraft(state: ControllerState): PuzzleDraft {
     },
   ];
   const root = rows[0]!;
-  const pending = [...state.node.children].reverse().map((node) => ({ node, parent: root }));
+  const pending = suggested
+    ? []
+    : [...state.node.children].reverse().map((node) => ({ node, parent: root }));
+  if (suggested) {
+    if (!suggested.length || suggested.length > PUZZLE_DRAFT_LIMITS.depth)
+      throw new PuzzleDraftError('limits');
+    let parent = root;
+    let position = state.position;
+    for (const move of suggested) {
+      const outcome = move === null ? pass(position) : play(position, move);
+      if (!outcome.ok) throw new PuzzleDraftError('invalid');
+      const node = {
+        id: `answer-${rows.length}`,
+        parent: parent.id,
+        depth: parent.depth + 1,
+        color: position.toPlay,
+        move,
+        unsupported: false,
+        feedback: '',
+        children: [],
+      };
+      parent.children.push(node.id);
+      rows.push(node);
+      parent = node;
+      position = outcome.position;
+    }
+  }
   let visited = 0;
   while (pending.length) {
     const { node, parent } = pending.pop()!;

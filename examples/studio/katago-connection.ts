@@ -1,10 +1,27 @@
 import { KataGoProvider } from '@0disoft/banora/katago';
-import { parseAnalysisEngineIdentity } from '@0disoft/banora/analysis';
-import type { AnalysisEngineIdentity } from '@0disoft/banora/analysis';
+import {
+  AnalysisError,
+  createAnalysisContext,
+  normalizeAnalysisResult,
+  parseAnalysisEngineIdentity,
+} from '@0disoft/banora/analysis';
+import type {
+  AnalysisEngineIdentity,
+  AnalysisRequest,
+  AnalysisSettings,
+} from '@0disoft/banora/analysis';
+import type { ControllerState } from '@0disoft/banora/controller';
 
 type ConnectionState = 'idle' | 'connecting' | 'connected' | 'unavailable';
+type ConnectionFailure = 'launcher' | 'engine' | 'executable' | 'model' | 'config' | 'changed';
 const MAX_LINE = 1_048_576;
 const MAX_BUFFER = 4 * MAX_LINE;
+const fileFailures = new Map<string, ConnectionFailure>([
+  ['Engine executable unavailable', 'executable'],
+  ['Engine model unavailable', 'model'],
+  ['Engine configuration unavailable', 'config'],
+  ['Engine files changed', 'changed'],
+]);
 
 /** The explicit Studio transport. The SDK still owns response matching and cancellation. */
 export class StudioKataGoConnection {
@@ -18,6 +35,8 @@ export class StudioKataGoConnection {
     readIdentity?: (data?: string) => void;
   };
   #state: ConnectionState = 'idle';
+  #failure: ConnectionFailure = 'launcher';
+  #probe = 0;
   readonly #listeners = new Set<() => void>();
 
   subscribe(listener: () => void): () => void {
@@ -31,6 +50,7 @@ export class StudioKataGoConnection {
 
   connect(): Promise<KataGoProvider> {
     if (this.#session) return this.#session.ready;
+    this.#failure = 'launcher';
     if (location.protocol !== 'http:' || location.hostname !== '127.0.0.1') {
       this.#setState('unavailable');
       return Promise.reject(new Error('Local Studio launcher is required'));
@@ -55,8 +75,11 @@ export class StudioKataGoConnection {
       },
       { id: 'studio-local-batch', perspective: 'black', maxPending: 2 },
     );
-    const failed = () => {
-      if (this.#session?.socket === socket) this.#close('unavailable');
+    const failed = (event?: Event) => {
+      if (this.#session?.socket !== socket) return;
+      const reason = event instanceof CloseEvent ? fileFailures.get(event.reason) : undefined;
+      this.#failure = reason ?? (this.#state === 'connected' ? 'engine' : 'launcher');
+      this.#close('unavailable');
     };
     this.#session = {
       socket,
@@ -114,6 +137,51 @@ export class StudioKataGoConnection {
         session.readIdentity();
       }
     }));
+  }
+
+  async probe(
+    snapshot: ControllerState,
+    settings: AnalysisSettings,
+    signal: AbortSignal,
+  ): Promise<'ready' | 'unsupported' | 'timeout' | ConnectionFailure> {
+    const deadline = AbortSignal.timeout(15_000);
+    const cancellation = AbortSignal.any([signal, deadline]);
+    const context = createAnalysisContext(snapshot, settings);
+    if (!context.ok) return 'unsupported';
+    let provider: KataGoProvider;
+    try {
+      provider = await this.connect();
+      if (!(await this.identify())) return 'launcher';
+    } catch {
+      return deadline.aborted ? 'timeout' : this.#failure;
+    }
+    const request: AnalysisRequest = {
+      id: `probe-0-${++this.#probe}`,
+      providerId: provider.id,
+      context: context.value,
+      limits: { maxVisits: 4, maxPvLength: 2, includeOwnership: false },
+    };
+    try {
+      cancellation.throwIfAborted();
+      const result = await provider.analyze(request, {
+        get cancelled() {
+          return cancellation.aborted;
+        },
+        onCancel(listener) {
+          cancellation.addEventListener('abort', listener, { once: true });
+          return () => cancellation.removeEventListener('abort', listener);
+        },
+      });
+      return normalizeAnalysisResult(request, result).ok ? 'ready' : 'engine';
+    } catch (error) {
+      if (deadline.aborted) return 'timeout';
+      if (
+        error instanceof AnalysisError &&
+        (error.reason === 'unsupported' || error.reason === 'unsupported-history')
+      )
+        return 'unsupported';
+      return this.#state === 'unavailable' ? this.#failure : 'engine';
+    }
   }
 
   #setState(state: ConnectionState) {

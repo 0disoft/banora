@@ -860,7 +860,7 @@ window.addEventListener('pagehide', (event) => {
     studyProject.dispose();
     localKataGo.disconnect();
     disposeGameInfo();
-    disposePuzzleAuthor();
+    puzzleAuthor.dispose();
     disposePreferences();
     disposePlaybackPreference();
     disposeLanguage();
@@ -938,6 +938,7 @@ const recoveryControls = mountRecoveryControls(find('drafts-host'), controller, 
   autosave: preferences.get('autosave'),
   onAutosaveChange: (enabled) => {
     preferences.set('autosave', enabled);
+    if (!enabled) gameReview.stopSaving();
   },
 });
 const disposePreferences = mountPreferenceControls(find('preferences-host'), preferences, () => {
@@ -946,9 +947,13 @@ const disposePreferences = mountPreferenceControls(find('preferences-host'), pre
   playbackControls.playback.pause();
 });
 const disposeSearch = mountSearchControls(find('search-host'), workspace, localKataGo, diagnostics);
-const gameReview = mountGameReview(find('review-panel'), workspace, localKataGo, studyProject);
+const gameReview = mountGameReview(find('review-panel'), workspace, localKataGo, studyProject, {
+  autosave: () => preferences.get('autosave'),
+  replace: openCheckpoint,
+  author: (pv) => puzzleAuthor.open(pv),
+});
 const disposeGameInfo = mountGameInfoControls(document.querySelector('.metadata')!, controller);
-const disposePuzzleAuthor = mountPuzzleAuthorControls(
+const puzzleAuthor = mountPuzzleAuthorControls(
   document.querySelector('.control-reservoir')!,
   controller,
   studyProject.addPuzzle,

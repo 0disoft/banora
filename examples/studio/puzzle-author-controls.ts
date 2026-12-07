@@ -16,6 +16,7 @@ import {
   puzzleDraftPosition,
   PuzzleDraftError,
 } from './puzzle-draft.js';
+import type { Point } from '@0disoft/banora/core';
 import type { PuzzleDraft, PuzzleDraftNode, PuzzleNodeEdit } from './puzzle-draft.js';
 import './puzzle-author-controls.css';
 
@@ -24,7 +25,7 @@ export function mountPuzzleAuthorControls(
   host: HTMLElement,
   controller: RecordController,
   addToStudy: (json: string) => boolean,
-): () => void {
+) {
   const opener = document.createElement('button');
   opener.id = 'puzzle-author-open';
   opener.type = 'button';
@@ -246,40 +247,37 @@ export function mountPuzzleAuthorControls(
     board?.update({ labels: createBoardLabels({ locale: getUiLocale() }) });
     preview?.update({ locale: getUiLocale() });
   }
-  opener.addEventListener(
-    'click',
-    () => {
-      clear();
-      source = controller.getState();
-      id.value = 'studio-puzzle';
-      title.value = source.record.games[source.gameIndex]!.properties.GN?.[0] ?? '';
-      question.value = source.node.properties.C?.join('\n') ?? '';
-      find('player').textContent = text()[source.position.toPlay];
-      try {
-        draft = createPuzzleDraft(source);
-        edits = initialPuzzleEdits(draft);
-        nodes = new Map(draft.nodes.map((node) => [node.id, node]));
-        selected = 'root';
-        tree.replaceChildren(
-          ...draft.nodes.map((node) => {
-            const option = new Option('', node.id);
-            option.id = node.id;
-            return option;
-          }),
-        );
-        refreshRows();
-        details();
-        test.disabled = false;
-        download.disabled = false;
-      } catch (error) {
-        test.disabled = true;
-        download.disabled = true;
-        announce(error instanceof PuzzleDraftError ? error.code : 'invalid');
-      }
-      if (!dialog.open) dialog.showModal();
-    },
-    { signal },
-  );
+  function open(suggested?: readonly (Point | null)[]) {
+    clear();
+    source = controller.getState();
+    id.value = 'studio-puzzle';
+    title.value = source.record.games[source.gameIndex]!.properties.GN?.[0] ?? '';
+    question.value = source.node.properties.C?.join('\n') ?? '';
+    find('player').textContent = text()[source.position.toPlay];
+    try {
+      draft = createPuzzleDraft(source, suggested);
+      edits = initialPuzzleEdits(draft);
+      nodes = new Map(draft.nodes.map((node) => [node.id, node]));
+      selected = 'root';
+      tree.replaceChildren(
+        ...draft.nodes.map((node) => {
+          const option = new Option('', node.id);
+          option.id = node.id;
+          return option;
+        }),
+      );
+      refreshRows();
+      details();
+      test.disabled = false;
+      download.disabled = false;
+    } catch (error) {
+      test.disabled = true;
+      download.disabled = true;
+      announce(error instanceof PuzzleDraftError ? error.code : 'invalid');
+    }
+    if (!dialog.open) dialog.showModal();
+  }
+  opener.addEventListener('click', () => open(), { signal });
   tree.addEventListener(
     'change',
     () => {
@@ -424,12 +422,15 @@ export function mountPuzzleAuthorControls(
   };
   const stopLanguage = subscribeUiLanguage(localize);
   localize();
-  return () => {
-    close();
-    abort.abort();
-    unsubscribe();
-    stopLanguage();
-    dialog.remove();
-    opener.remove();
+  return {
+    open,
+    dispose() {
+      close();
+      abort.abort();
+      unsubscribe();
+      stopLanguage();
+      dialog.remove();
+      opener.remove();
+    },
   };
 }

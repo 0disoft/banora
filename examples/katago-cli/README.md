@@ -50,9 +50,12 @@ positions**. The launcher selects the local engine mode. Studio sends queries
 and receives results automatically. Select **Manual JSON Lines** to use a
 separate host transport. This launcher uses the checked CPU configuration above.
 
-The launcher serves Studio on a dynamically selected `127.0.0.1` port and
+The launcher serves Studio at `http://127.0.0.1:8239` by default and
 accepts one browser connection from the same origin. The engine starts when
-Studio submits its first query. A batch runs up to two positions concurrently,
+Studio submits its first query. The stable port preserves access to local
+Studio data on restart. Use `--port 8240` for another fixed port or `--port 0`
+for a temporary port. Supply a custom config with `--config /path/to/analysis.cfg`.
+A batch runs up to two positions concurrently,
 with up to 256 visits and a two-minute host deadline per position. Cancelling
 sends scoped termination commands. Closing Search or changing records drops
 that batch while the connection remains available for another run.
@@ -61,11 +64,12 @@ Working files stay under `.tmp/studio-katago`.
 
 For a whole branch, open **Review game** in the Studio menu. The launcher
 checks and hashes the executable, model and config files when it starts.
-The first successful position query confirms the engine can analyze the
-selected record. If engine input files change, restart the launcher before
-using their new versions. Download the completed portion of a cancelled review
-and open it with the same SGF to inspect results offline or resume after
-reconnecting to the matching engine configuration.
+**Test local KataGo** sends a four-visit query for the current position and
+reports unreadable files, engine errors, unsupported positions or timeouts.
+If engine input files change, restart the launcher. **Restore local review**
+opens the latest locally saved review with its record and completed positions.
+Resume explicitly with the same executable, model and config. You can also
+download a portable review and open it with its SGF.
 See the [game review guide](../../docs/sdk/analysis.md#game-review).
 
 ## Ownership and failure handling

@@ -467,10 +467,11 @@ selected node, then takes first children to the branch end. The timeline covers
 the root, moves and setup changes up to the 512-position limit. Analysis runs
 at most two requests at a time and reports position counts as results arrive.
 Black win probability and score lead are charted separately. Setup boundaries
-and unsupported positions interrupt the graphs. The largest changes in lead
-use adjacent comparable positions. A selected point navigates to the exact
-SGF node and opens candidates and principal variations in the existing
-analysis view.
+and unsupported positions interrupt the graphs. The mistakes list uses the
+played move's loss from the preceding position. Filter it by player and
+minimum points lost. Missing candidates report unavailable loss. Selecting a
+mistake opens the preceding SGF position and its candidates. A recommended
+principal variation can seed an ungraded draft in the puzzle author.
 
 Cancel keeps completed results. Retry requests unfinished or failed positions.
 Users can download a separate review JSON file when the launcher can identify
@@ -478,9 +479,12 @@ the engine, model and configuration. Reopening it validates the branch and
 analysis contexts before replacing the displayed review. Viewing completed
 results works offline. Resuming requires the same engine provenance and request
 limits. Annotations can change without invalidating a matching saved review.
-Switching, closing, and changing the source record revoke the active Studio
-tasks. The SGF, Undo history and local-draft storage retain their existing
-contracts. See [game review](../sdk/analysis.md#game-review).
+With autosave enabled, the browser keeps one local review with its source
+checkpoint. **Restore local review** opens it paused and asks for the existing
+record replacement approval if the active board has unsaved edits. Switching,
+closing, and changing the source record revoke the active Studio tasks. Use
+**Test local KataGo** to check the current position with a small live request.
+See [game review](../sdk/analysis.md#game-review).
 
 **Study project** in the Studio menu organizes the active board's selected
 positions, authored puzzles and an optional saved review. Add the current

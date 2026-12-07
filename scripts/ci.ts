@@ -34,6 +34,10 @@ const focused: readonly [RegExp, string][] = [
     '--recovery-only',
   ],
   [
+    /^(packages\/sdk\/(src\/analysis-review\.ts|test\/analysis-review\.test\.ts)|examples\/studio\/(game-review\.ts|review-journal\.ts|katago-connection\.ts)|examples\/katago-cli\/studio\.ts|scripts\/(game-review|review-recovery)-scenario\.js)$/,
+    '--review-only',
+  ],
+  [
     /^(packages\/sdk\/src\/analysis|examples\/analysis\/|scripts\/analysis(?:-locale)?-scenario\.js$)/,
     '--analysis-only',
   ],

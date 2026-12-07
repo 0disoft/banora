@@ -429,6 +429,8 @@ async function localStudioScenario(name: string, expected: string): Promise<void
 }
 async function reviewSmoke(): Promise<void> {
   if (supports('>=0.6.0')) await localStudioScenario('game-review', 'banora-game-review-complete');
+  if (supports('>=0.9.0'))
+    await localStudioScenario('review-recovery', 'banora-review-recovery-complete');
 }
 async function studySmoke(): Promise<void> {
   if (supports('>=0.7.0'))

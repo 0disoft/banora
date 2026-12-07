@@ -1,4 +1,5 @@
 import type { ControllerState, RecordController } from './controller.js';
+import type { Color, Point } from './core.js';
 import { cachedAnalysisContext } from './analysis-context.js';
 import { providerSnapshot, settingsSnapshot } from './analysis-provider.js';
 import { analysisRequestLimits } from './analysis-request.js';
@@ -22,6 +23,7 @@ export const ANALYSIS_REVIEW_LIMITS = Object.freeze({
   concurrency: 2,
 });
 const schema = 'banora.analysis-review/v1';
+const progressSchema = 'banora.analysis-review-progress/v1';
 const digestPattern = /^[a-f0-9]{64}$/;
 const fingerprintBatchSize = 16;
 
@@ -54,6 +56,14 @@ export interface AnalysisReviewPosition {
   readonly breakBefore: boolean;
   readonly status: 'queued' | 'running' | 'ready' | 'error' | 'gap';
   readonly result?: AnalysisResult;
+}
+
+export interface AnalysisReviewMove {
+  readonly positionIndex: number | null;
+  readonly moveNumber: number;
+  readonly color: Color;
+  readonly scoreLoss: number | null;
+  readonly alternative?: readonly (Point | null)[];
 }
 
 const hasSetup = (node: SgfNode) =>
@@ -118,10 +128,12 @@ export class AnalysisReview {
   readonly #ruleText: readonly string[];
   readonly #contexts: (AnalysisContext | null)[] = [];
   readonly #rows: AnalysisReviewPosition[] = [];
+  readonly #played: (Color | undefined)[] = [];
   #engine?: AnalysisEngineIdentity;
   #providerId?: string;
   #unprovenProvider?: AnalysisProvider;
   #nextRequest = 0;
+  #fingerprints?: Promise<readonly (string | null)[]>;
   readonly #id: number;
   #job?: {
     pending: Map<AnalysisWork, () => void>;
@@ -160,6 +172,7 @@ export class AnalysisReview {
           throw new RangeError('Review exceeds its position limit');
         const context = captured?.ok ? captured.value : null;
         this.#contexts.push(context);
+        this.#played.push(node.properties.B ? 'black' : node.properties.W ? 'white' : undefined);
         this.#rows.push(
           Object.freeze({
             nodeId: node.id,
@@ -190,6 +203,47 @@ export class AnalysisReview {
   }
   get running(): boolean {
     return this.#job !== undefined;
+  }
+
+  /** Score the recorded move using the candidates at its preceding position. */
+  get moves(): readonly AnalysisReviewMove[] {
+    const moves: AnalysisReviewMove[] = [];
+    for (let i = 0; i < this.#rows.length; i++) {
+      const row = this.#rows[i]!;
+      const before = this.#contexts[i - 1];
+      const after = this.#contexts[i];
+      const played = after?.moves.at(-1);
+      const point = played?.move;
+      const color = this.#played[i];
+      if (!color) continue;
+      const candidates =
+        !row.breakBefore &&
+        before &&
+        after &&
+        after.moves.length === before.moves.length + 1 &&
+        played?.color === color &&
+        color === before.position.toPlay
+          ? this.#rows[i - 1]!.result?.candidates
+          : undefined;
+      const actual = candidates?.find(({ move }) =>
+        move === null || !point ? move === point : move.x === point.x && move.y === point.y,
+      );
+      const alternative = actual && candidates?.find((candidate) => candidate.scoreLoss === 0);
+      moves.push(
+        Object.freeze({
+          positionIndex: i ? i - 1 : null,
+          moveNumber: row.moveNumber,
+          color,
+          scoreLoss: actual?.scoreLoss ?? null,
+          ...(alternative && { alternative: alternative.principalVariation }),
+        }),
+      );
+    }
+    return Object.freeze(moves);
+  }
+
+  get readyCount(): number {
+    return this.#rows.filter(({ status }) => status === 'ready').length;
   }
 
   #assertSource(): void {
@@ -326,16 +380,40 @@ export class AnalysisReview {
 
   async save(): Promise<string> {
     this.#assertSource();
+    const text = await this.#serialize(schema, false);
+    this.#assertSource();
+    return text;
+  }
+
+  /** Capture local task progress, including a proven job that has yet to receive a result. */
+  saveProgress(): Promise<string> {
+    return this.#serialize(progressSchema, true);
+  }
+
+  async #serialize(format: string, allowEmpty: boolean): Promise<string> {
     const rows = this.rows;
-    if (!this.#engine || !rows.some(({ status }) => status === 'ready'))
+    if (!this.#engine || (!allowEmpty && !rows.some(({ status }) => status === 'ready')))
       throw Error('A proven engine and at least one result are required');
     const parts: string[] = [];
     let size = 0;
     const encoder = new TextEncoder();
     const provenance = JSON.stringify([this.#engine, this.#providerId, this.limits]);
+    const fingerprints = await (this.#fingerprints ??= (async () => {
+      const hashes = [];
+      for (let i = 0; i < this.#contexts.length; i += fingerprintBatchSize) {
+        hashes.push(
+          ...(await Promise.all(
+            this.#contexts
+              .slice(i, i + fingerprintBatchSize)
+              .map((context) => fingerprint(context, provenance)),
+          )),
+        );
+      }
+      return hashes;
+    })());
     for (const [index, row] of rows.entries()) {
       const part = JSON.stringify({
-        context: await fingerprint(this.#contexts[index]!, provenance),
+        context: fingerprints[index],
         ...(row.status === 'gap' && { gap: true }),
         ...(row.result && { result: resultPayload(row.result) }),
       });
@@ -344,9 +422,8 @@ export class AnalysisReview {
         throw new RangeError('Review file exceeds its size limit');
       parts.push(part);
     }
-    this.#assertSource();
     const header = JSON.stringify({
-      schemaVersion: schema,
+      schemaVersion: format,
       branch: this.branch,
       ruleText: this.#ruleText,
       engine: this.#engine,
@@ -364,6 +441,23 @@ export class AnalysisReview {
     settings: AnalysisSettings,
     text: string,
   ): Promise<AnalysisReview> {
+    return this.#open(controller, settings, text, false);
+  }
+
+  static async openProgress(
+    controller: RecordController,
+    settings: AnalysisSettings,
+    text: string,
+  ): Promise<AnalysisReview> {
+    return this.#open(controller, settings, text, true);
+  }
+
+  static async #open(
+    controller: RecordController,
+    settings: AnalysisSettings,
+    text: string,
+    progress: boolean,
+  ): Promise<AnalysisReview> {
     if (
       typeof text !== 'string' ||
       text.length > ANALYSIS_REVIEW_LIMITS.bytes ||
@@ -373,7 +467,7 @@ export class AnalysisReview {
     const data = JSON.parse(text);
     if (
       !data ||
-      data.schemaVersion !== schema ||
+      data.schemaVersion !== (progress ? progressSchema : schema) ||
       !Number.isSafeInteger(data.branch?.gameIndex) ||
       !Array.isArray(data.branch?.path) ||
       !Array.isArray(data.rows) ||
@@ -424,7 +518,7 @@ export class AnalysisReview {
       if (!result.ok) throw Error('Invalid saved result');
       review.#set(index, 'ready', result.result);
     }
-    if (!review.#rows.some((row) => row.status === 'ready'))
+    if (!progress && !review.#rows.some((row) => row.status === 'ready'))
       throw Error('No saved analysis results');
     review.#assertSource();
     review.#engine = engine;

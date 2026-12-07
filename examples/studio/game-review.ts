@@ -2,18 +2,22 @@ import { AnalysisReview, ANALYSIS_REVIEW_LIMITS } from '@0disoft/banora/analysis
 import type { AnalysisReviewPosition, AnalysisSettings } from '@0disoft/banora/analysis';
 import { mountAnalysis } from '@0disoft/banora/analysis-view';
 import type { AnalysisView } from '@0disoft/banora/analysis-view';
-import type { RecordController } from '@0disoft/banora/controller';
+import { RecordController } from '@0disoft/banora/controller';
+import type { RecordCheckpointPreview } from '@0disoft/banora/controller';
+import type { Point } from '@0disoft/banora/core';
 import { getRuleProfile } from '@0disoft/banora/rules';
 import { getUiLocale, setUiText, subscribeUiLanguage } from '../ui-language.js';
 import type { StudioKataGoConnection } from './katago-connection.js';
 import type { StudioBoard, StudioTabTask, StudioWorkspace } from './workspace.js';
+import { ReviewJournal } from './review-journal.js';
+import type { ReviewLease } from './review-journal.js';
 import './game-review.css';
 
 const text = {
   title: ['Review game', '대국 복기'],
   help: [
-    'Review follows the selected variation, then its first-child continuation. Open a saved review alongside its original SGF.',
-    '선택한 분기까지 따라간 뒤 첫 번째 가지를 이어서 복기합니다. 저장한 복기 파일은 원본 SGF와 함께 여세요.',
+    'Review follows the selected variation, then its first-child continuation. With autosave on, the browser keeps the latest local review.',
+    '선택한 분기까지 따라간 뒤 첫 번째 가지를 이어서 복기합니다. 자동 저장이 켜져 있으면 브라우저에 최근 로컬 복기 하나를 보관합니다.',
   ],
   run: ['Analyze / retry unfinished', '분석 / 미완료 다시 시도'],
   cancel: ['Cancel analysis', '분석 취소'],
@@ -23,11 +27,65 @@ const text = {
   pin: ['Add position to study', '국면을 학습 프로젝트에 추가'],
   attach: ['Attach review to study', '복기를 학습 프로젝트에 첨부'],
   close: ['Close', '닫기'],
+  restore: ['Restore local review', '로컬 복기 복원'],
+  restored: [
+    'Local review restored. Resume unfinished positions when ready.',
+    '로컬 복기를 복원했습니다. 미완료 국면을 이어서 분석할 수 있습니다.',
+  ],
+  missing: ['No saved local review.', '저장된 로컬 복기가 없습니다.'],
+  saved: ['Review progress saved on this browser.', '이 브라우저에 복기 진행 상황을 저장했습니다.'],
+  saving: ['Saving review progress…', '복기 진행 상황을 저장하는 중…'],
+  conflict: [
+    'Another window updated the saved review. Restore it to continue saving.',
+    '다른 창에서 저장된 복기를 갱신했습니다. 복원한 뒤 다시 저장할 수 있습니다.',
+  ],
+  failed: [
+    'Review progress could not be saved on this browser.',
+    '이 브라우저에 복기 진행 상황을 저장할 수 없습니다.',
+  ],
+  interrupted: [
+    'The engine stopped. Completed results are available.',
+    '엔진이 중단되었습니다. 완료한 국면은 계속 볼 수 있습니다.',
+  ],
+  probe: ['Test local KataGo', '로컬 KataGo 연결 검사'],
+  probeReady: ['Local KataGo analyzed this position.', '로컬 KataGo가 이 국면을 분석했습니다.'],
+  unsupported: [
+    'KataGo cannot analyze this rule policy or position history.',
+    'KataGo가 이 규칙 또는 국면 이력을 분석할 수 없습니다.',
+  ],
+  executable: [
+    'The KataGo executable is missing or unreadable.',
+    'KataGo 실행 파일이 없거나 읽을 수 없습니다.',
+  ],
+  model: [
+    'The KataGo model is missing or unreadable.',
+    'KataGo 모델 파일이 없거나 읽을 수 없습니다.',
+  ],
+  config: [
+    'The KataGo configuration is missing or unreadable.',
+    'KataGo 설정 파일이 없거나 읽을 수 없습니다.',
+  ],
+  changed: [
+    'Engine files changed. Restart the launcher.',
+    '엔진 파일이 변경됐습니다. 실행기를 다시 시작하세요.',
+  ],
+  engine: [
+    'KataGo failed to start or return a valid result.',
+    'KataGo가 시작되지 않았거나 올바른 결과를 보내지 않았습니다.',
+  ],
+  timeout: ['The KataGo test timed out.', 'KataGo 연결 검사 시간이 초과됐습니다.'],
   disconnect: ['Disconnect KataGo', 'KataGo 연결 끊기'],
   position: ['Review position', '복기 국면'],
   win: ['Black win probability', '흑 승률'],
   lead: ['Black score lead', '흑 점수 차'],
-  changes: ['Largest changes in score lead', '집 차가 크게 바뀐 국면'],
+  changes: ['Mistakes by score loss', '손실이 큰 실수'],
+  color: ['Player', '선수'],
+  both: ['Both players', '전체'],
+  black: ['Black', '흑'],
+  white: ['White', '백'],
+  loss: ['Minimum score loss', '최소 집 손실'],
+  unscored: ['Loss unavailable', '손실 미산출'],
+  author: ['Create practice draft', '연습 퍼즐 초안 만들기'],
   connecting: ['Connecting to local KataGo…', '로컬 KataGo에 연결 중…'],
   analyzing: ['Waiting for an engine result…', '엔진의 첫 결과를 기다리는 중…'],
   running: ['Analyzing positions…', '국면 분석 중…'],
@@ -141,6 +199,16 @@ export function mountGameReview(
     addPosition(board: StudioBoard, nodeId: string): void;
     attachReview(board: StudioBoard, settings: AnalysisSettings, save: () => Promise<string>): void;
   },
+  options: {
+    autosave(): boolean;
+    replace(
+      preview: RecordCheckpointPreview,
+      filename: string,
+      task: StudioTabTask,
+      restored: () => void,
+    ): Promise<void>;
+    author(pv: readonly (Point | null)[]): void;
+  },
 ) {
   panel.innerHTML = `<div class="review-heading"><h2 id="review-title" tabindex="-1" data-review="title"></h2>
     <button type="button" class="button" id="review-close" data-review="close"></button></div>
@@ -153,11 +221,14 @@ export function mountGameReview(
       <button type="button" class="button" id="review-save" data-review="save"></button>
       <button type="button" class="button" id="review-attach" data-review="attach"></button>
       <button type="button" class="button" id="review-open-file" data-review="open"></button>
+      <button type="button" class="button" id="review-restore" data-review="restore"></button>
+      <button type="button" class="button" id="review-probe" data-review="probe"></button>
       <input type="file" id="review-file" accept="application/json,.json" hidden>
     </div>
     <div class="review-progress"><progress id="review-progress" aria-labelledby="review-title" hidden></progress>
       <span id="review-count"></span></div>
     <p id="review-status" role="status"></p>
+    <p id="review-storage-status" role="status"></p>
     <div id="review-timeline" hidden>
       <div class="review-plots">
         <figure><figcaption data-review="win"></figcaption><svg viewBox="0 0 356 84" id="review-win" aria-hidden="true"></svg></figure>
@@ -166,8 +237,16 @@ export function mountGameReview(
       <label><span data-review="position"></span> <select id="review-position"></select></label>
       <button type="button" class="button" id="review-pin" data-review="pin"></button>
       <p id="review-metrics"></p>
-      <h3 id="review-changes-title" data-review="changes" hidden></h3>
+      <h3 data-review="changes"></h3>
+      <div class="review-actions">
+        <label><span data-review="color"></span>
+          <select id="review-color"><option value="both" data-review="both"></option><option value="black" data-review="black"></option><option value="white" data-review="white"></option></select>
+        </label>
+        <label><span data-review="loss"></span> <input type="number" id="review-loss" min="0" step="0.1" value="1"></label>
+      </div>
       <ol id="review-changes"></ol>
+      <p id="review-unscored"></p>
+      <button id="review-author" class="button" type="button" data-review="author"></button>
     </div>
     <div id="review-detail" hidden></div>`;
   const find = <T extends Element = HTMLElement>(id: string) => panel.querySelector<T>(`#${id}`)!;
@@ -178,6 +257,8 @@ export function mountGameReview(
   const choices = find<HTMLSelectElement>('review-position');
   const detail = find('review-detail');
   const progress = find<HTMLProgressElement>('review-progress');
+  const colorFilter = find<HTMLSelectElement>('review-color');
+  const lossInput = find<HTMLInputElement>('review-loss');
   const charts = [find<SVGSVGElement>('review-win'), find<SVGSVGElement>('review-lead')] as const;
   let owner: StudioTabTask | undefined;
   let work: StudioTabTask | undefined;
@@ -188,7 +269,16 @@ export function mountGameReview(
   let selected = -1;
   let frame = 0;
   let notice: Label | undefined;
+  let lease: ReviewLease | undefined;
+  let storageNotice: Label | undefined;
+  const journal = new ReviewJournal((saved, message) => {
+    if (lease === saved && owner?.current() && options.autosave()) announceStorage(message);
+  });
 
+  function announceStorage(message?: Label) {
+    storageNotice = message;
+    find('review-storage-status').textContent = message ? label(message) : '';
+  }
   function announce(message?: Label) {
     notice = message;
     connectNotice.textContent = message ? label(message) : '';
@@ -210,6 +300,8 @@ export function mountGameReview(
       !ready || !review?.engine || !!work || !!fileWork;
     find<HTMLButtonElement>('review-pin').disabled = !rows[selected];
     find<HTMLButtonElement>('review-open-file').disabled = Boolean(work || fileWork);
+    find<HTMLButtonElement>('review-restore').disabled = Boolean(work || fileWork);
+    find<HTMLButtonElement>('review-probe').disabled = Boolean(work || fileWork);
     find<HTMLButtonElement>('review-disconnect').disabled = local.state === 'idle';
     progress.hidden = !rows.length;
     progress.max = rows.length || 1;
@@ -235,25 +327,37 @@ export function mountGameReview(
     find('review-metrics').textContent = result
       ? `${label('win')} ${format.format(100 * result.winProbabilityBlack)}% · ${label('lead')} ${format.format(result.scoreLeadBlack)}`
       : '';
-    const changes = rows
-      .flatMap((row, i) => {
-        const before = rows[i - 1]?.result?.root.scoreLeadBlack;
-        const after = row.result?.root.scoreLeadBlack;
-        return row.breakBefore || before === undefined || after === undefined || before === after
-          ? []
-          : [{ i, delta: after - before, move: row.moveNumber }];
-      })
-      .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
-      .slice(0, 5);
-    find('review-changes-title').hidden = !changes.length;
+    const moves = review?.moves ?? [];
+    const filtered = moves.filter(
+      ({ color }) => colorFilter.value === 'both' || colorFilter.value === color,
+    );
+    const minimum = Number.isFinite(lossInput.valueAsNumber)
+      ? Math.max(0, lossInput.valueAsNumber)
+      : 1;
+    const unavailable = filtered.filter(({ scoreLoss }) => scoreLoss === null).length;
+    const changes = filtered
+      .filter(
+        (move): move is typeof move & { positionIndex: number; scoreLoss: number } =>
+          move.positionIndex !== null &&
+          move.scoreLoss !== null &&
+          move.scoreLoss > 0 &&
+          move.scoreLoss >= minimum,
+      )
+      .sort((a, b) => b.scoreLoss - a.scoreLoss || a.positionIndex - b.positionIndex);
+    const currentMistake = moves.find(({ positionIndex }) => positionIndex === previous);
+    find('review-unscored').textContent = unavailable
+      ? `${label('unscored')} · ${format.format(unavailable)}`
+      : '';
+    find<HTMLButtonElement>('review-author').disabled =
+      !currentMistake?.alternative?.length || !currentMistake.scoreLoss;
     find('review-changes').replaceChildren(
-      ...changes.map(({ i, delta, move }) => {
+      ...changes.map(({ positionIndex, color, scoreLoss, moveNumber }) => {
         const item = document.createElement('li');
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'button';
-        button.dataset.index = String(i);
-        button.textContent = `#${i + 1} · ${format.format(move)} · ${delta > 0 ? '+' : ''}${format.format(delta)}`;
+        button.dataset.index = String(positionIndex);
+        button.textContent = `${label(color)} · ${format.format(moveNumber)} · −${format.format(scoreLoss)}`;
         item.append(button);
         return item;
       }),
@@ -279,6 +383,8 @@ export function mountGameReview(
     clearResult();
     review = undefined;
     settings = undefined;
+    lease = undefined;
+    announceStorage();
     announce();
     render();
   }
@@ -386,12 +492,26 @@ export function mountGameReview(
         return;
       }
       const task = workspace.beginTask('analysis');
+      const board = task.target.board;
+      let writtenCount = -1;
+      const recordProgress = () => {
+        if (!lease || lease.blocked || !source.engine || !options.autosave()) return;
+        const count = source.readyCount;
+        if (writtenCount === count) return;
+        const initial = writtenCount === -1;
+        writtenCount = count;
+        if (task.current()) announceStorage('saving');
+        journal.schedule(lease, source);
+        if (initial) void journal.flush();
+      };
       work = task;
       task.signal.addEventListener(
         'abort',
         () => {
           work = undefined;
           source.cancel();
+          recordProgress();
+          void journal.flush();
           if (local.state === 'connecting') local.disconnect();
           announce('cancelled');
           render();
@@ -408,24 +528,42 @@ export function mountGameReview(
           announce('mismatch');
           return;
         }
+        if (!lease && engine && settings && options.autosave()) {
+          try {
+            const next = await journal.start({
+              id: crypto.randomUUID(),
+              filename: board.filename,
+              checkpoint: board.controller.createCheckpoint(),
+              settings,
+            });
+            if (!task.current()) return;
+            lease = next;
+          } catch {
+            if (!task.current()) return;
+            announceStorage('failed');
+          }
+        }
         announce('analyzing');
         await source.run(provider, engine, () => {
           if (!task.current()) return;
-          if (notice === 'analyzing' && source.rows.some((row) => row.status === 'ready'))
-            announce('running');
+          recordProgress();
+          if (notice === 'analyzing' && source.readyCount) announce('running');
           schedule();
         });
         if (task.current())
           announce(
-            !source.engine && source.rows.some((row) => row.result)
-              ? 'unverified'
-              : source.rows.some((row) => row.status === 'error')
-                ? 'incomplete'
-                : 'complete',
+            local.state === 'unavailable'
+              ? 'interrupted'
+              : !source.engine && source.readyCount
+                ? 'unverified'
+                : source.rows.some((row) => row.status === 'error')
+                  ? 'incomplete'
+                  : 'complete',
           );
       } catch {
         if (task.current()) announce('unavailable');
       } finally {
+        void journal.flush();
         task.finish();
         if (work === task) {
           work = undefined;
@@ -474,8 +612,83 @@ export function mountGameReview(
     clearResult();
     review = loaded;
     settings = policy;
+    lease = undefined;
+    announceStorage();
     announce('loaded');
   }
+  find('review-restore').addEventListener(
+    'click',
+    () => {
+      void withFile(async (task) => {
+        const job = await journal.restore();
+        if (!task.current()) return;
+        if (!job) return announce('missing');
+        const controller = task.target.board.controller;
+        const { revision, progress, ...source } = job;
+        const adopt = (loaded: AnalysisReview) => {
+          clearResult();
+          review = loaded;
+          settings = job.settings;
+          lease = { source, revision };
+          announce('restored');
+          announceStorage();
+        };
+        const loaded = await AnalysisReview.openProgress(controller, job.settings, progress).catch(
+          () => undefined,
+        );
+        if (!task.current()) return;
+        if (loaded) return adopt(loaded);
+
+        const scratch = new RecordController();
+        try {
+          const staged = await scratch.prepareCheckpointAsync(job.checkpoint, {
+            signal: task.signal,
+          });
+          if (!staged.ok || !scratch.applyCheckpoint(staged.preview).ok)
+            throw Error('Invalid checkpoint');
+          await AnalysisReview.openProgress(scratch, job.settings, progress);
+        } finally {
+          scratch.dispose();
+        }
+        if (!task.current()) return;
+        const prepared = await controller.prepareCheckpointAsync(job.checkpoint, {
+          signal: task.signal,
+        });
+        if (!prepared.ok || !task.current()) return;
+        await options.replace(prepared.preview, job.filename, task, () => {
+          showPanel();
+          void withFile(async (adoption) => {
+            const restored = await AnalysisReview.openProgress(controller, job.settings, progress);
+            if (adoption.current()) adopt(restored);
+          }, 'invalid');
+        });
+      }, 'invalid');
+    },
+    listener,
+  );
+  find('review-probe').addEventListener(
+    'click',
+    () => {
+      void withFile(async (task) => {
+        const controller = task.target.board.controller;
+        const snapshot = controller.getState();
+        announce('connecting');
+        const result = await local.probe(snapshot, settingsFor(controller), task.signal);
+        if (task.current() && controller.getState() === snapshot)
+          announce(
+            result === 'ready' ? 'probeReady' : result === 'launcher' ? 'unavailable' : result,
+          );
+      }, 'unavailable');
+    },
+    listener,
+  );
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.visibilityState === 'hidden') void journal.flush();
+    },
+    listener,
+  );
   find('review-save').addEventListener(
     'click',
     () => {
@@ -515,6 +728,21 @@ export function mountGameReview(
     listener,
   );
   choices.addEventListener('change', () => select(Number(choices.value)), listener);
+  colorFilter.addEventListener('change', render, listener);
+  lossInput.addEventListener('input', render, listener);
+  find('review-author').addEventListener(
+    'click',
+    () => {
+      const move = review?.moves.find(({ positionIndex }) => positionIndex === selected);
+      if (!owner?.current() || !move?.scoreLoss || !move.alternative?.length) return;
+      if (owner.target.board.controller.getState().node.id !== review?.rows[selected]?.nodeId) {
+        select(selected);
+        if (!owner?.current() || selected !== move.positionIndex) return;
+      }
+      options.author(move.alternative);
+    },
+    listener,
+  );
   for (const chart of charts)
     chart.addEventListener(
       'click',
@@ -541,11 +769,15 @@ export function mountGameReview(
     for (const element of panel.querySelectorAll<HTMLElement>('[data-review]'))
       element.textContent = label(element.dataset.review as Label);
     announce(notice);
+    announceStorage(storageNotice);
     view?.update({ locale: getUiLocale() });
     render();
   };
   const unsubscribeLocale = subscribeUiLanguage(localize);
-  const unsubscribeLocal = local.subscribe(schedule);
+  const unsubscribeLocal = local.subscribe(() => {
+    if (local.state === 'unavailable') review?.cancel();
+    schedule();
+  });
   localize();
   return {
     openAttached(board: StudioBoard, attachment: { settings: AnalysisSettings; archive: string }) {
@@ -555,10 +787,15 @@ export function mountGameReview(
     },
     dispose() {
       owner?.cancel();
+      journal.close();
       cancelAnimationFrame(frame);
       unsubscribeLocale();
       unsubscribeLocal();
       abort.abort();
+    },
+    stopSaving() {
+      journal.stopSaving();
+      announceStorage();
     },
   };
 }

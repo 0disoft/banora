@@ -12,7 +12,7 @@ const MAX_LINE = 1_048_576;
 const MAX_PENDING = 2;
 const MAX_VISITS = 256;
 const REQUEST_DEADLINE_MS = 120_000;
-const QUERY_ID = /^(?:batch|review)-[0-9]+-[0-9]+$/;
+const QUERY_ID = /^(?:batch|review|probe)-[0-9]+-[0-9]+$/;
 const QUERY_FIELDS = new Set([
   'id',
   'boardXSize',
@@ -32,12 +32,19 @@ const QUERY_FIELDS = new Set([
 
 type LaunchOptions = Pick<KataGoProcessOptions, 'binary' | 'model' | 'config' | 'cwd'>;
 type Client = ServerWebSocket<undefined>;
+type EngineFile = 'executable' | 'model' | 'configuration';
+class EngineFileError extends Error {
+  constructor(readonly reason: string) {
+    super(reason);
+  }
+}
 
 export function serveLocalStudio(
   directory: string,
   options: LaunchOptions,
   start = startKataGoProcess,
   provenance?: () => AnalysisEngineIdentity,
+  port = 0,
 ) {
   const pending = new Map<string, { turn: number; timer: ReturnType<typeof setTimeout> }>();
   let connection: Client | undefined;
@@ -45,7 +52,7 @@ export function serveLocalStudio(
   let closing: Promise<void> | undefined;
   const server = Bun.serve<undefined>({
     hostname: '127.0.0.1',
-    port: 0,
+    port,
     async fetch(request, listener) {
       const address = `127.0.0.1:${listener.port}`;
       if (request.headers.get('host') !== address) return new Response(null, { status: 403 });
@@ -108,8 +115,11 @@ export function serveLocalStudio(
               socket.send(
                 JSON.stringify({ type: 'banora.review-engine/v1', engine: provenance?.() ?? null }),
               );
-            } catch {
-              socket.close(1011, 'Engine files changed');
+            } catch (error) {
+              socket.close(
+                1011,
+                error instanceof EngineFileError ? error.reason : 'Engine files changed',
+              );
             }
             return;
           }
@@ -139,25 +149,35 @@ export function serveLocalStudio(
             request.analyzeTurns[0] !== request.moves.length ||
             !Number.isInteger(request.maxVisits) ||
             request.maxVisits < 1 ||
-            request.maxVisits > MAX_VISITS
+            request.maxVisits > (request.id.startsWith('probe-') ? 4 : MAX_VISITS)
           )
             throw Error('Unsupported query');
-          if (!engine) provenance?.();
-          const active = (engine ??= start({
-            ...options,
-            onStdoutLine(line) {
-              const reply = JSON.parse(line);
-              if (!pending.has(reply?.id) || reply.isDuringSearch === true) return;
-              forget(reply.id);
-              if (socket.send(line) === 0) socket.close(1011, 'Response delivery failed');
-            },
-            onDisconnect: () => socket.close(1011, 'Engine unavailable'),
-          }));
+          if (!engine) {
+            try {
+              provenance?.();
+              engine = start({
+                ...options,
+                onStdoutLine(line) {
+                  const reply = JSON.parse(line);
+                  if (!pending.has(reply?.id) || reply.isDuringSearch === true) return;
+                  forget(reply.id);
+                  if (socket.send(line) === 0) socket.close(1011, 'Response delivery failed');
+                },
+                onDisconnect: () => socket.close(1011, 'Engine unavailable'),
+              });
+            } catch (error) {
+              socket.close(
+                1011,
+                error instanceof EngineFileError ? error.reason : 'Engine unavailable',
+              );
+              return;
+            }
+          }
           pending.set(request.id, {
             turn: request.moves.length,
             timer: setTimeout(() => socket.close(1011, 'Engine timed out'), REQUEST_DEADLINE_MS),
           });
-          void active
+          void engine
             .sendLine(
               JSON.stringify({
                 ...request,
@@ -208,7 +228,7 @@ export function serveLocalStudio(
   };
 }
 
-async function fileIdentity(path: string, label: string) {
+async function fileIdentity(path: string, label: EngineFile) {
   const revision = () => {
     const file = statSync(path, { bigint: true });
     if (!file.isFile()) throw Error();
@@ -219,48 +239,69 @@ async function fileIdentity(path: string, label: string) {
     const hash = createHash('sha256');
     for await (const chunk of createReadStream(path)) hash.update(chunk);
     const verify = () => {
-      if (revision() !== initial) throw Error(`KataGo ${label} changed. Restart the launcher.`);
+      try {
+        if (revision() === initial) return;
+      } catch {
+        // A file removed after startup also invalidates its engine identity.
+      }
+      throw new EngineFileError('Engine files changed');
     };
     verify();
     return { digest: hash.digest('hex'), verify };
   } catch {
-    throw Error(`Could not read the KataGo ${label}.`);
+    throw new EngineFileError(`Engine ${label} unavailable`);
   }
 }
 
 if (import.meta.main) {
   try {
-    const [binaryPath, modelPath] = process.argv.slice(2);
-    if (!binaryPath || !modelPath || process.argv.length !== 4)
-      throw Error('Usage: bun run studio:katago <engine-path> <model-path>');
+    const [binaryPath, modelPath, ...flags] = process.argv.slice(2);
+    const usage =
+      'Usage: bun run studio:katago <engine-path> <model-path> [--config <path>] [--port <0-65535>]';
+    if (!binaryPath || !modelPath) throw Error(usage);
     const binary = resolve(binaryPath);
     const model = resolve(modelPath);
     const root = resolve(import.meta.dirname, '../..');
-    const config = resolve(import.meta.dirname, 'analysis.cfg');
+    let config = resolve(import.meta.dirname, 'analysis.cfg');
+    let port = 8239;
+    const seen = new Set();
+    for (let i = 0; i < flags.length; i += 2) {
+      const [flag, value] = flags.slice(i, i + 2);
+      if (!flag || !value || value.startsWith('--') || seen.has(flag)) throw Error(usage);
+      seen.add(flag);
+      if (flag === '--config') config = resolve(value);
+      else if (flag === '--port' && /^\d{1,5}$/.test(value) && Number(value) <= 65535)
+        port = Number(value);
+      else throw Error(usage);
+    }
     const cwd = resolve(root, '.tmp/studio-katago');
     await mkdir(cwd, { recursive: true });
     const directory = await realpath(resolve(root, 'dist/examples'));
-    const [binaryFile, modelFile, configFile] = await Promise.all([
+    const files = await Promise.allSettled([
       fileIdentity(binary, 'executable'),
       fileIdentity(model, 'model'),
       fileIdentity(config, 'configuration'),
     ]);
-    const identity = Object.freeze({
-      engine: 'KataGo',
-      executableSha256: binaryFile.digest,
-      modelSha256: modelFile.digest,
-      configSha256: configFile.digest,
-    });
+    const unavailable = files.find((file) => file.status === 'rejected');
+    if (unavailable) console.error(unavailable.reason.message);
     const launch = serveLocalStudio(
       directory,
       { binary, model, cwd, config },
       startKataGoProcess,
       () => {
-        binaryFile.verify();
-        modelFile.verify();
-        configFile.verify();
-        return identity;
+        const [binaryFile, modelFile, configFile] = files.map((file) => {
+          if (file.status === 'rejected') throw file.reason;
+          file.value.verify();
+          return file.value.digest;
+        });
+        return {
+          engine: 'KataGo',
+          executableSha256: binaryFile!,
+          modelSha256: modelFile!,
+          configSha256: configFile!,
+        };
       },
+      port,
     );
     console.log(launch.url);
     const stop = () => {

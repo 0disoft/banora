@@ -85,6 +85,19 @@ See the [study contract](../sdk/study-project.md) and [upgrade contract](../sdk/
 The [study contract](../sdk/study-project.md), [upgrade contract](../sdk/compatibility.md#upgrade-from-070-to-080)
 and [release evidence](../../VALIDATION.md#080-study-preparation-and-recovery) cover the project and recovery paths.
 
+## 0.9.0 Local Development
+
+| Priority | Work                     | Delivered behavior                                                                                                                     |
+| -------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| P0       | Resume local reviews     | With autosave enabled, Studio keeps one browser-local review with its source checkpoint, analysis limits, engine identity and results. |
+| P1       | Review recorded mistakes | Filter scored moves by player and point loss, jump to the previous position and use the suggested line to start an ungraded puzzle.    |
+| P1       | Verify the local engine  | Test the current position with a bounded query and distinguish file, launcher, engine and unsupported-position failures.               |
+
+Restore opens completed positions while paused. Engine work resumes explicitly and
+uses the saved request limits after checking the engine identity. The local launcher
+keeps a stable default origin across restarts. See the [review contract](../sdk/analysis.md#game-review)
+and [upgrade contract](../sdk/compatibility.md#upgrade-from-080-to-090).
+
 ## M1: Banora Studio and Read-Only Embedding
 
 The active post-release usability work is tracked separately in the

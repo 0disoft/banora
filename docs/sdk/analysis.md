@@ -217,3 +217,24 @@ resume the review. `providerFor(index)` exposes one verified result through the
 existing analysis view and checks context and budget again. Unproven providers
 can retry and replay within the same review session. Portable export requires
 verified host identity and at least one completed result.
+
+`saveProgress()` captures the proven job and any completed results in
+`banora.analysis-review-progress/v1`. It can capture a job while every request
+is still unfinished. `openProgress(controller, settings, text)` verifies the
+same branch, contexts, limits and completed results and returns a paused review.
+Call `run` with the matching provider and engine identity to request unfinished
+rows. The caller owns storage and the source checkpoint. Portable review files
+continue to use `save()` and `open()`.
+
+`review.moves` returns a move's color, display number, preceding row index
+(null for a move on the root node) and score loss from the moving player's
+perspective. The actual recorded move
+must be among that row's candidates. A missing result, unavailable context or
+missing candidate gives `scoreLoss: null`. An available recommendation uses
+the best-scoring candidate's PV. Studio uses it to seed a puzzle draft that
+still requires author grading.
+
+With autosave enabled, Studio checkpoints one proven review in the browser per
+origin. A deliberately started new review replaces the saved slot after its
+first write. Restore loads the latest committed progress. A browser or OS exit
+may discard writes that were still in progress.

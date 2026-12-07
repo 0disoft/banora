@@ -515,6 +515,16 @@ with the record revision. Older Studio versions can open the record portion
 of a draft or backup that contains a study. Use a portable study project file
 to carry the study through an older Studio version.
 
+### Upgrade from 0.8.0 to 0.9.0
+
+Upgrade the SDK, CLI and installed adapters together. The CLI and React, Vue
+and Svelte adapters require `@0disoft/banora >=0.9.0 <0.10.0`. Existing consumers
+and portable SGF, checkpoint, share, puzzle, review and study files require no
+conversion. Local review progress uses a separate schema and optional records
+in the existing Studio database. The launcher still accepts two positional
+paths. Use the same host and port to reach a previously saved browser slot.
+See the [review contract](analysis.md#game-review).
+
 Record actual tested runtime versions in the [implementation status](../engineering/08-implementation-status.md).
 The [maintenance release record](../engineering/36-maintenance-release.md)
 documents the published 0.1.3 package family. The 0.2.0 and 0.3.0 evidence above

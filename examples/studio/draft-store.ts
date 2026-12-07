@@ -1,5 +1,17 @@
 import type { RecordCheckpoint } from '@0disoft/banora/checkpoint';
 import type { StudyProject } from '@0disoft/banora/study-project';
+import type { AnalysisSettings } from '@0disoft/banora/analysis';
+
+export interface ReviewJobSource {
+  readonly id: string;
+  readonly filename: string;
+  readonly checkpoint: RecordCheckpoint;
+  readonly settings: AnalysisSettings;
+}
+export interface SavedReviewJob extends ReviewJobSource {
+  readonly revision: string;
+  readonly progress: string;
+}
 
 export type StudyDraftContent = Pick<StudyProject, 'title' | 'positions' | 'puzzles' | 'review'>;
 export type StudyDraftSnapshot = StudyDraftContent & { readonly attachmentsId: string };
@@ -77,6 +89,8 @@ export interface DraftListing {
 
 /** Studio-owned local storage. Two stores keep listings independent of SGF payload size. */
 const studyKey = (id: string) => [id, 'study-attachments'];
+const reviewSlot = ['local-review-job'];
+const reviewSource = ['local-review-source'];
 
 export class DraftStore {
   #opening: Promise<IDBDatabase> | undefined;
@@ -234,6 +248,61 @@ export class DraftStore {
             result(archive.text().then((text) => restore({ ...review, archive: text })));
           } else result(restore(review));
         });
+      });
+    });
+  }
+  reviewRevision(): Promise<string | undefined> {
+    return this.#transaction('readonly', (transaction, result) => {
+      const request = transaction.objectStore('drafts').get(reviewSlot);
+      request.onsuccess = () => result(request.result?.revision);
+    });
+  }
+  async readReviewJob(): Promise<SavedReviewJob | undefined> {
+    const stored = await this.#transaction<
+      { source: ReviewJobSource; revision: string; progress: Blob } | undefined
+    >('readonly', (transaction, result, fail) => {
+      const drafts = transaction.objectStore('drafts');
+      const metadata = drafts.get(reviewSlot);
+      const source = drafts.get(reviewSource);
+      source.onsuccess = guarded(fail, () => {
+        const job = metadata.result;
+        if (!job) return result(undefined);
+        const origin = source.result?.source;
+        if (
+          job.schemaVersion !== 'banora.studio-review-job/v1' ||
+          typeof job.revision !== 'string' ||
+          !origin ||
+          origin.id !== job.jobId ||
+          typeof origin.filename !== 'string' ||
+          !(job.progress instanceof Blob)
+        )
+          return fail(new DraftError('invalid'));
+        result({ source: origin, revision: job.revision, progress: job.progress });
+      });
+    });
+    if (!stored) return;
+    return { ...stored.source, revision: stored.revision, progress: await stored.progress.text() };
+  }
+  saveReviewJob(
+    source: ReviewJobSource,
+    progress: string,
+    expectedRevision: string | undefined,
+  ): Promise<string> {
+    return this.#transaction('readwrite', (transaction, result, fail) => {
+      const drafts = transaction.objectStore('drafts');
+      const existing = drafts.get(reviewSlot);
+      existing.onsuccess = guarded(fail, () => {
+        if (existing.result?.revision !== expectedRevision) return fail(new DraftError('conflict'));
+        const revision = crypto.randomUUID();
+        if (existing.result?.jobId !== source.id) drafts.put({ id: reviewSource, source });
+        drafts.put({
+          id: reviewSlot,
+          schemaVersion: 'banora.studio-review-job/v1',
+          revision,
+          jobId: source.id,
+          progress: new Blob([progress]),
+        });
+        result(revision);
       });
     });
   }
