@@ -184,9 +184,12 @@ export function withStudySource<T>(
     puzzles: StudyMaterials['embed']['puzzles'],
     nodeIds: readonly string[],
   ) => T,
+  onPuzzle?: (puzzle: CompiledPuzzle) => void,
 ): Promise<T> {
-  return withProject(parseProject(text), (project, controller, puzzles, { nodeIds }) =>
-    read(project, controller, puzzles, nodeIds),
+  return withProject(
+    parseProject(text),
+    (project, controller, puzzles, { nodeIds }) => read(project, controller, puzzles, nodeIds),
+    { onPuzzle },
   );
 }
 
@@ -207,11 +210,13 @@ async function withProject<T>(
     onCheckpoint,
     limits,
     onPrepared,
+    onPuzzle,
     allowUnverifiedReview = false,
   }: {
     onCheckpoint?: (checkpoint: RecordCheckpoint) => void;
     limits?: Partial<SgfLimits>;
     onPrepared?: (checkpoint: ParsedCheckpoint, dirty: boolean) => void;
+    onPuzzle?: (puzzle: CompiledPuzzle) => void;
     allowUnverifiedReview?: boolean;
   } = {},
 ): Promise<T> {
@@ -260,6 +265,7 @@ async function withProject<T>(
       throw new RangeError('Study puzzle attachments exceed 1 MiB');
     const definition: PuzzleDefinition = JSON.parse(attachment.replace(/^\uFEFF/, ''));
     const compiled = compilePuzzle(definition);
+    onPuzzle?.(compiled);
     const { id } = compiled;
     if (ids.has(id.toLowerCase())) throw new RangeError('Duplicate study puzzle ID');
     ids.add(id.toLowerCase());

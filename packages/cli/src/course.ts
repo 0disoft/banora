@@ -11,7 +11,7 @@ export async function courseCommand(
   if (command === 'course-chapter' && typeof chapter !== 'string')
     throw new CliError('usage', 'course-chapter requires --chapter ID.');
   const { COURSE_LIMITS, openCourseBundle } = await import('@0disoft/banora/course');
-  const bytes = await read(input, COURSE_LIMITS.bytes);
+  const bytes = await read(input, COURSE_LIMITS.fileBytes);
   try {
     const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     if (command === 'course-export') {

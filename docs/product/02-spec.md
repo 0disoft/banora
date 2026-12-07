@@ -527,15 +527,25 @@ References bind to the exact validated study source. Replacing a source requires
 selecting its material again. Course files have chapter and aggregate size limits.
 
 With autosave enabled, Studio keeps one browser-local course recovery copy.
-The stored revision ties the title, ordered chapters and selections to the
+The stored revision ties the course identity, title, ordered chapters and selections to the
 exact original study Blobs. Small edits update the manifest alone. A competing
 writer can download its own course, restore the current copy or explicitly
 replace it. Recovery verifies all sources before updating the course editor.
 
 The offline lesson download contains selected position diagrams, captions,
 comments and playable puzzles. It opens directly in a browser using the same
-Viewer and Puzzle widgets. Learner results stay on the device and use the
-published material version, chapter and puzzle ID to distinguish attempts.
+Viewer and Puzzle widgets. Learner results use the course identity, chapter and
+puzzle IDs, and the playable puzzle fingerprint. Text edits preserve totals.
+Changes to the initial position, rules or graded tree start a separate record
+for that problem. The player reads earlier totals when the original publication
+is re-exported and opened at the same location. It stores attempts locally and
+lets learners download or merge matching progress files. With storage disabled,
+the player holds attempts in memory and still supports file transfer.
+
+The offline review list prioritizes mistakes and hints before other due puzzles.
+An incorrect result or an unfinished assisted attempt is immediately due. A
+correct result is due after one day if assisted, or three days otherwise. The
+review list opens the selected puzzle and retains normal chapter navigation.
 Repeated publishing reuses validated selected material in the course worker.
 The CLI can publish a lesson or extract a chapter. See the
 [course formats](../sdk/course.md).

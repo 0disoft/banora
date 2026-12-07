@@ -80,10 +80,14 @@
     "study-project",
     "study-project-entry",
     "position-record",
-    "course"
+    "course",
+    "course-lineage",
+    "course-progress",
+    "course-puzzle-identity"
   ],
   "browser": [
     "course-player",
+    "course-progress-store",
     "analysis-overlay",
     "analysis-view",
     "board",

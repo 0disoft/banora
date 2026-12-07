@@ -1,13 +1,21 @@
-import type { CourseLesson } from './course.js';
-import type { PuzzleOutcome } from './puzzle-types.js';
+import type { CourseLearning, CourseLesson } from './course.js';
+import { isCourseLineage } from './course-lineage.js';
+import {
+  COURSE_PROGRESS_LIMITS,
+  legacyProgress,
+  progressKey,
+  progressSummary,
+  readCourseProgress,
+} from './course-progress.js';
+import type { ProgressEvent, PuzzleProgressKey } from './course-progress.js';
+import { CourseProgressStore } from './course-progress-store.js';
 import { mountPuzzle } from './puzzle-view.js';
 import { mountViewer } from './viewer.js';
 
 const main = document.querySelector<HTMLElement>('#lesson')!;
-const payload = document.getElementById('lesson-data')!;
 const locale = document.documentElement.lang === 'ko' ? 'ko' : 'en';
 const ko = locale === 'ko';
-const labels = {
+const text = {
   chapter: ko ? '장' : 'Chapter',
   item: ko ? '자료' : 'Material',
   diagram: ko ? '도해' : 'Diagram',
@@ -15,52 +23,30 @@ const labels = {
   move: ko ? '수' : 'Move',
   unable: ko ? '수업 자료를 열 수 없습니다.' : 'Could not open the lesson.',
   local: ko
-    ? '이 파일을 열어 둔 동안 풀이 결과를 보관합니다.'
-    : 'Progress is available while this page is open.',
+    ? '이 페이지를 여는 동안에만 풀이 기록을 보관합니다. 계속 사용하려면 기록을 다운로드하세요.'
+    : 'Progress is kept while this page is open. Download a copy to keep it.',
   solved: ko ? '정답' : 'Solved',
   incorrect: ko ? '오답' : 'Incorrect',
+  hints: ko ? '힌트' : 'Hints',
+  review: ko ? '복습 목록' : 'Review list',
+  due: ko ? '복습 가능' : 'ready to review',
+  mistake: ko ? '오답 복습' : 'Review mistake',
+  assisted: ko ? '힌트 사용' : 'Hint used',
+  unseen: ko ? '새 문제' : 'New puzzle',
+  historical: ko ? '이전 풀이 기록' : 'Previous progress',
+  import: ko ? '풀이 기록 가져오기' : 'Import progress',
+  export: ko ? '풀이 기록 다운로드' : 'Download progress',
+  invalid: ko
+    ? '풀이 기록을 열 수 없습니다. 같은 수업의 기록 파일인지 확인하세요.'
+    : 'Could not import progress. Check that the file belongs to this course.',
+  tooLarge: ko
+    ? '이 수업의 풀이 기록 저장 한도에 도달했습니다.'
+    : 'This course has reached its progress storage limit.',
+  exported: ko ? '풀이 기록 다운로드를 시작했습니다.' : 'Progress download started.',
 };
 
-interface Progress {
-  readonly correct: number;
-  readonly incorrect: number;
-}
-
-const memory = new Map<string, Progress>();
-let persistent = true;
-
-function previous(key: string): Progress {
-  if (persistent) {
-    try {
-      const value = JSON.parse(localStorage.getItem(key) ?? 'null');
-      if (
-        value &&
-        Number.isSafeInteger(value.correct) &&
-        value.correct >= 0 &&
-        Number.isSafeInteger(value.incorrect) &&
-        value.incorrect >= 0
-      )
-        return { correct: value.correct, incorrect: value.incorrect };
-    } catch {
-      persistent = false;
-    }
-  }
-  return memory.get(key) ?? { correct: 0, incorrect: 0 };
-}
-
-function record(key: string, result: 'correct' | 'incorrect'): Progress {
-  const before = previous(key);
-  const after = { ...before, [result]: Math.min(before[result] + 1, Number.MAX_SAFE_INTEGER) };
-  memory.set(key, after);
-  if (persistent) {
-    try {
-      localStorage.setItem(key, JSON.stringify(after));
-    } catch {
-      persistent = false;
-    }
-  }
-  return after;
-}
+const digest = /^[a-f0-9]{64}$/;
+const calendar = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
 
 function element<Tag extends keyof HTMLElementTagNameMap>(
   tag: Tag,
@@ -71,17 +57,78 @@ function element<Tag extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function selector(id: string, text: string) {
-  const label = element('label', text);
+function selector(id: string, value: string) {
+  const label = element('label', value);
   const select = element('select');
   select.id = id;
   label.append(select);
   return { label, select };
 }
 
-function showLesson(lesson: CourseLesson) {
-  if (lesson.schemaVersion !== 'banora.course-lesson/v1' || !lesson.chapters.length)
+function loadData<T>(id: string): T | undefined {
+  const node = document.getElementById(id);
+  if (!node) return;
+  const data = JSON.parse(node.textContent ?? '') as T;
+  node.remove();
+  return data;
+}
+
+async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
+  if (
+    lesson.schemaVersion !== 'banora.course-lesson/v1' ||
+    !digest.test(lesson.version) ||
+    !lesson.chapters.length
+  )
     throw new TypeError('Invalid lesson');
+  if (
+    learning &&
+    (learning.schemaVersion !== 'banora.course-learning/v1' ||
+      (learning.lineage !== undefined && !isCourseLineage(learning.lineage)) ||
+      learning.fingerprints.length !== lesson.chapters.length ||
+      lesson.chapters.some(({ puzzles }, index) => {
+        const hashes = learning.fingerprints[index];
+        return (
+          !Array.isArray(hashes) ||
+          hashes.length !== puzzles.length ||
+          hashes.some((hash: unknown) => typeof hash !== 'string' || !digest.test(hash))
+        );
+      }))
+  )
+    throw new TypeError('Invalid lesson progress identities');
+
+  const lessonPuzzles = lesson.chapters.map((chapter, index) =>
+    chapter.puzzles.map((puzzle, offset) => ({
+      chapter: chapter.id,
+      puzzle: puzzle.id,
+      fingerprint: learning?.fingerprints[index]?.[offset] ?? lesson.version,
+      label: chapter.title + ' · ' + puzzle.title,
+      chapterIndex: index,
+      itemIndex: chapter.positions.length + offset,
+    })),
+  );
+  const all = lessonPuzzles.flat();
+  const keys = new Set(all.map(progressKey));
+  const scope = learning?.lineage ?? 'edition:' + lesson.version;
+  const learner = new CourseProgressStore(scope);
+  function previousEdition(key: PuzzleProgressKey) {
+    try {
+      return legacyProgress(
+        localStorage.getItem(
+          'banora.lesson/v1/' + lesson.version + '/' + key.chapter + '/' + key.puzzle,
+        ),
+        lesson.version,
+      );
+    } catch {
+      return;
+    }
+  }
+  const historical = all.flatMap((key) => {
+    const old = previousEdition(key);
+    const { chapter, puzzle, fingerprint } = key;
+    return old ? [{ chapter, puzzle, fingerprint, replicas: [old] }] : [];
+  });
+  if (all.length) await learner.merge(historical).catch(() => learner.merge([]));
+
   const style = element(
     'style',
     [
@@ -89,13 +136,19 @@ function showLesson(lesson: CourseLesson) {
       'body{margin:0;font:16px system-ui,sans-serif}',
       'main{max-width:58rem;margin:0 auto;padding:clamp(1rem,4vw,3rem)}',
       'h1{font-family:Georgia,serif;font-size:clamp(2rem,6vw,3rem);margin:0 0 1.4rem}',
-      'h1,h2,p{overflow-wrap:anywhere}#lesson-nav{display:grid;gap:.85rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));margin:0 0 1.4rem}',
+      'h1,h2,p,button{overflow-wrap:anywhere}',
+      '#lesson-nav{display:grid;gap:.85rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));margin:0 0 1.4rem}',
       '#lesson-nav label{display:grid;gap:.35rem;font-weight:600}',
-      '#lesson-nav select{width:100%;min-height:2.75rem;padding:.35rem .55rem;font:inherit;color:inherit;background:#fff;border:1px solid #819184;border-radius:.3rem}',
+      '#lesson-nav select,#lesson-actions button,#lesson-review button{min-height:2.75rem;padding:.35rem .55rem;font:inherit;color:inherit;background:#fff;border:1px solid #819184;border-radius:.3rem}',
+      '#lesson-nav select{width:100%}button,summary{cursor:pointer}',
       ':focus-visible{outline:3px solid #377255;outline-offset:2px}',
       '#lesson-comment{white-space:pre-wrap;line-height:1.6}',
-      '#lesson-score,#lesson-storage{color:#395342}',
-      '@media print{#lesson-nav,#lesson-score,#lesson-storage{display:none}main{padding:0}}',
+      '#lesson-score,#lesson-storage,#lesson-transfer{color:#395342}',
+      '#lesson-progress{border-top:1px solid #a6ad9a;padding-top:1rem;margin-top:1.5rem}',
+      '#lesson-review summary{font-weight:600}#lesson-review ol{padding-inline-start:1.6rem}',
+      '#lesson-review li{margin:.4rem 0}#lesson-review button{text-align:start}',
+      '#lesson-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.8rem}',
+      '@media print{#lesson-nav,#lesson-score,#lesson-progress{display:none}main{padding:0}}',
     ].join(''),
   );
   document.head.append(style);
@@ -103,30 +156,130 @@ function showLesson(lesson: CourseLesson) {
   const heading = element('h1', lesson.title);
   const nav = element('div');
   nav.id = 'lesson-nav';
-  const { label: chapterLabel, select: chapterSelect } = selector('lesson-chapter', labels.chapter);
-  const { label: itemLabel, select: itemSelect } = selector('lesson-item', labels.item);
+  const { label: chapterLabel, select: chapterSelect } = selector('lesson-chapter', text.chapter);
+  const { label: itemLabel, select: itemSelect } = selector('lesson-item', text.item);
   nav.append(chapterLabel, itemLabel);
   const name = element('h2');
+  name.tabIndex = -1;
   const display = element('div');
   display.id = 'lesson-display';
   const comment = element('p');
   comment.id = 'lesson-comment';
-  const progress = element('p');
-  progress.id = 'lesson-score';
-  progress.setAttribute('role', 'status');
+  const score = element('p');
+  score.id = 'lesson-score';
+  score.setAttribute('role', 'status');
+  const progressPanel = element('section');
+  progressPanel.id = 'lesson-progress';
   const storage = element('p');
   storage.id = 'lesson-storage';
-  main.replaceChildren(heading, nav, name, display, comment, progress, storage);
+  const review = element('details');
+  review.id = 'lesson-review';
+  const summary = element('summary');
+  const list = element('ol');
+  review.append(summary, list);
+  const actions = element('div');
+  actions.id = 'lesson-actions';
+  const exportButton = element('button', text.export);
+  exportButton.id = 'lesson-progress-export';
+  const importButton = element('button', text.import);
+  importButton.id = 'lesson-progress-import';
+  const upload = element('input');
+  upload.id = 'lesson-progress-file';
+  upload.type = 'file';
+  upload.accept = '.json,application/json';
+  upload.hidden = true;
+  const notice = element('p');
+  notice.id = 'lesson-transfer';
+  notice.setAttribute('role', 'status');
+  actions.append(exportButton, importButton, upload);
+  progressPanel.append(review, actions, storage, notice);
+  main.replaceChildren(heading, nav, name, display, comment, score, progressPanel);
+  progressPanel.hidden = !all.length;
   let view: { dispose(): void } | undefined;
+  let active: PuzzleProgressKey | undefined;
+  let downloadUrl: string | undefined;
+
+  function renderProgress() {
+    const items = new Map(learner.items().map((item) => [progressKey(item), item]));
+    const now = Date.now();
+    const rows = all.map((entry) => {
+      const info = progressSummary(items.get(progressKey(entry)));
+      if (
+        (info.last?.outcome === 'incorrect' && info.due! <= now) ||
+        (info.due === undefined && info.incorrect)
+      )
+        return { entry, rank: 0, at: info.last?.at ?? 0, reason: text.mistake };
+      if (info.hintAt > (info.last?.at ?? -1) && info.hintAt <= now)
+        return { entry, rank: 0, at: info.hintAt, reason: text.assisted };
+      if (info.due !== undefined && info.due <= now)
+        return { entry, rank: 1, at: info.due, reason: text.due };
+      if (info.due === undefined) {
+        return info.correct
+          ? { entry, rank: 3, at: 0, reason: text.historical }
+          : { entry, rank: 2, at: 0, reason: text.unseen };
+      }
+      return { entry, rank: 4, at: info.due, reason: calendar.format(info.due) };
+    });
+    rows.sort((a, b) => a.rank - b.rank || (a.rank === 0 ? b.at - a.at : a.at - b.at));
+    summary.textContent =
+      text.review + ' · ' + rows.filter(({ rank }) => rank < 2).length + ' ' + text.due;
+    const focus = (document.activeElement as HTMLElement | null)?.dataset.reviewKey;
+    let restoreFocus: HTMLButtonElement | undefined;
+    list.replaceChildren(
+      ...rows.map(({ entry, reason }) => {
+        const item = element('li');
+        const button = element('button', entry.label + ' · ' + reason);
+        button.dataset.reviewKey = progressKey(entry);
+        if (button.dataset.reviewKey === focus) restoreFocus = button;
+        button.addEventListener('click', () => {
+          chapterSelect.selectedIndex = entry.chapterIndex;
+          showChapter(entry.itemIndex);
+          name.focus();
+        });
+        item.append(button);
+        return item;
+      }),
+    );
+    restoreFocus?.focus();
+    if (active) {
+      const result = progressSummary(items.get(progressKey(active)));
+      score.textContent =
+        text.solved +
+        ' ' +
+        result.correct +
+        ' · ' +
+        text.incorrect +
+        ' ' +
+        result.incorrect +
+        ' · ' +
+        text.hints +
+        ' ' +
+        result.hints;
+    }
+    storage.textContent = learner.persistent ? '' : text.local;
+  }
+
+  function record(key: PuzzleProgressKey, event: ProgressEvent) {
+    void learner.record(key, event, Date.now()).then(
+      () => {
+        renderProgress();
+      },
+      () => {
+        notice.textContent = text.tooLarge;
+        renderProgress();
+      },
+    );
+  }
 
   function showItem() {
     view?.dispose();
     view = undefined;
+    active = undefined;
     display.replaceChildren();
     comment.textContent = '';
-    progress.textContent = '';
-    storage.textContent = '';
-    const chapter = lesson.chapters[chapterSelect.selectedIndex]!;
+    score.textContent = '';
+    const chapterIndex = chapterSelect.selectedIndex;
+    const chapter = lesson.chapters[chapterIndex]!;
     const index = itemSelect.selectedIndex;
     name.textContent = itemSelect.options[index]!.text;
     const diagram = chapter.positions[index];
@@ -141,27 +294,35 @@ function showLesson(lesson: CourseLesson) {
       });
       return;
     }
-    const puzzle = chapter.puzzles[index - chapter.positions.length]!;
-    const key = 'banora.lesson/v1/' + lesson.version + '/' + chapter.id + '/' + puzzle.id;
-    function renderResult(result: Progress) {
-      progress.textContent =
-        labels.solved + ' ' + result.correct + ' · ' + labels.incorrect + ' ' + result.incorrect;
-      storage.textContent = persistent ? '' : labels.local;
-    }
-    function terminal(outcome: PuzzleOutcome) {
-      if (outcome === 'correct' || outcome === 'incorrect') renderResult(record(key, outcome));
-    }
-    renderResult(previous(key));
+    const offset = index - chapter.positions.length;
+    const puzzle = chapter.puzzles[offset]!;
+    // Store only the identity fields in the progress file.
+    const {
+      chapter: chapterId,
+      puzzle: puzzleId,
+      fingerprint,
+    } = lessonPuzzles[chapterIndex]![offset]!;
+    const key = { chapter: chapterId, puzzle: puzzleId, fingerprint };
+    active = key;
+    let assisted = false;
+    renderProgress();
     view = mountPuzzle(display, {
       definition: puzzle,
       locale,
       onEvent(event) {
-        if (event.type === 'answer') terminal(event.answer.outcome);
+        if (event.type === 'hint') {
+          assisted = true;
+          record(key, { type: 'hint' });
+        } else if (event.type === 'restart') {
+          assisted = false;
+        } else if (event.answer.outcome === 'correct' || event.answer.outcome === 'incorrect') {
+          record(key, { type: event.answer.outcome, assisted });
+        }
       },
     });
   }
 
-  function showChapter() {
+  function showChapter(index = 0) {
     const chapter = lesson.chapters[chapterSelect.selectedIndex]!;
     itemSelect.replaceChildren(
       ...chapter.positions.map(
@@ -169,28 +330,75 @@ function showLesson(lesson: CourseLesson) {
           new Option(
             caption ||
               (ko
-                ? moveNumber + labels.move + ' ' + labels.diagram
-                : labels.diagram + ' · ' + labels.move + ' ' + moveNumber),
+                ? moveNumber + text.move + ' ' + text.diagram
+                : text.diagram + ' · ' + text.move + ' ' + moveNumber),
           ),
       ),
-      ...chapter.puzzles.map(({ title }) => new Option(labels.puzzle + ' · ' + title)),
+      ...chapter.puzzles.map(({ title }) => new Option(text.puzzle + ' · ' + title)),
     );
+    itemSelect.selectedIndex = index;
     showItem();
   }
 
-  chapterSelect.replaceChildren(...lesson.chapters.map(({ title }) => new Option(title)));
-  chapterSelect.addEventListener('change', showChapter);
-  itemSelect.addEventListener('change', showItem);
-  window.addEventListener('pagehide', (event) => {
-    if (!event.persisted) view?.dispose();
+  exportButton.addEventListener('click', async () => {
+    try {
+      const json = await learner.export(keys);
+      if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+      downloadUrl = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+      const link = element('a');
+      link.href = downloadUrl;
+      link.download = 'lesson.banora-lesson-progress.json';
+      link.click();
+      notice.textContent = text.exported;
+    } catch {
+      notice.textContent = text.tooLarge;
+    }
   });
+  importButton.addEventListener('click', () => upload.click());
+  upload.addEventListener('change', async () => {
+    const file = upload.files?.[0];
+    upload.value = '';
+    if (!file) return;
+    importButton.disabled = true;
+    notice.textContent = '';
+    try {
+      if (file.size > COURSE_PROGRESS_LIMITS.bytes) throw new RangeError();
+      const input = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+      const payload = readCourseProgress(input, scope);
+      const compatible = payload.items.filter((item) => keys.has(progressKey(item)));
+      if (compatible.length) await learner.merge(compatible);
+      const skipped = payload.items.length - compatible.length;
+      notice.textContent = ko
+        ? `일치한 문제 ${compatible.length}개 · 건너뛴 문제 ${skipped}개`
+        : `${compatible.length} matching puzzles · ${skipped} skipped`;
+      renderProgress();
+    } catch (error) {
+      notice.textContent = error instanceof RangeError ? text.tooLarge : text.invalid;
+    } finally {
+      importButton.disabled = false;
+    }
+  });
+  chapterSelect.replaceChildren(...lesson.chapters.map(({ title }) => new Option(title)));
+  chapterSelect.addEventListener('change', () => showChapter());
+  itemSelect.addEventListener('change', showItem);
+  const timer = setInterval(renderProgress, 60_000);
+  window.addEventListener('pagehide', (event) => {
+    if (event.persisted) return;
+    clearInterval(timer);
+    view?.dispose();
+    learner.close();
+    if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+  });
+  renderProgress();
   showChapter();
 }
 
-try {
-  const lesson: CourseLesson = JSON.parse(payload.textContent ?? '');
-  payload.remove();
-  showLesson(lesson);
-} catch {
-  main.replaceChildren(element('p', labels.unable));
-}
+void (async () => {
+  try {
+    const lesson = loadData<CourseLesson>('lesson-data');
+    if (!lesson) throw new TypeError('Invalid lesson');
+    await showLesson(lesson, loadData<CourseLearning>('lesson-learning'));
+  } catch {
+    main.replaceChildren(element('p', text.unable));
+  }
+})();

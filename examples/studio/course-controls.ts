@@ -2,7 +2,7 @@ import { COURSE_LIMITS } from '@0disoft/banora/course';
 import type { StudyProject } from '@0disoft/banora/study-project';
 import { getUiLocale, setUiText, subscribeUiLanguage } from '../ui-language.js';
 import { CourseAutosave } from './course-autosave.js';
-import type { CourseDraft, CourseDraftChapter, CourseRecoveryDraft } from './course-jobs.js';
+import type { CourseDraft, CourseDraftChapter } from './course-jobs.js';
 import { StudyJobClient, runStudyJob } from './study-project-client.js';
 import './course.css';
 
@@ -10,6 +10,7 @@ const text = {
   title: ['Course lessons', '수업 교재'],
   name: ['Course title', '수업 제목'],
   open: ['Open course file', '수업 파일 열기'],
+  new: ['New course', '새 수업'],
   recover: ['Restore local course', '이 브라우저의 수업 복구'],
   overwrite: ['Replace local recovery copy', '로컬 복구본 교체'],
   add: ['Add study files', '학습 파일 추가'],
@@ -52,6 +53,10 @@ const text = {
     'Replace the unsaved course with the local recovery copy?',
     '저장하지 않은 수업을 로컬 복구본으로 교체할까요?',
   ],
+  discardForNew: [
+    'Start a new course and replace the unsaved draft?',
+    '저장하지 않은 초안을 교체하고 새 수업을 시작할까요?',
+  ],
   confirmOverwrite: [
     'Replace the local recovery copy with the course in this window?',
     '로컬 복구본을 현재 창의 수업으로 교체할까요?',
@@ -85,6 +90,7 @@ export function mountCourseControls(
     '<h2 id="course-title" data-course="title"></h2>' +
     '<div class="course-actions">' +
     '<button type="button" class="button" id="course-read" data-course="open"></button>' +
+    '<button type="button" class="button" id="course-new" data-course="new"></button>' +
     '<button type="button" class="button" id="course-recover" data-course="recover"></button>' +
     '<button type="button" class="button" id="course-add" data-course="add"></button>' +
     '<button type="button" class="button" id="course-current" data-course="current"></button>' +
@@ -127,6 +133,7 @@ export function mountCourseControls(
   const replacement = find<HTMLInputElement>('replacement');
   const urls = new Map<string, ReturnType<typeof setTimeout>>();
   let chapters: CourseDraftChapter[] = [];
+  let lineage: string | undefined;
   let index = 0;
   let next = 0;
   let dirty = false;
@@ -146,8 +153,12 @@ export function mountCourseControls(
     storageMessage(labels[status]);
   });
 
-  function draft(): CourseRecoveryDraft {
-    return { title: name.value, chapters: [...chapters] };
+  function draft(): CourseDraft {
+    return {
+      title: name.value,
+      chapters: [...chapters],
+      lineage: (lineage ??= crypto.randomUUID()),
+    };
   }
 
   function changed() {
@@ -177,6 +188,7 @@ export function mountCourseControls(
       'add',
       'current',
       'read',
+      'new',
       'recover',
       'overwrite',
       'source',
@@ -197,7 +209,7 @@ export function mountCourseControls(
           !material ||
           (id === 'publish' &&
             chapters.some(({ positions, puzzles }) => !positions.length && !puzzles.length));
-      else if (id !== 'read' && id !== 'recover' && id !== 'overwrite')
+      else if (id !== 'read' && id !== 'new' && id !== 'recover' && id !== 'overwrite')
         disabled ||=
           !current || (id === 'up' && !index) || (id === 'down' && index === chapters.length - 1);
       button.disabled = disabled;
@@ -380,6 +392,13 @@ export function mountCourseControls(
     dialog.close();
   });
   on('read', () => file.click());
+  on('new', () => {
+    if (dirty && !window.confirm(label('discardForNew'))) return;
+    load({ title: '', chapters: [] });
+    autosave.schedule(draft());
+    message();
+    render();
+  });
   on('recover', () => {
     if (dirty && !window.confirm(label('discardForRecovery'))) return;
     void run(async (signal) => {
@@ -437,6 +456,7 @@ export function mountCourseControls(
   });
   function load(loaded: CourseDraft) {
     name.value = loaded.title;
+    lineage = loaded.lineage;
     chapters = [...loaded.chapters];
     index = 0;
     next = 0;
@@ -449,10 +469,10 @@ export function mountCourseControls(
       file.value = '';
       if (!chosen || (dirty && !window.confirm(label('discard')))) return;
       void run(async (signal) => {
-        const draft = await runStudyJob({ kind: 'course-open', input: chosen }, signal);
+        const loaded = await runStudyJob({ kind: 'course-open', input: chosen }, signal);
         signal.throwIfAborted();
-        load(draft);
-        autosave.schedule({ title: draft.title, chapters: draft.chapters });
+        load(loaded);
+        autosave.schedule(draft());
         message('reopened');
       });
     },
@@ -528,14 +548,14 @@ export function mountCourseControls(
   for (const id of ['save', 'publish'] as const)
     on(id, () => {
       void run(async (signal) => {
-        const draft: CourseDraft = { title: name.value.trim(), chapters };
+        const snapshot = { ...draft(), title: name.value.trim() };
         const content =
           id === 'save'
-            ? await runStudyJob({ kind: 'course-save', input: draft }, signal)
+            ? await runStudyJob({ kind: 'course-save', input: snapshot }, signal)
             : await publisher.run(
                 {
                   kind: 'course-publish',
-                  input: { draft, locale: getUiLocale() === 'ko' ? 'ko' : 'en' },
+                  input: { draft: snapshot, locale: getUiLocale() === 'ko' ? 'ko' : 'en' },
                 },
                 signal,
               );

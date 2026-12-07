@@ -179,7 +179,7 @@ async (page) => {
     await learner.reload();
     await learner.getByRole('heading', { name: 'Offline class revised' }).waitFor();
     await lesson('item').selectOption({ index: 1 });
-    await assertProgress('Solved 0');
+    await assertProgress((await lesson('progress-export').count()) ? 'Solved 1' : 'Solved 0');
     verify(!remote.length && !errors.length, JSON.stringify({ remote, errors }));
     await learner.close();
     await loc('course-close').click();

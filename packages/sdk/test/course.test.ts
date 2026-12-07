@@ -76,6 +76,13 @@ test('courses preserve native sources and publish ordered selected chapters with
     caption: escaped,
   });
   const lesson = await prepareCourseLesson(serialized);
+  const lineage = '4060a4cb-99ec-4f10-aafb-74e1b1b2f5cc';
+  const identified = serializeCourseBundle({ ...bundle, lineage });
+  expect(serializeCourseBundle(await openCourseBundle(identified))).toBe(identified);
+  expect(await prepareCourseLesson(identified)).toEqual(lesson);
+  expect(Object.keys(lesson)).toEqual(['schemaVersion', 'title', 'chapters', 'version']);
+  expect(await renderCourseLessonHtml(identified, 'void 0;')).toContain(`"lineage":"${lineage}"`);
+  expect(() => serializeCourseBundle({ ...bundle, lineage: 'invalid' })).toThrow('lineage');
   expect(lesson.chapters.map(({ id }) => id)).toEqual(['second', 'first']);
   expect(lesson.chapters[1]!.positions[0]).toMatchObject({
     moveNumber: 1,

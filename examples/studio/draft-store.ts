@@ -9,6 +9,7 @@ type CourseDraftManifest = {
   readonly id: string[];
   readonly revision: string;
   readonly title: string;
+  readonly lineage?: string;
   readonly chapters: readonly Omit<CourseRecoveryDraft['chapters'][number], 'source'>[];
 };
 
@@ -368,7 +369,7 @@ export class DraftStore {
         if (!hashes.size)
           return result({
             revision: manifest.revision,
-            draft: { title: manifest.title, chapters },
+            draft: { title: manifest.title, chapters, lineage: manifest.lineage },
           });
         for (const sha256 of hashes) {
           if (typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256))
@@ -381,7 +382,10 @@ export class DraftStore {
             if (sources.size !== hashes.size) return;
             for (const chapter of manifest.chapters)
               chapters.push({ ...chapter, source: sources.get(chapter.sourceSha256)! });
-            result({ revision: manifest.revision, draft: { title: manifest.title, chapters } });
+            result({
+              revision: manifest.revision,
+              draft: { title: manifest.title, chapters, lineage: manifest.lineage },
+            });
           });
         }
       });
@@ -418,6 +422,7 @@ export class DraftStore {
           schemaVersion: 'banora.studio-course-draft/v1',
           revision,
           title: draft.title,
+          lineage: draft.lineage,
           chapters,
         };
         store.put(manifest);

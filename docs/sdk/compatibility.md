@@ -553,6 +553,27 @@ database and converts it atomically when its next progress write succeeds.
 The launcher continues to accept positional paths, `--config` and `--port`.
 See [game review](analysis.md#game-review).
 
+### Upgrade from 0.12.0 to 0.13.0
+
+Upgrade the SDK, CLI and installed adapters together. The CLI and the React,
+Vue and Svelte adapters require `@0disoft/banora >=0.13.0 <0.14.0`. The new
+reader accepts earlier `banora.course/v1` files and preserves their original
+study sources. Existing `prepareCourseLesson` consumers get the same selected
+data and version for the same material. New HTML exports embed an updated
+player and a separate progress identity payload.
+
+`CourseBundle.lineage` and the Blob compiler's `lineage` parameter are optional.
+Studio adds this course UUID to new downloads and saves it in the existing
+recovery manifest. v0.12 readers enforce the original field list. To send a
+teacher bundle to a v0.12 reader, open it with v0.13 and serialize a copy with
+`lineage: undefined`. This copy uses edition-scoped progress in v0.13. The
+original can keep its identity across revisions.
+
+New learner HTML imports previous local totals when the same publication is
+opened at its original path, then saves progress in a separate learner
+IndexedDB database. Learner backups use `banora.lesson-progress/v1` and are
+imported by the v0.13 player. See [learner progress](course.md#learner-progress).
+
 Record actual tested runtime versions in the [implementation status](../engineering/08-implementation-status.md).
 The [maintenance release record](../engineering/36-maintenance-release.md)
 documents the published 0.1.3 package family. The 0.2.0 and 0.3.0 evidence above

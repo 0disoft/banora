@@ -127,6 +127,17 @@ See the [launcher workflow](../../examples/katago-cli/README.md#run-studio-with-
 [review contract](../sdk/analysis.md#game-review) and
 [upgrade contract](../sdk/compatibility.md#upgrade-from-0110-to-0120).
 
+## 0.13.0 Local Development
+
+| Priority | Work                            | Delivered behavior                                                                                                                            |
+| -------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0       | Progress across course editions | Studio retains the course identity. The offline player carries forward progress for matching playable puzzles and can merge portable backups. |
+| P1       | Offline puzzle review           | The player prioritizes mistakes and hints, schedules completed puzzles locally and opens selected problems with keyboard-accessible controls. |
+
+See the [lesson workflow](../sdk/course.md),
+[upgrade contract](../sdk/compatibility.md#upgrade-from-0120-to-0130) and
+[validation](../../VALIDATION.md#0130-course-revisions-and-offline-puzzle-review).
+
 ## M1: Banora Studio and Read-Only Embedding
 
 The active post-release usability work is tracked separately in the
