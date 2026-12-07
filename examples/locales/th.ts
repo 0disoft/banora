@@ -81,6 +81,7 @@ export const thUi = {
   'Max duration': 'ระยะเวลาสูงสุด',
   Search: 'ค้นหา',
   'Search record': 'ค้นหาบันทึกเกม',
+  'Review game': 'ทบทวนเกม',
   'Search text': 'ข้อความค้นหา',
   'Search field': 'ขอบเขตค้นหา',
   'Record text': 'ข้อความบันทึกเกม',

@@ -7,7 +7,7 @@ import { recordLocatorFor, recordNodeAt } from '@0disoft/banora/sgf';
 import type { RecordLocator } from '@0disoft/banora/sgf';
 import type { RecordController } from '@0disoft/banora/controller';
 import { getUiLocale, subscribeUiLanguage } from '../ui-language.js';
-import { StudioKataGoConnection } from './katago-connection.js';
+import type { StudioKataGoConnection } from './katago-connection.js';
 import type { StudioTabTask, StudioWorkspace } from './workspace.js';
 
 const labels = {
@@ -93,7 +93,11 @@ function save(text: string, name: string, type: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-export function mountSelectionTools(host: HTMLElement, workspace: StudioWorkspace) {
+export function mountSelectionTools(
+  host: HTMLElement,
+  workspace: StudioWorkspace,
+  local: StudioKataGoConnection,
+) {
   host.innerHTML = `<p id="selection-tools-notice" role="status"></p>
     <details id="diagram-book-panel"><summary data-selection-label="book"></summary>
       <div class="search-actions">
@@ -150,7 +154,7 @@ export function mountSelectionTools(host: HTMLElement, workspace: StudioWorkspac
   const manual = find('batch-analysis-manual');
   const connectionStatus = find('batch-analysis-connection');
   mode.value = new URLSearchParams(location.search).get('katago') === 'local' ? 'local' : 'manual';
-  const local = new StudioKataGoConnection(controls);
+  const unsubscribeConnection = local.subscribe(controls);
   let selected: readonly SelectedPosition[] = [];
   let bookTask: StudioTabTask | undefined;
   let analysisTask: StudioTabTask | undefined;
@@ -223,11 +227,12 @@ export function mountSelectionTools(host: HTMLElement, workspace: StudioWorkspac
     else clearAnalysis();
   }
   function clearAnalysis() {
+    const wasConnecting = analysisTask && starting && local.state === 'connecting';
     analysisTask = undefined;
     starting = false;
     batch?.dispose();
     manualProvider?.dispose();
-    if (local.state === 'connecting') local.disconnect();
+    if (wasConnecting) local.disconnect();
     batch = undefined;
     manualProvider = undefined;
     rows.replaceChildren();
@@ -390,8 +395,9 @@ export function mountSelectionTools(host: HTMLElement, workspace: StudioWorkspac
   mode.addEventListener(
     'change',
     () => {
+      const hadAnalysis = analysisTask !== undefined;
       resetAnalysis();
-      local.disconnect();
+      if (hadAnalysis) local.disconnect();
     },
     listener,
   );
@@ -486,7 +492,7 @@ export function mountSelectionTools(host: HTMLElement, workspace: StudioWorkspac
     reset,
     dispose() {
       reset();
-      local.disconnect();
+      unsubscribeConnection();
       unsubscribe();
       signal.abort();
       host.replaceChildren();

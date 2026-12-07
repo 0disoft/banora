@@ -461,6 +461,27 @@ browser connection and stops its KataGo process.
 See [running Studio with local KataGo](../../examples/katago-cli/README.md#run-studio-with-local-katago).
 See [selected-position analysis](../sdk/analysis.md#selected-position-analysis).
 
+**Review game** in the Studio menu opens a separate, nonmodal review of the
+active game's selected variation. Review follows the path from the root to the
+selected node, then takes first children to the branch end. The timeline covers
+the root, moves and setup changes up to the 512-position limit. Analysis runs
+at most two requests at a time and reports position counts as results arrive.
+Black win probability and score lead are charted separately. Setup boundaries
+and unsupported positions interrupt the graphs. The largest changes in lead
+use adjacent comparable positions. A selected point navigates to the exact
+SGF node and opens candidates and principal variations in the existing
+analysis view.
+
+Cancel keeps completed results. Retry requests unfinished or failed positions.
+Users can download a separate review JSON file when the launcher can identify
+the engine, model and configuration. Reopening it validates the branch and
+analysis contexts before replacing the displayed review. Viewing completed
+results works offline. Resuming requires the same engine provenance and request
+limits. Annotations can change without invalidating a matching saved review.
+Switching, closing, and changing the source record revoke the active Studio
+tasks. The SGF, Undo history and local-draft storage retain their existing
+contracts. See [game review](../sdk/analysis.md#game-review).
+
 Studio's playback dock includes a localized placement-sound toggle. It defaults
 off and persists through the existing validated, per-field preferences. Enabling
 it permits a short locally synthesized Web Audio wood impact for a forward stone

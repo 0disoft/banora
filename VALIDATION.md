@@ -1,5 +1,49 @@
 # Validation
 
+## 0.6.0 Mainline Game Review
+
+The [review contract](docs/sdk/analysis.md#game-review) describes the additive
+SDK API and the versioned analysis file. Single and selected-position
+analysis now share detachable request work with game review. The 200-move SDK
+fixture checks scoped cancellation, late responses, annotation-only
+round trips, branch and duplicate move numbers, setup gaps, and rejection
+of different komi, rules, model and modified request limits.
+
+The Windows Chrome 158 `--review-only` smoke runs the built Studio with the
+deterministic KataGo process. It gets four completed positions out of 201,
+cancels two pending queries, downloads and reopens the partial file without
+an engine query, and retries the remaining positions. The fixture fails move 130 once and
+the final retry submits only that position. Dense graph clicks navigate by
+the chart's coordinate and match the saved node. Closing a tab during the
+review terminates its two pending queries and clears its results.
+
+An official local launcher run with KataGo 1.18.1 Eigen CPU on Windows
+analyzed four positions with a 256-visit request budget. The downloaded
+executable, model and config hashes matched the actual local files. After
+disconnect the same file reopened and displayed saved candidates without
+another query. The 200-move scenario uses the deterministic process and is
+not a measurement of live-engine throughput. Linux/macOS engines and other
+browser engines have not been exercised for this milestone.
+
+In an isolated Node 24.21.0 consumer, a strict-peer install upgraded all five
+package artifacts from the retained 0.4.0 candidate to the local
+0.6.0 tarballs. The existing consumer examples built and the unchanged
+standalone starter type-checked. All 28 original ESM entrypoints and 160 named
+exports were retained, and all 127 other lock entries matched. Seven consumer
+scenarios reopened six retained files. The CLI emitted byte-identical SGF from
+the saved request. The six input files matched their pre-upgrade bytes.
+
+The installed headless SDK saved and reopened a review in Node 24.21.0. React,
+Vue, and Svelte passed installed type and SSR checks, and the installed CLI
+passed 459 checks. The SDK/package and script suites passed all 653 tests when
+run separately with a 20-second test timeout. The five-second default test run
+hit timeouts in release I/O checks while Chromium was running.
+
+The current and retained 0.4.0 menu checks passed with their respective action
+lists. A full Chromium run reached the menu before the new action was added to
+the assertion. Its retry hit the placement-sound scenario's time limit.
+Placement sound and the new review scenario passed in focused Chromium runs.
+
 ## 0.5.0 Studio Tab Task Ownership
 
 The [Studio contract](docs/product/02-spec.md) ties async work to the source

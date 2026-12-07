@@ -84,6 +84,7 @@ export const frUi = {
   'Max duration': 'Durée maximale',
   Search: 'Rechercher',
   'Search record': 'Rechercher dans la partie',
+  'Review game': 'Revoir la partie',
   'Search text': 'Texte recherché',
   'Search field': 'Champ de recherche',
   'Record text': 'Texte de la partie',

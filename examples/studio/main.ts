@@ -40,6 +40,8 @@ import { safeDraftFilename } from './draft-store.js';
 import { defaultPreferences, PreferenceStore } from './preferences.js';
 import { applyPreferenceInputs, mountPreferenceControls } from './preference-controls.js';
 import { mountSearchControls } from './search-controls.js';
+import { mountGameReview } from './game-review.js';
+import { StudioKataGoConnection } from './katago-connection.js';
 import { mountGameInfoControls } from './game-info-controls.js';
 import { mountPuzzleAuthorControls } from './puzzle-author-controls.js';
 import { StudioDiagnostics } from './diagnostics.js';
@@ -89,6 +91,7 @@ const disposeStaticLanguage = localizeUi(document.documentElement);
 let ui = createUiMessages({ locale: initialLanguage });
 document.documentElement.lang = initialLanguage;
 const workspace = new StudioWorkspace();
+const localKataGo = new StudioKataGoConnection();
 const controller = workspace.controller;
 const diagnostics = new StudioDiagnostics();
 const comment = find<HTMLTextAreaElement>('comment');
@@ -847,6 +850,8 @@ window.addEventListener('pagehide', (event) => {
     disposeSupport();
     diagnostics.dispose();
     disposeSearch();
+    disposeGameReview();
+    localKataGo.disconnect();
     disposeGameInfo();
     disposePuzzleAuthor();
     disposePreferences();
@@ -925,7 +930,8 @@ const disposePreferences = mountPreferenceControls(find('preferences-host'), pre
   playbackControls.playback.setInterval(preferences.get('playbackInterval'));
   playbackControls.playback.pause();
 });
-const disposeSearch = mountSearchControls(find('search-host'), workspace, diagnostics);
+const disposeSearch = mountSearchControls(find('search-host'), workspace, localKataGo, diagnostics);
+const disposeGameReview = mountGameReview(find('review-panel'), workspace, localKataGo);
 const disposeGameInfo = mountGameInfoControls(document.querySelector('.metadata')!, controller);
 const disposePuzzleAuthor = mountPuzzleAuthorControls(
   document.querySelector('.control-reservoir')!,

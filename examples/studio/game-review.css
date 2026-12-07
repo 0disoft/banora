@@ -1,0 +1,59 @@
+#review-panel {
+  margin-block: 16px;
+  padding: 16px;
+  border: 1px solid var(--line, #c4cec0);
+  border-radius: 12px;
+}
+.review-heading,
+.review-actions,
+.review-progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.review-heading {
+  justify-content: space-between;
+}
+.review-heading h2 {
+  margin: 0;
+}
+.review-plots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+}
+.review-plots figure {
+  margin: 8px 0;
+}
+.review-plots svg {
+  display: block;
+  width: 100%;
+  max-height: 140px;
+  color: #268060;
+}
+.review-plots path {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  fill: none;
+}
+.review-plots circle {
+  fill: currentColor;
+  cursor: pointer;
+}
+.review-plots .review-guide {
+  stroke: currentColor;
+  opacity: 0.3;
+}
+#review-status {
+  min-height: 1.5em;
+}
+#review-changes {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 28px;
+  row-gap: 6px;
+}
+#review-detail {
+  margin-top: 16px;
+}

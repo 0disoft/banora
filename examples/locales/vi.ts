@@ -81,6 +81,7 @@ export const viUi = {
   'Max duration': 'Thời gian tối đa',
   Search: 'Tìm kiếm',
   'Search record': 'Tìm trong kỳ phổ',
+  'Review game': 'Xem lại ván cờ',
   'Search text': 'Từ khóa',
   'Search field': 'Phạm vi tìm kiếm',
   'Record text': 'Nội dung kỳ phổ',

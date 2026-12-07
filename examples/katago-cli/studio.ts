@@ -1,6 +1,9 @@
-import { mkdir, realpath, stat } from 'node:fs/promises';
+import { mkdir, realpath } from 'node:fs/promises';
+import { createReadStream, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { resolve, sep } from 'node:path';
 import type { ServerWebSocket } from 'bun';
+import type { AnalysisEngineIdentity } from '@0disoft/banora/analysis';
 import { startKataGoProcess } from './process.js';
 import type { KataGoProcessOptions } from './process.js';
 
@@ -9,7 +12,7 @@ const MAX_LINE = 1_048_576;
 const MAX_PENDING = 2;
 const MAX_VISITS = 256;
 const REQUEST_DEADLINE_MS = 120_000;
-const QUERY_ID = /^batch-[0-9]+-[0-9]+$/;
+const QUERY_ID = /^(?:batch|review)-[0-9]+-[0-9]+$/;
 const QUERY_FIELDS = new Set([
   'id',
   'boardXSize',
@@ -34,6 +37,7 @@ export function serveLocalStudio(
   directory: string,
   options: LaunchOptions,
   start = startKataGoProcess,
+  provenance?: () => AnalysisEngineIdentity,
 ) {
   const pending = new Map<string, { turn: number; timer: ReturnType<typeof setTimeout> }>();
   let connection: Client | undefined;
@@ -95,6 +99,20 @@ export function serveLocalStudio(
             throw Error('Invalid framing');
           const request = JSON.parse(data);
           if (!request || typeof request.id !== 'string') throw Error('Invalid command');
+          if (
+            request.action === 'identify' &&
+            request.id === 'banora-review-identity' &&
+            Object.keys(request).length === 2
+          ) {
+            try {
+              socket.send(
+                JSON.stringify({ type: 'banora.review-engine/v1', engine: provenance?.() ?? null }),
+              );
+            } catch {
+              socket.close(1011, 'Engine files changed');
+            }
+            return;
+          }
           if (request.action === 'terminate') {
             const target = pending.get(request.terminateId);
             if (!target) return;
@@ -124,6 +142,7 @@ export function serveLocalStudio(
             request.maxVisits > MAX_VISITS
           )
             throw Error('Unsupported query');
+          if (!engine) provenance?.();
           const active = (engine ??= start({
             ...options,
             onStdoutLine(line) {
@@ -189,6 +208,26 @@ export function serveLocalStudio(
   };
 }
 
+async function fileIdentity(path: string, label: string) {
+  const revision = () => {
+    const file = statSync(path, { bigint: true });
+    if (!file.isFile()) throw Error();
+    return [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs].join(':');
+  };
+  try {
+    const initial = revision();
+    const hash = createHash('sha256');
+    for await (const chunk of createReadStream(path)) hash.update(chunk);
+    const verify = () => {
+      if (revision() !== initial) throw Error(`KataGo ${label} changed. Restart the launcher.`);
+    };
+    verify();
+    return { digest: hash.digest('hex'), verify };
+  } catch {
+    throw Error(`Could not read the KataGo ${label}.`);
+  }
+}
+
 if (import.meta.main) {
   try {
     const [binaryPath, modelPath] = process.argv.slice(2);
@@ -196,18 +235,33 @@ if (import.meta.main) {
       throw Error('Usage: bun run studio:katago <engine-path> <model-path>');
     const binary = resolve(binaryPath);
     const model = resolve(modelPath);
-    if (!(await stat(binary)).isFile() || !(await stat(model)).isFile())
-      throw Error('Supply a KataGo executable and a model file.');
     const root = resolve(import.meta.dirname, '../..');
+    const config = resolve(import.meta.dirname, 'analysis.cfg');
     const cwd = resolve(root, '.tmp/studio-katago');
     await mkdir(cwd, { recursive: true });
     const directory = await realpath(resolve(root, 'dist/examples'));
-    const launch = serveLocalStudio(directory, {
-      binary,
-      model,
-      cwd,
-      config: resolve(import.meta.dirname, 'analysis.cfg'),
+    const [binaryFile, modelFile, configFile] = await Promise.all([
+      fileIdentity(binary, 'executable'),
+      fileIdentity(model, 'model'),
+      fileIdentity(config, 'configuration'),
+    ]);
+    const identity = Object.freeze({
+      engine: 'KataGo',
+      executableSha256: binaryFile.digest,
+      modelSha256: modelFile.digest,
+      configSha256: configFile.digest,
     });
+    const launch = serveLocalStudio(
+      directory,
+      { binary, model, cwd, config },
+      startKataGoProcess,
+      () => {
+        binaryFile.verify();
+        modelFile.verify();
+        configFile.verify();
+        return identity;
+      },
+    );
     console.log(launch.url);
     const stop = () => {
       void launch.stop().catch(() => {

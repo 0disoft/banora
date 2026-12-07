@@ -8,11 +8,13 @@ import { getUiLocale, localizeUi, setUiText, subscribeUiLanguage } from '../ui-l
 import { mountSelectionTools } from './selection-tools.js';
 import type { SelectedPosition } from './selection-tools.js';
 import type { StudioWorkspace } from './workspace.js';
+import type { StudioKataGoConnection } from './katago-connection.js';
 
 /** Uses public SDK records/previews only; no saved query or implicit authored-data logging. */
 export function mountSearchControls(
   host: HTMLElement,
   workspace: StudioWorkspace,
+  local: StudioKataGoConnection,
   diagnostics?: StudioDiagnostics,
 ): () => void {
   const { controller } = workspace;
@@ -68,7 +70,7 @@ export function mountSearchControls(
   document.body.append(dialog);
   const disposeStatic = localizeUi(host);
   const disposeModalLanguage = localizeUi(dialog);
-  const selectionTools = mountSelectionTools(find('search-selection-tools'), workspace);
+  const selectionTools = mountSelectionTools(find('search-selection-tools'), workspace, local);
   const title = (game: number, move: number) => {
     const ui = createUiMessages({ locale: getUiLocale() });
     return `${formatUiMessage(ui.game, { number: game + 1 })} · ${formatUiMessage(ui.move, { number: move })}`;

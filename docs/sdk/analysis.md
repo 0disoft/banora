@@ -170,3 +170,50 @@ within an unchanged record leaves the batch valid. Record edits, replacements,
 and Undo clear any results and mark the batch stale. Explicit cancellation
 keeps completed rows for the current record and stops pending and queued work.
 Create a new session to run a different selection or settings.
+
+## Game review
+
+`AnalysisReview` is additive in the root and `@0disoft/banora/analysis` exports.
+It borrows the controller and uses the existing `AnalysisProvider`:
+
+```ts
+import { AnalysisReview } from '@0disoft/banora/analysis';
+
+const review = new AnalysisReview(controller, settings);
+await review.run(provider, engineIdentity, () => render(review.rows));
+const text = await review.save(); // Export the text separately from SGF.
+const loaded = await AnalysisReview.open(controller, settings, text);
+await loaded.run(provider, engineIdentity); // Only unfinished and failed rows.
+```
+
+The selected game and path to the cursor are followed by the first-child
+continuation. Rows cover the root, moves and setup nodes. `nodeId` identifies
+the exact Studio navigation target even when displayed SGF move numbers repeat.
+Setup boundaries set `breakBefore`. Unsupported contexts produce gaps.
+At most two requests run concurrently, and a single review is bounded to
+512 positions and 2,048 SGF nodes on the branch. The default budget is 256
+visits per position. Two simultaneous requests use the existing single-position
+provider protocol. The caller owns the provider, controller and transport.
+Cancel detaches in-flight requests and keeps validated completed rows. Cursor
+navigation leaves the review valid. Record changes revoke running work.
+
+`save()` emits UTF-8 JSON with schema `banora.analysis-review/v1`, bounded to
+16 MiB. The file carries the game and child path, declared SGF rules, provider
+identity, three request limits and executable/model/configuration hashes. Each
+supported position stores a SHA-256 fingerprint of the initial setup, rule and
+scoring policies, komi, handicap, colored move history, ending position and
+request provenance. Completed positions carry normalized Black metrics,
+candidates, PVs and any ownership. Runtime request IDs and source node IDs are
+reconstructed on open. Both operations require Web Crypto in their runtime.
+The host supplies engine hashes from the files it actually runs. The format
+checks matching contexts and provenance. A local JSON file is editable and
+the hashes do not authenticate the author of the evaluation numbers.
+
+`open()` verifies all row fingerprints and revalidates saved results against
+the current controller before returning a review. A compatible controller can
+reopen a review after annotation edits or an SGF round trip. A different
+branch, move sequence, rule policy, komi or analysis provenance cannot silently
+resume the review. `providerFor(index)` exposes one verified result through the
+existing analysis view and checks context and budget again. Unproven providers
+can retry and replay within the same review session. Portable export requires
+verified host identity and at least one completed result.

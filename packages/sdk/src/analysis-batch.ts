@@ -1,17 +1,19 @@
-import type { RecordController } from './controller.js';
+import { RecordController } from './controller.js';
 import type { RecordLocator } from './sgf.js';
 import {
   captureRecordSelection,
   RECORD_SELECTION_LIMITS,
   sameRecordSource,
 } from './record-selection.js';
-import { analysisFailure, createAnalysisContext } from './analysis-context.js';
-import { AnalysisToken } from './analysis-cancellation.js';
-import { providerFailure, providerSnapshot, settingsSnapshot } from './analysis-provider.js';
+import {
+  analysisFailure,
+  cachedAnalysisContext,
+  createAnalysisContext,
+} from './analysis-context.js';
+import { AnalysisWork, completeAnalysis } from './analysis-work.js';
+import { providerSnapshot, settingsSnapshot } from './analysis-provider.js';
 import { analysisRequestLimits } from './analysis-request.js';
-import { normalizeAnalysisResult } from './analysis-result.js';
 import type {
-  AnalysisCompletion,
   AnalysisFailure,
   AnalysisProvider,
   AnalysisRequest,
@@ -40,11 +42,6 @@ export interface AnalysisBatchState {
   readonly rows: readonly AnalysisBatchRow[];
 }
 
-interface Pending {
-  readonly token: AnalysisToken;
-  deliver?: (outcome: { ok: true; value: unknown } | { ok: false; error: unknown }) => void;
-}
-
 let sequence = 0;
 
 /** One explicitly started, ordered batch over a borrowed controller and provider. */
@@ -58,7 +55,8 @@ export class AnalysisBatchSession {
   readonly #id: number;
   #state: AnalysisBatchState;
   #cursor = 0;
-  #pending = new Map<number, Pending>();
+  #pending = new Map<number, AnalysisWork>();
+  #readContext: typeof createAnalysisContext;
   #listeners = new Set<(state: AnalysisBatchState) => void>();
   #unsubscribe: (() => void) | undefined;
   #resolve: ((state: AnalysisBatchState) => void) | undefined;
@@ -82,6 +80,8 @@ export class AnalysisBatchSession {
       throw new RangeError('Analysis batch identities exhausted');
     this.#id = ++sequence;
     this.#controller = controller;
+    this.#readContext =
+      controller instanceof RecordController ? cachedAnalysisContext() : createAnalysisContext;
     this.#provider = providerSnapshot(provider);
     this.#settings = settingsSnapshot(settings);
     this.#concurrency = concurrency;
@@ -141,6 +141,7 @@ export class AnalysisBatchSession {
     this.#source = undefined;
     this.#provider = undefined;
     this.#controller = undefined;
+    this.#readContext = createAnalysisContext;
   }
 
   #snapshot(
@@ -177,6 +178,7 @@ export class AnalysisBatchSession {
       // A disposed controller is no longer a valid source.
     }
     this.#source = undefined;
+    this.#readContext = createAnalysisContext;
     this.#unsubscribe?.();
     this.#unsubscribe = undefined;
     this.#stop('stale');
@@ -185,14 +187,14 @@ export class AnalysisBatchSession {
   #stop(status: 'cancelled' | 'stale'): void {
     const pending = [...this.#pending.values()];
     this.#pending.clear();
-    for (const lease of pending) lease.deliver = undefined;
+    for (const lease of pending) lease.detach();
     const rows = this.#state.rows.map((row): AnalysisBatchRow =>
       status === 'cancelled' && (row.status === 'ready' || row.status === 'error')
         ? row
         : Object.freeze({ target: row.target, status: 'cancelled' }),
     );
     this.#publish(this.#snapshot(status, rows));
-    for (const lease of pending) lease.token.cancel();
+    for (const lease of pending) lease.cancel();
     this.#settle();
   }
 
@@ -226,7 +228,7 @@ export class AnalysisBatchSession {
       // Isolate an unreplayable position from the rest of the batch.
     }
     const context = snapshot
-      ? createAnalysisContext(snapshot, this.#settings)
+      ? this.#readContext(snapshot, this.#settings)
       : analysisFailure('invalid-context', 'The selected position is unavailable.');
     if (!context.ok) {
       this.#row(index, { target, status: 'error', error: context });
@@ -238,19 +240,19 @@ export class AnalysisBatchSession {
       providerId: this.#provider!.id,
       limits: this.#limits,
     });
-    const lease: Pending = { token: new AnalysisToken() };
-    lease.deliver = (outcome) => {
+    const lease = new AnalysisWork();
+    this.#pending.set(index, lease);
+    this.#row(index, { target, status: 'running' });
+    if (this.#pending.get(index) !== lease) return;
+    lease.start(this.#provider!, request, (outcome) => {
       this.#checkSource();
       if (this.#pending.get(index) !== lease) return;
-      const completion: AnalysisCompletion = outcome.ok
-        ? normalizeAnalysisResult(request, outcome.value)
-        : providerFailure(outcome.error);
+      const completion = completeAnalysis(request, outcome);
       // A provider-owned response may run getters during normalization.
       this.#checkSource();
       if (this.#pending.get(index) !== lease) return;
       this.#pending.delete(index);
-      lease.deliver = undefined;
-      lease.token.finish();
+      lease.finish();
       this.#row(
         index,
         completion.ok
@@ -258,23 +260,6 @@ export class AnalysisBatchSession {
           : { target, status: 'error', error: completion },
       );
       this.#pump();
-    };
-    this.#pending.set(index, lease);
-    this.#row(index, { target, status: 'running' });
-    if (!lease.deliver) return;
-    try {
-      const work = this.#provider!.analyze(request, lease.token);
-      observe(work, lease);
-    } catch (error) {
-      observe(Promise.reject(error), lease);
-    }
+    });
   }
-}
-
-function observe(work: Promise<unknown>, lease: Pending): void {
-  // Retain only the detachable lease while a host request is unsettled.
-  Promise.resolve(work).then(
-    (value) => lease.deliver?.({ ok: true, value }),
-    (error) => lease.deliver?.({ ok: false, error }),
-  );
 }

@@ -81,6 +81,7 @@ export const msUi = {
   'Max duration': 'Tempoh maksimum',
   Search: 'Cari',
   'Search record': 'Cari rekod',
+  'Review game': 'Semak permainan',
   'Search text': 'Teks carian',
   'Search field': 'Medan carian',
   'Record text': 'Teks rekod',

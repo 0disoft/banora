@@ -82,6 +82,7 @@ export const japaneseUi = {
   'Max duration': '最大所要時間',
   Search: '検索',
   'Search record': '棋譜を検索',
+  'Review game': '対局を振り返る',
   'Search text': '検索語',
   'Search field': '検索範囲',
   'Record text': '棋譜のテキスト',

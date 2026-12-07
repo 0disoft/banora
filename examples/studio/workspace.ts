@@ -13,7 +13,14 @@ interface StudioTabTarget {
   readonly generation: number;
 }
 
-type StudioTaskKind = 'replace' | 'analysis' | 'diagram-book' | 'recovery-export' | 'draft-delete';
+type StudioTaskKind =
+  | 'replace'
+  | 'analysis'
+  | 'review'
+  | 'review-io'
+  | 'diagram-book'
+  | 'recovery-export'
+  | 'draft-delete';
 
 export interface StudioTabTask {
   readonly target: StudioTabTarget;

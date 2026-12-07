@@ -1,0 +1,425 @@
+import type { ControllerState, RecordController } from './controller.js';
+import { cachedAnalysisContext } from './analysis-context.js';
+import { providerSnapshot, settingsSnapshot } from './analysis-provider.js';
+import { analysisRequestLimits } from './analysis-request.js';
+import { normalizeAnalysisResult } from './analysis-result.js';
+import { AnalysisWork, completeAnalysis } from './analysis-work.js';
+import type {
+  AnalysisContext,
+  AnalysisProvider,
+  AnalysisRequest,
+  AnalysisRequestOptions,
+  AnalysisResult,
+  AnalysisSettings,
+} from './analysis-types.js';
+import { recordLocatorFor } from './sgf.js';
+import type { RecordLocator, SgfNode } from './sgf.js';
+
+export const ANALYSIS_REVIEW_LIMITS = Object.freeze({
+  positions: 512,
+  nodes: 2048,
+  bytes: 16 * 1024 * 1024,
+  concurrency: 2,
+});
+const schema = 'banora.analysis-review/v1';
+const digestPattern = /^[a-f0-9]{64}$/;
+
+/** A host supplies hashes of the actual executable, model, and configuration. */
+export interface AnalysisEngineIdentity {
+  readonly engine: string;
+  readonly executableSha256: string;
+  readonly modelSha256: string;
+  readonly configSha256: string;
+}
+export function parseAnalysisEngineIdentity(value: unknown): AnalysisEngineIdentity {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new TypeError('Invalid analysis engine identity');
+  const { engine, executableSha256, modelSha256, configSha256 } = value as AnalysisEngineIdentity;
+  if (
+    typeof engine !== 'string' ||
+    !/^[A-Za-z0-9._-]{1,64}$/.test(engine) ||
+    [executableSha256, modelSha256, configSha256].some(
+      (hash) => typeof hash !== 'string' || !digestPattern.test(hash),
+    )
+  )
+    throw new TypeError('Invalid analysis engine identity');
+  return Object.freeze({ engine, executableSha256, modelSha256, configSha256 });
+}
+
+export interface AnalysisReviewPosition {
+  readonly nodeId: string;
+  readonly moveNumber: number;
+  /** The graph must not connect this point to the previous setup epoch. */
+  readonly breakBefore: boolean;
+  readonly status: 'queued' | 'running' | 'ready' | 'error' | 'gap';
+  readonly result?: AnalysisResult;
+}
+
+const hasSetup = (node: SgfNode) =>
+  Boolean(node.properties.PL || node.properties.AB || node.properties.AW || node.properties.AE);
+
+function contextSignature(context: AnalysisContext): string {
+  const { initial, position, moves, profile, scoring, komi, handicap } = context;
+  return JSON.stringify([
+    initial.width,
+    initial.height,
+    initial.board,
+    initial.toPlay,
+    initial.rules,
+    initial.captures,
+    initial.passPrisoners,
+    initial.previousBoard,
+    initial.consecutivePasses,
+    position.board,
+    position.toPlay,
+    position.captures,
+    position.passPrisoners,
+    profile,
+    scoring,
+    komi,
+    handicap,
+    moves,
+  ]);
+}
+
+async function fingerprint(
+  context: AnalysisContext | null,
+  provenance: string,
+): Promise<string | null> {
+  if (!context) return null;
+  const input = new TextEncoder().encode(provenance + contextSignature(context));
+  const bytes = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', input));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function resultPayload(result: AnalysisResult) {
+  return {
+    root: result.root,
+    candidates: result.candidates.map(({ move, rank, principalVariation, ...metrics }) => ({
+      move,
+      rank,
+      principalVariation,
+      winProbabilityBlack: metrics.winProbabilityBlack,
+      scoreLeadBlack: metrics.scoreLeadBlack,
+      visits: metrics.visits,
+    })),
+    ...(result.ownership === null ? {} : { ownership: result.ownership }),
+  };
+}
+
+let sequence = 0;
+
+/** Explicit review over the path to the selected node and its first-child continuation. */
+export class AnalysisReview {
+  readonly branch: RecordLocator;
+  readonly limits: AnalysisRequest['limits'];
+  readonly #source: Pick<ControllerState, 'record' | 'recordGeneration'>;
+  readonly #ruleText: readonly string[];
+  readonly #contexts: (AnalysisContext | null)[] = [];
+  readonly #rows: AnalysisReviewPosition[] = [];
+  #engine?: AnalysisEngineIdentity;
+  #providerId?: string;
+  #unprovenProvider?: AnalysisProvider;
+  #nextRequest = 0;
+  readonly #id: number;
+  #job?: {
+    pending: Map<AnalysisWork, () => void>;
+    notify: () => void;
+  };
+
+  constructor(
+    private readonly controller: RecordController,
+    settings: AnalysisSettings,
+    options: AnalysisRequestOptions = { maxVisits: 256 },
+    from?: RecordLocator,
+  ) {
+    if (sequence >= Number.MAX_SAFE_INTEGER) throw new RangeError('Review identities exhausted');
+    this.#id = ++sequence;
+    this.limits = analysisRequestLimits(options);
+    const source = controller.getState();
+    this.#source = { record: source.record, recordGeneration: source.recordGeneration };
+    const gameIndex = from?.gameIndex ?? source.gameIndex;
+    const root = source.record.games[gameIndex];
+    if (!root) throw new RangeError('Review game is unavailable');
+    this.#ruleText = root.properties.RU ?? [];
+    const path = from?.path ?? recordLocatorFor(source.record, gameIndex, source.path)?.path;
+    if (!Array.isArray(path) || path.length >= ANALYSIS_REVIEW_LIMITS.nodes)
+      throw new RangeError('Review branch is unavailable or exceeds its limit');
+    const branch: number[] = [];
+    const read = cachedAnalysisContext();
+    const policy = settingsSnapshot(settings);
+    let node: SgfNode | undefined = root;
+    for (let depth = 0; node; depth++) {
+      if (depth >= ANALYSIS_REVIEW_LIMITS.nodes) throw new RangeError('Review branch is too long');
+      const snapshot = controller.inspectNode(node.id);
+      const captured = snapshot && read(snapshot, policy);
+      const setup = hasSetup(node);
+      if (!depth || setup || node.properties.B || node.properties.W) {
+        if (this.#rows.length >= ANALYSIS_REVIEW_LIMITS.positions)
+          throw new RangeError('Review exceeds its position limit');
+        const context = captured?.ok ? captured.value : null;
+        this.#contexts.push(context);
+        this.#rows.push(
+          Object.freeze({
+            nodeId: node.id,
+            moveNumber: snapshot?.position.moveNumber ?? depth,
+            breakBefore: setup,
+            status: context ? 'queued' : 'gap',
+          }),
+        );
+      }
+      const child: number = path[depth] ?? 0;
+      if (
+        !Number.isSafeInteger(child) ||
+        child < 0 ||
+        (depth < path.length && !node.children[child])
+      )
+        throw new RangeError('Review branch is unavailable');
+      node = node.children[child];
+      if (node) branch.push(child);
+    }
+    this.branch = Object.freeze({ gameIndex, path: Object.freeze(branch) });
+  }
+
+  get rows(): readonly AnalysisReviewPosition[] {
+    return this.#rows.slice();
+  }
+  get engine(): AnalysisEngineIdentity | undefined {
+    return this.#engine;
+  }
+  get running(): boolean {
+    return this.#job !== undefined;
+  }
+
+  #assertSource(): void {
+    const state = this.controller.getState();
+    if (
+      state.record !== this.#source.record ||
+      state.recordGeneration !== this.#source.recordGeneration
+    )
+      throw Error('The review source has changed');
+  }
+  #request(index: number, providerId: string): AnalysisRequest {
+    return Object.freeze({
+      id: `review-${this.#id}-${++this.#nextRequest}`,
+      providerId,
+      context: this.#contexts[index]!,
+      limits: this.limits,
+    });
+  }
+  #set(index: number, status: AnalysisReviewPosition['status'], result?: AnalysisResult): void {
+    this.#rows[index] = Object.freeze({ ...this.#rows[index]!, status, ...(result && { result }) });
+  }
+
+  async run(
+    host: AnalysisProvider,
+    identity?: AnalysisEngineIdentity,
+    onProgress: () => void = () => {},
+  ): Promise<void> {
+    if (this.#job) throw Error('Review is already running');
+    this.#assertSource();
+    const provider = providerSnapshot(host);
+    const engine = identity && parseAnalysisEngineIdentity(identity);
+    if (
+      (this.#engine && JSON.stringify(engine) !== JSON.stringify(this.#engine)) ||
+      (this.#unprovenProvider && (this.#unprovenProvider !== host || engine)) ||
+      (this.#providerId && provider.id !== this.#providerId)
+    )
+      throw Error('The analysis engine or its settings do not match this review');
+    this.#providerId = provider.id;
+    if (engine) this.#engine = engine;
+    else this.#unprovenProvider = host;
+    const job = { pending: new Map<AnalysisWork, () => void>(), notify: onProgress };
+    this.#job = job;
+    const stop = this.controller.subscribe((state) => {
+      if (
+        state.record !== this.#source.record ||
+        state.recordGeneration !== this.#source.recordGeneration
+      )
+        this.cancel();
+    });
+    const remaining = this.#rows
+      .map(({ status }, index) => ({ status, index }))
+      .filter(({ status }) => status === 'queued' || status === 'error');
+    let cursor = 0;
+    const runLane = async () => {
+      while (this.#job === job && cursor < remaining.length) {
+        const { index } = remaining[cursor++]!;
+        await new Promise<void>((resolve) => {
+          const request = this.#request(index, provider.id);
+          const work = new AnalysisWork();
+          job.pending.set(work, () => {
+            this.#set(index, 'queued');
+            resolve();
+          });
+          this.#set(index, 'running');
+          this.#notify(onProgress);
+          if (this.#job !== job) return;
+          work.start(provider, request, (outcome) => {
+            const completion = completeAnalysis(request, outcome);
+            if (this.#job !== job) return;
+            try {
+              this.#assertSource();
+            } catch {
+              this.cancel();
+              return;
+            }
+            job.pending.delete(work);
+            work.finish();
+            const status = completion.ok
+              ? 'ready'
+              : completion.reason === 'unsupported' || completion.reason === 'unsupported-history'
+                ? 'gap'
+                : 'error';
+            this.#set(index, status, completion.ok ? completion.result : undefined);
+            this.#notify(onProgress);
+            resolve();
+          });
+        });
+      }
+    };
+    try {
+      await Promise.all(Array.from({ length: ANALYSIS_REVIEW_LIMITS.concurrency }, runLane));
+    } finally {
+      stop();
+      if (this.#job === job) this.#job = undefined;
+    }
+  }
+
+  cancel(): void {
+    const job = this.#job;
+    if (!job) return;
+    this.#job = undefined;
+    for (const release of job.pending.values()) release();
+    for (const work of job.pending.keys()) work.detach();
+    for (const work of job.pending.keys()) work.cancel();
+    this.#notify(job.notify);
+  }
+
+  #notify(listener: () => void): void {
+    try {
+      listener();
+    } catch {
+      console.error('Banora review listener failed');
+    }
+  }
+
+  /** Replay one validated answer through the existing analysis view without an engine query. */
+  providerFor(index: number): AnalysisProvider {
+    const result = this.#rows[index]?.result;
+    const context = this.#contexts[index];
+    if (!result || !context) throw Error('Review position is unavailable');
+    return {
+      id: result.providerId,
+      analyze: async (request) => {
+        this.#assertSource();
+        if (
+          contextSignature(context) !== contextSignature(request.context) ||
+          JSON.stringify(request.limits) !== JSON.stringify(this.limits)
+        )
+          throw Error('Review position does not match the selected position');
+        return { ...resultPayload(result), requestId: request.id, contextKey: request.context.key };
+      },
+    };
+  }
+
+  async save(): Promise<string> {
+    this.#assertSource();
+    const rows = this.rows;
+    if (!this.#engine || !rows.some(({ status }) => status === 'ready'))
+      throw Error('A proven engine and at least one result are required');
+    const parts: string[] = [];
+    let size = 0;
+    const encoder = new TextEncoder();
+    const provenance = JSON.stringify([this.#engine, this.#providerId, this.limits]);
+    for (const [index, row] of rows.entries()) {
+      const part = JSON.stringify({
+        context: await fingerprint(this.#contexts[index]!, provenance),
+        ...(row.status === 'gap' && { gap: true }),
+        ...(row.result && { result: resultPayload(row.result) }),
+      });
+      size += encoder.encode(part).length + 1;
+      if (size > ANALYSIS_REVIEW_LIMITS.bytes)
+        throw new RangeError('Review file exceeds its size limit');
+      parts.push(part);
+    }
+    this.#assertSource();
+    const header = JSON.stringify({
+      schemaVersion: schema,
+      branch: this.branch,
+      ruleText: this.#ruleText,
+      engine: this.#engine,
+      providerId: this.#providerId,
+      limits: this.limits,
+    });
+    const text = header.slice(0, -1) + ',"rows":[' + parts.join(',') + ']}';
+    if (encoder.encode(text).length > ANALYSIS_REVIEW_LIMITS.bytes)
+      throw new RangeError('Review file exceeds its size limit');
+    return text;
+  }
+
+  static async open(
+    controller: RecordController,
+    settings: AnalysisSettings,
+    text: string,
+  ): Promise<AnalysisReview> {
+    if (
+      typeof text !== 'string' ||
+      text.length > ANALYSIS_REVIEW_LIMITS.bytes ||
+      new TextEncoder().encode(text).length > ANALYSIS_REVIEW_LIMITS.bytes
+    )
+      throw new RangeError('Review file exceeds its size limit');
+    const data = JSON.parse(text);
+    if (
+      !data ||
+      data.schemaVersion !== schema ||
+      !Number.isSafeInteger(data.branch?.gameIndex) ||
+      !Array.isArray(data.branch?.path) ||
+      !Array.isArray(data.rows) ||
+      data.rows.length > ANALYSIS_REVIEW_LIMITS.positions ||
+      typeof data.providerId !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,64}$/.test(data.providerId)
+    )
+      throw Error('Invalid review file');
+    const engine = parseAnalysisEngineIdentity(data.engine);
+    const review = new AnalysisReview(
+      controller,
+      settings,
+      analysisRequestLimits(data.limits),
+      data.branch,
+    );
+    if (
+      JSON.stringify(review.branch.path) !== JSON.stringify(data.branch.path) ||
+      JSON.stringify(review.#ruleText) !== JSON.stringify(data.ruleText) ||
+      review.#rows.length !== data.rows.length
+    )
+      throw Error('The review does not match this game and branch');
+    const provenance = JSON.stringify([engine, data.providerId, review.limits]);
+    for (const [index, row] of data.rows.entries()) {
+      if (!row || row.context !== (await fingerprint(review.#contexts[index]!, provenance)))
+        throw Error('The review does not match this position');
+      if (row.gap === true) {
+        if (row.result !== undefined) throw Error('Invalid saved gap');
+        review.#set(index, 'gap');
+        continue;
+      }
+      if (row.result === undefined) continue;
+      if (!review.#contexts[index] || !row.result || typeof row.result !== 'object')
+        throw Error('Invalid saved result');
+      const request = review.#request(index, data.providerId);
+      const result = normalizeAnalysisResult(request, {
+        ...row.result,
+        requestId: request.id,
+        contextKey: request.context.key,
+      });
+      if (!result.ok) throw Error('Invalid saved result');
+      review.#set(index, 'ready', result.result);
+    }
+    if (!review.#rows.some((row) => row.status === 'ready'))
+      throw Error('No saved analysis results');
+    review.#assertSource();
+    review.#engine = engine;
+    review.#providerId = data.providerId;
+    return review;
+  }
+}

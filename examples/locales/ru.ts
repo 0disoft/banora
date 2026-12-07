@@ -82,6 +82,7 @@ export const ruUi = {
   'Max duration': 'Макс. длительность',
   Search: 'Поиск',
   'Search record': 'Поиск по партии',
+  'Review game': 'Разбор партии',
   'Search text': 'Текст поиска',
   'Search field': 'Область поиска',
   'Record text': 'Текст партии',

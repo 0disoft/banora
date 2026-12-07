@@ -1,5 +1,5 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
-async (page) => {
+async (page, _studioControl, reviewEnabled) => {
   const origin = new URL(page.url()).origin;
   await page.goto(`${origin}/studio/`);
   await page.locator('#language').selectOption('en');
@@ -41,6 +41,7 @@ async (page) => {
       JSON.stringify([
         'tools',
         'search',
+        ...(reviewEnabled ? ['review'] : []),
         'puzzle-author',
         'comparison',
         'scoring',
@@ -56,6 +57,15 @@ async (page) => {
     'Inline animation did not update duration',
   );
   await close();
+  if (reviewEnabled) {
+    await open('review');
+    verify(await page.locator('#review-panel').isVisible(), 'Review action did not open its panel');
+    verify(
+      (await page.evaluate(() => document.activeElement?.id)) === 'review-title',
+      'Review action did not move focus to the panel',
+    );
+    await page.locator('#review-close').click();
+  }
   await trigger.click();
   verify(
     (await panel.locator('#animation').isChecked()) === !initialAnimation,

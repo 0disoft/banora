@@ -1,0 +1,525 @@
+import { AnalysisReview, ANALYSIS_REVIEW_LIMITS } from '@0disoft/banora/analysis';
+import type { AnalysisReviewPosition } from '@0disoft/banora/analysis';
+import { mountAnalysis } from '@0disoft/banora/analysis-view';
+import type { AnalysisView } from '@0disoft/banora/analysis-view';
+import type { RecordController } from '@0disoft/banora/controller';
+import { getRuleProfile } from '@0disoft/banora/rules';
+import { getUiLocale, setUiText, subscribeUiLanguage } from '../ui-language.js';
+import type { StudioKataGoConnection } from './katago-connection.js';
+import type { StudioTabTask, StudioWorkspace } from './workspace.js';
+import './game-review.css';
+
+const text = {
+  title: ['Review game', '대국 복기'],
+  help: [
+    'Review follows the selected variation, then its first-child continuation. Open a saved review alongside its original SGF.',
+    '선택한 분기까지 따라간 뒤 첫 번째 가지를 이어서 복기합니다. 저장한 복기 파일은 원본 SGF와 함께 여세요.',
+  ],
+  run: ['Analyze / retry unfinished', '분석 / 미완료 다시 시도'],
+  cancel: ['Cancel analysis', '분석 취소'],
+  reset: ['Review current branch', '현재 분기로 새 복기'],
+  save: ['Download review', '복기 파일 다운로드'],
+  open: ['Open review file', '복기 파일 열기'],
+  close: ['Close', '닫기'],
+  disconnect: ['Disconnect KataGo', 'KataGo 연결 끊기'],
+  position: ['Review position', '복기 국면'],
+  win: ['Black win probability', '흑 승률'],
+  lead: ['Black score lead', '흑 점수 차'],
+  changes: ['Largest changes in score lead', '집 차가 크게 바뀐 국면'],
+  connecting: ['Connecting to local KataGo…', '로컬 KataGo에 연결 중…'],
+  analyzing: ['Waiting for an engine result…', '엔진의 첫 결과를 기다리는 중…'],
+  running: ['Analyzing positions…', '국면 분석 중…'],
+  complete: ['Review complete.', '복기가 완료되었습니다.'],
+  incomplete: [
+    'Some positions failed. Retry unfinished positions.',
+    '실패한 국면이 있습니다. 미완료 국면만 다시 시도할 수 있습니다.',
+  ],
+  cancelled: [
+    'Analysis cancelled. Completed positions are available.',
+    '분석이 취소되었습니다. 완료한 국면은 계속 볼 수 있습니다.',
+  ],
+  unavailable: [
+    'Local KataGo is unavailable. Check the launcher and try again.',
+    '로컬 KataGo에 연결할 수 없습니다. 실행기를 확인한 뒤 다시 시도하세요.',
+  ],
+  mismatch: [
+    'The engine, model, or configuration differs from the saved review.',
+    '저장한 복기와 엔진·모델·설정이 다릅니다.',
+  ],
+  budget: [
+    'This review exceeds the local launcher’s 256-visit limit.',
+    '이 복기의 탐색 예산은 로컬 실행기의 256회 한도를 초과합니다.',
+  ],
+  invalid: [
+    'The review file is invalid or the current SGF does not match.',
+    '복기 파일이 올바르지 않거나 현재 SGF와 일치하지 않습니다.',
+  ],
+  oversized: [
+    'This branch exceeds the 512-position review limit.',
+    '이 분기는 복기 한도인 512국면을 초과합니다.',
+  ],
+  filesaved: ['Review download started.', '복기 파일 다운로드를 시작했습니다.'],
+  loaded: ['Saved review opened.', '저장한 복기를 열었습니다.'],
+  unverified: [
+    'The engine identity is unavailable. Results can be used in this session.',
+    '엔진 출처를 확인할 수 없습니다. 이 세션에서 결과를 볼 수 있습니다.',
+  ],
+  saveError: ['Could not save the review file.', '복기 파일을 저장할 수 없습니다.'],
+  gap: ['Unavailable context', '분석할 수 없는 국면'],
+  error: ['Failed', '실패'],
+  queued: ['Pending', '대기'],
+  working: ['Analyzing', '분석 중'],
+  ready: ['Ready', '완료'],
+} as const;
+type Label = keyof typeof text;
+const label = (key: Label) => text[key][getUiLocale() === 'ko' ? 1 : 0];
+const ns = 'http://www.w3.org/2000/svg';
+
+function settingsFor(controller: RecordController) {
+  const { rules } = controller.getState().position;
+  return {
+    scoring: getRuleProfile(
+      rules.passStones
+        ? 'aga-area'
+        : rules.suicide === 'allow'
+          ? 'tromp-taylor'
+          : 'japanese-territory',
+    ).scoring,
+  };
+}
+
+function renderGraph(
+  svg: SVGSVGElement,
+  rows: readonly AnalysisReviewPosition[],
+  metric: 'winProbabilityBlack' | 'scoreLeadBlack',
+  selected: number,
+): void {
+  const yLimit =
+    metric === 'winProbabilityBlack'
+      ? 1
+      : Math.max(1, ...rows.map((row) => Math.abs(row.result?.root.scoreLeadBlack ?? 0)));
+  const xStep = 340 / Math.max(rows.length - 1, 1);
+  const baseline = document.createElementNS(ns, 'line');
+  baseline.setAttribute('x1', '8');
+  baseline.setAttribute('x2', '348');
+  baseline.setAttribute('y1', '42');
+  baseline.setAttribute('y2', '42');
+  baseline.setAttribute('class', 'review-guide');
+  const line = document.createElementNS(ns, 'path');
+  const marks: SVGCircleElement[] = [];
+  let continuous = false;
+  let path = '';
+  for (const [index, row] of rows.entries()) {
+    const value = row.result?.root[metric];
+    if (row.breakBefore || value === undefined) continuous = false;
+    if (value === undefined) continue;
+    const x = 8 + index * xStep;
+    const y = (metric === 'winProbabilityBlack' ? 1 - value : (1 - value / yLimit) / 2) * 68 + 8;
+    path += `${continuous ? 'L' : 'M'}${x.toFixed(2)},${y.toFixed(2)}`;
+    continuous = true;
+    const mark = document.createElementNS(ns, 'circle');
+    mark.setAttribute('cx', String(x));
+    mark.setAttribute('cy', String(y));
+    mark.setAttribute('r', index === selected ? '4' : '3');
+    mark.dataset.index = String(index);
+    const title = document.createElementNS(ns, 'title');
+    title.textContent = `${label('position')} ${index + 1} · ${metric === 'winProbabilityBlack' ? (100 * value).toFixed(1) + '%' : value.toFixed(1)}`;
+    mark.append(title);
+    marks.push(mark);
+  }
+  line.setAttribute('d', path);
+  svg.replaceChildren(baseline, line, ...marks);
+}
+
+export function mountGameReview(
+  panel: HTMLElement,
+  workspace: StudioWorkspace,
+  local: StudioKataGoConnection,
+): () => void {
+  panel.innerHTML = `<div class="review-heading"><h2 id="review-title" tabindex="-1" data-review="title"></h2>
+    <button type="button" class="button" id="review-close" data-review="close"></button></div>
+    <p data-review="help"></p>
+    <div class="review-actions">
+      <button type="button" class="button primary" id="review-run" data-review="run"></button>
+      <button type="button" class="button" id="review-cancel" data-review="cancel"></button>
+      <button type="button" class="button" id="review-reset" data-review="reset"></button>
+      <button type="button" class="button" id="review-disconnect" data-review="disconnect"></button>
+      <button type="button" class="button" id="review-save" data-review="save"></button>
+      <button type="button" class="button" id="review-open-file" data-review="open"></button>
+      <input type="file" id="review-file" accept="application/json,.json" hidden>
+    </div>
+    <div class="review-progress"><progress id="review-progress" aria-labelledby="review-title" hidden></progress>
+      <span id="review-count"></span></div>
+    <p id="review-status" role="status"></p>
+    <div id="review-timeline" hidden>
+      <div class="review-plots">
+        <figure><figcaption data-review="win"></figcaption><svg viewBox="0 0 356 84" id="review-win" aria-hidden="true"></svg></figure>
+        <figure><figcaption data-review="lead"></figcaption><svg viewBox="0 0 356 84" id="review-lead" aria-hidden="true"></svg></figure>
+      </div>
+      <label><span data-review="position"></span> <select id="review-position"></select></label>
+      <p id="review-metrics"></p>
+      <h3 id="review-changes-title" data-review="changes" hidden></h3>
+      <ol id="review-changes"></ol>
+    </div>
+    <div id="review-detail" hidden></div>`;
+  const find = <T extends Element = HTMLElement>(id: string) => panel.querySelector<T>(`#${id}`)!;
+  const opener = document.querySelector<HTMLButtonElement>('#review-open')!;
+  const abort = new AbortController();
+  const listener = { signal: abort.signal };
+  const connectNotice = find('review-status');
+  const choices = find<HTMLSelectElement>('review-position');
+  const detail = find('review-detail');
+  const progress = find<HTMLProgressElement>('review-progress');
+  const charts = [find<SVGSVGElement>('review-win'), find<SVGSVGElement>('review-lead')] as const;
+  let owner: StudioTabTask | undefined;
+  let work: StudioTabTask | undefined;
+  let fileWork: StudioTabTask | undefined;
+  let review: AnalysisReview | undefined;
+  let view: AnalysisView | undefined;
+  let selected = -1;
+  let frame = 0;
+  let notice: Label | undefined;
+
+  function announce(message?: Label) {
+    notice = message;
+    connectNotice.textContent = message ? label(message) : '';
+  }
+  function render() {
+    const rows = review?.rows ?? [];
+    const ready = rows.filter((row) => row.status === 'ready').length;
+    const failed = rows.filter((row) => row.status === 'error' || row.status === 'gap').length;
+    find<HTMLButtonElement>('review-run').disabled =
+      Boolean(work || fileWork) ||
+      Boolean(
+        rows.length && ready + rows.filter((row) => row.status === 'gap').length === rows.length,
+      );
+    find<HTMLButtonElement>('review-cancel').disabled = !work;
+    find<HTMLButtonElement>('review-reset').disabled = Boolean(work || fileWork);
+    find<HTMLButtonElement>('review-save').disabled =
+      !ready || !review?.engine || Boolean(fileWork);
+    find<HTMLButtonElement>('review-open-file').disabled = Boolean(work || fileWork);
+    find<HTMLButtonElement>('review-disconnect').disabled = local.state === 'idle';
+    progress.hidden = !rows.length;
+    progress.max = rows.length || 1;
+    progress.value = ready + failed;
+    find('review-count').textContent = rows.length ? `${ready} / ${rows.length}` : '';
+    find('review-timeline').hidden = !rows.length;
+    const previous = selected;
+    const format = new Intl.NumberFormat(getUiLocale(), { maximumFractionDigits: 1 });
+    while (choices.length > rows.length + 1) choices.remove(choices.length - 1);
+    if (!choices.length) choices.add(new Option(label('position'), '-1'));
+    else choices.options[0]!.textContent = label('position');
+    for (const [index, row] of rows.entries()) {
+      const state = row.status === 'running' ? 'working' : row.status;
+      const caption = `#${index + 1} · ${format.format(row.moveNumber)} · ${label(state)}`;
+      const option = choices.options[index + 1];
+      if (!option) choices.add(new Option(caption, String(index)));
+      else if (option.textContent !== caption) option.textContent = caption;
+    }
+    choices.value = String(previous);
+    renderGraph(charts[0], rows, 'winProbabilityBlack', previous);
+    renderGraph(charts[1], rows, 'scoreLeadBlack', previous);
+    const result = rows[previous]?.result?.root;
+    find('review-metrics').textContent = result
+      ? `${label('win')} ${format.format(100 * result.winProbabilityBlack)}% · ${label('lead')} ${format.format(result.scoreLeadBlack)}`
+      : '';
+    const changes = rows
+      .flatMap((row, i) => {
+        const before = rows[i - 1]?.result?.root.scoreLeadBlack;
+        const after = row.result?.root.scoreLeadBlack;
+        return row.breakBefore || before === undefined || after === undefined || before === after
+          ? []
+          : [{ i, delta: after - before, move: row.moveNumber }];
+      })
+      .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
+      .slice(0, 5);
+    find('review-changes-title').hidden = !changes.length;
+    find('review-changes').replaceChildren(
+      ...changes.map(({ i, delta, move }) => {
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'button';
+        button.dataset.index = String(i);
+        button.textContent = `#${i + 1} · ${format.format(move)} · ${delta > 0 ? '+' : ''}${format.format(delta)}`;
+        item.append(button);
+        return item;
+      }),
+    );
+  }
+  function schedule() {
+    if (!frame)
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (owner?.current()) render();
+      });
+  }
+  function clearResult() {
+    view?.dispose();
+    view = undefined;
+    detail.hidden = true;
+    selected = -1;
+  }
+  function reset() {
+    work?.cancel();
+    fileWork?.cancel();
+    review?.cancel();
+    clearResult();
+    review = undefined;
+    announce();
+    render();
+  }
+  function ensureOwner() {
+    if (owner?.current()) return owner;
+    const task = workspace.beginTask('review');
+    owner = task;
+    task.signal.addEventListener(
+      'abort',
+      () => {
+        owner = undefined;
+        reset();
+        panel.hidden = true;
+        opener.setAttribute('aria-expanded', 'false');
+      },
+      { once: true },
+    );
+    return task;
+  }
+  function create() {
+    const { controller } = ensureOwner().target.board;
+    try {
+      review = new AnalysisReview(controller, settingsFor(controller));
+      return review;
+    } catch {
+      announce('oversized');
+      return undefined;
+    }
+  }
+  function select(index: number) {
+    if (!owner?.current() || !review) return;
+    const row = review.rows[index];
+    clearResult();
+    if (row) {
+      const { controller } = owner.target.board;
+      if (!controller.goTo(row.nodeId).ok) return;
+      selected = index;
+      if (row.result) {
+        detail.hidden = false;
+        view = mountAnalysis(detail, {
+          controller,
+          provider: review.providerFor(index),
+          settings: settingsFor(controller),
+          request: review.limits,
+          locale: getUiLocale(),
+        });
+        void view.session.request(review.limits);
+      }
+    }
+    render();
+  }
+  opener.addEventListener(
+    'click',
+    () => {
+      ensureOwner();
+      panel.hidden = false;
+      opener.setAttribute('aria-expanded', 'true');
+      find('review-title').focus();
+    },
+    listener,
+  );
+  find('review-close').addEventListener(
+    'click',
+    () => {
+      work?.cancel();
+      fileWork?.cancel();
+      panel.hidden = true;
+      opener.setAttribute('aria-expanded', 'false');
+      document.getElementById('app-menu')?.focus();
+    },
+    listener,
+  );
+  find('review-reset').addEventListener(
+    'click',
+    () => {
+      reset();
+      create();
+      render();
+    },
+    listener,
+  );
+  find('review-run').addEventListener(
+    'click',
+    async () => {
+      const source = review ?? create();
+      if (!source) return;
+      if (source.limits.maxVisits > 256) {
+        announce('budget');
+        render();
+        return;
+      }
+      const task = workspace.beginTask('analysis');
+      work = task;
+      task.signal.addEventListener(
+        'abort',
+        () => {
+          work = undefined;
+          source.cancel();
+          if (local.state === 'connecting') local.disconnect();
+          announce('cancelled');
+          render();
+        },
+        { once: true },
+      );
+      announce('connecting');
+      render();
+      try {
+        const provider = await local.connect();
+        const engine = await local.identify();
+        if (!task.current()) return;
+        if (source.engine && JSON.stringify(source.engine) !== JSON.stringify(engine)) {
+          announce('mismatch');
+          return;
+        }
+        announce('analyzing');
+        await source.run(provider, engine, () => {
+          if (!task.current()) return;
+          if (notice === 'analyzing' && source.rows.some((row) => row.status === 'ready'))
+            announce('running');
+          schedule();
+        });
+        if (task.current())
+          announce(
+            !source.engine && source.rows.some((row) => row.result)
+              ? 'unverified'
+              : source.rows.some((row) => row.status === 'error')
+                ? 'incomplete'
+                : 'complete',
+          );
+      } catch {
+        if (task.current()) announce('unavailable');
+      } finally {
+        task.finish();
+        if (work === task) {
+          work = undefined;
+          render();
+        }
+      }
+    },
+    listener,
+  );
+  find('review-cancel').addEventListener('click', () => work?.cancel(), listener);
+  find('review-disconnect').addEventListener(
+    'click',
+    () => {
+      work?.cancel();
+      local.disconnect();
+    },
+    listener,
+  );
+  async function withFile(
+    action: (task: StudioTabTask) => Promise<void>,
+    failure: Label,
+  ): Promise<void> {
+    const task = workspace.beginTask('review-io');
+    fileWork = task;
+    const clear = () => {
+      if (fileWork === task) {
+        fileWork = undefined;
+        render();
+      }
+    };
+    task.signal.addEventListener('abort', clear, { once: true });
+    render();
+    try {
+      await action(task);
+    } catch {
+      if (task.current()) announce(failure);
+    } finally {
+      task.finish();
+      task.signal.removeEventListener('abort', clear);
+      clear();
+    }
+  }
+  find('review-save').addEventListener(
+    'click',
+    () => {
+      if (!review) return;
+      const source = review;
+      void withFile(async (task) => {
+        const payload = await source.save();
+        if (!task.current()) return;
+        const name = task.target.board.filename.replace(/\.sgf$/i, '');
+        const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${name}.banora-review.json`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 0);
+        announce('filesaved');
+      }, 'saveError');
+    },
+    listener,
+  );
+  const input = find<HTMLInputElement>('review-file');
+  find('review-open-file').addEventListener('click', () => input.click(), listener);
+  input.addEventListener(
+    'change',
+    () => {
+      const file = input.files?.[0];
+      input.value = '';
+      if (!file || !owner?.current() || work) return;
+      void withFile(async (task) => {
+        if (file.size > ANALYSIS_REVIEW_LIMITS.bytes) throw RangeError();
+        const contents = await file.text();
+        if (!task.current()) return;
+        const { controller } = task.target.board;
+        const loaded = await AnalysisReview.open(controller, settingsFor(controller), contents);
+        if (!task.current()) return;
+        clearResult();
+        review = loaded;
+        announce('loaded');
+      }, 'invalid');
+    },
+    listener,
+  );
+  choices.addEventListener('change', () => select(Number(choices.value)), listener);
+  for (const chart of charts)
+    chart.addEventListener(
+      'click',
+      (event) => {
+        const transform = chart.getScreenCTM();
+        if (!transform || !review) return;
+        const x = new DOMPoint(event.clientX, event.clientY).matrixTransform(transform.inverse()).x;
+        const last = review.rows.length - 1;
+        select(Math.max(0, Math.min(last, Math.round(((x - 8) * last) / 340))));
+      },
+      listener,
+    );
+  find('review-changes').addEventListener(
+    'click',
+    ({ target }) => {
+      if (!(target instanceof Element)) return;
+      const index = target.closest<HTMLElement>('[data-index]')?.dataset.index;
+      if (index !== undefined) select(Number(index));
+    },
+    listener,
+  );
+  const localize = () => {
+    setUiText(opener, 'Review game');
+    for (const element of panel.querySelectorAll<HTMLElement>('[data-review]'))
+      element.textContent = label(element.dataset.review as Label);
+    announce(notice);
+    view?.update({ locale: getUiLocale() });
+    render();
+  };
+  const unsubscribeLocale = subscribeUiLanguage(localize);
+  const unsubscribeLocal = local.subscribe(schedule);
+  localize();
+  return () => {
+    owner?.cancel();
+    cancelAnimationFrame(frame);
+    unsubscribeLocale();
+    unsubscribeLocal();
+    abort.abort();
+  };
+}

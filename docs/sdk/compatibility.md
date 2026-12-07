@@ -481,6 +481,17 @@ ships. Verify client-only DOM creation, update propagation, remount cleanup and 
 types/artifacts rather than inferring compatibility from the plain-browser example.
 Scope checks and releases to changed packages and affected consumers; common SDK
 changes may require adapter checks, but unrelated edits do not require a full matrix.
+
+### Upgrade from 0.4.0 to 0.6.0
+
+Install the 0.6.0 SDK, CLI and adapters together if the consumer uses their peer
+relationships. CLI and adapters require `@0disoft/banora >=0.6.0 <0.7.0`.
+Existing single-position and selected-position analysis APIs are retained.
+Existing SGF, checkpoints, share links, puzzle files and CLI requests use their
+existing versions and require no conversion. Studio introduces a separate
+[review file](analysis.md#game-review). Its creation and replay use the
+existing SDK package and do not migrate the draft database.
+
 Record actual tested runtime versions in the [implementation status](../engineering/08-implementation-status.md).
 The [maintenance release record](../engineering/36-maintenance-release.md)
 documents the published 0.1.3 package family. The 0.2.0 and 0.3.0 evidence above

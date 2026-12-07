@@ -59,6 +59,15 @@ that batch while the connection remains available for another run.
 **Disconnect engine**, closing the browser page, or Ctrl+C stops the engine.
 Working files stay under `.tmp/studio-katago`.
 
+For a whole branch, open **Review game** in the Studio menu. The launcher
+checks and hashes the executable, model and config files when it starts.
+The first successful position query confirms the engine can analyze the
+selected record. If engine input files change, restart the launcher before
+using their new versions. Download the completed portion of a cancelled review
+and open it with the same SGF to inspect results offline or resume after
+reconnecting to the matching engine configuration.
+See the [game review guide](../../docs/sdk/analysis.md#game-review).
+
 ## Ownership and failure handling
 
 [process.ts](process.ts) is host code, not part of the published SDK API. The SDK

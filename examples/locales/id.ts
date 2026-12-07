@@ -81,6 +81,7 @@ export const idUi = {
   'Max duration': 'Durasi maksimum',
   Search: 'Cari',
   'Search record': 'Cari catatan',
+  'Review game': 'Tinjau permainan',
   'Search text': 'Teks pencarian',
   'Search field': 'Bidang pencarian',
   'Record text': 'Teks catatan',

@@ -81,6 +81,7 @@ export const hiUi = {
   'Max duration': 'अधिकतम समय',
   Search: 'खोजें',
   'Search record': 'रिकॉर्ड खोजें',
+  'Review game': 'खेल की समीक्षा करें',
   'Search text': 'खोज पाठ',
   'Search field': 'खोज क्षेत्र',
   'Record text': 'रिकॉर्ड पाठ',

@@ -82,6 +82,7 @@ export const esUi = {
   'Max duration': 'Duración máxima',
   Search: 'Buscar',
   'Search record': 'Buscar en la partida',
+  'Review game': 'Revisar la partida',
   'Search text': 'Texto de búsqueda',
   'Search field': 'Campo de búsqueda',
   'Record text': 'Texto de la partida',

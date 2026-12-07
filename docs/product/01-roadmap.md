@@ -49,6 +49,21 @@ and model. The retained Chromium candidate check covers both teaching export and
 the automatic connection using a deterministic engine process. The Windows
 real-engine check is separate. See the [release gate and evidence](../ops/release.md#040-local-candidate).
 
+## 0.6.0 Local Development
+
+| Priority | Work                                      | Delivered behavior                                                                                                                                                                                                                                                                         |
+| -------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P0       | Shared analysis work and portable results | Single, batch and review requests use the same detachable delivery and normalization. Review files bind verified engine provenance and request budgets to the exact analysis positions.                                                                                                    |
+| P1       | Complete a branch review                  | Studio reviews up to 512 positions in two bounded lanes, shows progress and Black win/lead graphs, and opens saved candidates and variations without querying the engine again. Completed positions survive explicit cancellation in a review file. Retry runs queued or failed positions. |
+
+The Studio review uses the 0.5.0 tab ownership boundary and the existing local
+launcher command. Its first valid analysis reply establishes that the engine
+can analyze the selected record. The remaining 0.5.0 large-SGF optimization and
+launcher setup conveniences are separate work. Multi-turn KataGo requests
+remain a throughput experiment. Review uses the existing single-turn queries.
+See the [review contract](../sdk/analysis.md#game-review) and
+[upgrade contract](../sdk/compatibility.md#upgrade-from-040-to-060).
+
 ## M1: Banora Studio and Read-Only Embedding
 
 The active post-release usability work is tracked separately in the

@@ -80,6 +80,7 @@ export const koreanUi = {
   'Max duration': '최대 소요 시간',
   Search: '검색',
   'Search record': '기보 검색',
+  'Review game': '대국 복기',
   'Search text': '검색어',
   'Search field': '검색 범위',
   'Record text': '기보 텍스트',

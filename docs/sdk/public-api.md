@@ -331,6 +331,9 @@ for settings, provider DTOs, limits, errors and lifecycle.
 `AnalysisBatchSession` uses the same provider to analyze an ordered selection
 and keeps each result with its original position. See
 [selected-position analysis](analysis.md#selected-position-analysis).
+`AnalysisReview` follows the selected branch, retains completed positions on
+cancellation, and validates portable results before reopening or resuming them.
+See [game review](analysis.md#game-review) for provenance and file limits.
 The selective headless `@0disoft/banora/katago` entrypoint supplies host-owned JSON-line
 integration; see [KataGo integration](katago.md) for transport and supported contexts.
 `@0disoft/banora/analysis-view` supplies an isolated interactive display; see the

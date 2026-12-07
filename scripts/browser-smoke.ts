@@ -385,6 +385,9 @@ async function searchSmoke() {
     !puzzle.endsWith('\n')
   )
     throw Error('Downloaded diagram pages, selection manifest or puzzle lost content');
+  await localStudioScenario('studio-katago', 'banora-studio-katago-complete');
+}
+async function localStudioScenario(name: string, expected: string): Promise<void> {
   const cwd = resolve(root, '.tmp', session);
   await mkdir(cwd, { recursive: true });
   const child = resolve(root, 'scripts/fixtures/studio-katago-child.js');
@@ -396,12 +399,26 @@ async function searchSmoke() {
       startKataGoProcess(options, {
         spawn: (_binary, _args, spawnOptions) => spawn(process.execPath, [child], spawnOptions),
       }),
+    () => ({
+      engine: 'KataGo-fixture',
+      executableSha256: 'a'.repeat(64),
+      modelSha256: 'b'.repeat(64),
+      configSha256: 'c'.repeat(64),
+    }),
   );
   try {
-    await scenario('studio-katago', 'banora-studio-katago-complete', { input: launcher.url });
+    await scenario(name, expected, { input: launcher.url });
   } finally {
     await launcher.stop();
   }
+}
+async function reviewSmoke(): Promise<void> {
+  if (supports('>=0.6.0')) await localStudioScenario('game-review', 'banora-game-review-complete');
+}
+async function menuSmoke(): Promise<void> {
+  await scenario('menu', 'banora-menu-complete', {
+    input: supports('>=0.6.0') ? 'review' : undefined,
+  });
 }
 async function editingSmoke(): Promise<void> {
   await scenario('editing', 'banora-editing-complete');
@@ -455,6 +472,7 @@ async function desktopSmoke(address: string): Promise<void> {
     ['tree', treeNavigation],
     ['support', supportSmoke],
     ['search', searchSmoke],
+    ['game-review', reviewSmoke],
     ['preferences', preferencesSmoke],
     ['recovery', recoverySmoke],
     ['locale', localeSmoke],
@@ -643,6 +661,10 @@ try {
     console.log(
       'Focused search smoke passed: all games/branches, paging, long paths, preview/apply/Undo, freshness, bounds and locale/mobile/menu.',
     );
+  } else if (scope === '--review-only') {
+    if (!supports('>=0.6.0')) throw Error('Game review requires Studio 0.6.0 or newer.');
+    await reviewSmoke();
+    console.log('Focused game review smoke passed.');
   } else if (scope === '--preferences-only') {
     await preferencesSmoke();
     console.log(
@@ -690,7 +712,7 @@ try {
       'Focused puzzle smoke passed: authored answers/responses, hints, keyboard/touch, diagrams and owned/borrowed lifecycle.',
     );
   } else if (scope === '--menu-only') {
-    await scenario('menu', 'banora-menu-complete');
+    await menuSmoke();
     console.log(
       'Focused board menu smoke passed: direct dialogs, immediate tool settings, focus/keyboard, shared Undo, retained sessions and mobile zoom.',
     );
@@ -753,11 +775,12 @@ try {
     await treeNavigation();
     await supportSmoke();
     await searchSmoke();
+    await reviewSmoke();
     await preferencesSmoke();
     await recoverySmoke();
     await cli('goto', `${address}/studio/`);
     await localeSmoke();
-    await scenario('menu', 'banora-menu-complete');
+    await menuSmoke();
     await playbackSmoke();
     await scenario('controlled', 'banora-controlled-complete');
     await controlledConsumers();

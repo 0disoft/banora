@@ -1,0 +1,135 @@
+import { expect, test } from 'bun:test';
+import { RecordController } from '../src/controller.js';
+import { AnalysisReview, AnalysisSession } from '../src/analysis.js';
+import type { AnalysisProvider, AnalysisRequest, AnalysisSettings } from '../src/analysis.js';
+
+const settings: AnalysisSettings = { profile: 'japanese-territory' };
+const engine = {
+  engine: 'KataGo',
+  executableSha256: 'a'.repeat(64),
+  modelSha256: 'b'.repeat(64),
+  configSha256: 'c'.repeat(64),
+};
+const answer = (request: AnalysisRequest, lead = request.context.moves.length) => ({
+  requestId: request.id,
+  contextKey: request.context.key,
+  root: { winProbabilityBlack: 0.4, scoreLeadBlack: lead, visits: 16 },
+  candidates: [
+    {
+      move: null,
+      rank: 0,
+      principalVariation: [null],
+      scoreLeadBlack: lead,
+      winProbabilityBlack: 0.4,
+      visits: 16,
+    },
+  ],
+});
+const until = async (condition: () => boolean) => {
+  for (let i = 0; i < 300; i++) {
+    if (condition()) return;
+    await Bun.sleep(0);
+  }
+  throw Error('Expected analysis requests were not made');
+};
+
+test('a 200-move review cancels, reopens after annotation, and retries only missing or failed positions', async () => {
+  const sgf = `(;SZ[9]KM[6.5]RU[Japanese]${';B[];W[]'.repeat(100)})`;
+  const controller = new RecordController({ sgf });
+  const review = new AnalysisReview(controller, settings);
+  expect(review.rows).toHaveLength(201);
+  const tickets: {
+    request: AnalysisRequest;
+    resolve: (value: unknown) => void;
+    cancelled: boolean;
+  }[] = [];
+  const hold: AnalysisProvider = {
+    id: 'fixture-engine',
+    analyze(request, cancellation) {
+      return new Promise((resolve) => {
+        const ticket = { request, resolve, cancelled: false };
+        tickets.push(ticket);
+        cancellation.onCancel(() => {
+          ticket.cancelled = true;
+        });
+      });
+    },
+  };
+  const running = review.run(hold, engine);
+  await until(() => tickets.length === 2);
+  tickets[0]!.resolve(answer(tickets[0]!.request));
+  await until(() => tickets.length === 3);
+  review.cancel();
+  await running;
+  expect(tickets.map(({ cancelled }) => cancelled)).toEqual([false, true, true]);
+  tickets[1]!.resolve(answer(tickets[1]!.request, 999));
+  tickets[2]!.resolve(answer(tickets[2]!.request, 999));
+  await Bun.sleep(0);
+  expect(review.rows.filter((row) => row.status === 'ready')).toHaveLength(1);
+  const file = await review.save();
+  expect(controller.getState().dirty).toBe(false);
+  controller.setComment('Nondestructive annotation');
+  const loaded = await AnalysisReview.open(controller, settings, file);
+  expect(loaded.rows[0]?.result?.root.scoreLeadBlack).toBe(0);
+  const calls: number[] = [];
+  const provider: AnalysisProvider = {
+    id: hold.id,
+    async analyze(request) {
+      const index = request.context.moves.length;
+      calls.push(index);
+      if (index === 130 && calls.filter((call) => call === 130).length === 1) throw Error();
+      return answer(request);
+    },
+  };
+  await expect(loaded.run(provider, { ...engine, modelSha256: 'd'.repeat(64) })).rejects.toThrow(
+    'do not match',
+  );
+  expect(calls).toEqual([]);
+  await loaded.run(provider, engine);
+  expect(calls).toHaveLength(200);
+  expect(calls).not.toContain(0);
+  expect(loaded.rows[130]?.status).toBe('error');
+  await loaded.run(provider, engine);
+  expect(calls.at(-1)).toBe(130);
+  expect(calls).toHaveLength(201);
+  expect(loaded.rows.every((row) => row.status === 'ready')).toBe(true);
+  expect(controller.getState().node.properties.C).toEqual(['Nondestructive annotation']);
+  const changedKomi = new RecordController({ sgf: sgf.replace('6.5', '7.5') });
+  const changedRules = new RecordController({ sgf: sgf.replace('Japanese', 'Chinese') });
+  await expect(AnalysisReview.open(changedKomi, settings, file)).rejects.toThrow('does not match');
+  await expect(AnalysisReview.open(changedRules, settings, file)).rejects.toThrow('does not match');
+  const editedLimits = JSON.parse(file);
+  editedLimits.limits.maxVisits--;
+  await expect(
+    AnalysisReview.open(controller, settings, JSON.stringify(editedLimits)),
+  ).rejects.toThrow('does not match');
+});
+
+test('review keeps the selected variation and setup break, and replays exact saved candidates', async () => {
+  const controller = new RecordController({
+    sgf: '(;SZ[9]KM[6.5];B[aa]MN[7](;W[bb])(;W[cc]MN[7];AB[dd]PL[B];B[ee]))',
+  });
+  const branch = controller.getState().record.games[0]!.children[0]!.children[1]!;
+  controller.goTo(branch.id);
+  const review = new AnalysisReview(controller, settings);
+  expect(review.branch.path).toEqual([0, 1, 0, 0]);
+  expect(
+    review.rows
+      .map(({ nodeId, moveNumber, breakBefore }) => [nodeId, moveNumber, breakBefore])
+      .slice(1, 4),
+  ).toEqual([
+    [controller.getState().record.games[0]!.children[0]!.id, 7, false],
+    [branch.id, 7, false],
+    [branch.children[0]!.id, 7, true],
+  ]);
+  const provider: AnalysisProvider = { id: 'fixture', analyze: async (request) => answer(request) };
+  await review.run(provider);
+  await expect(review.save()).rejects.toThrow('proven engine');
+  await expect(review.run(provider, engine)).rejects.toThrow('do not match');
+  const session = new AnalysisSession(controller, review.providerFor(2), settings);
+  expect((await session.request(review.limits)).ok).toBe(true);
+  expect(session.getState().result?.candidates[0]?.principalVariation).toEqual([null]);
+  controller.goTo(branch.children[0]!.id);
+  expect((await session.request(review.limits)).ok).toBe(false);
+  session.dispose();
+});

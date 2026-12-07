@@ -76,6 +76,12 @@ export function mountBoardMenu(): () => void {
       launch: { button: 'search-open', dialog: 'search-dialog' },
     },
     {
+      id: 'review',
+      label: 'Review game',
+      controls: [],
+      launch: { button: 'review-open', dialog: 'review-panel' },
+    },
+    {
       id: 'puzzle-author',
       label: 'Create puzzle',
       controls: [],
@@ -266,7 +272,16 @@ export function mountBoardMenu(): () => void {
       { signal },
     );
   }
-  for (const id of ['tools', 'search', 'puzzle-author', 'comparison', 'scoring', 'share', 'drafts'])
+  for (const id of [
+    'tools',
+    'search',
+    'review',
+    'puzzle-author',
+    'comparison',
+    'scoring',
+    'share',
+    'drafts',
+  ])
     choices.append(buttons.get(id)!);
   textureRow.append(buttons.get('textures')!);
   footer.append(buttons.get('support')!, buttons.get('preferences')!);

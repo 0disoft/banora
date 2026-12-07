@@ -18,16 +18,16 @@ import {
   cachedAnalysisContext,
 } from './analysis-context.js';
 import { normalizeAnalysisResult } from './analysis-result.js';
-import { AnalysisToken } from './analysis-cancellation.js';
+import { AnalysisWork, completeAnalysis } from './analysis-work.js';
+import type { AnalysisOutcome } from './analysis-work.js';
 import { analysisRequestLimits } from './analysis-request.js';
-import { providerFailure, providerSnapshot, settingsSnapshot } from './analysis-provider.js';
+import { providerSnapshot, settingsSnapshot } from './analysis-provider.js';
 export * from './analysis-batch.js';
+export * from './analysis-review.js';
 export type * from './analysis-types.js';
 export { AnalysisError, createAnalysisContext, sameAnalysisContext, normalizeAnalysisResult };
 interface PendingAnalysis {
-  owner: AnalysisSession | undefined;
-  request: AnalysisRequest | undefined;
-  token: AnalysisToken;
+  work: AnalysisWork;
   resolve: (result: AnalysisCompletion) => void;
 }
 let sessions = 0;
@@ -149,11 +149,9 @@ export class AnalysisSession {
     const pending = this.#pending;
     if (!pending) return;
     this.#pending = undefined;
-    pending.owner = undefined;
-    pending.request = undefined;
     this.#working++;
     try {
-      pending.token.cancel();
+      pending.work.cancel();
     } finally {
       this.#working--;
       pending.resolve(analysisFailure(reason, `Analysis request ${reason}.`));
@@ -263,9 +261,7 @@ export class AnalysisSession {
       settle = resolve;
     });
     const pending: PendingAnalysis = {
-      owner: this,
-      request,
-      token: new AnalysisToken(),
+      work: new AnalysisWork(),
       resolve: settle,
     };
     this.#pending = pending;
@@ -281,43 +277,30 @@ export class AnalysisSession {
     if (this.#pending !== pending || this.#disposed) return completion;
     this.#working++;
     try {
-      const work = this.#provider!.analyze(request, pending.token);
-      // Capture only the detachable pending lease, not this session/record.
-      Promise.resolve(work).then(
-        (value) => {
-          const owner = pending.owner;
-          if (owner) owner.#receive(pending, value);
-        },
-        (error) => {
-          const owner = pending.owner;
-          if (owner) owner.#failed(pending, error);
-        },
+      pending.work.start(
+        this.#provider!,
+        request,
+        (outcome) => this.#receive(pending, request, outcome),
+        true,
       );
-    } catch (error) {
-      this.#failed(pending, error);
     } finally {
       this.#working--;
     }
     return completion;
   }
-  #receive(pending: PendingAnalysis, value: unknown): void {
+  #receive(pending: PendingAnalysis, request: AnalysisRequest, outcome: AnalysisOutcome): void {
     if (this.#disposed || this.#pending !== pending) return;
     this.#sync();
     if (this.#pending !== pending) return;
-    this.#finish(pending, normalizeAnalysisResult(pending.request!, value));
-  }
-  #failed(pending: PendingAnalysis, error: unknown): void {
-    if (this.#disposed || this.#pending !== pending) return;
+    const result = completeAnalysis(request, outcome);
     this.#sync();
     if (this.#pending !== pending) return;
-    this.#finish(pending, providerFailure(error));
+    this.#finish(pending, result);
   }
   #finish(pending: PendingAnalysis, result: AnalysisCompletion): void {
     if (this.#pending !== pending) return;
     this.#pending = undefined;
-    pending.owner = undefined;
-    pending.request = undefined;
-    pending.token.finish();
+    pending.work.finish();
     this.#publish(
       Object.freeze({
         ...this.#state!,

@@ -82,6 +82,7 @@ export const chineseUi = {
   'Max duration': '最长耗时',
   Search: '搜索',
   'Search record': '搜索棋谱',
+  'Review game': '复盘棋局',
   'Search text': '搜索内容',
   'Search field': '搜索范围',
   'Record text': '棋谱文本',
