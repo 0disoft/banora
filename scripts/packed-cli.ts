@@ -766,6 +766,54 @@ check(
 );
 await readFile(resolve(directory, 'node_modules/@0disoft/banora-cli/LICENSE'));
 await packedCliDiagrams(directory, cli, check);
+const studySgf = '(;SZ[5]XX[retain];B[aa])';
+const studyText = JSON.stringify({
+  schemaVersion: 'banora.study-project/v1',
+  title: 'Class materials',
+  checkpoint: {
+    schemaVersion: 'banora.checkpoint/v1',
+    sgf: studySgf,
+    baselineSgf: studySgf,
+    rules: { suicide: 'forbid', ko: 'simple', passStones: false },
+    selection: { gameIndex: 0, path: [0] },
+  },
+  positions: [
+    { target: { gameIndex: 0, path: [0] }, caption: 'Read <this> first' },
+    { target: { gameIndex: 0, path: [] } },
+  ],
+  puzzles: [],
+});
+await writeFile(resolve(directory, 'study.json'), studyText);
+const study = cli(['study-export', '--input', '-'], 0, studyText).materials;
+check(
+  study.schemaVersion === 'banora.study-materials/v1' &&
+    study.embed.viewer.sgf === studySgf &&
+    !study.embed.viewer.editable &&
+    study.book.pages[0].text.includes('Read &lt;this&gt; first') &&
+    JSON.stringify(
+      study.embed.positions.map(({ target }: { target: { path: number[] } }) => target.path),
+    ) === '[[0],[]]',
+  'Installed CLI study export lost ordered positions or SGF',
+);
+cli(['study-export', '--input', 'study.json', '--output', 'materials.json']);
+check(
+  (await readFile(resolve(directory, 'materials.json'), 'utf8')) === JSON.stringify(study) + '\n',
+  'Installed CLI material differs between stdout and file',
+);
+check(
+  cli(['study-export', '--input', 'study.json', '--output', 'study.json', '--force'], 4).error
+    .code === 'output' && (await readFile(resolve(directory, 'study.json'), 'utf8')) === studyText,
+  'Study export overwrote its input',
+);
+check(
+  cli(['study-export', '--input', '-', '--output', 'bad-materials.json'], 2, '{}').error.code ===
+    'input' &&
+    !(await access(resolve(directory, 'bad-materials.json')).then(
+      () => true,
+      () => false,
+    )),
+  'Malformed study output was partially published',
+);
 check(
   (
     await readFile(resolve(directory, 'node_modules/@0disoft/banora-cli/README.md'), 'utf8')

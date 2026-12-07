@@ -83,6 +83,7 @@ export const japaneseUi = {
   Search: '検索',
   'Search record': '棋譜を検索',
   'Review game': '対局を振り返る',
+  'Study project': '学習プロジェクト',
   'Search text': '検索語',
   'Search field': '検索範囲',
   'Record text': '棋譜のテキスト',

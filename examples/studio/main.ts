@@ -41,6 +41,7 @@ import { defaultPreferences, PreferenceStore } from './preferences.js';
 import { applyPreferenceInputs, mountPreferenceControls } from './preference-controls.js';
 import { mountSearchControls } from './search-controls.js';
 import { mountGameReview } from './game-review.js';
+import { mountStudyProject } from './study-project-controls.js';
 import { StudioKataGoConnection } from './katago-connection.js';
 import { mountGameInfoControls } from './game-info-controls.js';
 import { mountPuzzleAuthorControls } from './puzzle-author-controls.js';
@@ -531,12 +532,13 @@ async function openFile(selected?: File): Promise<void> {
     clearProgress();
   }
 }
-/** Only recovery controls supply prevalidated, independently owned checkpoint data. */
+/** Adopt independently validated recovery or study data only after board approval. */
 async function openCheckpoint(
   input: RecordCheckpoint,
   name: string,
   task: StudioTabTask,
   restored: () => void,
+  message = 'Draft restored.',
 ): Promise<void> {
   if (disposed || !task.current()) return;
   const complete = diagnostics.begin('restore');
@@ -550,7 +552,7 @@ async function openCheckpoint(
       safeDraftFilename(name),
       (source) => source.loadCheckpoint(input, { discardChanges: true }),
       () => {
-        showStatus('Draft restored.');
+        showStatus(message);
         restored();
       },
     );
@@ -850,7 +852,8 @@ window.addEventListener('pagehide', (event) => {
     disposeSupport();
     diagnostics.dispose();
     disposeSearch();
-    disposeGameReview();
+    gameReview.dispose();
+    studyProject.dispose();
     localKataGo.disconnect();
     disposeGameInfo();
     disposePuzzleAuthor();
@@ -931,11 +934,18 @@ const disposePreferences = mountPreferenceControls(find('preferences-host'), pre
   playbackControls.playback.pause();
 });
 const disposeSearch = mountSearchControls(find('search-host'), workspace, localKataGo, diagnostics);
-const disposeGameReview = mountGameReview(find('review-panel'), workspace, localKataGo);
+const studyProject = mountStudyProject(
+  find('study-panel'),
+  workspace,
+  openCheckpoint,
+  (board, attachment) => gameReview.openAttached(board, attachment),
+);
+const gameReview = mountGameReview(find('review-panel'), workspace, localKataGo, studyProject);
 const disposeGameInfo = mountGameInfoControls(document.querySelector('.metadata')!, controller);
 const disposePuzzleAuthor = mountPuzzleAuthorControls(
   document.querySelector('.control-reservoir')!,
   controller,
+  studyProject.addPuzzle,
 );
 const disposeSupport = mountSupportControls(find('support-host'), diagnostics);
 const disposeBoardMenu = mountBoardMenu();

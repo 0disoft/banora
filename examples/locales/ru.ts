@@ -83,6 +83,7 @@ export const ruUi = {
   Search: 'Поиск',
   'Search record': 'Поиск по партии',
   'Review game': 'Разбор партии',
+  'Study project': 'Учебный проект',
   'Search text': 'Текст поиска',
   'Search field': 'Область поиска',
   'Record text': 'Текст партии',

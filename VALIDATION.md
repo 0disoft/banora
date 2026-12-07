@@ -1,5 +1,44 @@
 # Validation
 
+## 0.7.0 Study Projects and Teaching Materials
+
+The [study project contract](docs/sdk/study-project.md) specifies checkpoint
+adoption, read-only embedding and output limits. The SDK tests cover version,
+size and reference rejection, a restored dirty baseline and variation, review
+provenance, plain SVG captions, ordered puzzle definitions, and puzzle-only
+publication. The focused Studio scenario is available through
+`bun run smoke:browser --study-only`.
+
+On Windows Chrome 158, the built Studio attaches a process-fixture review,
+pins and reorders the study positions, and uses the existing author to mark
+correct and incorrect answers. The exported SVG and embed data preserve that
+order and replay through the existing Viewer and Puzzle View. A malformed
+locator keeps the dirty source intact. Switching or closing tabs during a
+delayed project read leaves the destination intact. A pending publication
+cannot appear on a tab selected while its review fingerprint is blocked.
+Reopening the study restores its dirty checkpoint and plays the saved review
+without an engine query. The Studio and Node CLI material downloads are
+byte-identical.
+
+An isolated Node 24.21.0 consumer upgraded the five retained 0.6.0 tarballs to
+0.7.0 under npm strict peer resolution. The existing examples built and their
+standalone starter type-checked. The candidate retains all 28 ESM entrypoints
+and 166 named exports. The 127 non-Banora lock entries were unchanged. All
+seven saved input files matched their original bytes. A 0.6.0 analysis archive reopened
+with its original engine identity, joined a study alongside the older puzzle
+and checkpoint, and serialized back to the same review bytes. The installed
+CLI produced the same SGF from the retained automation request.
+
+The package suite passed 409 tests. Of the 247 script tests, 246 passed in the
+combined run. One release I/O test hit the 30-second timeout and passed on an
+isolated rerun. The installed SDK artifacts and CLI passed their consumer
+checks, including 475 CLI assertions. Installed React, Vue and Svelte passed
+type and SSR checks. Focused Studio checks also passed for the board menu,
+review, puzzle authoring, recovery and tab workspace.
+
+The browser validation covers Windows Chrome and a deterministic local
+KataGo process. Maximum-size project latency remains unmeasured.
+
 ## 0.6.0 Mainline Game Review
 
 The [review contract](docs/sdk/analysis.md#game-review) describes the additive

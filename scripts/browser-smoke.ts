@@ -415,9 +415,13 @@ async function localStudioScenario(name: string, expected: string): Promise<void
 async function reviewSmoke(): Promise<void> {
   if (supports('>=0.6.0')) await localStudioScenario('game-review', 'banora-game-review-complete');
 }
+async function studySmoke(): Promise<void> {
+  if (supports('>=0.7.0'))
+    await localStudioScenario('study-project', 'banora-study-project-complete');
+}
 async function menuSmoke(): Promise<void> {
   await scenario('menu', 'banora-menu-complete', {
-    input: supports('>=0.6.0') ? 'review' : undefined,
+    input: supports('>=0.7.0') ? 'study' : supports('>=0.6.0') ? 'review' : undefined,
   });
 }
 async function editingSmoke(): Promise<void> {
@@ -473,6 +477,7 @@ async function desktopSmoke(address: string): Promise<void> {
     ['support', supportSmoke],
     ['search', searchSmoke],
     ['game-review', reviewSmoke],
+    ['study-project', studySmoke],
     ['preferences', preferencesSmoke],
     ['recovery', recoverySmoke],
     ['locale', localeSmoke],
@@ -665,6 +670,10 @@ try {
     if (!supports('>=0.6.0')) throw Error('Game review requires Studio 0.6.0 or newer.');
     await reviewSmoke();
     console.log('Focused game review smoke passed.');
+  } else if (scope === '--study-only') {
+    if (!supports('>=0.7.0')) throw Error('Study projects require Studio 0.7.0 or newer.');
+    await studySmoke();
+    console.log('Focused study project smoke passed.');
   } else if (scope === '--preferences-only') {
     await preferencesSmoke();
     console.log(
@@ -776,6 +785,7 @@ try {
     await supportSmoke();
     await searchSmoke();
     await reviewSmoke();
+    await studySmoke();
     await preferencesSmoke();
     await recoverySmoke();
     await cli('goto', `${address}/studio/`);

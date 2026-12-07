@@ -1,5 +1,7 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
-async (page, _studioControl, reviewEnabled) => {
+async (page, _studioControl, releaseFeature) => {
+  const reviewEnabled = Boolean(releaseFeature);
+  const studyEnabled = releaseFeature === 'study';
   const origin = new URL(page.url()).origin;
   await page.goto(`${origin}/studio/`);
   await page.locator('#language').selectOption('en');
@@ -42,6 +44,7 @@ async (page, _studioControl, reviewEnabled) => {
         'tools',
         'search',
         ...(reviewEnabled ? ['review'] : []),
+        ...(studyEnabled ? ['study'] : []),
         'puzzle-author',
         'comparison',
         'scoring',
@@ -65,6 +68,15 @@ async (page, _studioControl, reviewEnabled) => {
       'Review action did not move focus to the panel',
     );
     await page.locator('#review-close').click();
+  }
+  if (studyEnabled) {
+    await open('study');
+    verify(await page.locator('#study-panel').isVisible(), 'Study action did not open its panel');
+    verify(
+      (await page.evaluate(() => document.activeElement?.id)) === 'study-title',
+      'Study action did not move focus to the panel',
+    );
+    await page.locator('#study-close').click();
   }
   await trigger.click();
   verify(

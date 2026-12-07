@@ -85,6 +85,7 @@ export const frUi = {
   Search: 'Rechercher',
   'Search record': 'Rechercher dans la partie',
   'Review game': 'Revoir la partie',
+  'Study project': 'Projet d’étude',
   'Search text': 'Texte recherché',
   'Search field': 'Champ de recherche',
   'Record text': 'Texte de la partie',

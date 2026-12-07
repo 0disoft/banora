@@ -492,6 +492,15 @@ existing versions and require no conversion. Studio introduces a separate
 [review file](analysis.md#game-review). Its creation and replay use the
 existing SDK package and do not migrate the draft database.
 
+### Upgrade from 0.6.0 to 0.7.0
+
+Upgrade all installed Banora packages together. The 0.7 CLI and React, Vue and
+Svelte adapters require `@0disoft/banora >=0.7.0 <0.8.0`. Existing SGF,
+checkpoint v1, share link, puzzle v1, CLI request and analysis review v1
+files can be opened directly. Studio's local drafts retain the existing storage
+and restore flow. The new project, materials and embed schemas are independently
+versioned. See the [study contract](study-project.md) and [validation](../../VALIDATION.md#070-study-projects-and-teaching-materials).
+
 Record actual tested runtime versions in the [implementation status](../engineering/08-implementation-status.md).
 The [maintenance release record](../engineering/36-maintenance-release.md)
 documents the published 0.1.3 package family. The 0.2.0 and 0.3.0 evidence above

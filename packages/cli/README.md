@@ -1,5 +1,11 @@
 # Banora CLI
 
+`banora study-export --input lesson.banora-study.json --output lesson.materials.json`
+publishes a Studio study as printable diagram pages and read-only Viewer and
+Puzzle View data. The output file uses the same bundle schema as Studio. Omit
+`--output` to receive the bundle in the CLI JSON response's `materials` field.
+Use `--input -` to read the project from stdin.
+
 An optional Node 24.x terminal consumer of the Banora SDK. Agents operate on
 logical board state and SGF with JSON requests/responses, without vision, a
 browser, an LLM service or a framework. Initial 0.1 release.

@@ -70,6 +70,7 @@ export function arrangeStudio(): void {
       element.tagName === 'FOOTER' ||
       element.id === 'import-progress' ||
       element.id === 'review-panel' ||
+      element.id === 'study-panel' ||
       element.id === 'comparison-panel' ||
       element.id === 'scoring-host'
     )

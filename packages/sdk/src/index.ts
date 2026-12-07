@@ -28,3 +28,4 @@ export * from './analysis-view.js';
 export { renderDiagramSvg, DIAGRAM_SVG_LIMITS } from './diagram.js';
 export type { DiagramSvgOptions, DiagramSource } from './diagram.js';
 export * from './diagram-book.js';
+export * from './study-project.js';

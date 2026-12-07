@@ -82,6 +82,7 @@ export const thUi = {
   Search: 'ค้นหา',
   'Search record': 'ค้นหาบันทึกเกม',
   'Review game': 'ทบทวนเกม',
+  'Study project': 'โครงการเรียนรู้',
   'Search text': 'ข้อความค้นหา',
   'Search field': 'ขอบเขตค้นหา',
   'Record text': 'ข้อความบันทึกเกม',

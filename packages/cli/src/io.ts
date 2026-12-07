@@ -12,7 +12,7 @@ export class CliError extends Error {
     super(message);
   }
 }
-export async function readInput(path: string): Promise<Buffer> {
+export async function readInput(path: string, maximumBytes = 8 * 1024 * 1024): Promise<Buffer> {
   if (path === '-' && process.stdin.isTTY)
     throw new CliError(
       'usage',
@@ -25,7 +25,8 @@ export async function readInput(path: string): Promise<Buffer> {
     for await (const chunk of stream) {
       const bytes = Buffer.from(chunk);
       size += bytes.length;
-      if (size > 8 * 1024 * 1024) throw new CliError('limit', 'Input exceeds 8 MiB.');
+      if (size > maximumBytes)
+        throw new CliError('limit', `Input exceeds ${maximumBytes / (1024 * 1024)} MiB.`);
       chunks.push(bytes);
     }
   } catch (error) {

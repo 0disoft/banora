@@ -19,6 +19,7 @@ type StudioTaskKind =
   | 'review'
   | 'review-io'
   | 'diagram-book'
+  | 'study-io'
   | 'recovery-export'
   | 'draft-delete';
 

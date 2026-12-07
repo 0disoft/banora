@@ -64,6 +64,16 @@ remain a throughput experiment. Review uses the existing single-turn queries.
 See the [review contract](../sdk/analysis.md#game-review) and
 [upgrade contract](../sdk/compatibility.md#upgrade-from-040-to-060).
 
+## 0.7.0 Local Development
+
+| Priority | Work                        | Delivered behavior                                                                                                                                                                                                                                     |
+| -------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P0       | Portable local studies      | Studio combines the active record checkpoint, ordered study positions, authored puzzle files and an optional verified review in a versioned project. Opening a project validates all attachments and uses the existing tab-owned replacement approval. |
+| P1       | Reusable teaching materials | Study positions can open the existing puzzle author. The same headless exporter supplies Studio and CLI with ordered A4 diagrams and read-only Viewer and Puzzle View data.                                                                            |
+
+The study workflow builds on checkpoint v1, the 0.4 diagram book and the 0.6 review archive.
+See the [study contract](../sdk/study-project.md) and [upgrade contract](../sdk/compatibility.md#upgrade-from-060-to-070).
+
 ## M1: Banora Studio and Read-Only Embedding
 
 The active post-release usability work is tracked separately in the

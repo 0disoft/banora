@@ -482,6 +482,25 @@ Switching, closing, and changing the source record revoke the active Studio
 tasks. The SGF, Undo history and local-draft storage retain their existing
 contracts. See [game review](../sdk/analysis.md#game-review).
 
+**Study project** in the Studio menu organizes the active board's selected
+positions, authored puzzles and an optional saved review. Add the current
+position in Study project or add the selected position from Review game.
+Each position can open the existing puzzle author at its exact SGF node.
+Authors explicitly set outcomes, explanations and opponent responses before
+attaching a puzzle. Positions and puzzles can be reordered independently.
+
+Download project preserves the current checkpoint, including the selected
+variation and the SGF export baseline. A later project open validates the
+checkpoint, positions, puzzles and review before asking for approval to
+replace a dirty board. Project work follows the initiating tab. To use a
+previous local draft, restore it through Local drafts, then download a
+project from the restored board. Each project has its own local JSON file.
+
+Publish materials makes A4 diagram pages and a JSON bundle available for
+download. The separately downloadable embed data uses the existing Viewer
+and Puzzle View APIs. The CLI uses the same exporter. See the
+[project and materials formats](../sdk/study-project.md).
+
 Studio's playback dock includes a localized placement-sound toggle. It defaults
 off and persists through the existing validated, per-field preferences. Enabling
 it permits a short locally synthesized Web Audio wood impact for a forward stone

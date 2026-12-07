@@ -23,6 +23,7 @@ import './puzzle-author-controls.css';
 export function mountPuzzleAuthorControls(
   host: HTMLElement,
   controller: RecordController,
+  addToStudy: (json: string) => boolean,
 ): () => void {
   const opener = document.createElement('button');
   opener.id = 'puzzle-author-open';
@@ -56,6 +57,7 @@ export function mountPuzzleAuthorControls(
     <div class="dialog-actions"><button id="puzzle-author-close" class="button" type="button" data-author-text="close"></button>
       <button id="puzzle-author-test" class="button" type="button" data-author-text="test"></button>
       <button id="puzzle-author-edit" class="button" type="button" data-author-text="edit" hidden></button>
+      <button id="puzzle-author-study" class="button" type="button"></button>
       <button id="puzzle-author-download" class="button primary" type="submit" data-author-text="download"></button></div></form>`;
   document.body.append(dialog);
   const find = <T extends HTMLElement>(name: string) =>
@@ -83,6 +85,7 @@ export function mountPuzzleAuthorControls(
     message: keyof AuthorMessages | undefined;
   let board: ControlledBoardView | undefined, preview: PuzzleView | undefined;
   const text = () => authorMessages[getUiLocale()];
+  const studyButton = find<HTMLButtonElement>('study');
   function announce(key?: keyof AuthorMessages) {
     message = key;
     status.textContent = key ? text()[key] : '';
@@ -352,6 +355,15 @@ export function mountPuzzleAuthorControls(
     },
     { signal },
   );
+  studyButton.addEventListener(
+    'click',
+    () => {
+      const value = artifact();
+      if (!value) return;
+      if (addToStudy(value.json)) close();
+    },
+    { signal },
+  );
   dialog.querySelector('form')!.addEventListener(
     'submit',
     (event) => {
@@ -405,8 +417,13 @@ export function mountPuzzleAuthorControls(
   const unsubscribe = controller.subscribe((state) => {
     if (source && state !== source) close();
   });
-  const stopLanguage = subscribeUiLanguage(language);
-  language();
+  const localize = () => {
+    language();
+    studyButton.textContent =
+      getUiLocale() === 'ko' ? '학습 프로젝트에 추가' : 'Add to study project';
+  };
+  const stopLanguage = subscribeUiLanguage(localize);
+  localize();
   return () => {
     close();
     abort.abort();

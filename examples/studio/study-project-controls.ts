@@ -1,0 +1,592 @@
+import type { AnalysisSettings } from '@0disoft/banora/analysis';
+import type { RecordCheckpoint } from '@0disoft/banora/checkpoint';
+import {
+  createStudyProject,
+  exportStudyProject,
+  openStudyProject,
+  serializeStudyProject,
+  STUDY_PROJECT_LIMITS,
+} from '@0disoft/banora/study-project';
+import type {
+  StudyMaterials,
+  StudyProject,
+  StudyProjectOptions,
+} from '@0disoft/banora/study-project';
+import { recordLocatorFor, recordNodeAt } from '@0disoft/banora/sgf';
+import type { SgfRecord } from '@0disoft/banora/sgf';
+import { PuzzleSession } from '@0disoft/banora/puzzle';
+import { getUiLocale, setUiText, subscribeUiLanguage, translateUi } from '../ui-language.js';
+import type { StudioBoard, StudioTabTask, StudioWorkspace } from './workspace.js';
+import './study-project.css';
+
+type StudyReview = NonNullable<StudyProject['review']>;
+type ReplaceCheckpoint = (
+  checkpoint: RecordCheckpoint,
+  filename: string,
+  task: StudioTabTask,
+  restored: () => void,
+  message?: string,
+) => Promise<void>;
+
+interface StudyDraft {
+  generation: number;
+  title: string;
+  positions: { nodeId: string; caption?: string; move: number }[];
+  puzzles: { id: string; text: string }[];
+  review?: StudyReview;
+}
+
+const labels = {
+  title: ['Study project', '학습 프로젝트'],
+  name: ['Project title', '프로젝트 제목'],
+  help: [
+    'Keep a local file of this board, study positions, authored puzzles and an optional saved review.',
+    '이 보드와 학습 국면, 직접 만든 퍼즐, 선택한 복기를 로컬 파일에 저장합니다.',
+  ],
+  open: ['Open project', '프로젝트 열기'],
+  save: ['Download project', '프로젝트 다운로드'],
+  publish: ['Publish materials', '교재 내보내기'],
+  pin: ['Add current position', '현재 국면 추가'],
+  puzzle: ['Attach puzzle file', '퍼즐 파일 첨부'],
+  close: ['Close', '닫기'],
+  positions: ['Study positions', '학습 국면'],
+  puzzles: ['Authored puzzles', '직접 만든 퍼즐'],
+  caption: ['Diagram caption', '도해 설명'],
+  move: ['Move', '수'],
+  go: ['Go to position', '이 국면으로 이동'],
+  author: ['Create puzzle here', '이 국면에서 퍼즐 만들기'],
+  up: ['Move up', '위로 이동'],
+  down: ['Move down', '아래로 이동'],
+  remove: ['Remove', '제거'],
+  review: ['Open attached review', '첨부한 복기 열기'],
+  detach: ['Remove attached review', '첨부한 복기 제거'],
+  added: ['Position added to the study.', '학습 프로젝트에 국면을 추가했습니다.'],
+  attached: ['Review attached.', '복기를 첨부했습니다.'],
+  puzzleAdded: ['Puzzle attached.', '퍼즐을 첨부했습니다.'],
+  duplicate: ['This entry already exists.', '이미 추가한 항목입니다.'],
+  full: ['This project has reached its attachment limit.', '프로젝트 첨부 한도에 도달했습니다.'],
+  missing: [
+    'A study position no longer exists. Undo the edit or remove the position.',
+    '학습 국면이 삭제되었습니다. 편집을 실행 취소하거나 해당 항목을 제거하세요.',
+  ],
+  invalid: [
+    'Project validation failed. Check the title, references and attached review or puzzles.',
+    '프로젝트 검증에 실패했습니다. 제목, 국면, 첨부한 복기와 퍼즐을 확인하세요.',
+  ],
+  opened: ['Study project opened.', '학습 프로젝트를 열었습니다.'],
+  saved: ['Project download started.', '프로젝트 다운로드를 시작했습니다.'],
+  published: ['Materials are ready to download.', '교재를 다운로드할 수 있습니다.'],
+  bundle: ['Download all materials (JSON)', '전체 교재 다운로드 (JSON)'],
+  embed: ['Download web embed data (JSON)', '웹 임베드 데이터 다운로드 (JSON)'],
+} as const;
+type Label = keyof typeof labels;
+const label = (key: Label) => labels[key][getUiLocale() === 'ko' ? 1 : 0];
+
+const decode = async (file: File, bytes: number) => {
+  if (file.size > bytes) throw RangeError('Study attachment too large');
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+    await file.arrayBuffer(),
+  );
+};
+
+function attachablePuzzle(text: string) {
+  const session = new PuzzleSession(JSON.parse(text.replace(/^\uFEFF/, '')));
+  try {
+    return { id: session.getState().id, text };
+  } finally {
+    session.dispose();
+  }
+}
+
+export function mountStudyProject(
+  panel: HTMLElement,
+  workspace: StudioWorkspace,
+  replace: ReplaceCheckpoint,
+  openReview: (board: StudioBoard, attachment: StudyReview) => void,
+) {
+  panel.innerHTML = `<div class="study-heading"><h2 id="study-title" tabindex="-1" data-study="title"></h2>
+    <button type="button" class="button" id="study-close" data-study="close"></button></div>
+    <p data-study="help"></p>
+    <div class="study-actions">
+      <button type="button" class="button" id="study-read" data-study="open"></button>
+      <input type="file" id="study-file" accept=".json,application/json" hidden>
+      <button type="button" class="button primary" id="study-save" data-study="save"></button>
+      <button type="button" class="button" id="study-publish" data-study="publish"></button>
+    </div>
+    <label class="study-field"><span data-study="name"></span><input id="study-name" maxlength="${STUDY_PROJECT_LIMITS.title}"></label>
+    <div class="study-actions">
+      <button type="button" class="button" id="study-pin" data-study="pin"></button>
+      <button type="button" class="button" id="study-puzzle" data-study="puzzle"></button>
+      <input type="file" id="study-puzzle-file" accept=".json,application/json" hidden>
+      <button type="button" class="button" id="study-review" data-study="review"></button>
+      <button type="button" class="button" id="study-detach" data-study="detach"></button>
+    </div>
+    <h3 data-study="positions"></h3><ol id="study-positions"></ol>
+    <h3 data-study="puzzles"></h3><ol id="study-puzzles"></ol>
+    <p id="study-status" role="status"></p><div class="study-actions" id="study-downloads"></div>`;
+  const find = <T extends HTMLElement = HTMLElement>(id: string) =>
+    panel.querySelector<T>(`#study-${id}`)!;
+  const opener = document.querySelector<HTMLButtonElement>('#study-open')!;
+  const name = find<HTMLInputElement>('name');
+  const abort = new AbortController();
+  const event = { signal: abort.signal };
+  const drafts = new WeakMap<StudioBoard, StudyDraft>();
+  const urls = new Map<string, ReturnType<typeof setTimeout>>();
+  let shownBoard: StudioBoard | undefined;
+  let shownRecord: SgfRecord | undefined;
+  let work: StudioTabTask | undefined;
+  let notice: Label | undefined;
+  let publication:
+    | { board: StudioBoard; record: SgfRecord; draft: StudyDraft; materials: StudyMaterials }
+    | undefined;
+
+  function draftFor(board: StudioBoard): StudyDraft {
+    const generation = board.controller.getState().recordGeneration;
+    const draft = drafts.get(board);
+    if (draft?.generation === generation) return draft;
+    const created = {
+      generation,
+      title:
+        board.filename.replace(/\.sgf$/i, '').slice(0, STUDY_PROJECT_LIMITS.title) || 'Go study',
+      positions: [],
+      puzzles: [],
+    };
+    drafts.set(board, created);
+    return created;
+  }
+
+  function announce(message?: Label) {
+    notice = message;
+    find('status').textContent = message ? label(message) : '';
+  }
+
+  function setVisible(visible: boolean, focus = true) {
+    panel.hidden = !visible;
+    opener.setAttribute('aria-expanded', String(visible));
+    if (visible) {
+      render();
+      if (focus) find('title').focus();
+    } else if (focus) document.getElementById('app-menu')?.focus();
+  }
+
+  function button(title: string, action: () => void, disabled = false) {
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.className = 'button';
+    control.textContent = title;
+    control.disabled = disabled;
+    control.addEventListener('click', action);
+    return control;
+  }
+
+  function download(filename: string, text: string, type = 'application/json') {
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    link.href = url;
+    link.download = filename;
+    link.click();
+    urls.set(
+      url,
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+        urls.delete(url);
+      }, 1_000),
+    );
+  }
+
+  function fileStem(project: StudyDraft) {
+    return (
+      project.title.replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || 'banora-study'
+    );
+  }
+
+  function showDownloads() {
+    const host = find('downloads');
+    host.replaceChildren();
+    const ready = publication;
+    if (!ready || ready.board !== workspace.active || ready.record !== shownRecord) return;
+    const { materials, draft } = ready;
+    const stem = fileStem(draft);
+    const publishButton = (
+      description: string,
+      filename: string,
+      content: () => string,
+      type?: string,
+    ) =>
+      button(description, () => {
+        if (
+          publication === ready &&
+          workspace.active === ready.board &&
+          ready.board.controller.getState().record === ready.record
+        )
+          download(filename, content(), type);
+      });
+    host.append(
+      publishButton(
+        label('bundle'),
+        `${stem}.banora-materials.json`,
+        () => JSON.stringify(materials) + '\n',
+      ),
+      publishButton(
+        label('embed'),
+        `${stem}.banora-embed.json`,
+        () => JSON.stringify(materials.embed) + '\n',
+      ),
+    );
+    for (const page of materials.book?.pages ?? [])
+      host.append(
+        publishButton(page.name, page.name, () => page.text, 'image/svg+xml;charset=utf-8'),
+      );
+  }
+
+  function changed() {
+    publication = undefined;
+    if (notice === 'published') announce();
+    showDownloads();
+  }
+
+  function orderButtons<T>(items: T[], index: number) {
+    const shift = (by: number) => {
+      const next = index + by;
+      [items[index], items[next]] = [items[next]!, items[index]!];
+      changed();
+      render();
+    };
+    return [
+      button(label('up'), () => shift(-1), !!work || index === 0),
+      button(label('down'), () => shift(1), !!work || index === items.length - 1),
+      button(
+        label('remove'),
+        () => {
+          items.splice(index, 1);
+          changed();
+          render();
+        },
+        !!work,
+      ),
+    ];
+  }
+
+  function render() {
+    if (panel.hidden) return;
+    const board = workspace.active;
+    const draft = draftFor(board);
+    if (name.value !== draft.title) name.value = draft.title;
+    name.disabled = !!work;
+    for (const id of ['read', 'save', 'publish', 'pin', 'puzzle', 'review', 'detach'])
+      find<HTMLButtonElement>(id).disabled =
+        !!work || (id === 'publish' && !draft.positions.length && !draft.puzzles.length);
+    find('review').hidden = find('detach').hidden = !draft.review;
+    find('positions').replaceChildren(
+      ...draft.positions.map((position, index) => {
+        const row = document.createElement('li');
+        const captionLabel = document.createElement('label');
+        const caption = document.createElement('input');
+        caption.maxLength = STUDY_PROJECT_LIMITS.caption;
+        caption.value = position.caption ?? '';
+        caption.disabled = !!work;
+        caption.addEventListener('input', () => {
+          position.caption = caption.value || undefined;
+          changed();
+        });
+        captionLabel.append(label('caption'), caption);
+        const go = () => {
+          if (board !== workspace.active || !board.controller.goTo(position.nodeId).ok) {
+            announce('missing');
+            return false;
+          }
+          return true;
+        };
+        row.append(
+          `${label('move')} ${position.move}`,
+          captionLabel,
+          button(label('go'), go, !!work),
+          button(
+            label('author'),
+            () => {
+              if (go()) document.getElementById('puzzle-author-open')?.click();
+            },
+            !!work,
+          ),
+          ...orderButtons(draft.positions, index),
+        );
+        return row;
+      }),
+    );
+    find('puzzles').replaceChildren(
+      ...draft.puzzles.map((puzzle, index) => {
+        const row = document.createElement('li');
+        row.append(puzzle.id, ...orderButtons(draft.puzzles, index));
+        return row;
+      }),
+    );
+    showDownloads();
+  }
+
+  function addPosition(board: StudioBoard, nodeId: string): void {
+    if (workspace.active !== board || work) return;
+    setVisible(true, false);
+    const draft = draftFor(board);
+    const state = board.controller.inspectNode(nodeId);
+    if (!state) return announce('missing');
+    if (draft.positions.some((position) => position.nodeId === nodeId))
+      return announce('duplicate');
+    if (draft.positions.length === STUDY_PROJECT_LIMITS.positions) return announce('full');
+    draft.positions.push({ nodeId, move: state.position.moveNumber });
+    changed();
+    render();
+    announce('added');
+  }
+
+  function addPuzzle(board: StudioBoard, text: string): boolean {
+    if (workspace.active !== board) return false;
+    setVisible(true, false);
+    const draft = draftFor(board);
+    const encoder = new TextEncoder();
+    const bytes = draft.puzzles.reduce((sum, entry) => sum + encoder.encode(entry.text).length, 0);
+    if (
+      draft.puzzles.length === STUDY_PROJECT_LIMITS.puzzles ||
+      text.length > STUDY_PROJECT_LIMITS.puzzleBytes - bytes ||
+      encoder.encode(text).length > STUDY_PROJECT_LIMITS.puzzleBytes - bytes
+    ) {
+      announce('full');
+      return false;
+    }
+    try {
+      const puzzle = attachablePuzzle(text);
+      if (draft.puzzles.some(({ id }) => id.toLowerCase() === puzzle.id.toLowerCase())) {
+        announce('duplicate');
+        return false;
+      }
+      draft.puzzles.push(puzzle);
+      changed();
+      render();
+      announce('puzzleAdded');
+      return true;
+    } catch {
+      announce('invalid');
+      return false;
+    }
+  }
+
+  async function run(kind: 'study-io' | 'replace', action: (task: StudioTabTask) => Promise<void>) {
+    if (work) return;
+    const task = workspace.beginTask(kind);
+    work = task;
+    const clear = () => {
+      if (work === task) {
+        work = undefined;
+        render();
+      }
+    };
+    task.signal.addEventListener('abort', clear, { once: true });
+    render();
+    try {
+      await action(task);
+    } catch {
+      if (task.current()) announce('invalid');
+    } finally {
+      task.finish();
+      task.signal.removeEventListener('abort', clear);
+      clear();
+    }
+  }
+
+  function attachReview(
+    board: StudioBoard,
+    settings: AnalysisSettings,
+    save: () => Promise<string>,
+  ) {
+    if (board !== workspace.active || work) return;
+    setVisible(true, false);
+    void run('study-io', async (task) => {
+      const archive = await save();
+      if (!task.current()) return;
+      draftFor(board).review = { settings, archive };
+      changed();
+      announce('attached');
+    });
+  }
+
+  async function emit(task: StudioTabTask, publish: boolean) {
+    const { board } = task.target;
+    const draft = draftFor(board);
+    const positions = [];
+    for (const entry of draft.positions) {
+      const state = board.controller.inspectNode(entry.nodeId);
+      const target = state && recordLocatorFor(state.record, state.gameIndex, state.path);
+      if (!target) return announce('missing');
+      positions.push({
+        target,
+        ...(entry.caption === undefined ? {} : { caption: entry.caption }),
+      });
+    }
+    const options: StudyProjectOptions = {
+      title: draft.title,
+      positions,
+      puzzles: draft.puzzles.map(({ text }) => text),
+      review: draft.review,
+    };
+    if (!publish) {
+      const project = await createStudyProject(board.controller, options);
+      if (!task.current()) return;
+      download(`${fileStem(draft)}.banora-study.json`, serializeStudyProject(project));
+      announce('saved');
+      return;
+    }
+    const materials = await exportStudyProject(board.controller, options);
+    if (!task.current()) return;
+    publication = { board, record: board.controller.getState().record, draft, materials };
+    render();
+    announce('published');
+  }
+
+  opener.addEventListener('click', () => setVisible(true), event);
+  find('close').addEventListener(
+    'click',
+    () => {
+      work?.cancel();
+      setVisible(false);
+    },
+    event,
+  );
+  name.addEventListener(
+    'input',
+    () => {
+      draftFor(workspace.active).title = name.value;
+      changed();
+    },
+    event,
+  );
+  find('pin').addEventListener(
+    'click',
+    () => {
+      const board = workspace.active;
+      addPosition(board, board.controller.getState().node.id);
+    },
+    event,
+  );
+  find('save').addEventListener(
+    'click',
+    () => void run('study-io', (task) => emit(task, false)),
+    event,
+  );
+  find('publish').addEventListener(
+    'click',
+    () => void run('study-io', (task) => emit(task, true)),
+    event,
+  );
+  find('review').addEventListener(
+    'click',
+    () => {
+      const board = workspace.active;
+      const attachment = draftFor(board).review;
+      if (attachment) openReview(board, attachment);
+    },
+    event,
+  );
+  find('detach').addEventListener(
+    'click',
+    () => {
+      delete draftFor(workspace.active).review;
+      changed();
+      render();
+    },
+    event,
+  );
+  const projectFile = find<HTMLInputElement>('file');
+  const puzzleFile = find<HTMLInputElement>('puzzle-file');
+  find('read').addEventListener('click', () => projectFile.click(), event);
+  find('puzzle').addEventListener('click', () => puzzleFile.click(), event);
+  projectFile.addEventListener(
+    'change',
+    () => {
+      const file = projectFile.files?.[0];
+      projectFile.value = '';
+      if (!file) return;
+      void run('replace', async (task) => {
+        const text = await decode(file, STUDY_PROJECT_LIMITS.bytes);
+        if (!task.current()) return;
+        const project = await openStudyProject(text);
+        if (!task.current()) return;
+        const { board } = task.target;
+        await replace(
+          project.checkpoint,
+          file.name.replace(/(?:\.banora-study)?\.json$/i, '') + '.sgf',
+          task,
+          () => {
+            const { record, recordGeneration } = board.controller.getState();
+            drafts.set(board, {
+              generation: recordGeneration,
+              title: project.title,
+              positions: project.positions.map(({ target, caption }) => {
+                const node = recordNodeAt(record, target)!;
+                return {
+                  nodeId: node.id,
+                  move: board.controller.inspectNode(node.id)?.position.moveNumber ?? 0,
+                  caption,
+                };
+              }),
+              puzzles: project.puzzles.map(attachablePuzzle),
+              review: project.review,
+            });
+            changed();
+            render();
+            announce('opened');
+          },
+          label('opened'),
+        );
+      });
+    },
+    event,
+  );
+  puzzleFile.addEventListener(
+    'change',
+    () => {
+      const file = puzzleFile.files?.[0];
+      puzzleFile.value = '';
+      if (!file) return;
+      void run('study-io', async (task) => {
+        const text = await decode(file, STUDY_PROJECT_LIMITS.puzzleBytes);
+        if (task.current()) addPuzzle(task.target.board, text);
+      });
+    },
+    event,
+  );
+  const unsubscribeBoard = workspace.controller.subscribe((state) => {
+    const board = workspace.active;
+    if (board === shownBoard && state.record === shownRecord) return;
+    if (board !== shownBoard) announce();
+    shownBoard = board;
+    shownRecord = state.record;
+    if (publication && publication.record !== shownRecord) changed();
+    render();
+  });
+  const localize = () => {
+    setUiText(opener, 'Study project');
+    for (const element of panel.querySelectorAll<HTMLElement>('[data-study]')) {
+      const key = element.dataset.study as Label;
+      element.textContent = key === 'title' ? translateUi('Study project') : label(key);
+    }
+    announce(notice);
+    render();
+  };
+  const unsubscribeLocale = subscribeUiLanguage(localize);
+  localize();
+  return {
+    addPosition,
+    attachReview,
+    addPuzzle: (text: string) => !work && addPuzzle(workspace.active, text),
+    dispose() {
+      work?.cancel();
+      abort.abort();
+      unsubscribeLocale();
+      unsubscribeBoard();
+      for (const [url, timer] of urls) {
+        clearTimeout(timer);
+        URL.revokeObjectURL(url);
+      }
+      urls.clear();
+    },
+  };
+}

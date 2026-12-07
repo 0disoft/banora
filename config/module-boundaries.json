@@ -74,7 +74,8 @@
     "diagram",
     "diagram-book",
     "diagram-state",
-    "diagram-shared"
+    "diagram-shared",
+    "study-project"
   ],
   "browser": [
     "analysis-overlay",

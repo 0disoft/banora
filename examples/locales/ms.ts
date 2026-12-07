@@ -82,6 +82,7 @@ export const msUi = {
   Search: 'Cari',
   'Search record': 'Cari rekod',
   'Review game': 'Semak permainan',
+  'Study project': 'Projek pembelajaran',
   'Search text': 'Teks carian',
   'Search field': 'Medan carian',
   'Record text': 'Teks rekod',

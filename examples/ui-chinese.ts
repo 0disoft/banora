@@ -83,6 +83,7 @@ export const chineseUi = {
   Search: '搜索',
   'Search record': '搜索棋谱',
   'Review game': '复盘棋局',
+  'Study project': '学习项目',
   'Search text': '搜索内容',
   'Search field': '搜索范围',
   'Record text': '棋谱文本',

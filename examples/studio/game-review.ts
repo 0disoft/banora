@@ -1,12 +1,12 @@
 import { AnalysisReview, ANALYSIS_REVIEW_LIMITS } from '@0disoft/banora/analysis';
-import type { AnalysisReviewPosition } from '@0disoft/banora/analysis';
+import type { AnalysisReviewPosition, AnalysisSettings } from '@0disoft/banora/analysis';
 import { mountAnalysis } from '@0disoft/banora/analysis-view';
 import type { AnalysisView } from '@0disoft/banora/analysis-view';
 import type { RecordController } from '@0disoft/banora/controller';
 import { getRuleProfile } from '@0disoft/banora/rules';
 import { getUiLocale, setUiText, subscribeUiLanguage } from '../ui-language.js';
 import type { StudioKataGoConnection } from './katago-connection.js';
-import type { StudioTabTask, StudioWorkspace } from './workspace.js';
+import type { StudioBoard, StudioTabTask, StudioWorkspace } from './workspace.js';
 import './game-review.css';
 
 const text = {
@@ -20,6 +20,8 @@ const text = {
   reset: ['Review current branch', '현재 분기로 새 복기'],
   save: ['Download review', '복기 파일 다운로드'],
   open: ['Open review file', '복기 파일 열기'],
+  pin: ['Add position to study', '국면을 학습 프로젝트에 추가'],
+  attach: ['Attach review to study', '복기를 학습 프로젝트에 첨부'],
   close: ['Close', '닫기'],
   disconnect: ['Disconnect KataGo', 'KataGo 연결 끊기'],
   position: ['Review position', '복기 국면'],
@@ -135,7 +137,11 @@ export function mountGameReview(
   panel: HTMLElement,
   workspace: StudioWorkspace,
   local: StudioKataGoConnection,
-): () => void {
+  study: {
+    addPosition(board: StudioBoard, nodeId: string): void;
+    attachReview(board: StudioBoard, settings: AnalysisSettings, save: () => Promise<string>): void;
+  },
+) {
   panel.innerHTML = `<div class="review-heading"><h2 id="review-title" tabindex="-1" data-review="title"></h2>
     <button type="button" class="button" id="review-close" data-review="close"></button></div>
     <p data-review="help"></p>
@@ -145,6 +151,7 @@ export function mountGameReview(
       <button type="button" class="button" id="review-reset" data-review="reset"></button>
       <button type="button" class="button" id="review-disconnect" data-review="disconnect"></button>
       <button type="button" class="button" id="review-save" data-review="save"></button>
+      <button type="button" class="button" id="review-attach" data-review="attach"></button>
       <button type="button" class="button" id="review-open-file" data-review="open"></button>
       <input type="file" id="review-file" accept="application/json,.json" hidden>
     </div>
@@ -157,6 +164,7 @@ export function mountGameReview(
         <figure><figcaption data-review="lead"></figcaption><svg viewBox="0 0 356 84" id="review-lead" aria-hidden="true"></svg></figure>
       </div>
       <label><span data-review="position"></span> <select id="review-position"></select></label>
+      <button type="button" class="button" id="review-pin" data-review="pin"></button>
       <p id="review-metrics"></p>
       <h3 id="review-changes-title" data-review="changes" hidden></h3>
       <ol id="review-changes"></ol>
@@ -175,6 +183,7 @@ export function mountGameReview(
   let work: StudioTabTask | undefined;
   let fileWork: StudioTabTask | undefined;
   let review: AnalysisReview | undefined;
+  let settings: AnalysisSettings | undefined;
   let view: AnalysisView | undefined;
   let selected = -1;
   let frame = 0;
@@ -197,6 +206,9 @@ export function mountGameReview(
     find<HTMLButtonElement>('review-reset').disabled = Boolean(work || fileWork);
     find<HTMLButtonElement>('review-save').disabled =
       !ready || !review?.engine || Boolean(fileWork);
+    find<HTMLButtonElement>('review-attach').disabled =
+      !ready || !review?.engine || !!work || !!fileWork;
+    find<HTMLButtonElement>('review-pin').disabled = !rows[selected];
     find<HTMLButtonElement>('review-open-file').disabled = Boolean(work || fileWork);
     find<HTMLButtonElement>('review-disconnect').disabled = local.state === 'idle';
     progress.hidden = !rows.length;
@@ -266,6 +278,7 @@ export function mountGameReview(
     review?.cancel();
     clearResult();
     review = undefined;
+    settings = undefined;
     announce();
     render();
   }
@@ -288,7 +301,8 @@ export function mountGameReview(
   function create() {
     const { controller } = ensureOwner().target.board;
     try {
-      review = new AnalysisReview(controller, settingsFor(controller));
+      settings = settingsFor(controller);
+      review = new AnalysisReview(controller, settings);
       return review;
     } catch {
       announce('oversized');
@@ -296,7 +310,7 @@ export function mountGameReview(
     }
   }
   function select(index: number) {
-    if (!owner?.current() || !review) return;
+    if (!owner?.current() || !review || !settings) return;
     const row = review.rows[index];
     clearResult();
     if (row) {
@@ -308,7 +322,7 @@ export function mountGameReview(
         view = mountAnalysis(detail, {
           controller,
           provider: review.providerFor(index),
-          settings: settingsFor(controller),
+          settings,
           request: review.limits,
           locale: getUiLocale(),
         });
@@ -317,13 +331,27 @@ export function mountGameReview(
     }
     render();
   }
-  opener.addEventListener(
+  function showPanel() {
+    ensureOwner();
+    panel.hidden = false;
+    opener.setAttribute('aria-expanded', 'true');
+    find('review-title').focus();
+  }
+  opener.addEventListener('click', showPanel, listener);
+  find('review-pin').addEventListener(
     'click',
     () => {
-      ensureOwner();
-      panel.hidden = false;
-      opener.setAttribute('aria-expanded', 'true');
-      find('review-title').focus();
+      const row = review?.rows[selected];
+      if (owner?.current() && row) study.addPosition(owner.target.board, row.nodeId);
+    },
+    listener,
+  );
+  find('review-attach').addEventListener(
+    'click',
+    () => {
+      const source = review;
+      if (owner?.current() && source && settings)
+        study.attachReview(owner.target.board, settings, () => source.save());
     },
     listener,
   );
@@ -440,6 +468,14 @@ export function mountGameReview(
       clear();
     }
   }
+  async function load(task: StudioTabTask, contents: string, policy: AnalysisSettings) {
+    const loaded = await AnalysisReview.open(task.target.board.controller, policy, contents);
+    if (!task.current()) return;
+    clearResult();
+    review = loaded;
+    settings = policy;
+    announce('loaded');
+  }
   find('review-save').addEventListener(
     'click',
     () => {
@@ -473,11 +509,7 @@ export function mountGameReview(
         const contents = await file.text();
         if (!task.current()) return;
         const { controller } = task.target.board;
-        const loaded = await AnalysisReview.open(controller, settingsFor(controller), contents);
-        if (!task.current()) return;
-        clearResult();
-        review = loaded;
-        announce('loaded');
+        await load(task, contents, settingsFor(controller));
       }, 'invalid');
     },
     listener,
@@ -515,11 +547,18 @@ export function mountGameReview(
   const unsubscribeLocale = subscribeUiLanguage(localize);
   const unsubscribeLocal = local.subscribe(schedule);
   localize();
-  return () => {
-    owner?.cancel();
-    cancelAnimationFrame(frame);
-    unsubscribeLocale();
-    unsubscribeLocal();
-    abort.abort();
+  return {
+    openAttached(board: StudioBoard, attachment: { settings: AnalysisSettings; archive: string }) {
+      if (board !== workspace.active || work || fileWork) return;
+      showPanel();
+      void withFile((task) => load(task, attachment.archive, attachment.settings), 'invalid');
+    },
+    dispose() {
+      owner?.cancel();
+      cancelAnimationFrame(frame);
+      unsubscribeLocale();
+      unsubscribeLocal();
+      abort.abort();
+    },
   };
 }
