@@ -62,12 +62,28 @@ that batch while the connection remains available for another run.
 **Disconnect engine**, closing the browser page, or Ctrl+C stops the engine.
 Working files stay under `.tmp/studio-katago`.
 
+Save a named launcher profile with the executable, model and configuration:
+
+```sh
+bun run studio:katago "/path/to/katago" "/path/to/model.txt.gz" --save-profile classroom
+bun run studio:katago --profile classroom
+bun run studio:katago --profile classroom --check
+```
+
+Profiles are launcher-side JSON files under `~/.banora/katago-profiles`. Use
+`--profiles <directory>` for a different local directory. Browser diagnostics
+show the active name and the result. `--check` opens a temporary loopback
+connection, verifies the three files, runs a four-visit 9×9 analysis, reports
+the outcome and exits. Without `--check`, **Test local KataGo** is available
+in both Batch analysis and Review game and tests the current Studio position.
+
 For a whole branch, open **Review game** in the Studio menu. The launcher
 checks and hashes the executable, model and config files when it starts.
 **Test local KataGo** sends a four-visit query for the current position and
 reports unreadable files, engine errors, unsupported positions or timeouts.
-If engine input files change, restart the launcher. **Restore local review**
-opens the latest locally saved review with its record and completed positions.
+If engine input files change, restart the launcher. Select a saved entry in
+**Saved local reviews**, then use **Restore local review** to load its record
+and completed positions. The default selection opens the latest recovery copy.
 Resume explicitly with the same executable, model and config. You can also
 download a portable review and open it with its SGF.
 See the [game review guide](../../docs/sdk/analysis.md#game-review).

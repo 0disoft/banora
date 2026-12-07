@@ -147,6 +147,31 @@ async (rootPage, _studioControl, launcherUrl) => {
       verify(Date.now() < deadline, 'The second window did not release the engine');
       await new Promise((done) => setTimeout(done, 50));
     }
+    if (await loc('review-saved-jobs').count()) {
+      await loc('review-close').click();
+      await open();
+      await loc('review-saved-jobs')
+        .locator('option')
+        .filter({ hasText: 'newest.sgf' })
+        .waitFor({ state: 'attached' });
+      verify(
+        (await loc('review-saved-jobs').locator('option').allTextContents()).some((caption) =>
+          caption.includes('stopped.sgf'),
+        ),
+        'Another job replaced the stopped review',
+      );
+      await loc('review-restore').click();
+      await wait('review-status', 'Local review restored');
+      await wait('game-name', 'Newest review');
+      await wait('review-count', '7 / 7');
+      verify(
+        (await loc('game-name').textContent()).includes('Newest review') &&
+          (await loc('review-count').textContent()) === '7 / 7',
+        'Latest review was not restored',
+      );
+      verify(!errors.length, errors.join(', '));
+      return 'banora-review-recovery-complete';
+    }
     await loc('review-run').click();
     await wait('review-storage-status', 'Another window updated the saved review');
     await wait('review-status', 'The engine stopped');

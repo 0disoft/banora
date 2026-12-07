@@ -1,0 +1,211 @@
+// oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
+async (root, _studio, url) => {
+  const context = await root.context().browser().newContext({ locale: 'en-US' });
+  const origin = new URL(url).origin;
+  const assert = (value, message) => {
+    if (!value) throw Error(message);
+  };
+  await context.addInitScript(() => {
+    const add = IDBObjectStore.prototype.add;
+    window.reviewWrites = [];
+    IDBObjectStore.prototype.add = function (record) {
+      if (record?.id?.[0] === 'local-review-base' || record?.id?.[0] === 'local-review-result')
+        window.reviewWrites.push(record.id);
+      return add.call(this, record);
+    };
+  });
+  const first = await context.newPage();
+  const second = await context.newPage();
+  const sent = new Map([
+    [first, []],
+    [second, []],
+  ]);
+  const selector = (page, id) => page.locator('#' + id);
+  const wait = (page, id, value) => selector(page, id).filter({ hasText: value }).waitFor();
+  const click = (page, id) => selector(page, id).click();
+  const jobs = (page) => selector(page, 'review-saved-jobs');
+  const titles = (page) => jobs(page).locator('option').allTextContents();
+  const open = async (page) => {
+    await click(page, 'app-menu');
+    await page.locator('[data-board-menu-section="review"]').click();
+    await selector(page, 'review-panel').waitFor();
+  };
+  const upload = async (page, name, komi) => {
+    await selector(page, 'file').setInputFiles({
+      name: name + '.sgf',
+      mimeType: 'application/x-go-sgf',
+      buffer: Buffer.from(
+        '(;SZ[9]KM[' + komi + ']GN[' + name + '];B[aa];W[bb];B[cc];W[dd];B[ee];W[ff])',
+      ),
+    });
+    await wait(page, 'status', 'Opened ' + name + '.sgf.');
+  };
+  const choose = async (page, filename) => {
+    const item = jobs(page).locator('option').filter({ hasText: filename });
+    await item.waitFor({ state: 'attached' });
+    await jobs(page).selectOption(await item.getAttribute('value'));
+  };
+  const release = async (page) => {
+    await click(page, 'review-disconnect');
+    const deadline = Date.now() + 10_000;
+    for (;;) {
+      const reply = await page.request.get(origin + '/__banora/katago', {
+        headers: { Origin: origin },
+      });
+      if (reply.status() === 426) return;
+      assert(Date.now() < deadline, 'KataGo connection did not release');
+      await new Promise((done) => setTimeout(done, 50));
+    }
+  };
+  try {
+    for (const page of sent.keys()) {
+      page.on('websocket', (socket) =>
+        socket.on('framesent', ({ payload }) => {
+          const query = JSON.parse(String(payload));
+          if (query.id.startsWith('review-')) sent.get(page).push(query.moves.length);
+        }),
+      );
+      await page.goto(url);
+      await selector(page, 'language').selectOption('en');
+    }
+    await upload(first, 'Partial', 7.5);
+    await open(first);
+    await click(first, 'review-run');
+    await wait(first, 'review-count', '4 / 7');
+    await wait(first, 'review-storage-status', 'Review progress saved');
+    await wait(first, 'review-engine-profile', 'Profile Integration');
+    await release(first);
+    const writes = await first.evaluate(() => window.reviewWrites);
+    assert(
+      writes.filter(([kind]) => kind === 'local-review-base').length === 1,
+      'Source or base was rewritten',
+    );
+    assert(
+      writes
+        .filter(([kind]) => kind === 'local-review-result')
+        .map((key) => key[2])
+        .sort()
+        .join() === '0,1,2,3',
+      'The paused review rewrote or lost completed rows',
+    );
+
+    // Rebuild the v0.11 single-slot IndexedDB representation before opening it in a second window.
+    await first.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const open = indexedDB.open('banora.studio.drafts', 1);
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      const request = (query) =>
+        new Promise((resolve, reject) => {
+          query.onsuccess = () => resolve(query.result);
+          query.onerror = () => reject(query.error);
+        });
+      try {
+        const read = db.transaction('drafts', 'readonly').objectStore('drafts');
+        const records = await request(read.getAll());
+        const [{ id, revision }] = records.find(
+          (record) => record.id?.[0] === 'local-review-catalog',
+        ).jobs;
+        const base = records.find((record) => record.id?.[0] === 'local-review-base');
+        const rows = records.filter((record) => record.id?.[0] === 'local-review-result');
+        const progress = JSON.parse(await base.progress.text());
+        for (const row of rows) progress.rows[row.index] = JSON.parse(await row.text.text());
+        const write = db.transaction('drafts', 'readwrite');
+        const done = new Promise((resolve, reject) => {
+          write.oncomplete = resolve;
+          write.onabort = () => reject(write.error);
+        });
+        const store = write.objectStore('drafts');
+        for (const row of rows) store.delete(row.id);
+        store.delete(base.id);
+        store.delete(['local-review-catalog']);
+        store.put({ id: ['local-review-source'], source: base.source });
+        store.put({
+          id: ['local-review-job'],
+          schemaVersion: 'banora.studio-review-job/v1',
+          revision,
+          jobId: id,
+          progress: new Blob([JSON.stringify(progress)]),
+        });
+        await done;
+      } finally {
+        db.close();
+      }
+    });
+    await open(second);
+    await choose(second, 'Partial.sgf');
+    await click(second, 'review-restore');
+    await wait(second, 'review-status', 'Local review restored');
+    await wait(second, 'review-count', '4 / 7');
+    assert(!sent.get(second).length, 'Restoring a legacy review started the engine');
+    await click(second, 'review-run');
+    await wait(second, 'review-status', 'Review complete');
+    await wait(second, 'review-storage-status', 'Review progress saved');
+    assert(
+      sent.get(second).sort().join() === '4,5,6',
+      'Legacy restore reanalyzed completed positions',
+    );
+    await release(second);
+
+    await click(first, 'review-run');
+    await wait(first, 'review-status', 'Review complete');
+    await wait(first, 'review-storage-status', 'Another window updated');
+    await release(first);
+    await click(second, 'review-close');
+    await click(second, 'new');
+    await upload(second, 'Independent', 7.5);
+    await open(second);
+    await click(second, 'review-run');
+    await wait(second, 'review-status', 'Review complete');
+    await wait(second, 'review-storage-status', 'Review progress saved');
+    await release(second);
+    await first.reload();
+    await open(first);
+    await choose(first, 'Partial.sgf');
+    await click(first, 'review-restore');
+    await wait(first, 'review-status', 'Local review restored');
+    await wait(first, 'review-count', '7 / 7');
+    await wait(first, 'game-name', 'Partial');
+    await choose(first, 'Independent.sgf');
+    await click(first, 'review-restore');
+    await wait(first, 'game-name', 'Independent');
+    await wait(first, 'review-status', 'Local review restored');
+    await wait(first, 'review-count', '7 / 7');
+    await choose(first, 'Partial.sgf');
+    first.once('dialog', (dialog) => dialog.accept());
+    await click(first, 'review-remove');
+    await wait(first, 'review-status', 'recovery copy deleted');
+    assert(
+      (await titles(first)).every((label) => !label.includes('Partial.sgf')),
+      'A deleted review was listed again',
+    );
+    assert(
+      (await titles(first)).some((label) => label.includes('Independent.sgf')),
+      'Deleting one job removed a different job',
+    );
+    for (let index = 2; index <= 5; index++) {
+      await click(first, 'review-close');
+      await click(first, 'new');
+      await upload(first, 'Capacity-' + index, 7.5);
+      await open(first);
+      await click(first, 'review-run');
+      await wait(first, 'review-status', 'Review complete');
+      await wait(
+        first,
+        'review-storage-status',
+        index <= 4 ? 'Review progress saved' : 'Local review storage is full',
+      );
+    }
+    const kept = await titles(first);
+    assert(
+      kept.length === 5 &&
+        kept.some((label) => label.includes('Independent.sgf')) &&
+        kept.every((label) => !label.includes('Capacity-5')),
+      'Capacity evicted an existing review',
+    );
+    return 'banora-review-library-complete';
+  } finally {
+    await context.close();
+  }
+};

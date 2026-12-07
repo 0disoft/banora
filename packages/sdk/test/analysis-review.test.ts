@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { RecordController } from '../src/controller.js';
-import { AnalysisReview, AnalysisSession } from '../src/analysis.js';
+import { AnalysisError, AnalysisReview, AnalysisSession } from '../src/analysis.js';
 import type { AnalysisProvider, AnalysisRequest, AnalysisSettings } from '../src/analysis.js';
 
 const settings: AnalysisSettings = { profile: 'japanese-territory' };
@@ -174,6 +174,64 @@ test('local progress can recover a job before its first result and remains separ
   expect((await AnalysisReview.open(controller, settings, portable)).readyCount).toBe(3);
   const changed = new RecordController({ sgf: '(;SZ[9]KM[7.5];B[aa];W[bb])' });
   await expect(AnalysisReview.openProgress(changed, settings, progress)).rejects.toThrow();
+});
+
+test('progress deltas reconstruct the v1 snapshot exactly and only emit newly terminal rows', async () => {
+  const controller = new RecordController({ sgf: '(;SZ[9];B[aa];W[bb];B[cc])' });
+  try {
+    const review = new AnalysisReview(controller, settings);
+    const provider: AnalysisProvider = {
+      id: 'delta-fixture',
+      async analyze(request) {
+        const count = request.context.moves.length;
+        if (count === 1) throw new AnalysisError('unsupported', 'Fixture unavailable');
+        if (count > 1) return new Promise(() => {});
+        return answer(request);
+      },
+    };
+    const running = review.run(provider, engine);
+    await until(() => review.rows[0]?.status === 'ready' && review.rows[1]?.status === 'gap');
+    review.cancel();
+    await running;
+    const baseline = await review.progressUpdate();
+    expect(baseline.rows.map(({ index }) => index)).toEqual([0, 1]);
+    const snapshot = JSON.parse(baseline.base!);
+    const committed = new Set<number>();
+    const apply = ({ index, text, bytesAdded }: (typeof baseline.rows)[number]) => {
+      expect(
+        Buffer.byteLength(text) - Buffer.byteLength(JSON.stringify(snapshot.rows[index])),
+      ).toBe(bytesAdded);
+      snapshot.rows[index] = JSON.parse(text);
+      committed.add(index);
+    };
+    baseline.rows.forEach(apply);
+    expect(JSON.stringify(snapshot)).toBe(await review.saveProgress());
+    const resumed = await AnalysisReview.openProgress(
+      controller,
+      settings,
+      JSON.stringify(snapshot),
+    );
+    const requests: number[] = [];
+    await resumed.run(
+      {
+        id: provider.id,
+        async analyze(request) {
+          requests.push(request.context.moves.length);
+          return answer(request);
+        },
+      },
+      engine,
+    );
+    expect(requests).toEqual([2, 3]);
+    const delta = await resumed.progressUpdate(committed);
+    expect(delta.base).toBeUndefined();
+    expect(delta.rows.map(({ index }) => index)).toEqual([2, 3]);
+    delta.rows.forEach(apply);
+    expect(JSON.stringify(snapshot)).toBe(await resumed.saveProgress());
+    expect((await resumed.progressUpdate(committed)).rows).toEqual([]);
+  } finally {
+    controller.dispose();
+  }
 });
 
 test('mistakes use the recorded move and the preceding player perspective across custom numbering', async () => {

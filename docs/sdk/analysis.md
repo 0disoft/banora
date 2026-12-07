@@ -226,6 +226,13 @@ Call `run` with the matching provider and engine identity to request unfinished
 rows. The caller owns storage and the source checkpoint. Portable review files
 continue to use `save()` and `open()`.
 
+Hosts persisting a review incrementally can call `review.progressUpdate()` for
+the progress v1 base JSON and terminal rows. Commit those rows by their index
+and pass the committed set to later calls. Each later update supplies only new
+ready or skipped rows. Replacing the corresponding rows in the base JSON
+reconstructs the standard v1 input for `openProgress()`. The host owns the
+transaction and aggregate byte budget.
+
 `review.moves` returns a move's color, display number, preceding row index
 (null for a move on the root node) and score loss from the moving player's
 perspective. The actual recorded move
@@ -234,7 +241,11 @@ missing candidate gives `scoreLoss: null`. An available recommendation uses
 the best-scoring candidate's PV. Studio uses it to seed a puzzle draft that
 still requires author grading.
 
-With autosave enabled, Studio checkpoints one proven review in the browser per
-origin. A deliberately started new review replaces the saved slot after its
-first write. Restore loads the latest committed progress. A browser or OS exit
-may discard writes that were still in progress.
+With autosave enabled, Studio keeps up to four proven reviews per browser
+origin and runs one review at a time. A review keeps its original checkpoint,
+branch and engine settings. Progress appends each newly terminal row in an
+atomic transaction guarded by the job's revision. Restore defaults to the
+latest entry and can open any listed entry paused. The previous single slot
+appears in the list and converts when its next progress write succeeds.
+Choose and delete an existing recovery copy to free space. A browser or OS
+exit may discard writes that were still in progress.

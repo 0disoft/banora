@@ -1,5 +1,40 @@
 # Validation
 
+## 0.12.0 Local KataGo Profiles and Review Library
+
+The Windows KataGo 1.18.1 Eigen launch passed both profile creation and
+profile-only preflight with a four-visit query. A separate 7.5-komi probe
+returned turn 1 with White to play. The launcher distinguishes missing
+executable, model and configuration files. Updating the test copy of the
+model's file revision invalidated the identity on the already open connection.
+Chrome 158 against the same engine displayed the profile and successfully
+probed the selected 7.5-komi position. After moving to an SGF with two passes,
+Batch analysis and Review game both reported unsupported history without
+sending the invalid position to the engine.
+
+Chrome 158 and Firefox 156 exercised recovery of the previous IndexedDB
+single slot, exact source restoration even when two records produce the same
+analysis contexts, a stale writer to the same job, and independent jobs.
+They counted a single source/base write and one entry per completed row for
+a paused job. Deleting a recovery copy frees a slot, and a fifth job leaves
+the existing four entries available.
+
+For a 512-position synthetic review with 16 saves at 32-position intervals,
+full progress snapshots totaled 1,541,696 UTF-8 bytes. The same base and
+appended terminal rows totaled 184,292 bytes, an 88.0% reduction. Each
+reassembled snapshot matched the corresponding full v1 snapshot byte for
+byte. These counts measure the encoded progress payload before IndexedDB
+metadata and storage overhead. Engine speed is outside this comparison.
+
+An isolated Node 24.21.0 consumer installed all five v0.11.0 tarballs and
+upgraded to all five v0.12.0 tarballs with strict peers. The original
+v0.11.0 Studio and framework examples still build. The v0.11.0 portable review
+and progress file reopen byte-for-byte, resume only missing positions and
+produce the same completed archive. The installed CLIs produce identical
+course HTML and exact extracted sources from the original course bundle.
+Older SGF, checkpoint, puzzle, automation, study and review fixtures also
+passed their installed-consumer contracts.
+
 ## 0.11.0 Course Recovery and Repeat Publication
 
 Studio uses an atomic browser-local recovery slot for the course editor. It

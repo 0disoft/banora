@@ -8,16 +8,19 @@ import type { Point } from '@0disoft/banora/core';
 import { getRuleProfile } from '@0disoft/banora/rules';
 import { getUiLocale, setUiText, subscribeUiLanguage } from '../ui-language.js';
 import type { StudioKataGoConnection } from './katago-connection.js';
+import { formatKataGoProfile, kataGoDiagnostics } from './katago-diagnostics.js';
 import type { StudioBoard, StudioTabTask, StudioWorkspace } from './workspace.js';
 import { ReviewJournal } from './review-journal.js';
 import type { ReviewLease } from './review-journal.js';
+import { DraftError } from './draft-store.js';
+import type { ReviewJobEntry } from './draft-store.js';
 import './game-review.css';
 
 const text = {
   title: ['Review game', '대국 복기'],
   help: [
-    'Review follows the selected variation, then its first-child continuation. With autosave on, the browser keeps the latest local review.',
-    '선택한 분기까지 따라간 뒤 첫 번째 가지를 이어서 복기합니다. 자동 저장이 켜져 있으면 브라우저에 최근 로컬 복기 하나를 보관합니다.',
+    'Review follows the selected variation, then its first-child continuation. With autosave on, this browser keeps up to four local reviews.',
+    '선택한 분기까지 따라간 뒤 첫 번째 가지를 이어서 복기합니다. 자동 저장이 켜져 있으면 이 브라우저에 복기를 최대 네 건 보관합니다.',
   ],
   run: ['Analyze / retry unfinished', '분석 / 미완료 다시 시도'],
   cancel: ['Cancel analysis', '분석 취소'],
@@ -28,6 +31,16 @@ const text = {
   attach: ['Attach review to study', '복기를 학습 프로젝트에 첨부'],
   close: ['Close', '닫기'],
   restore: ['Restore local review', '로컬 복기 복원'],
+  savedReviews: ['Saved local reviews', '저장된 로컬 복기'],
+  recent: ['Most recent review', '가장 최근 복기'],
+  remove: ['Delete recovery copy', '복구본 삭제'],
+  confirmRemove: ['Delete this local review recovery copy?', '이 로컬 복기 복구본을 삭제할까요?'],
+  removed: ['Local review recovery copy deleted.', '로컬 복기 복구본을 삭제했습니다.'],
+  game: ['Game', '대국'],
+  full: [
+    'Local review storage is full or this review exceeds its size limit. Download the current review or delete an older recovery copy.',
+    '로컬 복기 보관함이 가득 찼거나 복기가 용량 한도를 초과했습니다. 현재 복기를 다운로드하거나 이전 복구본을 삭제하세요.',
+  ],
   restored: [
     'Local review restored. Resume unfinished positions when ready.',
     '로컬 복기를 복원했습니다. 미완료 국면을 이어서 분석할 수 있습니다.',
@@ -47,33 +60,8 @@ const text = {
     'The engine stopped. Completed results are available.',
     '엔진이 중단되었습니다. 완료한 국면은 계속 볼 수 있습니다.',
   ],
-  probe: ['Test local KataGo', '로컬 KataGo 연결 검사'],
-  probeReady: ['Local KataGo analyzed this position.', '로컬 KataGo가 이 국면을 분석했습니다.'],
-  unsupported: [
-    'KataGo cannot analyze this rule policy or position history.',
-    'KataGo가 이 규칙 또는 국면 이력을 분석할 수 없습니다.',
-  ],
-  executable: [
-    'The KataGo executable is missing or unreadable.',
-    'KataGo 실행 파일이 없거나 읽을 수 없습니다.',
-  ],
-  model: [
-    'The KataGo model is missing or unreadable.',
-    'KataGo 모델 파일이 없거나 읽을 수 없습니다.',
-  ],
-  config: [
-    'The KataGo configuration is missing or unreadable.',
-    'KataGo 설정 파일이 없거나 읽을 수 없습니다.',
-  ],
-  changed: [
-    'Engine files changed. Restart the launcher.',
-    '엔진 파일이 변경됐습니다. 실행기를 다시 시작하세요.',
-  ],
-  engine: [
-    'KataGo failed to start or return a valid result.',
-    'KataGo가 시작되지 않았거나 올바른 결과를 보내지 않았습니다.',
-  ],
-  timeout: ['The KataGo test timed out.', 'KataGo 연결 검사 시간이 초과됐습니다.'],
+  ...kataGoDiagnostics,
+  probeReady: kataGoDiagnostics.ready,
   disconnect: ['Disconnect KataGo', 'KataGo 연결 끊기'],
   position: ['Review position', '복기 국면'],
   win: ['Black win probability', '흑 승률'],
@@ -98,10 +86,7 @@ const text = {
     'Analysis cancelled. Completed positions are available.',
     '분석이 취소되었습니다. 완료한 국면은 계속 볼 수 있습니다.',
   ],
-  unavailable: [
-    'Local KataGo is unavailable. Check the launcher and try again.',
-    '로컬 KataGo에 연결할 수 없습니다. 실행기를 확인한 뒤 다시 시도하세요.',
-  ],
+  unavailable: kataGoDiagnostics.launcher,
   mismatch: [
     'The engine, model, or configuration differs from the saved review.',
     '저장한 복기와 엔진·모델·설정이 다릅니다.',
@@ -221,13 +206,17 @@ export function mountGameReview(
       <button type="button" class="button" id="review-save" data-review="save"></button>
       <button type="button" class="button" id="review-attach" data-review="attach"></button>
       <button type="button" class="button" id="review-open-file" data-review="open"></button>
-      <button type="button" class="button" id="review-restore" data-review="restore"></button>
       <button type="button" class="button" id="review-probe" data-review="probe"></button>
       <input type="file" id="review-file" accept="application/json,.json" hidden>
     </div>
+    <div class="review-actions">
+      <label><span data-review="savedReviews"></span> <select id="review-saved-jobs"></select></label>
+      <button type="button" class="button" id="review-restore" data-review="restore"></button>
+      <button type="button" class="button" id="review-remove" data-review="remove"></button>
+    </div>
     <div class="review-progress"><progress id="review-progress" aria-labelledby="review-title" hidden></progress>
       <span id="review-count"></span></div>
-    <p id="review-status" role="status"></p>
+    <p id="review-engine-profile" hidden></p><p id="review-status" role="status"></p>
     <p id="review-storage-status" role="status"></p>
     <div id="review-timeline" hidden>
       <div class="review-plots">
@@ -259,6 +248,7 @@ export function mountGameReview(
   const progress = find<HTMLProgressElement>('review-progress');
   const colorFilter = find<HTMLSelectElement>('review-color');
   const lossInput = find<HTMLInputElement>('review-loss');
+  const savedJobs = find<HTMLSelectElement>('review-saved-jobs');
   const charts = [find<SVGSVGElement>('review-win'), find<SVGSVGElement>('review-lead')] as const;
   let owner: StudioTabTask | undefined;
   let work: StudioTabTask | undefined;
@@ -271,9 +261,53 @@ export function mountGameReview(
   let notice: Label | undefined;
   let lease: ReviewLease | undefined;
   let storageNotice: Label | undefined;
+  let jobs: readonly ReviewJobEntry[] = [];
   const journal = new ReviewJournal((saved, message) => {
-    if (lease === saved && owner?.current() && options.autosave()) announceStorage(message);
+    if (lease === saved && owner?.current() && options.autosave()) {
+      announceStorage(message);
+      if (message === 'saved' || message === 'conflict') void refreshJobs();
+    }
   });
+
+  function renderJobs() {
+    const previous = savedJobs.value;
+    const time = new Intl.DateTimeFormat(getUiLocale(), {
+      dateStyle: 'short',
+      timeStyle: 'medium',
+    });
+    savedJobs.replaceChildren(
+      new Option(label('recent'), ''),
+      ...jobs.map(
+        (job) =>
+          new Option(
+            [
+              job.filename,
+              job.game && label('game') + ' ' + job.game,
+              job.updatedAt && time.format(job.updatedAt),
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            job.id,
+          ),
+      ),
+    );
+    if (jobs.some(({ id }) => id === previous)) savedJobs.value = previous;
+    savedJobs.disabled = Boolean(work || fileWork);
+    find<HTMLButtonElement>('review-remove').disabled =
+      !savedJobs.value || Boolean(work || fileWork);
+  }
+
+  async function refreshJobs() {
+    const task = owner;
+    try {
+      const entries = await journal.list();
+      if (owner !== task || !task?.current()) return;
+      jobs = entries;
+      renderJobs();
+    } catch {
+      if (owner === task && task?.current()) announceStorage('failed');
+    }
+  }
 
   function announceStorage(message?: Label) {
     storageNotice = message;
@@ -302,7 +336,13 @@ export function mountGameReview(
     find<HTMLButtonElement>('review-open-file').disabled = Boolean(work || fileWork);
     find<HTMLButtonElement>('review-restore').disabled = Boolean(work || fileWork);
     find<HTMLButtonElement>('review-probe').disabled = Boolean(work || fileWork);
+    savedJobs.disabled = Boolean(work || fileWork);
+    find<HTMLButtonElement>('review-remove').disabled =
+      !savedJobs.value || Boolean(work || fileWork);
     find<HTMLButtonElement>('review-disconnect').disabled = local.state === 'idle';
+    const profile = find('review-engine-profile');
+    profile.textContent = formatKataGoProfile(local.profile);
+    profile.hidden = !local.profile;
     progress.hidden = !rows.length;
     progress.max = rows.length || 1;
     progress.value = ready + failed;
@@ -442,6 +482,7 @@ export function mountGameReview(
     panel.hidden = false;
     opener.setAttribute('aria-expanded', 'true');
     find('review-title').focus();
+    void refreshJobs();
   }
   opener.addEventListener('click', showPanel, listener);
   find('review-pin').addEventListener(
@@ -494,14 +535,18 @@ export function mountGameReview(
       const task = workspace.beginTask('analysis');
       const board = task.target.board;
       let writtenCount = -1;
+      let progressLease = lease;
       const recordProgress = () => {
-        if (!lease || lease.blocked || !source.engine || !options.autosave()) return;
-        const count = source.readyCount;
+        if (!progressLease || progressLease.blocked || !source.engine || !options.autosave())
+          return;
+        const count = source.rows.filter(
+          ({ status }) => status === 'gap' || status === 'ready',
+        ).length;
         if (writtenCount === count) return;
         const initial = writtenCount === -1;
         writtenCount = count;
-        if (task.current()) announceStorage('saving');
-        journal.schedule(lease, source);
+        if (task.current() && (!progressLease.committed || !initial)) announceStorage('saving');
+        journal.schedule(progressLease, source);
         if (initial) void journal.flush();
       };
       work = task;
@@ -528,16 +573,17 @@ export function mountGameReview(
           announce('mismatch');
           return;
         }
-        if (!lease && engine && settings && options.autosave()) {
+        if (!progressLease && engine && settings && options.autosave()) {
           try {
-            const next = await journal.start({
-              id: crypto.randomUUID(),
-              filename: board.filename,
-              checkpoint: board.controller.createCheckpoint(),
-              settings,
-            });
-            if (!task.current()) return;
-            lease = next;
+            lease = progressLease = {
+              source: {
+                id: crypto.randomUUID(),
+                filename: board.filename,
+                checkpoint: board.controller.createCheckpoint(),
+                settings,
+              },
+              revision: undefined,
+            };
           } catch {
             if (!task.current()) return;
             announceStorage('failed');
@@ -561,7 +607,7 @@ export function mountGameReview(
                   : 'complete',
           );
       } catch {
-        if (task.current()) announce('unavailable');
+        if (task.current()) announce(local.failure);
       } finally {
         void journal.flush();
         task.finish();
@@ -588,6 +634,7 @@ export function mountGameReview(
   ): Promise<void> {
     const task = workspace.beginTask('review-io');
     fileWork = task;
+    announce();
     const clear = () => {
       if (fileWork === task) {
         fileWork = undefined;
@@ -620,25 +667,21 @@ export function mountGameReview(
     'click',
     () => {
       void withFile(async (task) => {
-        const job = await journal.restore();
+        const job = await journal.restore(savedJobs.value);
         if (!task.current()) return;
         if (!job) return announce('missing');
         const controller = task.target.board.controller;
-        const { revision, progress, ...source } = job;
+        const { revision, progress, committed, ...source } = job;
         const adopt = (loaded: AnalysisReview) => {
           clearResult();
           review = loaded;
           settings = job.settings;
-          lease = { source, revision };
+          lease = { source, revision, committed: committed ? new Set(committed) : undefined };
           announce('restored');
           announceStorage();
         };
-        const loaded = await AnalysisReview.openProgress(controller, job.settings, progress).catch(
-          () => undefined,
-        );
-        if (!task.current()) return;
-        if (loaded) return adopt(loaded);
-
+        // Portable review fingerprints deliberately ignore labels and comments.
+        // A local recovery copy also owns the exact source record.
         const scratch = new RecordController();
         try {
           const staged = await scratch.prepareCheckpointAsync(job.checkpoint, {
@@ -662,6 +705,35 @@ export function mountGameReview(
             if (adoption.current()) adopt(restored);
           }, 'invalid');
         });
+      }, 'invalid');
+    },
+    listener,
+  );
+  savedJobs.addEventListener('change', render, listener);
+  find('review-remove').addEventListener(
+    'click',
+    () => {
+      const entry = jobs.find(({ id }) => id === savedJobs.value);
+      if (!entry || !window.confirm(label('confirmRemove'))) return;
+      void withFile(async (task) => {
+        try {
+          await journal.remove(entry);
+          if (!task.current()) return;
+          if (lease?.source.id === entry.id) lease = undefined;
+          else if (lease && review?.engine && options.autosave()) {
+            journal.schedule(lease, review);
+            await journal.flush();
+          }
+          await refreshJobs();
+          if (task.current()) announce('removed');
+        } catch (error) {
+          if (!task.current()) return;
+          await refreshJobs();
+          if (task.current())
+            announceStorage(
+              error instanceof DraftError && error.code === 'conflict' ? 'conflict' : 'failed',
+            );
+        }
       }, 'invalid');
     },
     listener,
@@ -770,6 +842,7 @@ export function mountGameReview(
       element.textContent = label(element.dataset.review as Label);
     announce(notice);
     announceStorage(storageNotice);
+    renderJobs();
     view?.update({ locale: getUiLocale() });
     render();
   };

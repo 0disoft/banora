@@ -116,6 +116,17 @@ See [course lessons](../sdk/course.md) and the [upgrade contract](../sdk/compati
 
 See the [course contract](../sdk/course.md) and the [upgrade contract](../sdk/compatibility.md#upgrade-from-0100-to-0110).
 
+## 0.12.0 Local Development
+
+| Priority | Work                                                | Delivered behavior                                                                                                                |
+| -------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| P0       | Local KataGo profiles and diagnostics               | Reuse launcher profiles by name, run a four-visit preflight and get shared connection guidance in batch analysis and game review. |
+| P1       | Multiple local review jobs and incremental progress | Restore up to four jobs with their source checkpoints and write only newly terminal rows under each job's revision.               |
+
+See the [launcher workflow](../../examples/katago-cli/README.md#run-studio-with-local-katago),
+[review contract](../sdk/analysis.md#game-review) and
+[upgrade contract](../sdk/compatibility.md#upgrade-from-0110-to-0120).
+
 ## M1: Banora Studio and Read-Only Embedding
 
 The active post-release usability work is tracked separately in the

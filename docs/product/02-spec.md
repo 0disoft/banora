@@ -458,6 +458,10 @@ same-origin loopback WebSocket. The regular static Studio retains the manual
 JSON Lines option. Closing Search, switching tabs or replacing the record
 cancels pending work and clears the comparison. Disconnecting closes the
 browser connection and stops its KataGo process.
+The launcher supports named engine profiles, with an explicit four-visit
+preflight before opening Studio. File paths stay with the launcher. Both
+Batch analysis and Review game show the profile name and use the same
+position diagnosis and recovery guidance.
 See [running Studio with local KataGo](../../examples/katago-cli/README.md#run-studio-with-local-katago).
 See [selected-position analysis](../sdk/analysis.md#selected-position-analysis).
 
@@ -479,8 +483,10 @@ the engine, model and configuration. Reopening it validates the branch and
 analysis contexts before replacing the displayed review. Viewing completed
 results works offline. Resuming requires the same engine provenance and request
 limits. Annotations can change without invalidating a matching saved review.
-With autosave enabled, the browser keeps one local review with its source
-checkpoint. **Restore local review** opens it paused and asks for the existing
+With autosave enabled, the browser keeps up to four local reviews with their
+own source checkpoints. A job fixes the branch, rules, komi, search budget and
+engine provenance. Saving appends completed or skipped positions under that
+job's revision. **Restore local review** opens the selected review paused and asks for the existing
 record replacement approval if the active board has unsaved edits. Switching,
 closing, and changing the source record revoke the active Studio tasks. Use
 **Test local KataGo** to check the current position with a small live request.

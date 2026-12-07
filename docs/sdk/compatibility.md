@@ -543,6 +543,16 @@ for Blob-backed lesson publication is additive. Course recovery adds optional
 records in the existing Studio database and uses the same autosave preference.
 See [course lessons](course.md) and [validation](../../VALIDATION.md#0110-course-recovery-and-repeat-publication).
 
+### Upgrade from 0.11.0 to 0.12.0
+
+Upgrade the SDK, CLI and installed adapters together. The CLI and the React,
+Vue and Svelte adapters require `@0disoft/banora >=0.12.0 <0.13.0`. Course,
+study, portable review and review progress files retain their schemas. The
+review library reads the original single-slot draft from the same IndexedDB
+database and converts it atomically when its next progress write succeeds.
+The launcher continues to accept positional paths, `--config` and `--port`.
+See [game review](analysis.md#game-review).
+
 Record actual tested runtime versions in the [implementation status](../engineering/08-implementation-status.md).
 The [maintenance release record](../engineering/36-maintenance-release.md)
 documents the published 0.1.3 package family. The 0.2.0 and 0.3.0 evidence above

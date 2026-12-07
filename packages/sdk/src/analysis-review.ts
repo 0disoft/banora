@@ -66,6 +66,13 @@ export interface AnalysisReviewMove {
   readonly alternative?: readonly (Point | null)[];
 }
 
+export interface AnalysisReviewProgressUpdate {
+  readonly index: number;
+  readonly text: string;
+  /** Extra UTF-8 bytes when this row replaces its empty row in the progress file. */
+  readonly bytesAdded: number;
+}
+
 const hasSetup = (node: SgfNode) =>
   Boolean(node.properties.PL || node.properties.AB || node.properties.AW || node.properties.AE);
 
@@ -390,15 +397,56 @@ export class AnalysisReview {
     return this.#serialize(progressSchema, true);
   }
 
-  async #serialize(format: string, allowEmpty: boolean): Promise<string> {
-    const rows = this.rows;
-    if (!this.#engine || (!allowEmpty && !rows.some(({ status }) => status === 'ready')))
-      throw Error('A proven engine and at least one result are required');
-    const parts: string[] = [];
-    let size = 0;
+  /** Capture only terminal rows the host has not committed yet. Omit committed to initialize storage. */
+  async progressUpdate(committed?: ReadonlySet<number>): Promise<{
+    readonly base?: string;
+    readonly rows: readonly AnalysisReviewProgressUpdate[];
+  }> {
+    const snapshot = this.rows;
+    const hashes = await this.#contextFingerprints();
     const encoder = new TextEncoder();
+    const emptyRow = (index: number) => JSON.stringify({ context: hashes[index] });
+    const rows: AnalysisReviewProgressUpdate[] = [];
+    for (const [index, row] of snapshot.entries()) {
+      if ((row.status !== 'ready' && row.status !== 'gap') || committed?.has(index)) continue;
+      const text = this.#rowText(row, hashes[index]!);
+      rows.push({ index, text, bytesAdded: encoder.encode(text).length - emptyRow(index).length });
+    }
+    return {
+      ...(!committed && {
+        base:
+          this.#header(progressSchema).slice(0, -1) +
+          ',"rows":[' +
+          snapshot.map((_, index) => emptyRow(index)).join(',') +
+          ']}',
+      }),
+      rows,
+    };
+  }
+
+  #header(format: string) {
+    return JSON.stringify({
+      schemaVersion: format,
+      branch: this.branch,
+      ruleText: this.#ruleText,
+      engine: this.#engine,
+      providerId: this.#providerId,
+      limits: this.limits,
+    });
+  }
+
+  #rowText(row: AnalysisReviewPosition, context: string | null) {
+    return JSON.stringify({
+      context,
+      ...(row.status === 'gap' && { gap: true }),
+      ...(row.result && { result: resultPayload(row.result) }),
+    });
+  }
+
+  #contextFingerprints() {
+    if (!this.#engine) throw Error('A proven engine is required');
     const provenance = JSON.stringify([this.#engine, this.#providerId, this.limits]);
-    const fingerprints = await (this.#fingerprints ??= (async () => {
+    return (this.#fingerprints ??= (async () => {
       const hashes = [];
       for (let i = 0; i < this.#contexts.length; i += fingerprintBatchSize) {
         hashes.push(
@@ -411,25 +459,24 @@ export class AnalysisReview {
       }
       return hashes;
     })());
+  }
+
+  async #serialize(format: string, allowEmpty: boolean): Promise<string> {
+    const rows = this.rows;
+    if (!this.#engine || (!allowEmpty && !rows.some(({ status }) => status === 'ready')))
+      throw Error('A proven engine and at least one result are required');
+    const parts: string[] = [];
+    let size = 0;
+    const encoder = new TextEncoder();
+    const fingerprints = await this.#contextFingerprints();
     for (const [index, row] of rows.entries()) {
-      const part = JSON.stringify({
-        context: fingerprints[index],
-        ...(row.status === 'gap' && { gap: true }),
-        ...(row.result && { result: resultPayload(row.result) }),
-      });
+      const part = this.#rowText(row, fingerprints[index]!);
       size += encoder.encode(part).length + 1;
       if (size > ANALYSIS_REVIEW_LIMITS.bytes)
         throw new RangeError('Review file exceeds its size limit');
       parts.push(part);
     }
-    const header = JSON.stringify({
-      schemaVersion: format,
-      branch: this.branch,
-      ruleText: this.#ruleText,
-      engine: this.#engine,
-      providerId: this.#providerId,
-      limits: this.limits,
-    });
+    const header = this.#header(format);
     const text = header.slice(0, -1) + ',"rows":[' + parts.join(',') + ']}';
     if (encoder.encode(text).length > ANALYSIS_REVIEW_LIMITS.bytes)
       throw new RangeError('Review file exceeds its size limit');
@@ -491,14 +538,17 @@ export class AnalysisReview {
       throw Error('The review does not match this game and branch');
     const provenance = JSON.stringify([engine, data.providerId, review.limits]);
     let fingerprints: (string | null)[] = [];
+    const verified: (string | null)[] = [];
     for (const [index, row] of data.rows.entries()) {
       const offset = index % fingerprintBatchSize;
-      if (!offset)
+      if (!offset) {
         fingerprints = await Promise.all(
           review.#contexts
             .slice(index, index + fingerprintBatchSize)
             .map((context) => fingerprint(context, provenance)),
         );
+        verified.push(...fingerprints);
+      }
       if (!row || row.context !== fingerprints[offset])
         throw Error('The review does not match this position');
       if (row.gap === true) {
@@ -523,6 +573,7 @@ export class AnalysisReview {
     review.#assertSource();
     review.#engine = engine;
     review.#providerId = data.providerId;
+    review.#fingerprints = Promise.resolve(verified);
     return review;
   }
 }

@@ -1,11 +1,14 @@
 import { mkdir, realpath } from 'node:fs/promises';
 import { createReadStream, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { homedir } from 'node:os';
 import { resolve, sep } from 'node:path';
 import type { ServerWebSocket } from 'bun';
 import type { AnalysisEngineIdentity } from '@0disoft/banora/analysis';
 import { startKataGoProcess } from './process.js';
 import type { KataGoProcessOptions } from './process.js';
+import { checkStudioKataGo } from './studio-preflight.js';
+import { readStudioArguments, saveStudioProfile } from './studio-profiles.js';
 
 const ENDPOINT = '/__banora/katago';
 const MAX_LINE = 1_048_576;
@@ -45,6 +48,7 @@ export function serveLocalStudio(
   start = startKataGoProcess,
   provenance?: () => AnalysisEngineIdentity,
   port = 0,
+  profile?: string,
 ) {
   const pending = new Map<string, { turn: number; timer: ReturnType<typeof setTimeout> }>();
   let connection: Client | undefined;
@@ -113,7 +117,11 @@ export function serveLocalStudio(
           ) {
             try {
               socket.send(
-                JSON.stringify({ type: 'banora.review-engine/v1', engine: provenance?.() ?? null }),
+                JSON.stringify({
+                  type: 'banora.review-engine/v1',
+                  engine: provenance?.() ?? null,
+                  profile,
+                }),
               );
             } catch (error) {
               socket.close(
@@ -255,26 +263,20 @@ async function fileIdentity(path: string, label: EngineFile) {
 
 if (import.meta.main) {
   try {
-    const [binaryPath, modelPath, ...flags] = process.argv.slice(2);
-    const usage =
-      'Usage: bun run studio:katago <engine-path> <model-path> [--config <path>] [--port <0-65535>]';
-    if (!binaryPath || !modelPath) throw Error(usage);
-    const binary = resolve(binaryPath);
-    const model = resolve(modelPath);
     const root = resolve(import.meta.dirname, '../..');
-    let config = resolve(import.meta.dirname, 'analysis.cfg');
-    let port = 8239;
-    const seen = new Set();
-    for (let i = 0; i < flags.length; i += 2) {
-      const [flag, value] = flags.slice(i, i + 2);
-      if (!flag || !value || value.startsWith('--') || seen.has(flag)) throw Error(usage);
-      seen.add(flag);
-      if (flag === '--config') config = resolve(value);
-      else if (flag === '--port' && /^\d{1,5}$/.test(value) && Number(value) <= 65535)
-        port = Number(value);
-      else throw Error(usage);
-    }
     const cwd = resolve(root, '.tmp/studio-katago');
+    const {
+      paths,
+      port,
+      directory: profiles,
+      profile,
+      save,
+      check,
+    } = await readStudioArguments(process.argv.slice(2), {
+      config: resolve(import.meta.dirname, 'analysis.cfg'),
+      directory: resolve(homedir(), '.banora', 'katago-profiles'),
+    });
+    const { binary, model, config } = paths;
     await mkdir(cwd, { recursive: true });
     const directory = await realpath(resolve(root, 'dist/examples'));
     const files = await Promise.allSettled([
@@ -283,7 +285,9 @@ if (import.meta.main) {
       fileIdentity(config, 'configuration'),
     ]);
     const unavailable = files.find((file) => file.status === 'rejected');
+    if (unavailable && (save || check)) throw unavailable.reason;
     if (unavailable) console.error(unavailable.reason.message);
+    if (save && !check) await saveStudioProfile(profiles, save, paths);
     const launch = serveLocalStudio(
       directory,
       { binary, model, cwd, config },
@@ -301,16 +305,27 @@ if (import.meta.main) {
           configSha256: configFile!,
         };
       },
-      port,
+      check ? 0 : port,
+      profile,
     );
-    console.log(launch.url);
-    const stop = () => {
-      void launch.stop().catch(() => {
-        process.exitCode = 1;
-      });
-    };
-    process.once('SIGINT', stop);
-    process.once('SIGTERM', stop);
+    if (check) {
+      try {
+        await checkStudioKataGo(launch.url);
+        if (save) await saveStudioProfile(profiles, save, paths);
+        console.log(JSON.stringify({ ok: true, profile: profile ?? null, maxVisits: 4 }));
+      } finally {
+        await launch.stop();
+      }
+    } else {
+      console.log(launch.url);
+      const stop = () => {
+        void launch.stop().catch(() => {
+          process.exitCode = 1;
+        });
+      };
+      process.once('SIGINT', stop);
+      process.once('SIGTERM', stop);
+    }
   } catch (error) {
     console.error(error instanceof Error ? error.message : 'Studio could not start.');
     process.exitCode = 1;

@@ -8,6 +8,12 @@ import type { RecordLocator } from '@0disoft/banora/sgf';
 import type { RecordController } from '@0disoft/banora/controller';
 import { getUiLocale, subscribeUiLanguage } from '../ui-language.js';
 import type { StudioKataGoConnection } from './katago-connection.js';
+import {
+  formatKataGoDiagnostic,
+  formatKataGoProfile,
+  kataGoDiagnostics,
+} from './katago-diagnostics.js';
+import type { KataGoDiagnostic } from './katago-diagnostics.js';
 import type { StudioTabTask, StudioWorkspace } from './workspace.js';
 
 const labels = {
@@ -29,10 +35,8 @@ const labels = {
   ],
   connecting: ['Connecting to local KataGo…', '로컬 KataGo에 연결 중…'],
   connected: ['Local KataGo connected.', '로컬 KataGo에 연결되었습니다.'],
-  unavailable: [
-    'Local KataGo is unavailable. Open Studio from the studio:katago launcher and try again.',
-    '로컬 KataGo에 연결할 수 없습니다. studio:katago 실행기가 표시한 주소에서 다시 시도하세요.',
-  ],
+  unavailable: kataGoDiagnostics.launcher,
+  probe: kataGoDiagnostics.probe,
   disconnect: ['Disconnect engine', '엔진 연결 끊기'],
   manual: [
     'Copy the outgoing KataGo JSON lines to your engine and paste its responses below.',
@@ -117,9 +121,11 @@ export function mountSelectionTools(
           <option value="local" data-selection-label="local"></option>
           <option value="manual" data-selection-label="manualMode"></option>
         </select></label>
+        <button class="button" id="batch-analysis-probe" type="button" data-selection-label="probe" hidden></button>
         <button class="button" id="batch-analysis-disconnect" type="button" data-selection-label="disconnect" hidden></button>
       </div>
       <p id="batch-analysis-connection" role="status" hidden></p>
+      <p id="batch-engine-profile" hidden></p>
       <div class="search-actions">
         <button class="button" id="batch-analysis-start" type="button" data-selection-label="start"></button>
         <button class="button" id="batch-analysis-cancel" type="button" data-selection-label="cancel" disabled></button>
@@ -151,6 +157,8 @@ export function mountSelectionTools(
   const rows = results.tBodies[0]!;
   const mode = find<HTMLSelectElement>('batch-analysis-mode');
   const disconnect = find<HTMLButtonElement>('batch-analysis-disconnect');
+  const probe = find<HTMLButtonElement>('batch-analysis-probe');
+  const profileNotice = find('batch-engine-profile');
   const manual = find('batch-analysis-manual');
   const connectionStatus = find('batch-analysis-connection');
   mode.value = new URLSearchParams(location.search).get('katago') === 'local' ? 'local' : 'manual';
@@ -158,6 +166,8 @@ export function mountSelectionTools(
   let selected: readonly SelectedPosition[] = [];
   let bookTask: StudioTabTask | undefined;
   let analysisTask: StudioTabTask | undefined;
+  let probeTask: StudioTabTask | undefined;
+  let diagnostic: KataGoDiagnostic | undefined;
   let starting = false;
   let notice: Label | undefined;
   let batch: AnalysisBatchSession | undefined;
@@ -181,9 +191,20 @@ export function mountSelectionTools(
     receive.disabled = !running || !manualProvider;
     manual.hidden = mode.value !== 'manual';
     connectionStatus.hidden = !manual.hidden;
-    const status = message(local.state === 'idle' ? 'localIdle' : local.state);
+    const status = probeTask
+      ? message('connecting')
+      : diagnostic
+        ? formatKataGoDiagnostic(diagnostic)
+        : local.state === 'unavailable'
+          ? formatKataGoDiagnostic(local.failure)
+          : message(local.state === 'idle' ? 'localIdle' : local.state);
     if (connectionStatus.textContent !== status) connectionStatus.textContent = status;
     disconnect.hidden = !manual.hidden || local.state !== 'connected';
+    probe.hidden = !manual.hidden;
+    probe.disabled = Boolean(running || starting || probeTask);
+    start.disabled ||= !!probeTask;
+    profileNotice.hidden = !manual.hidden || !local.profile;
+    profileNotice.textContent = formatKataGoProfile(local.profile);
   }
   function render(state: AnalysisBatchState) {
     results.hidden = state.status === 'stale';
@@ -242,6 +263,8 @@ export function mountSelectionTools(
     controls();
   }
   function reset() {
+    probeTask?.cancel();
+    diagnostic = undefined;
     invalidateBook();
     resetAnalysis();
   }
@@ -254,6 +277,17 @@ export function mountSelectionTools(
       if (!target) throw new RangeError('Unavailable selected position');
       return target;
     });
+  }
+  function batchSettings(controller: RecordController) {
+    const { rules } = controller.getState().position;
+    const profile = getRuleProfile(
+      rules.passStones
+        ? 'aga-area'
+        : rules.suicide === 'allow'
+          ? 'tromp-taylor'
+          : 'japanese-territory',
+    );
+    return { scoring: profile.scoring };
   }
   function fileButton(task: StudioTabTask, name: string, text: string, type: string, title = name) {
     const button = document.createElement('button');
@@ -322,19 +356,12 @@ export function mountSelectionTools(
     'click',
     async () => {
       resetAnalysis();
+      diagnostic = undefined;
       const task = workspace.beginTask('analysis');
       analysisTask = task;
       task.signal.addEventListener('abort', clearAnalysis, { once: true });
       const { controller } = task.target.board;
       try {
-        const source = controller.getState();
-        const profile = getRuleProfile(
-          source.position.rules.passStones
-            ? 'aga-area'
-            : source.position.rules.suicide === 'allow'
-              ? 'tromp-taylor'
-              : 'japanese-territory',
-        );
         const positions = targets(controller);
         if (mode.value === 'local') {
           starting = true;
@@ -354,17 +381,26 @@ export function mountSelectionTools(
               maxPending: ANALYSIS_BATCH_LIMITS.concurrency,
             },
           );
-        const provider = manualProvider ?? (await local.connect().catch(() => undefined));
+        const provider =
+          manualProvider ??
+          (await local
+            .connect()
+            .then(async (connected) => {
+              await local.identify();
+              return connected;
+            })
+            .catch(() => undefined));
         if (!task.current()) return;
         starting = false;
         if (!provider) {
+          diagnostic = local.failure;
           task.cancel();
           return;
         }
         batch = new AnalysisBatchSession(
           controller,
           provider,
-          { scoring: profile.scoring },
+          batchSettings(controller),
           positions,
           {
             concurrency: 2,
@@ -396,6 +432,8 @@ export function mountSelectionTools(
     'change',
     () => {
       const hadAnalysis = analysisTask !== undefined;
+      probeTask?.cancel();
+      diagnostic = undefined;
       resetAnalysis();
       if (hadAnalysis) local.disconnect();
     },
@@ -404,8 +442,36 @@ export function mountSelectionTools(
   disconnect.addEventListener(
     'click',
     () => {
+      probeTask?.cancel();
+      diagnostic = undefined;
       batch?.cancel();
       local.disconnect();
+    },
+    listener,
+  );
+  probe.addEventListener(
+    'click',
+    async () => {
+      if (probeTask || starting || batch?.getState().status === 'running') return;
+      const task = workspace.beginTask('analysis');
+      const controller = task.target.board.controller;
+      const snapshot = controller.getState();
+      probeTask = task;
+      diagnostic = undefined;
+      const clear = () => {
+        if (probeTask !== task) return;
+        probeTask = undefined;
+        controls();
+      };
+      task.signal.addEventListener('abort', clear, { once: true });
+      controls();
+      try {
+        const result = await local.probe(snapshot, batchSettings(controller), task.signal);
+        if (task.current() && snapshot === controller.getState()) diagnostic = result;
+      } finally {
+        task.finish();
+        clear();
+      }
     },
     listener,
   );

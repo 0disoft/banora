@@ -405,7 +405,7 @@ async function searchSmoke() {
   await localStudioScenario('studio-katago', 'banora-studio-katago-complete');
 }
 async function localStudioScenario(name: string, expected: string): Promise<void> {
-  const cwd = resolve(root, '.tmp', session);
+  const cwd = resolve(root, '.tmp', session, name);
   await mkdir(cwd, { recursive: true });
   const child = resolve(root, 'scripts/fixtures/studio-katago-child.js');
   const examples = resolve(release ?? root, release ? 'examples' : 'dist/examples');
@@ -422,6 +422,8 @@ async function localStudioScenario(name: string, expected: string): Promise<void
       modelSha256: 'b'.repeat(64),
       configSha256: 'c'.repeat(64),
     }),
+    0,
+    supports('>=0.12.0') ? 'Integration' : undefined,
   );
   try {
     const address = new URL(launcher.url);
@@ -436,6 +438,8 @@ async function reviewSmoke(): Promise<void> {
   if (supports('>=0.6.0')) await localStudioScenario('game-review', 'banora-game-review-complete');
   if (supports('>=0.9.0'))
     await localStudioScenario('review-recovery', 'banora-review-recovery-complete');
+  if (supports('>=0.12.0'))
+    await localStudioScenario('review-library', 'banora-review-library-complete');
 }
 async function studySmoke(): Promise<void> {
   if (supports('>=0.7.0'))

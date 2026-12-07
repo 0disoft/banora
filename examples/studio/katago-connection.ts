@@ -11,9 +11,17 @@ import type {
   AnalysisSettings,
 } from '@0disoft/banora/analysis';
 import type { ControllerState } from '@0disoft/banora/controller';
+import type { KataGoDiagnostic } from './katago-diagnostics.js';
 
 type ConnectionState = 'idle' | 'connecting' | 'connected' | 'unavailable';
-type ConnectionFailure = 'launcher' | 'engine' | 'executable' | 'model' | 'config' | 'changed';
+type ConnectionFailure =
+  | 'launcher'
+  | 'engine'
+  | 'executable'
+  | 'model'
+  | 'config'
+  | 'changed'
+  | 'timeout';
 const MAX_LINE = 1_048_576;
 const MAX_BUFFER = 4 * MAX_LINE;
 const fileFailures = new Map<string, ConnectionFailure>([
@@ -33,6 +41,7 @@ export class StudioKataGoConnection {
     timer: ReturnType<typeof setTimeout>;
     identity?: Promise<AnalysisEngineIdentity | undefined>;
     readIdentity?: (data?: string) => void;
+    profile?: string;
   };
   #state: ConnectionState = 'idle';
   #failure: ConnectionFailure = 'launcher';
@@ -46,6 +55,14 @@ export class StudioKataGoConnection {
 
   get state() {
     return this.#state;
+  }
+
+  get failure() {
+    return this.#failure;
+  }
+
+  get profile() {
+    return this.#session?.profile;
   }
 
   connect(): Promise<KataGoProvider> {
@@ -116,26 +133,40 @@ export class StudioKataGoConnection {
     const provider = await this.connect();
     const session = this.#session;
     if (!session || session.provider !== provider) throw Error('Local KataGo connection closed');
-    return (session.identity ??= new Promise((resolve, reject) => {
-      const timer = setTimeout(() => session.readIdentity?.(), 5_000);
-      session.readIdentity = (data) => {
-        clearTimeout(timer);
-        session.readIdentity = undefined;
+    return (session.identity ??= new Promise<AnalysisEngineIdentity | undefined>(
+      (resolve, reject) => {
+        const timer = setTimeout(() => {
+          this.#failure = 'timeout';
+          session.readIdentity?.();
+        }, 5_000);
+        session.readIdentity = (data) => {
+          clearTimeout(timer);
+          session.readIdentity = undefined;
+          try {
+            if (!data) throw Error('Local KataGo identity unavailable');
+            const response = JSON.parse(data);
+            const identity =
+              response.engine === null ? undefined : parseAnalysisEngineIdentity(response.engine);
+            session.profile =
+              typeof response.profile === 'string' &&
+              /^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(response.profile)
+                ? response.profile
+                : undefined;
+            this.#setState(this.#state);
+            resolve(identity);
+          } catch {
+            if (data) this.#failure = 'engine';
+            reject(Error('Local KataGo identity unavailable'));
+          }
+        };
         try {
-          if (!data) throw Error('Local KataGo identity unavailable');
-          const response = JSON.parse(data);
-          resolve(
-            response.engine === null ? undefined : parseAnalysisEngineIdentity(response.engine),
-          );
+          session.socket.send('{"id":"banora-review-identity","action":"identify"}');
         } catch {
-          reject(Error('Local KataGo identity unavailable'));
+          session.readIdentity();
         }
-      };
-      try {
-        session.socket.send('{"id":"banora-review-identity","action":"identify"}');
-      } catch {
-        session.readIdentity();
-      }
+      },
+    ).finally(() => {
+      session.identity = undefined;
     }));
   }
 
@@ -143,7 +174,7 @@ export class StudioKataGoConnection {
     snapshot: ControllerState,
     settings: AnalysisSettings,
     signal: AbortSignal,
-  ): Promise<'ready' | 'unsupported' | 'timeout' | ConnectionFailure> {
+  ): Promise<KataGoDiagnostic> {
     const deadline = AbortSignal.timeout(15_000);
     const cancellation = AbortSignal.any([signal, deadline]);
     const context = createAnalysisContext(snapshot, settings);

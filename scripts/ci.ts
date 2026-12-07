@@ -28,7 +28,10 @@ const focused: readonly [RegExp, string][] = [
     /^(examples\/studio\/(diagnostics|support-controls)\.ts|scripts\/(support-scenario\.js|studio-diagnostics\.test\.ts))$/,
     '--support-only',
   ],
-  [/^(examples\/studio\/search-controls\.ts|scripts\/search-scenario\.js)$/, '--search-only'],
+  [
+    /^(examples\/studio\/(search-controls|selection-tools|katago-diagnostics)\.ts|scripts\/(search|studio-katago)-scenario\.js)$/,
+    '--search-only',
+  ],
   [
     /^(examples\/studio\/(preferences|preference-controls)\.ts$|scripts\/preferences(-scenario\.js|\.test\.ts)$)/,
     '--preferences-only',
@@ -38,7 +41,7 @@ const focused: readonly [RegExp, string][] = [
     '--recovery-only',
   ],
   [
-    /^(packages\/sdk\/(src\/analysis-review\.ts|test\/analysis-review\.test\.ts)|examples\/studio\/(game-review\.ts|review-journal\.ts|katago-connection\.ts)|examples\/katago-cli\/studio\.ts|scripts\/(game-review|review-recovery)-scenario\.js)$/,
+    /^(packages\/sdk\/(src\/analysis-review\.ts|test\/analysis-review\.test\.ts)|examples\/studio\/(game-review|review-journal|katago-connection|katago-diagnostics)\.ts|examples\/katago-cli\/studio(?:-profiles|-preflight)?\.ts|scripts\/(game-review|review-recovery|review-library)-scenario\.js)$/,
     '--review-only',
   ],
   [

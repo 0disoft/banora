@@ -1,38 +1,48 @@
 import type { AnalysisReview } from '@0disoft/banora/analysis';
 import { DraftError, DraftStore } from './draft-store.js';
-import type { ReviewJobSource, SavedReviewJob } from './draft-store.js';
+import type { ReviewJobEntry, ReviewJobSource, SavedReviewJob } from './draft-store.js';
 
 export interface ReviewLease {
   source: ReviewJobSource;
   revision: string | undefined;
+  committed?: Set<number>;
   blocked?: boolean;
 }
 
-/** One local slot. Serialize writes and coalesce progress while the engine keeps running. */
+/** Serialize transactions and coalesce terminal rows independently for each review. */
 export class ReviewJournal {
   readonly #store = new DraftStore();
-  #pending?: { lease: ReviewLease; review: AnalysisReview };
+  readonly #pending = new Map<ReviewLease, AnalysisReview>();
   #writing?: Promise<void>;
   #timer?: ReturnType<typeof setTimeout>;
   #closed = false;
 
   constructor(
-    private readonly notice: (lease: ReviewLease, message: 'saved' | 'conflict' | 'failed') => void,
+    private readonly notice: (
+      lease: ReviewLease,
+      message: 'saved' | 'conflict' | 'failed' | 'full',
+    ) => void,
   ) {}
 
-  async start(source: ReviewJobSource): Promise<ReviewLease> {
+  async list(): Promise<readonly ReviewJobEntry[]> {
     await this.flush();
-    return { source, revision: await this.#store.reviewRevision() };
+    return this.#store.listReviewJobs();
   }
 
-  async restore(): Promise<SavedReviewJob | undefined> {
+  async restore(id?: string): Promise<SavedReviewJob | undefined> {
     await this.flush();
-    return this.#store.readReviewJob();
+    const key = id || (await this.#store.listReviewJobs())[0]?.id;
+    return key ? this.#store.readReviewJob(key) : undefined;
+  }
+
+  async remove(entry: ReviewJobEntry) {
+    await this.flush();
+    await this.#store.deleteReviewJob(entry);
   }
 
   schedule(lease: ReviewLease, review: AnalysisReview): void {
     if (this.#closed || lease.blocked) return;
-    this.#pending = { lease, review };
+    this.#pending.set(lease, review);
     this.#timer ??= setTimeout(() => void this.flush(), 600);
   }
 
@@ -41,23 +51,32 @@ export class ReviewJournal {
     this.#timer = undefined;
     return (this.#writing ??= this.#drain().finally(() => {
       this.#writing = undefined;
-      if (this.#pending) return this.flush();
+      if (this.#pending.size) return this.flush();
     }));
   }
 
   async #drain(): Promise<void> {
-    while (this.#pending) {
-      const { lease, review } = this.#pending;
-      this.#pending = undefined;
+    while (this.#pending.size) {
+      const [lease, review] = this.#pending.entries().next().value!;
+      this.#pending.delete(lease);
       if (lease.blocked) continue;
       try {
-        const progress = await review.saveProgress();
-        lease.revision = await this.#store.saveReviewJob(lease.source, progress, lease.revision);
-        if (!this.#closed && !this.#pending) this.notice(lease, 'saved');
+        const update = await review.progressUpdate(lease.committed);
+        if (update.base === undefined && !update.rows.length) continue;
+        lease.revision = await this.#store.saveReviewJob(
+          lease.source,
+          review.branch.gameIndex + 1,
+          update,
+          lease.revision,
+        );
+        lease.committed ??= new Set();
+        for (const { index } of update.rows) lease.committed.add(index);
+        if (!this.#closed) this.notice(lease, 'saved');
       } catch (error) {
-        const conflict = error instanceof DraftError && error.code === 'conflict';
-        lease.blocked = conflict;
-        if (!this.#closed) this.notice(lease, conflict ? 'conflict' : 'failed');
+        const code = error instanceof DraftError ? error.code : 'failed';
+        lease.blocked = code === 'conflict';
+        if (!this.#closed)
+          this.notice(lease, code === 'conflict' || code === 'full' ? code : 'failed');
       }
     }
   }
@@ -65,7 +84,7 @@ export class ReviewJournal {
   stopSaving(): void {
     clearTimeout(this.#timer);
     this.#timer = undefined;
-    this.#pending = undefined;
+    this.#pending.clear();
   }
 
   close(): void {

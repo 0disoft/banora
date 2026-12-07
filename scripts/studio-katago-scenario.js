@@ -5,15 +5,21 @@ async (rootPage, studioControl, launcherUrl) => {
   const queries = [];
   const terminations = [];
   const replies = [];
+  const probes = [];
   let sockets = 0;
   let disconnected = false;
   page.on('websocket', (socket) => {
     sockets++;
     socket.on('framesent', ({ payload }) => {
       const event = JSON.parse(payload);
+      if (event.action === 'identify') return;
+      if (event.id.startsWith('probe-')) return void probes.push(event);
       (event.action === 'terminate' ? terminations : queries).push(event);
     });
-    socket.on('framereceived', ({ payload }) => replies.push(JSON.parse(payload)));
+    socket.on('framereceived', ({ payload }) => {
+      const reply = JSON.parse(payload);
+      if (!reply.type && !reply.id?.startsWith('probe-')) replies.push(reply);
+    });
     socket.on('close', () => {
       disconnected = true;
     });
@@ -52,6 +58,21 @@ async (rootPage, studioControl, launcherUrl) => {
         sockets === 0,
       'The launcher did not start in opt-in local mode',
     );
+    if (await page.locator('#batch-analysis-probe').count()) {
+      await page.locator('#batch-analysis-probe').click();
+      await page
+        .locator('#batch-analysis-connection')
+        .filter({ hasText: 'Local KataGo analyzed this position.' })
+        .waitFor();
+      await page
+        .locator('#batch-engine-profile')
+        .filter({ hasText: 'Profile Integration' })
+        .waitFor();
+      check(
+        probes.length === 1 && probes[0].maxVisits === 4 && queries.length === 0,
+        'Batch diagnosis changed the selected-position queue',
+      );
+    }
 
     const start = page.locator('#batch-analysis-start');
     const rows = page.locator('#batch-analysis-results tbody tr');
@@ -159,6 +180,29 @@ async (rootPage, studioControl, launcherUrl) => {
     );
     await page.locator('#batch-analysis-disconnect').click();
     await wait(() => disconnected, 'Disconnect did not close the local connection');
+    if (await page.locator('#batch-analysis-probe').count()) {
+      if (await page.locator('#search-close').isVisible())
+        await page.locator('#search-close').click();
+      await page.locator('#file').setInputFiles({
+        name: 'unsupported.sgf',
+        mimeType: 'application/x-go-sgf',
+        buffer: Buffer.from('(;SZ[9]GN[Unsupported history];B[];W[]C[pick])'),
+      });
+      await page.locator('#game-name').filter({ hasText: 'Unsupported history' }).waitFor();
+      await page.locator('#last').click();
+      await search();
+      await page.locator('.search-result input').first().check();
+      const before = probes.length;
+      await page.locator('#batch-analysis-probe').click();
+      const guidance = 'KataGo cannot analyze this rule policy or position history.';
+      await page.locator('#batch-analysis-connection').filter({ hasText: guidance }).waitFor();
+      await page.locator('#search-close').click();
+      await page.locator('#app-menu').click();
+      await page.locator('[data-board-menu-section="review"]').click();
+      await page.locator('#review-probe').click();
+      await page.locator('#review-status').filter({ hasText: guidance }).waitFor();
+      check(probes.length === before, 'An unsupported position reached the engine');
+    }
     return 'banora-studio-katago-complete';
   } finally {
     await context.close();
