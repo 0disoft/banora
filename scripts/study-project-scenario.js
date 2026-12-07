@@ -183,22 +183,27 @@ async (rootPage, _studioControl, launcherUrl) => {
     );
 
     await page.evaluate(() => {
-      const subtle = crypto.subtle;
-      const digest = subtle.digest.bind(subtle);
-      subtle.digest = (...args) => {
-        delete subtle.digest;
-        return new Promise((done) => {
-          window.releaseStudyFingerprint = () => {
-            delete window.releaseStudyFingerprint;
-            done(digest(...args));
-          };
-        });
+      const add = Worker.prototype.addEventListener;
+      Worker.prototype.addEventListener = function (type, listener, options) {
+        if (type !== 'message') return add.call(this, type, listener, options);
+        Worker.prototype.addEventListener = add;
+        return add.call(
+          this,
+          type,
+          (event) => {
+            window.releaseStudyPublication = () => {
+              delete window.releaseStudyPublication;
+              listener.call(this, event);
+            };
+          },
+          options,
+        );
       };
     });
     await loc('study-publish').click();
-    await page.waitForFunction(() => typeof window.releaseStudyFingerprint === 'function');
+    await page.waitForFunction(() => typeof window.releaseStudyPublication === 'function');
     await loc('new').click();
-    await page.evaluate(() => window.releaseStudyFingerprint());
+    await page.evaluate(() => window.releaseStudyPublication());
     await upload('file', 'other.sgf', '(;SZ[9]GN[Destination tab])');
     await status('game-name', 'Destination tab');
     verify(
@@ -224,13 +229,43 @@ async (rootPage, _studioControl, launcherUrl) => {
       await page.waitForFunction(() => typeof window.releaseStudyRead === 'function');
     };
     const release = () => page.evaluate(() => window.releaseStudyRead());
-    await hold();
+    await page.evaluate(() => {
+      const post = Worker.prototype.postMessage;
+      const add = Worker.prototype.addEventListener;
+      const checkpoints = new WeakSet();
+      Worker.prototype.postMessage = function (message, ...transfer) {
+        if (message.kind === 'checkpoint') checkpoints.add(this);
+        return post.call(this, message, ...transfer);
+      };
+      Worker.prototype.addEventListener = function (type, listener, options) {
+        if (type !== 'message') return add.call(this, type, listener, options);
+        return add.call(
+          this,
+          type,
+          (result) => {
+            if (!checkpoints.has(this)) {
+              listener.call(this, result);
+              return;
+            }
+            Worker.prototype.postMessage = post;
+            Worker.prototype.addEventListener = add;
+            window.releaseStudyCheckpoint = () => {
+              delete window.releaseStudyCheckpoint;
+              listener.call(this, result);
+            };
+          },
+          options,
+        );
+      };
+    });
+    await upload('study-file', 'late-checkpoint.json', project);
+    await page.waitForFunction(() => typeof window.releaseStudyCheckpoint === 'function');
     await loc('board-tab-1').click();
-    await release();
+    await page.evaluate(() => window.releaseStudyCheckpoint());
     verify(
       (await loc('study-name').inputValue()) === 'Class project' &&
         (await loc('comment').inputValue()) === 'Unexported annotation',
-      'Switching tabs adopted a delayed study',
+      'Switching tabs adopted a checkpoint prepared for another tab',
     );
     await loc('board-tab-2').click();
     await hold();

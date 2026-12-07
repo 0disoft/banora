@@ -1,27 +1,19 @@
 import type { AnalysisSettings } from '@0disoft/banora/analysis';
-import type { RecordCheckpoint } from '@0disoft/banora/checkpoint';
-import {
-  createStudyProject,
-  exportStudyProject,
-  openStudyProject,
-  serializeStudyProject,
-  STUDY_PROJECT_LIMITS,
-} from '@0disoft/banora/study-project';
-import type {
-  StudyMaterials,
-  StudyProject,
-  StudyProjectOptions,
-} from '@0disoft/banora/study-project';
-import { recordLocatorFor, recordNodeAt } from '@0disoft/banora/sgf';
+import type { RecordCheckpointPreview } from '@0disoft/banora/controller';
+import { STUDY_PROJECT_LIMITS } from '@0disoft/banora/study-project';
+import type { StudyProject } from '@0disoft/banora/study-project';
+import { recordNodeAt } from '@0disoft/banora/sgf';
 import type { SgfRecord } from '@0disoft/banora/sgf';
 import { PuzzleSession } from '@0disoft/banora/puzzle';
 import { getUiLocale, setUiText, subscribeUiLanguage, translateUi } from '../ui-language.js';
 import type { StudioBoard, StudioTabTask, StudioWorkspace } from './workspace.js';
+import { runStudyJob } from './study-project-client.js';
+import type { PreparedTeachingFiles } from './study-project-jobs.js';
 import './study-project.css';
 
 type StudyReview = NonNullable<StudyProject['review']>;
 type ReplaceCheckpoint = (
-  checkpoint: RecordCheckpoint,
+  checkpoint: RecordCheckpointPreview,
   filename: string,
   task: StudioTabTask,
   restored: () => void,
@@ -74,6 +66,9 @@ const labels = {
     '프로젝트 검증에 실패했습니다. 제목, 국면, 첨부한 복기와 퍼즐을 확인하세요.',
   ],
   opened: ['Study project opened.', '학습 프로젝트를 열었습니다.'],
+  opening: ['Opening study project…', '학습 프로젝트를 여는 중…'],
+  publishing: ['Preparing teaching materials…', '교재를 만드는 중…'],
+  saving: ['Preparing project download…', '프로젝트 다운로드를 준비하는 중…'],
   saved: ['Project download started.', '프로젝트 다운로드를 시작했습니다.'],
   published: ['Materials are ready to download.', '교재를 다운로드할 수 있습니다.'],
   bundle: ['Download all materials (JSON)', '전체 교재 다운로드 (JSON)'],
@@ -137,7 +132,7 @@ export function mountStudyProject(
   let work: StudioTabTask | undefined;
   let notice: Label | undefined;
   let publication:
-    | { board: StudioBoard; record: SgfRecord; draft: StudyDraft; materials: StudyMaterials }
+    | { board: StudioBoard; record: SgfRecord; draft: StudyDraft; materials: PreparedTeachingFiles }
     | undefined;
 
   function draftFor(board: StudioBoard): StudyDraft {
@@ -179,9 +174,9 @@ export function mountStudyProject(
     return control;
   }
 
-  function download(filename: string, text: string, type = 'application/json') {
+  function download(filename: string, file: Blob) {
     const link = document.createElement('a');
-    const url = URL.createObjectURL(new Blob([text], { type }));
+    const url = URL.createObjectURL(file);
     link.href = url;
     link.download = filename;
     link.click();
@@ -207,36 +202,20 @@ export function mountStudyProject(
     if (!ready || ready.board !== workspace.active || ready.record !== shownRecord) return;
     const { materials, draft } = ready;
     const stem = fileStem(draft);
-    const publishButton = (
-      description: string,
-      filename: string,
-      content: () => string,
-      type?: string,
-    ) =>
+    const publishButton = (description: string, filename: string, file: Blob) =>
       button(description, () => {
         if (
           publication === ready &&
           workspace.active === ready.board &&
           ready.board.controller.getState().record === ready.record
         )
-          download(filename, content(), type);
+          download(filename, file);
       });
     host.append(
-      publishButton(
-        label('bundle'),
-        `${stem}.banora-materials.json`,
-        () => JSON.stringify(materials) + '\n',
-      ),
-      publishButton(
-        label('embed'),
-        `${stem}.banora-embed.json`,
-        () => JSON.stringify(materials.embed) + '\n',
-      ),
+      publishButton(label('bundle'), `${stem}.banora-materials.json`, materials.bundle),
+      publishButton(label('embed'), `${stem}.banora-embed.json`, materials.embed),
     );
-    for (const page of materials.book?.pages ?? [])
-      host.append(
-        publishButton(page.name, page.name, () => page.text, 'image/svg+xml;charset=utf-8'),
-      );
+    for (const page of materials.pages) host.append(publishButton(page.name, page.name, page.file));
   }
 
   function changed() {
@@ -376,6 +355,7 @@ export function mountStudyProject(
     const clear = () => {
       if (work === task) {
         work = undefined;
+        if (notice === 'opening' || notice === 'publishing' || notice === 'saving') announce();
         render();
       }
     };
@@ -409,32 +389,34 @@ export function mountStudyProject(
   }
 
   async function emit(task: StudioTabTask, publish: boolean) {
+    announce(publish ? 'publishing' : 'saving');
     const { board } = task.target;
     const draft = draftFor(board);
     const positions = [];
     for (const entry of draft.positions) {
-      const state = board.controller.inspectNode(entry.nodeId);
-      const target = state && recordLocatorFor(state.record, state.gameIndex, state.path);
+      const target = board.controller.locateNode(entry.nodeId);
       if (!target) return announce('missing');
       positions.push({
         target,
         ...(entry.caption === undefined ? {} : { caption: entry.caption }),
       });
     }
-    const options: StudyProjectOptions = {
+    const project: StudyProject = {
+      schemaVersion: 'banora.study-project/v1',
+      checkpoint: board.controller.createCheckpoint(),
       title: draft.title,
       positions,
       puzzles: draft.puzzles.map(({ text }) => text),
       review: draft.review,
     };
     if (!publish) {
-      const project = await createStudyProject(board.controller, options);
+      const file = await runStudyJob({ kind: 'save', input: project }, task.signal);
       if (!task.current()) return;
-      download(`${fileStem(draft)}.banora-study.json`, serializeStudyProject(project));
+      download(`${fileStem(draft)}.banora-study.json`, file);
       announce('saved');
       return;
     }
-    const materials = await exportStudyProject(board.controller, options);
+    const materials = await runStudyJob({ kind: 'publish', input: project }, task.signal);
     if (!task.current()) return;
     publication = { board, record: board.controller.getState().record, draft, materials };
     render();
@@ -505,13 +487,23 @@ export function mountStudyProject(
       projectFile.value = '';
       if (!file) return;
       void run('replace', async (task) => {
-        const text = await decode(file, STUDY_PROJECT_LIMITS.bytes);
+        announce('opening');
+        if (file.size > STUDY_PROJECT_LIMITS.bytes) throw RangeError('Study project too large');
+        const bytes = await file.arrayBuffer();
         if (!task.current()) return;
-        const project = await openStudyProject(text);
+        const { project, puzzleIds } = await runStudyJob(
+          { kind: 'open', input: bytes },
+          task.signal,
+        );
         if (!task.current()) return;
         const { board } = task.target;
+        const prepared = await board.controller.prepareCheckpointAsync(project.checkpoint, {
+          signal: task.signal,
+        });
+        if (!task.current()) return;
+        if (!prepared.ok) throw Error('Invalid study checkpoint');
         await replace(
-          project.checkpoint,
+          prepared.preview,
           file.name.replace(/(?:\.banora-study)?\.json$/i, '') + '.sgf',
           task,
           () => {
@@ -527,7 +519,7 @@ export function mountStudyProject(
                   caption,
                 };
               }),
-              puzzles: project.puzzles.map(attachablePuzzle),
+              puzzles: project.puzzles.map((text, index) => ({ text, id: puzzleIds[index]! })),
               review: project.review,
             });
             changed();

@@ -24,6 +24,7 @@ import type {
   Point,
   RecordLocator,
   RecordCheckpoint,
+  RecordCheckpointPreview,
   SgfRecord,
   StoneTextures,
   TouchOptions,
@@ -534,7 +535,7 @@ async function openFile(selected?: File): Promise<void> {
 }
 /** Adopt independently validated recovery or study data only after board approval. */
 async function openCheckpoint(
-  input: RecordCheckpoint,
+  input: RecordCheckpoint | RecordCheckpointPreview,
   name: string,
   task: StudioTabTask,
   restored: () => void,
@@ -550,7 +551,10 @@ async function openCheckpoint(
       task,
       approved,
       safeDraftFilename(name),
-      (source) => source.loadCheckpoint(input, { discardChanges: true }),
+      (source) =>
+        'checkpoint' in input
+          ? source.applyCheckpoint(input, { discardChanges: true })
+          : source.loadCheckpoint(input, { discardChanges: true }),
       () => {
         showStatus(message);
         restored();

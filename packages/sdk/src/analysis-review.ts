@@ -23,6 +23,7 @@ export const ANALYSIS_REVIEW_LIMITS = Object.freeze({
 });
 const schema = 'banora.analysis-review/v1';
 const digestPattern = /^[a-f0-9]{64}$/;
+const fingerprintBatchSize = 16;
 
 /** A host supplies hashes of the actual executable, model, and configuration. */
 export interface AnalysisEngineIdentity {
@@ -395,8 +396,16 @@ export class AnalysisReview {
     )
       throw Error('The review does not match this game and branch');
     const provenance = JSON.stringify([engine, data.providerId, review.limits]);
+    let fingerprints: (string | null)[] = [];
     for (const [index, row] of data.rows.entries()) {
-      if (!row || row.context !== (await fingerprint(review.#contexts[index]!, provenance)))
+      const offset = index % fingerprintBatchSize;
+      if (!offset)
+        fingerprints = await Promise.all(
+          review.#contexts
+            .slice(index, index + fingerprintBatchSize)
+            .map((context) => fingerprint(context, provenance)),
+        );
+      if (!row || row.context !== fingerprints[offset])
         throw Error('The review does not match this position');
       if (row.gap === true) {
         if (row.result !== undefined) throw Error('Invalid saved gap');

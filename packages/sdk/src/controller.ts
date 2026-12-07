@@ -9,6 +9,7 @@ import {
   parseSgf,
   pointFromSgf,
   pointToSgf,
+  recordLocatorFor,
   serializeSgf,
 } from './sgf.js';
 import type { RecordLocator, SgfDiagnostic, SgfLimits, SgfNode, SgfRecord } from './sgf.js';
@@ -113,6 +114,12 @@ export interface RecordImportPreview {
 }
 export type ImportPreparation =
   | { readonly ok: true; readonly preview: RecordImportPreview }
+  | Extract<CommandResult, { readonly ok: false }>;
+export interface RecordCheckpointPreview {
+  readonly checkpoint: RecordCheckpoint;
+}
+export type CheckpointPreparation =
+  | { readonly ok: true; readonly preview: RecordCheckpointPreview }
   | Extract<CommandResult, { readonly ok: false }>;
 interface EditOptions {
   grouped?: boolean;
@@ -267,6 +274,12 @@ export class RecordController {
     this.#assertLive();
     if (!this.#index.nodes.has(id)) return null;
     return id === this.#selected ? this.getState() : this.#state(id);
+  }
+  /** Locate an existing node without replaying a position or navigating. */
+  locateNode(id: string): RecordLocator | null {
+    this.#assertLive();
+    const game = this.#index.games.get(id);
+    return game === undefined ? null : recordLocatorFor(this.#record, game, this.#path(id));
   }
   #state(id: string): ControllerState {
     const node = this.#index.nodes.get(id)!;
@@ -948,7 +961,12 @@ export class RecordController {
     record: SgfRecord,
     selected: string,
     baseline: SgfRecord,
-    recovery?: { rules: RulePolicy; positions: RecordPositionCache },
+    recovery?: {
+      rules: RulePolicy;
+      positions: RecordPositionCache;
+      serialized?: readonly [string, string];
+      dirty?: boolean;
+    },
   ): void {
     this.endEditGroup();
     this.#record = record;
@@ -963,8 +981,15 @@ export class RecordController {
     this.#baselineContent = new WeakMap();
     this.#serialized.clear();
     this.#reindex();
-    if (recovery) this.#positionCache = recovery.positions;
-    this.#refreshDirty();
+    if (recovery) {
+      this.#positionCache = recovery.positions;
+      if (recovery.serialized) {
+        this.#rememberSerialized(record, recovery.serialized[0]);
+        if (baseline !== record) this.#rememberSerialized(baseline, recovery.serialized[1]);
+      }
+    }
+    if (recovery?.dirty === undefined) this.#refreshDirty();
+    else this.#dirty = recovery.dirty;
     this.#notify();
   }
   #rememberSerialized(record: SgfRecord, text: string): void {
@@ -1016,6 +1041,31 @@ export class RecordController {
     this.#replaceRecord(parsed.record, parsed.node.id, parsed.baseline, {
       rules: parsed.value.rules,
       positions,
+    });
+    return { ok: true };
+  }
+  /** Prepare a checkpoint in the SDK's worker when available, without changing the board. */
+  prepareCheckpointAsync(
+    input: unknown,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<CheckpointPreparation> {
+    this.#assertLive();
+    return this.#imports.prepareCheckpointAsync(input, options.signal);
+  }
+  /** Apply a live controller-owned preview after the host approves replacement. */
+  applyCheckpoint(
+    preview: RecordCheckpointPreview,
+    options: { discardChanges?: boolean } = {},
+  ): CommandResult {
+    this.#assertLive();
+    const prepared = this.#imports.checkpoint(preview);
+    if (!prepared) return { ok: false, reason: 'stale-preview' };
+    if (this.#dirty && !options.discardChanges) return { ok: false, reason: 'unsaved-changes' };
+    this.#replaceRecord(prepared.record, prepared.node.id, prepared.baseline, {
+      rules: prepared.value.rules,
+      positions: prepared.positions,
+      serialized: prepared.serialized,
+      dirty: prepared.dirty,
     });
     return { ok: true };
   }

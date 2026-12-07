@@ -45,6 +45,46 @@ test('canonical checkpoint headers round-trip under short SGF value limits', () 
   }
 });
 
+test('prepared checkpoints require the issuing controller and preserve replacement guards and baseline', async () => {
+  const source = new RecordController();
+  const other = new RecordController();
+  try {
+    const prepared = await source.prepareCheckpointAsync(releasedCheckpoint);
+    if (!prepared.ok) throw Error('Checkpoint preparation failed');
+    expect(source.getState().dirty).toBe(false);
+    expect(other.applyCheckpoint(prepared.preview)).toEqual({ ok: false, reason: 'stale-preview' });
+    source.setComment('Keep until approved');
+    expect(source.applyCheckpoint(prepared.preview)).toEqual({
+      ok: false,
+      reason: 'unsaved-changes',
+    });
+    expect(source.applyCheckpoint(prepared.preview, { discardChanges: true }).ok).toBe(true);
+    expect(source.applyCheckpoint(prepared.preview, { discardChanges: true })).toEqual({
+      ok: false,
+      reason: 'stale-preview',
+    });
+    expect<unknown>(source.createCheckpoint()).toEqual(releasedCheckpoint);
+    expect(source.getState()).toMatchObject({ dirty: true, canUndo: false });
+    const current = source.getState();
+    expect(source.locateNode(current.node.id)).toEqual(releasedCheckpoint.selection);
+    expect(source.locateNode('missing')).toBeNull();
+    expect(source.getState()).toBe(current);
+    const signal = AbortSignal.abort();
+    await expect(source.prepareCheckpointAsync(releasedCheckpoint, { signal })).rejects.toBe(
+      signal.reason,
+    );
+    const invalid = await source.prepareCheckpointAsync({
+      ...releasedCheckpoint,
+      baselineSgf: 'bad',
+    });
+    expect(invalid).toMatchObject({ ok: false, reason: 'invalid-checkpoint' });
+    expect(source.getState()).toBe(current);
+  } finally {
+    source.dispose();
+    other.dispose();
+  }
+});
+
 test('validated edit SGF is reused for checkpoint and export without skipping full validation', () => {
   const source = new RecordController({ sgf: '(;SZ[9]XX[keep])(;SZ[5];B[])' });
   const original = source.createCheckpoint();

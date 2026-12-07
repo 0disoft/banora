@@ -1,4 +1,5 @@
-import type { SgfDiagnostic, SgfNode, SgfResult } from './sgf.js';
+import type { RecordCheckpoint } from './checkpoint.js';
+import type { SgfDiagnostic, SgfLimits, SgfNode, SgfResult } from './sgf.js';
 
 type Properties = SgfNode['properties'];
 type WireNode = [id: string, children: number, properties: Properties, raw: Properties];
@@ -6,24 +7,59 @@ export type RecordImportWire =
   | { ok: true; chunks: string[] }
   | { ok: false; diagnostics: readonly SgfDiagnostic[] };
 const CHUNK_NODES = 512;
+const CHUNK_CHARS = 256 * 1024;
+
+export interface RecordWorkerInputs {
+  sgf: { bytes: Uint8Array; limits: Partial<SgfLimits> };
+  checkpoint: { input: unknown; limits: Partial<SgfLimits> };
+}
+export type RecordWorkerRequest = {
+  [Kind in keyof RecordWorkerInputs]: { kind: Kind } & RecordWorkerInputs[Kind];
+}[keyof RecordWorkerInputs];
+export interface RecordWorkerOutputs {
+  sgf: RecordImportWire;
+  checkpoint:
+    | {
+        ok: true;
+        value: RecordCheckpoint;
+        record: Extract<RecordImportWire, { ok: true }>;
+        baseline?: Extract<RecordImportWire, { ok: true }>;
+        serialized: readonly [string, string];
+        dirty: boolean;
+      }
+    | Extract<RecordImportWire, { ok: false }>;
+}
 
 /** Flat preorder keeps the wire independent of a record's move depth. */
+export function encodeRecordForImport(
+  result: Extract<SgfResult, { ok: true }>,
+): Extract<RecordImportWire, { ok: true }>;
+export function encodeRecordForImport(result: SgfResult): RecordImportWire;
 export function encodeRecordForImport(result: SgfResult): RecordImportWire {
   if (!result.ok) return result;
   const pending = [...result.record.games].reverse();
   const chunks: string[] = [];
-  let chunk: WireNode[] = [];
+  let chunk: string[] = [];
+  let chars = 0;
   while (pending.length) {
     const node = pending.pop()!;
-    chunk.push([node.id, node.children.length, node.properties, node.rawProperties]);
-    if (chunk.length === CHUNK_NODES) {
-      chunks.push(JSON.stringify(chunk));
+    const row = JSON.stringify([
+      node.id,
+      node.children.length,
+      node.properties,
+      node.rawProperties,
+    ] satisfies WireNode);
+    if (chunk.length && (chunk.length >= CHUNK_NODES || chars + row.length > CHUNK_CHARS)) {
+      chunks.push('[' + chunk.join(',') + ']');
       chunk = [];
+      chars = 0;
     }
+    chunk.push(row);
+    chars += row.length + 1;
     for (let index = node.children.length - 1; index >= 0; index--)
       pending.push(node.children[index]!);
   }
-  if (chunk.length) chunks.push(JSON.stringify(chunk));
+  if (chunk.length) chunks.push('[' + chunk.join(',') + ']');
   return { ok: true, chunks };
 }
 
@@ -63,8 +99,7 @@ export async function decodePreparedImport(
     }
     // Keep adoption responsive too. Large inputs need several tasks on the UI thread.
     if (index && performance.now() - start >= 12) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      signal.throwIfAborted();
+      await yieldRecordPreparation(signal);
       start = performance.now();
     }
   }
@@ -73,4 +108,9 @@ export async function decodePreparedImport(
     record: Object.freeze({ games: Object.freeze(pending.reverse()) }),
     diagnostics: Object.freeze([]),
   };
+}
+
+export async function yieldRecordPreparation(signal: AbortSignal): Promise<void> {
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  signal.throwIfAborted();
 }

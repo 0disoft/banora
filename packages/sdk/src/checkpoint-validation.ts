@@ -1,4 +1,4 @@
-import type { RulePolicy } from './core.js';
+import type { Position, RulePolicy } from './core.js';
 import type { RecordPositionCache } from './record-position-cache.js';
 import { DEFAULT_SGF_LIMITS, parseSgf, recordNodeAt } from './sgf.js';
 import type { RecordLocator, SgfDiagnostic, SgfLimits, SgfNode, SgfRecord } from './sgf.js';
@@ -80,6 +80,20 @@ function parseCheckpointSgf(text: string, limits: Partial<SgfLimits>) {
   return canonical;
 }
 
+export function* replayCheckpointSelection(
+  record: SgfRecord,
+  { selection, rules }: RecordCheckpoint,
+): Generator<{ readonly node: SgfNode; readonly depth: number; readonly position: Position }> {
+  let node = record.games[selection.gameIndex]!;
+  let position = applyRecordNode(initialRecordPosition(node, rules), node);
+  yield { node, depth: 1, position };
+  for (const [offset, index] of selection.path.entries()) {
+    node = node.children[index]!;
+    position = applyRecordNode(position, node);
+    yield { node, depth: offset + 2, position };
+  }
+}
+
 /** Internal validation plus a bounded replay window, adopted only after approval. */
 export function prepareRecordCheckpoint(
   input: unknown,
@@ -102,17 +116,9 @@ export function prepareRecordCheckpoint(
   if (!node) return fail('Checkpoint selection was not found.');
   // Resolve the selected replay before a controller commits any replacement.
   // Recorded moves retain SGF replay semantics, distinct from new legal play.
-  let current = record.record.games[data.selection.gameIndex]!;
-  let position = initialRecordPosition(current, data.rules);
   try {
-    position = applyRecordNode(position, current);
-    let depth = 1;
-    positions?.remember(current.id, depth, position);
-    for (const index of data.selection.path) {
-      current = current.children[index]!;
-      position = applyRecordNode(position, current);
-      positions?.remember(current.id, ++depth, position);
-    }
+    for (const { node, depth, position } of replayCheckpointSelection(record.record, data))
+      positions?.remember(node.id, depth, position);
   } catch {
     return fail('Checkpoint selected path contains an invalid recorded transition.');
   }

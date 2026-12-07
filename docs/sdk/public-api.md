@@ -459,6 +459,16 @@ validates before replacing; success starts a new generation/session with the exa
 dirty baseline and restored policy. See the [recovery contract](recovery.md) for
 limits, diagnostics, storage ownership and session-local Undo.
 
+`prepareCheckpointAsync(input, {signal?})` uses the browser worker where
+available and returns a controller-owned `RecordCheckpointPreview` before
+replacement. `applyCheckpoint(preview, {discardChanges?})` applies it with
+the ordinary dirty-board guard. Cancellation rejects with the abort reason.
+Only the issuing controller can apply the preview, and a successful record
+replacement invalidates earlier previews. Without a worker, preparation
+uses the synchronous checkpoint validator behind the promise.
+`locateNode(id)` returns a current record locator or null without navigating
+or replaying positions.
+
 ### Whole-Record Search and Comment Batches
 
 `searchRecord(record, options)` is exported by root and the headless

@@ -495,6 +495,9 @@ checkpoint, positions, puzzles and review before asking for approval to
 replace a dirty board. Project work follows the initiating tab. To use a
 previous local draft, restore it through Local drafts, then download a
 project from the restored board. Each project has its own local JSON file.
+Studio uses browser workers where available for project validation,
+checkpoint preparation and teaching file generation. The initiating
+tab's ownership still governs approval, adoption and download availability.
 
 Publish materials makes A4 diagram pages and a JSON bundle available for
 download. The separately downloadable embed data uses the existing Viewer

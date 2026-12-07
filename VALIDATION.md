@@ -67,6 +67,39 @@ during publishing, so the page can defer interaction for several seconds.
 These timings apply to this fixture and Windows Chrome host. Other browsers,
 lower-spec devices, and additional project shapes remain unmeasured.
 
+### Studio study-project responsiveness
+
+The same 33,554,432-byte fixture was reopened in clean production builds of
+`2c32a85` and the worker-based implementation, with default autosave enabled
+and five foreground trials after one warm-up per build on the same host.
+The input SHA-256 was
+`5dc3750680339dd250b3be1543fa3529f74760d9ee1279491c9195011a74dc9e`.
+The browser's Long Tasks API recorded work of at least 50 ms. Cumulative
+time counts the portions of those tasks inside the action window. Export
+combines publishing and download Blob creation, excluding the gap between
+clicks and disk-write time.
+
+| Studio action                                | Elapsed median, before → after | Cumulative long-task median, before → after | Longest observed task, before → after |
+| -------------------------------------------- | -----------------------------: | ------------------------------------------: | ------------------------------------: |
+| Open project                                 |               4.42 s → 10.54 s |                           4,201 ms → 304 ms |                     4,801 ms → 344 ms |
+| Generate materials and start bundle download |                3.49 s → 6.64 s |                            3,443 ms → 87 ms |                     3,950 ms → 102 ms |
+| Start bundle download alone                  |              116.6 ms → 1.2 ms |                             116.6 ms → 0 ms |                         172 ms → 0 ms |
+
+Study validation, teaching-material rendering and bundle assembly run in a
+dedicated worker. The checkpoint worker prepares both records and their
+canonical SGF, then the controller reconstructs the records and replays the
+selection in slices before committing the approved preview. The worker path
+substantially reduces UI stalls and increases time to completion on this
+fixture. It retains synchronous validation when Workers are unavailable.
+Shorter main-thread tasks and other devices were outside this measurement.
+
+All twelve downloads, including warm-ups, were byte-identical at 10,735,967
+bytes with SHA-256
+`61fc5114f965ea7819379948dbfa4a1cccabd8081c650c0b8c6a8c7f48154137`.
+The bundle contained eight SVG pages and preserved SGF, selection, 32 study
+positions and eight puzzle attachments. The reopened board showed the intended
+move and retained the unsaved baseline in every trial.
+
 ## 0.6.0 Mainline Game Review
 
 The [review contract](docs/sdk/analysis.md#game-review) describes the additive
