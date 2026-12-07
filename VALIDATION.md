@@ -36,8 +36,36 @@ checks, including 475 CLI assertions. Installed React, Vue and Svelte passed
 type and SSR checks. Focused Studio checks also passed for the board menu,
 review, puzzle authoring, recovery and tab workspace.
 
-The browser validation covers Windows Chrome and a deterministic local
-KataGo process. Maximum-size project latency remains unmeasured.
+The functional browser validation covers Windows Chrome and a deterministic
+local KataGo process.
+
+### Maximum-size study project in Studio
+
+The production Studio build from `9d3666f` ran in Chrome 158 on Windows 11
+with an Intel Core i5-11400F and 32 GiB RAM. The foreground page was reloaded
+before each trial. Each group excludes one warm-up. The local 32 MiB fixture
+contained distinct 5 MiB current and baseline SGFs with 50,000 nodes each,
+512 synthetic saved review rows with 140 candidates per row, 32 ordered
+positions spanning 100,000 locator steps, and 8 puzzles totaling 1 MiB.
+SGF comments supplied the remaining bytes within the checkpoint limit.
+
+| Studio action                                 |    Default autosave, 5 runs |       Autosave off, 10 runs |
+| --------------------------------------------- | --------------------------: | --------------------------: |
+| Select local file to project visible          | 3.94 s median (3.80–4.49 s) | 4.03 s median (3.72–4.61 s) |
+| Publish materials to download buttons visible | 3.33 s median (3.13–3.60 s) | 3.18 s median (2.93–3.51 s) |
+| Click bundle download to Blob creation        | 0.11 s median (0.11–0.12 s) | 0.11 s median (0.10–0.13 s) |
+| Publish and create download bundle            | 3.44 s median (3.25–3.71 s) | 3.29 s median (3.04–3.61 s) |
+
+Timing started at the actual file-input change or button click. Project open
+and publication ended two animation frames after the completion status
+appeared. The two export phases exclude the gap between clicks and disk-write
+time. All 15 measured downloads were byte-identical at 10,735,967 bytes and
+contained 8 SVG pages, 32 positions, and 8 puzzles. The exported SGF,
+selection, and puzzle texts matched the project. Under default autosave the
+longest main-thread tasks reached 4.15 seconds during opening and 3.56 seconds
+during publishing, so the page can defer interaction for several seconds.
+These timings apply to this fixture and Windows Chrome host. Other browsers,
+lower-spec devices, and additional project shapes remain unmeasured.
 
 ## 0.6.0 Mainline Game Review
 
