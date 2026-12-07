@@ -74,6 +74,17 @@ See the [review contract](../sdk/analysis.md#game-review) and
 The study workflow builds on checkpoint v1, the 0.4 diagram book and the 0.6 review archive.
 See the [study contract](../sdk/study-project.md) and [upgrade contract](../sdk/compatibility.md#upgrade-from-060-to-070).
 
+## 0.8.0 Local Development
+
+| Priority | Work                          | Delivered behavior                                                                                                                                                                                                                |
+| -------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0       | Shared checkpoint preparation | Project open validates the current and saved editions once. The validated graph supplies both attachment validation and the tab-owned replacement preview.                                                                        |
+| P0       | Recoverable study drafts      | Local drafts save the study title, selected positions, puzzles and review alongside the board checkpoint. Text and position edits reuse the attachment revision.                                                                  |
+| P1       | Release verification          | A reproducible 32 MiB paired browser run checks the adopted board, responsiveness, elapsed time, sampled heap and exact material bytes. Isolated packaged consumers exercise older records, checkpoints, reviews and study files. |
+
+The [study contract](../sdk/study-project.md), [upgrade contract](../sdk/compatibility.md#upgrade-from-070-to-080)
+and [release evidence](../../VALIDATION.md#080-study-preparation-and-recovery) cover the project and recovery paths.
+
 ## M1: Banora Studio and Read-Only Embedding
 
 The active post-release usability work is tracked separately in the

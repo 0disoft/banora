@@ -13,6 +13,11 @@ const focused: readonly [RegExp, string][] = [
   [/^scripts\/(tree-navigation|viewer-tree)-scenario\.js$/, '--tree-only'],
   [/^scripts\/hover-scenario\.js$/, '--hover-only'],
   [/^scripts\/browser-performance-scenario\.js$/, '--performance-only'],
+  [/^scripts\/study-performance(\.ts|-fixture\.ts|-scenario\.js)$/, '--study-performance-only'],
+  [
+    /^(packages\/sdk\/(src\/study-|test\/study-project\.test\.ts$)|examples\/studio\/study-project-|scripts\/study-project-scenario\.js$)/,
+    '--study-only',
+  ],
   [/^scripts\/browser-memory(-scenario\.js|\.ts|\.test\.ts)$/, '--memory-only'],
   [/^scripts\/accessibility-scenario\.js$/, '--accessibility-only'],
   [
@@ -25,7 +30,7 @@ const focused: readonly [RegExp, string][] = [
     '--preferences-only',
   ],
   [
-    /^(examples\/studio\/(draft-store|draft-session|recovery-controls)\.ts$|scripts\/(recovery-scenario\.js|draft-(store|session)\.test\.ts)$)/,
+    /^(examples\/studio\/(draft-store|draft-session|draft-save-client|draft-save-worker|recovery-controls)\.ts$|scripts\/(recovery-scenario\.js|draft-(store|session)\.test\.ts)$)/,
     '--recovery-only',
   ],
   [

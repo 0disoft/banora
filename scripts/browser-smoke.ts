@@ -22,6 +22,10 @@ const releaseVersion = release
   : undefined;
 const supports = (version: string) =>
   !releaseVersion || Bun.semver.satisfies(releaseVersion, version);
+const studyBaseline =
+  scope === '--study-performance-only' && process.env.BANORA_STUDY_BASELINE
+    ? resolve(process.env.BANORA_STUDY_BASELINE)
+    : undefined;
 const output = resolve(root, 'output/playwright');
 await mkdir(output, { recursive: true });
 const session = `banora-smoke-${process.pid}`;
@@ -44,10 +48,13 @@ const server = Bun.serve({
       );
     }
     const sdk = pathname.startsWith('/sdk/');
-    const directory = release
-      ? resolve(release, sdk ? 'browser-sdk' : 'examples')
-      : resolve(root, sdk ? 'packages/sdk/dist' : 'dist/examples');
-    const relative = sdk ? pathname.slice(5) : pathname.slice(1);
+    const baseline = studyBaseline && pathname.startsWith('/baseline/');
+    const directory = baseline
+      ? studyBaseline
+      : release
+        ? resolve(release, sdk ? 'browser-sdk' : 'examples')
+        : resolve(root, sdk ? 'packages/sdk/dist' : 'dist/examples');
+    const relative = pathname.slice(baseline ? '/baseline/'.length : sdk ? 5 : 1);
     const path = resolve(directory, relative + (pathname.endsWith('/') ? 'index.html' : ''));
     if (!path.startsWith(directory + sep)) return new Response('Not found', { status: 404 });
     const file = Bun.file(path);
@@ -70,11 +77,10 @@ async function cli(...args: string[]): Promise<string> {
     throw new Error(`Browser command failed:\n${stdout}\n${stderr}`);
   return stdout;
 }
-async function scenario(
+async function runScenario(
   file: string,
-  expected: string,
   options?: Parameters<typeof scenarioExpression>[1],
-): Promise<void> {
+): Promise<string> {
   // File transport avoids Windows' command-line limit, including CRLF expansion.
   const script = resolve(output, `${session}-scenario.js`);
   await writeFile(
@@ -84,8 +90,14 @@ async function scenario(
       options,
     ),
   );
-  const result = await cli('run-code', '--filename', script);
-  requireScenarioResult(result, expected);
+  return cli('run-code', '--filename', script);
+}
+async function scenario(
+  file: string,
+  expected: string,
+  options?: Parameters<typeof scenarioExpression>[1],
+): Promise<void> {
+  requireScenarioResult(await runScenario(file, options), expected);
 }
 async function browserPerformance(): Promise<void> {
   if (release) throw Error('Browser performance measures the current built checkout only.');
@@ -407,7 +419,10 @@ async function localStudioScenario(name: string, expected: string): Promise<void
     }),
   );
   try {
-    await scenario(name, expected, { input: launcher.url });
+    const address = new URL(launcher.url);
+    if (name === 'study-project' && supports('>=0.8.0'))
+      address.searchParams.set('studyDrafts', '1');
+    await scenario(name, expected, { input: address.href });
   } finally {
     await launcher.stop();
   }
@@ -603,6 +618,12 @@ try {
     );
   } else if (scope === '--performance-only') {
     await browserPerformance();
+  } else if (scope === '--study-performance-only') {
+    if (!supports('>=0.7.0')) throw Error('This build does not support study projects.');
+    const { browserStudyPerformance } = await import('./study-performance.js');
+    await browserStudyPerformance(output, session, !!studyBaseline, (input) =>
+      runScenario('study-performance', { input }),
+    );
   } else if (scope === '--hover-only') {
     await scenario('hover', 'banora-hover-complete');
     await scenario('comment-paint', 'banora-comment-paint-complete');

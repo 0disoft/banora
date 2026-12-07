@@ -1,4 +1,8 @@
 import type { RecordCheckpoint } from '@0disoft/banora/checkpoint';
+import type { StudyProject } from '@0disoft/banora/study-project';
+
+export type StudyDraftContent = Pick<StudyProject, 'title' | 'positions' | 'puzzles' | 'review'>;
+export type StudyDraftSnapshot = StudyDraftContent & { readonly attachmentsId: string };
 
 export const DRAFT_DATABASE = 'banora.studio.drafts';
 export const DRAFT_LIMIT = 20;
@@ -12,6 +16,7 @@ export interface DraftEntry {
 }
 export interface StudioDraft extends DraftEntry {
   readonly checkpoint: RecordCheckpoint;
+  readonly study?: StudyDraftContent;
 }
 export type DraftErrorCode =
   | 'unavailable'
@@ -71,6 +76,8 @@ export interface DraftListing {
 }
 
 /** Studio-owned local storage. Two stores keep listings independent of SGF payload size. */
+const studyKey = (id: string) => [id, 'study-attachments'];
+
 export class DraftStore {
   #opening: Promise<IDBDatabase> | undefined;
   #closed = false;
@@ -195,13 +202,43 @@ export class DraftStore {
     });
   }
   get(id: string): Promise<unknown> {
-    return this.#transaction('readonly', (transaction, result) => {
-      const request = transaction.objectStore('drafts').get(id);
-      request.onsuccess = () => result(request.result);
+    return this.#transaction('readonly', (transaction, result, fail) => {
+      const drafts = transaction.objectStore('drafts');
+      const request = drafts.get(id);
+      request.onsuccess = guarded(fail, () => {
+        const draft = request.result;
+        const attachmentsId = draft?.study?.attachmentsId;
+        if (attachmentsId === undefined) {
+          result(draft);
+          return;
+        }
+        const attachment = drafts.get(studyKey(id));
+        attachment.onsuccess = guarded(fail, () => {
+          const value = attachment.result;
+          if (typeof attachmentsId !== 'string' || value?.attachmentsId !== attachmentsId) {
+            fail(new DraftError('invalid'));
+            return;
+          }
+          const restore = (review: StudyDraftContent['review']) => ({
+            ...draft,
+            study: {
+              title: draft.study.title,
+              positions: draft.study.positions,
+              puzzles: value.puzzles,
+              ...(review && { review }),
+            },
+          });
+          const review = value.review;
+          if (review?.archive instanceof Blob) {
+            const archive = review.archive as Blob;
+            result(archive.text().then((text) => restore({ ...review, archive: text })));
+          } else result(restore(review));
+        });
+      });
     });
   }
   /** Compare revisions inside the same serialized read/write transaction. */
-  save(draft: StudioDraft, expectedRevision: number): Promise<void> {
+  save(draft: StudioDraft, expectedRevision: number, study?: StudyDraftSnapshot): Promise<void> {
     if (
       !isDraftEntry(draft) ||
       draft.revision !== expectedRevision + 1 ||
@@ -227,9 +264,30 @@ export class DraftStore {
             fail(new DraftError('full'));
             return;
           }
-          const { checkpoint: _checkpoint, ...entry } = draft;
-          entries.put(entry);
-          transaction.objectStore('drafts').put(draft);
+          const { checkpoint, study: _study, ...entry } = draft;
+          const drafts = transaction.objectStore('drafts');
+          const previousAttachments = existing.result?.attachmentsId;
+          if (study) {
+            const { attachmentsId, title, positions, puzzles, review } = study;
+            entries.put({ ...entry, attachmentsId });
+            drafts.put({ ...entry, checkpoint, study: { title, positions, attachmentsId } });
+            if (attachmentsId !== previousAttachments) {
+              // Blob-backed archives avoid serializing the full review in the IndexedDB request.
+              // Keep a string if UTF-8 decoding would change any of its code units.
+              const storedReview = review && {
+                settings: review.settings,
+                archive:
+                  review.archive.startsWith('\uFEFF') || /[\uD800-\uDFFF]/u.test(review.archive)
+                    ? review.archive
+                    : new Blob([review.archive]),
+              };
+              drafts.put({ id: studyKey(draft.id), attachmentsId, puzzles, review: storedReview });
+            }
+          } else {
+            entries.put(entry);
+            drafts.put({ ...entry, checkpoint });
+            drafts.delete(studyKey(draft.id));
+          }
           result(undefined);
         });
       });
@@ -250,6 +308,7 @@ export class DraftStore {
         }
         transaction.objectStore('entries').delete(id);
         transaction.objectStore('drafts').delete(id);
+        transaction.objectStore('drafts').delete(studyKey(id));
         result(undefined);
       });
     });

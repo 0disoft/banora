@@ -13,7 +13,7 @@ import {
   serializeSgf,
 } from './sgf.js';
 import type { RecordLocator, SgfDiagnostic, SgfLimits, SgfNode, SgfRecord } from './sgf.js';
-import { RecordImports } from './record-import.js';
+import { controllerImports, RecordImports } from './record-import.js';
 import {
   applyRecordNode,
   indexRecord,
@@ -197,6 +197,7 @@ export class RecordController {
     this.#selected = parsed.record.games[0]!.id;
     this.#index = indexRecord(this.#record);
     this.#baselineRecord = this.#record;
+    controllerImports.set(this, this.#imports);
     this.getState();
   }
 
@@ -377,10 +378,10 @@ export class RecordController {
       this.#notifying = false;
     }
   }
-  #reindex(commentOnly = false): void {
+  #reindex(commentOnly = false, prepared?: RecordIndex): void {
     if (commentOnly) refreshCommentIndex(this.#index, this.#record);
     else {
-      this.#index = indexRecord(this.#record);
+      this.#index = prepared ?? indexRecord(this.#record);
       this.#positionCache.clear();
       this.#requestedPositions.clear();
     }
@@ -966,6 +967,7 @@ export class RecordController {
       positions: RecordPositionCache;
       serialized?: readonly [string, string];
       dirty?: boolean;
+      index?: RecordIndex;
     },
   ): void {
     this.endEditGroup();
@@ -980,7 +982,7 @@ export class RecordController {
     this.#baselineRecord = baseline;
     this.#baselineContent = new WeakMap();
     this.#serialized.clear();
-    this.#reindex();
+    this.#reindex(false, recovery?.index);
     if (recovery) {
       this.#positionCache = recovery.positions;
       if (recovery.serialized) {
@@ -1066,6 +1068,7 @@ export class RecordController {
       positions: prepared.positions,
       serialized: prepared.serialized,
       dirty: prepared.dirty,
+      index: prepared.index,
     });
     return { ok: true };
   }
@@ -1096,6 +1099,7 @@ export class RecordController {
   dispose(): void {
     this.#disposed = true;
     this.#imports.dispose();
+    controllerImports.delete(this);
     this.endEditGroup();
     this.#snapshot = undefined;
     this.#listeners.clear();

@@ -27,4 +27,11 @@ export class RecordPositionCache {
     this.#recent.clear();
     this.#checkpoints.clear();
   }
+
+  copy(): RecordPositionCache {
+    const result = new RecordPositionCache();
+    result.#recent = new Map(this.#recent);
+    result.#checkpoints = new Map(this.#checkpoints);
+    return result;
+  }
 }

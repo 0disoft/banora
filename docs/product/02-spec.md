@@ -498,6 +498,12 @@ project from the restored board. Each project has its own local JSON file.
 Studio uses browser workers where available for project validation,
 checkpoint preparation and teaching file generation. The initiating
 tab's ownership still governs approval, adoption and download availability.
+Project open uses the same validated checkpoint for attachment checks and
+the replacement preview. In addition to portable project downloads, enabled
+autosave stores the current study with the corresponding record checkpoint.
+Local drafts can restore the study title, ordered positions and captions,
+authored puzzles and saved review. The existing revision check covers both
+the checkpoint and the separately stored attachments.
 
 Publish materials makes A4 diagram pages and a JSON bundle available for
 download. The separately downloadable embed data uses the existing Viewer

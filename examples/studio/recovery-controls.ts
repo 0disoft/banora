@@ -1,6 +1,7 @@
 import type { RecordController } from '@0disoft/banora/controller';
 import type { RecordCheckpoint } from '@0disoft/banora/checkpoint';
 import { DraftAutosave } from './draft-session.js';
+import { draftAutosavePort } from './draft-save-client.js';
 import type { AutosaveStatus } from './draft-session.js';
 import { DRAFT_BACKUP_BYTES, DraftError, DraftStore, safeDraftFilename } from './draft-store.js';
 import type { DraftEntry, StudioDraft } from './draft-store.js';
@@ -9,6 +10,12 @@ import type { StudioDiagnostics } from './diagnostics.js';
 import { describeDiagnosticFailure } from '@0disoft/banora/diagnostics';
 import type { StudioTabTask, StudioWorkspace } from './workspace.js';
 import { prepareDraftRestore } from './restore-input.js';
+import { prepareStudyProjectAsync } from '@0disoft/banora/study-project';
+import type { PreparedStudyProject } from '@0disoft/banora/study-project';
+import type { RecordCheckpointPreview } from '@0disoft/banora/controller';
+import type { StudioBoard } from './workspace.js';
+import type { StudyDraftSnapshot } from './draft-store.js';
+import { isDraftEntry } from './draft-store.js';
 
 const statusText: Record<AutosaveStatus, string> = {
   idle: '',
@@ -31,16 +38,20 @@ export function mountRecoveryControls(
     diagnostics?: StudioDiagnostics;
     filename(): string;
     replace(
-      checkpoint: RecordCheckpoint,
+      checkpoint: RecordCheckpoint | RecordCheckpointPreview,
       filename: string,
       task: StudioTabTask,
       restored: () => void,
     ): Promise<void>;
     autosave: boolean;
     workspace: StudioWorkspace;
+    study: {
+      captureDraft(board: StudioBoard): StudyDraftSnapshot | undefined;
+      restoreStudy(board: StudioBoard, prepared: PreparedStudyProject): void;
+    };
     onAutosaveChange(enabled: boolean): void;
   },
-): () => void {
+) {
   const { workspace } = options;
   host.innerHTML = `<button class="button" id="drafts-open" type="button">Local drafts</button>
     <span id="draft-status" class="muted small" role="status" aria-live="off"></span>
@@ -75,7 +86,7 @@ export function mountRecoveryControls(
   const autosave = new DraftAutosave(
     controller,
     options.filename,
-    store,
+    draftAutosavePort(store),
     toggle.checked,
     (status) => {
       if (status === 'saving') checkpointCompletion = options.diagnostics?.begin('checkpoint');
@@ -97,7 +108,10 @@ export function mountRecoveryControls(
       find<HTMLButtonElement>('draft-retry').disabled =
         status === 'saved' || status === 'idle' || status === 'saving' || status === 'off';
     },
-    { ownerKey: () => workspace.active.draftOwner },
+    {
+      ownerKey: () => workspace.active.draftOwner,
+      captureStudy: () => options.study.captureDraft(workspace.active),
+    },
   );
   const disposeWorkspace = workspace.beforeSwitch(() => {
     void autosave.flush();
@@ -167,15 +181,44 @@ export function mountRecoveryControls(
       setUiText(message, 'Record changed. Try again.');
       return;
     }
-    const prepared = prepareDraftRestore(value);
-    await options.replace(prepared.checkpoint, prepared.filename, task, () => {
+    const closeAfterRestore = () => {
       if (!dialog.open) return;
       dialog.close();
       const opener = find('drafts-open');
       (opener.checkVisibility() ? opener : document.getElementById('board-menu'))?.focus({
         preventScroll: true,
       });
-    });
+    };
+    if (
+      isDraftEntry(value) &&
+      'study' in value &&
+      value.study !== undefined &&
+      'checkpoint' in value
+    ) {
+      const { board } = task.target;
+      const draft = value as StudioDraft;
+      const prepared = await prepareStudyProjectAsync(
+        board.controller,
+        {
+          ...draft.study!,
+          schemaVersion: 'banora.study-project/v1',
+          checkpoint: draft.checkpoint,
+        },
+        { signal: task.signal, allowUnverifiedReview: true },
+      );
+      if (!task.current() || !dialog.open) return;
+      if (board.controller.getState() !== state) {
+        setUiText(message, 'Record changed. Try again.');
+        return;
+      }
+      await options.replace(prepared.preview, draft.filename, task, () => {
+        options.study.restoreStudy(board, prepared);
+        closeAfterRestore();
+      });
+      return;
+    }
+    const prepared = prepareDraftRestore(value);
+    await options.replace(prepared.checkpoint, prepared.filename, task, closeAfterRestore);
   }
   async function operation(
     kind: 'replace' | 'recovery-export' | 'draft-delete',
@@ -397,18 +440,21 @@ export function mountRecoveryControls(
     { signal },
   );
   controls();
-  return () => {
-    if (disposed) return;
-    disposed = true;
-    disposeWorkspace();
-    abort.abort();
-    disposeLanguage();
-    listSequence++;
-    pending?.cancel();
-    if (dialog.open) dialog.close();
-    void autosave.close().finally(() => store.close());
-    disposeModalLanguage();
-    dialog.remove();
-    host.replaceChildren();
+  return {
+    studyChanged: () => autosave.studyChanged(),
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      disposeWorkspace();
+      abort.abort();
+      disposeLanguage();
+      listSequence++;
+      pending?.cancel();
+      if (dialog.open) dialog.close();
+      void autosave.close().finally(() => store.close());
+      disposeModalLanguage();
+      dialog.remove();
+      host.replaceChildren();
+    },
   };
 }

@@ -1,6 +1,6 @@
 import type { RecordController, ControllerState } from '@0disoft/banora/controller';
 import { DraftError, safeDraftFilename } from './draft-store.js';
-import type { DraftStore, StudioDraft, DraftErrorCode } from './draft-store.js';
+import type { DraftStore, StudioDraft, DraftErrorCode, StudyDraftSnapshot } from './draft-store.js';
 
 export type AutosaveStatus = 'idle' | 'saving' | 'saved' | 'off' | DraftErrorCode;
 export interface AutosaveRuntime {
@@ -24,7 +24,7 @@ export class DraftAutosave {
   #needsSave = false;
   #status: AutosaveStatus = 'idle';
   #timer: (() => void) | undefined;
-  #queued = new Map<Owner, { epoch: number; draft: StudioDraft }>();
+  #queued = new Map<Owner, { epoch: number; draft: StudioDraft; study?: StudyDraftSnapshot }>();
   #running: Promise<void> | undefined;
   #closed = false;
   #unsubscribe: () => void;
@@ -37,7 +37,10 @@ export class DraftAutosave {
     private readonly store: Pick<DraftStore, 'save'>,
     private enabled: boolean,
     private readonly changed: (status: AutosaveStatus) => void,
-    private readonly session?: { ownerKey(): object },
+    private readonly session?: {
+      ownerKey(): object;
+      captureStudy?(): StudyDraftSnapshot | undefined;
+    },
     private readonly runtime: AutosaveRuntime = {},
   ) {
     this.#seen = controller.getState();
@@ -133,6 +136,13 @@ export class DraftAutosave {
     void this.flush();
   }
   /** Capture now so disposal can let this queued immutable checkpoint finish. */
+  studyChanged(): void {
+    if (this.#closed || !this.enabled) return;
+    this.#syncSource();
+    this.#epoch++;
+    this.#schedule();
+  }
+
   flush(): Promise<void> {
     this.#cancelTimer();
     if (this.#closed || !this.enabled) return this.#running ?? Promise.resolve();
@@ -142,6 +152,7 @@ export class DraftAutosave {
         return this.#running ?? Promise.resolve();
       this.#queued.set(this.#owner, {
         epoch: this.#epoch,
+        study: this.session?.captureStudy?.(),
         draft: {
           schemaVersion: 'banora.studio-draft/v1',
           id: this.#owner.id,
@@ -176,7 +187,8 @@ export class DraftAutosave {
       // A prior write may have finished since this checkpoint was queued.
       const draft = { ...job.draft, revision: job.owner.revision + 1 };
       try {
-        await this.store.save(draft, job.owner.revision);
+        if (job.study) await this.store.save(draft, job.owner.revision, job.study);
+        else await this.store.save(draft, job.owner.revision);
         job.owner.revision = draft.revision;
         if (job.owner === this.#owner && job.epoch === this.#epoch && this.enabled) {
           this.#needsSave = false;

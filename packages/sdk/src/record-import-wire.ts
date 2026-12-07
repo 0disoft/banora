@@ -1,8 +1,10 @@
 import type { RecordCheckpoint } from './checkpoint.js';
+import type { RecordCheckpointResult } from './checkpoint-validation.js';
 import type { SgfDiagnostic, SgfLimits, SgfNode, SgfResult } from './sgf.js';
+import { serializeSgf } from './sgf.js';
 
 type Properties = SgfNode['properties'];
-type WireNode = [id: string, children: number, properties: Properties, raw: Properties];
+type WireNode = [id: string, children: number, properties: Properties, raw: Properties | null];
 export type RecordImportWire =
   | { ok: true; chunks: string[] }
   | { ok: false; diagnostics: readonly SgfDiagnostic[] };
@@ -18,16 +20,35 @@ export type RecordWorkerRequest = {
 }[keyof RecordWorkerInputs];
 export interface RecordWorkerOutputs {
   sgf: RecordImportWire;
-  checkpoint:
-    | {
-        ok: true;
-        value: RecordCheckpoint;
-        record: Extract<RecordImportWire, { ok: true }>;
-        baseline?: Extract<RecordImportWire, { ok: true }>;
-        serialized: readonly [string, string];
-        dirty: boolean;
-      }
-    | Extract<RecordImportWire, { ok: false }>;
+  checkpoint: CheckpointWire;
+}
+
+export type CheckpointWire =
+  | {
+      ok: true;
+      value: RecordCheckpoint;
+      record: Extract<RecordImportWire, { ok: true }>;
+      baseline?: Extract<RecordImportWire, { ok: true }>;
+      serialized: readonly [string, string];
+      dirty: boolean;
+    }
+  | Extract<RecordImportWire, { ok: false }>;
+
+export function encodeCheckpoint(
+  { record, baseline, value }: Extract<RecordCheckpointResult, { ok: true }>,
+  dirty: boolean,
+): CheckpointWire {
+  const text = serializeSgf(record);
+  return {
+    ok: true,
+    value,
+    record: encodeRecordForImport({ ok: true, record, diagnostics: [] }),
+    ...(baseline === record
+      ? {}
+      : { baseline: encodeRecordForImport({ ok: true, record: baseline, diagnostics: [] }) }),
+    serialized: [text, baseline === record ? text : serializeSgf(baseline)],
+    dirty,
+  };
 }
 
 /** Flat preorder keeps the wire independent of a record's move depth. */
@@ -47,7 +68,7 @@ export function encodeRecordForImport(result: SgfResult): RecordImportWire {
       node.id,
       node.children.length,
       node.properties,
-      node.rawProperties,
+      node.rawProperties === node.properties ? null : node.rawProperties,
     ] satisfies WireNode);
     if (chunk.length && (chunk.length >= CHUNK_NODES || chars + row.length > CHUNK_CHARS)) {
       chunks.push('[' + chunk.join(',') + ']');
@@ -88,11 +109,12 @@ export async function decodePreparedImport(
       const [id, childCount, properties, raw] = nodes[offset]!;
       const children: SgfNode[] = [];
       for (let child = 0; child < childCount; child++) children.push(pending.pop()!);
+      const frozen = freezeProperties(properties);
       pending.push(
         Object.freeze({
           id,
-          properties: freezeProperties(properties),
-          rawProperties: freezeProperties(raw),
+          properties: frozen,
+          rawProperties: raw ? freezeProperties(raw) : frozen,
           children: Object.freeze(children),
         }),
       );

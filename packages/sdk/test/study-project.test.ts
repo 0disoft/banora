@@ -3,6 +3,7 @@ import { AnalysisReview } from '../src/analysis.js';
 import { RecordController } from '../src/controller.js';
 import { PuzzleSession } from '../src/puzzle.js';
 import { recordNodeAt } from '../src/sgf.js';
+import { prepareStudyProjectAsync } from '../src/study-open.js';
 import {
   createStudyProject,
   exportStudyProject,
@@ -20,6 +21,32 @@ const engine = {
   configSha256: 'c'.repeat(64),
 };
 const settings = { profile: 'japanese-territory' } as const;
+
+test('study preparation issues an owned preview and preserves caller input', async () => {
+  const origin = new RecordController({ sgf });
+  const target = { gameIndex: 0, path: [0, 1] };
+  const project = await createStudyProject(origin, {
+    title: 'Review draft',
+    positions: [{ target }],
+  });
+  const text = serializeStudyProject(project);
+  const destination = new RecordController();
+  const abandoned = await prepareStudyProjectAsync(destination, structuredClone(project));
+  expect(origin.applyCheckpoint(abandoned.preview).ok).toBe(false);
+  expect(destination.loadCheckpoint(project.checkpoint).ok).toBe(true);
+  expect(destination.applyCheckpoint(abandoned.preview).ok).toBe(false);
+  const input = new Uint8Array(new TextEncoder().encode(text)).buffer;
+  const ready = await prepareStudyProjectAsync(destination, input);
+  expect(ready.positionMoves).toEqual([2]);
+  expect(input.byteLength).toBe(Buffer.byteLength(text));
+  expect(destination.applyCheckpoint(ready.preview).ok).toBe(true);
+  expect(destination.createCheckpoint()).toEqual(project.checkpoint);
+  await expect(
+    prepareStudyProjectAsync(destination, input, { signal: AbortSignal.abort() }),
+  ).rejects.toMatchObject({ name: 'AbortError' });
+  origin.dispose();
+  destination.dispose();
+});
 
 const puzzle = (id: string) =>
   JSON.stringify({
@@ -71,17 +98,18 @@ test('a study reopens the dirty checkpoint, variation, review and authored puzzl
     const text = serializeStudyProject(project);
     const reopened = await openStudyProject('\uFEFF' + text);
     expect(reopened).toEqual(project);
-    await expect(
-      openStudyProject(
-        JSON.stringify({
-          ...reopened,
-          checkpoint: {
-            ...reopened.checkpoint,
-            sgf: reopened.checkpoint.sgf.replace('KM[6.5]', 'KM[7.5]'),
-          },
-        }),
-      ),
-    ).rejects.toThrow('does not match');
+    const stale = {
+      ...reopened,
+      checkpoint: {
+        ...reopened.checkpoint,
+        sgf: reopened.checkpoint.sgf.replace('KM[6.5]', 'KM[7.5]'),
+      },
+    };
+    const recovery = await prepareStudyProjectAsync(clone, stale, { allowUnverifiedReview: true });
+    expect(recovery.reviewVerified).toBe(false);
+    expect(recovery.project.review?.archive).toBe(archive);
+    expect(recovery.preview.checkpoint.sgf).toContain('KM[7.5]');
+    await expect(openStudyProject(JSON.stringify(stale))).rejects.toThrow('does not match');
     expect(Object.isFrozen(reopened.checkpoint.selection.path)).toBe(true);
     expect(clone.loadCheckpoint(reopened.checkpoint).ok).toBe(true);
     expect(clone.getState().dirty).toBe(true);

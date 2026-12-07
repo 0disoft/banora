@@ -50,14 +50,19 @@ try {
   if (renderDiagramSvg!==rootDiagram || DIAGRAM_SVG_LIMITS.maxBytes!==8388608 || !svg.includes('width="450" height="350"') || !svg.includes('Packed &lt;diagram&gt;')) throw Error('Packed headless diagram failed');
 } finally { for (const name of forbiddenDomNames) Reflect.deleteProperty(globalThis,name); }
 import { parseSgf } from '@0disoft/banora/sgf';
-import {createStudyProject, exportStudyProject, serializeStudyProject} from '@0disoft/banora/study-project';
-import {exportStudyProject as rootStudyExport} from '@0disoft/banora';
+import {createStudyProject, exportStudyProject, prepareStudyProjectAsync, serializeStudyProject} from '@0disoft/banora/study-project';
+import {exportStudyProject as rootStudyExport, prepareStudyProjectAsync as rootPrepareStudy} from '@0disoft/banora';
 import type {StudyMaterials} from '@0disoft/banora/study-project';
 const studySource=new RecordController({sgf:'(;SZ[5]XX[retain])'});
 const study=await createStudyProject(studySource,{title:'Lesson',positions:[{target:{gameIndex:0,path:[]}}]});
 const materials:StudyMaterials=await exportStudyProject(serializeStudyProject(study));
 if (rootStudyExport!==exportStudyProject || materials.embed.viewer.sgf!==study.checkpoint.sgf ||
   materials.embed.viewer.editable || !materials.book?.pages[0]?.text.includes('Lesson')) throw Error('Packed study export failed');
+const restoredStudy=new RecordController();
+const preparedStudy=await prepareStudyProjectAsync(restoredStudy,study);
+if (rootPrepareStudy!==prepareStudyProjectAsync || studySource.applyCheckpoint(preparedStudy.preview).ok ||
+  !restoredStudy.applyCheckpoint(preparedStudy.preview).ok || preparedStudy.positionMoves[0]!==0) throw Error('Packed owned study preparation failed');
+restoredStudy.dispose();
 studySource.dispose();
 import { searchRecord } from '@0disoft/banora/record-search';
 import {DiagnosticJournal,describeDiagnosticFailure} from '@0disoft/banora/diagnostics';

@@ -1,8 +1,14 @@
 import { prepareRecordCheckpoint, replayCheckpointSelection } from './checkpoint-validation.js';
 import type { RecordCheckpointResult } from './checkpoint-validation.js';
 import { decodePreparedImport, yieldRecordPreparation } from './record-import-wire.js';
-import type { RecordWorkerOutputs, RecordWorkerRequest } from './record-import-wire.js';
+import type {
+  CheckpointWire,
+  RecordWorkerOutputs,
+  RecordWorkerRequest,
+} from './record-import-wire.js';
 import { RecordPositionCache } from './record-position-cache.js';
+import { createRecordIndexBuilder } from './record-runtime.js';
+import type { RecordIndex } from './record-runtime.js';
 import { DEFAULT_SGF_LIMITS, decodeSgf, parseSgf, recordNodeAt } from './sgf.js';
 import type { RecordLocator, SgfLimits, SgfResult } from './sgf.js';
 import type {
@@ -16,12 +22,16 @@ type CheckpointPayload = Extract<RecordCheckpointResult, { ok: true }> & {
   positions: RecordPositionCache;
   serialized?: readonly [string, string];
   dirty?: boolean;
+  index?: RecordIndex;
 };
 
-const canUseRecordWorker = () =>
+export const canUseRecordWorker = () =>
   typeof Worker !== 'undefined' &&
   typeof document !== 'undefined' &&
   typeof import.meta.url === 'string';
+
+/** Private SDK bridge. Package consumers never receive a wire adoption hook. */
+export const controllerImports = new WeakMap<object, RecordImports>();
 
 /** Owns previews for one controller and one record generation at a time. */
 export class RecordImports {
@@ -51,7 +61,7 @@ export class RecordImports {
     )
       return this.prepare(input, locator);
     const previews = this.#previews;
-    const operation = this.#signal(signal);
+    const operation = this.signal(signal);
     const bytes = new Uint8Array(input);
     const wire = await runRecordWorker({ kind: 'sgf', bytes, limits: this.#limits }, operation, [
       bytes.buffer,
@@ -63,7 +73,7 @@ export class RecordImports {
       : { ok: false, reason: 'stale-preview' };
   }
 
-  #signal(signal?: AbortSignal): AbortSignal {
+  signal(signal?: AbortSignal): AbortSignal {
     const lifetime = (this.#lifetime ??= new AbortController()).signal;
     return signal ? AbortSignal.any([signal, lifetime]) : lifetime;
   }
@@ -72,13 +82,27 @@ export class RecordImports {
     input: unknown,
     signal?: AbortSignal,
   ): Promise<CheckpointPreparation> {
-    const operation = this.#signal(signal);
+    const operation = this.signal(signal);
     operation.throwIfAborted();
+    const issue = this.checkpointIssuer();
+    if (!canUseRecordWorker()) return this.prepareCheckpoint(input, issue);
+    const wire = await runRecordWorker(
+      { kind: 'checkpoint', input, limits: this.#limits },
+      operation,
+    );
+    return this.decodeCheckpoint(wire, operation, issue);
+  }
+
+  get limits(): Partial<SgfLimits> {
+    return this.#limits;
+  }
+
+  checkpointIssuer() {
     const checkpoints = this.#checkpoints;
-    const positions = new RecordPositionCache();
-    const issue = (
+    return (
       parsed: RecordCheckpointResult,
-      extra?: Pick<CheckpointPayload, 'serialized' | 'dirty'>,
+      positions: RecordPositionCache,
+      extra?: Pick<CheckpointPayload, 'serialized' | 'dirty' | 'index'>,
     ): CheckpointPreparation => {
       if (!parsed.ok)
         return { ok: false, reason: 'invalid-checkpoint', diagnostics: parsed.diagnostics };
@@ -87,14 +111,21 @@ export class RecordImports {
       checkpoints.set(preview, { ...parsed, ...extra, positions });
       return { ok: true, preview };
     };
-    if (!canUseRecordWorker())
-      return issue(prepareRecordCheckpoint(input, this.#limits, positions));
-    const wire = await runRecordWorker(
-      { kind: 'checkpoint', input, limits: this.#limits },
-      operation,
-    );
+  }
+
+  prepareCheckpoint(input: unknown, issue = this.checkpointIssuer()): CheckpointPreparation {
+    const positions = new RecordPositionCache();
+    return issue(prepareRecordCheckpoint(input, this.#limits, positions), positions);
+  }
+
+  async decodeCheckpoint(
+    wire: CheckpointWire,
+    operation: AbortSignal,
+    issue: ReturnType<RecordImports['checkpointIssuer']>,
+  ): Promise<CheckpointPreparation> {
     operation.throwIfAborted();
-    if (!wire.ok) return issue(wire);
+    const positions = new RecordPositionCache();
+    if (!wire.ok) return issue(wire, positions);
     const current = await decodePreparedImport(wire.record, operation);
     const baseline = wire.baseline ? await decodePreparedImport(wire.baseline, operation) : current;
     if (!current.ok || !baseline.ok) throw Error('Checkpoint worker returned invalid record data');
@@ -107,6 +138,13 @@ export class RecordImports {
     const node = recordNodeAt(current.record, selection);
     if (!node) throw Error('Checkpoint worker returned an invalid selection');
     let start = performance.now();
+    const index = createRecordIndexBuilder(current.record);
+    while (!index.advance(512)) {
+      if (performance.now() - start >= 12) {
+        await yieldRecordPreparation(operation);
+        start = performance.now();
+      }
+    }
     for (const step of replayCheckpointSelection(current.record, value)) {
       positions.remember(step.node.id, step.depth, step.position);
       if (performance.now() - start >= 12) {
@@ -114,11 +152,14 @@ export class RecordImports {
         start = performance.now();
       }
     }
+    operation.throwIfAborted();
     return issue(
       { ok: true, value, record: current.record, baseline: baseline.record, node },
+      positions,
       {
         serialized: wire.serialized,
         dirty: wire.dirty,
+        index: index.index,
       },
     );
   }

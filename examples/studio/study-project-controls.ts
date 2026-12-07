@@ -1,14 +1,15 @@
 import type { AnalysisSettings } from '@0disoft/banora/analysis';
 import type { RecordCheckpointPreview } from '@0disoft/banora/controller';
 import type { RulePolicy } from '@0disoft/banora/core';
-import { STUDY_PROJECT_LIMITS } from '@0disoft/banora/study-project';
-import type { StudyProject } from '@0disoft/banora/study-project';
+import { prepareStudyProjectAsync, STUDY_PROJECT_LIMITS } from '@0disoft/banora/study-project';
+import type { PreparedStudyProject, StudyProject } from '@0disoft/banora/study-project';
 import { recordNodeAt } from '@0disoft/banora/sgf';
-import type { SgfRecord } from '@0disoft/banora/sgf';
+import type { RecordLocator, SgfRecord } from '@0disoft/banora/sgf';
 import { PuzzleSession } from '@0disoft/banora/puzzle';
 import { getUiLocale, setUiText, subscribeUiLanguage, translateUi } from '../ui-language.js';
 import type { StudioBoard, StudioTabTask, StudioWorkspace } from './workspace.js';
-import { prepareStudyOpen, runStudyJob } from './study-project-client.js';
+import type { StudyDraftSnapshot } from './draft-store.js';
+import { runStudyJob } from './study-project-client.js';
 import type { PreparedTeachingFiles } from './study-project-jobs.js';
 import './study-project.css';
 
@@ -23,8 +24,14 @@ type ReplaceCheckpoint = (
 
 interface StudyDraft {
   generation: number;
+  edited?: boolean;
   title: string;
-  positions: { nodeId: string; caption?: string; move: number }[];
+  positions: {
+    nodeId: string;
+    caption?: string;
+    move: number;
+    locator?: { record: WeakRef<SgfRecord>; target: RecordLocator };
+  }[];
   puzzles: { id: string; text: string }[];
   review?: StudyReview;
 }
@@ -99,6 +106,7 @@ export function mountStudyProject(
   workspace: StudioWorkspace,
   replace: ReplaceCheckpoint,
   openReview: (board: StudioBoard, attachment: StudyReview) => void,
+  onDraftChange: () => void,
 ) {
   panel.innerHTML = `<div class="study-heading"><h2 id="study-title" tabindex="-1" data-study="title"></h2>
     <button type="button" class="button" id="study-close" data-study="close"></button></div>
@@ -127,6 +135,10 @@ export function mountStudyProject(
   const abort = new AbortController();
   const event = { signal: abort.signal };
   const drafts = new WeakMap<StudioBoard, StudyDraft>();
+  const draftAttachments = new WeakMap<
+    StudyDraft,
+    Pick<StudyDraftSnapshot, 'attachmentsId' | 'puzzles' | 'review'>
+  >();
   const urls = new Map<string, ReturnType<typeof setTimeout>>();
   let shownBoard: StudioBoard | undefined;
   let shownRecord: SgfRecord | undefined;
@@ -230,11 +242,17 @@ export function mountStudyProject(
     showDownloads();
   }
 
+  function edited() {
+    draftFor(workspace.active).edited = true;
+    changed();
+    onDraftChange();
+  }
+
   function orderButtons<T>(items: T[], index: number) {
     const shift = (by: number) => {
       const next = index + by;
       [items[index], items[next]] = [items[next]!, items[index]!];
-      changed();
+      edited();
       render();
     };
     return [
@@ -244,7 +262,7 @@ export function mountStudyProject(
         label('remove'),
         () => {
           items.splice(index, 1);
-          changed();
+          edited();
           render();
         },
         !!work,
@@ -272,7 +290,7 @@ export function mountStudyProject(
         caption.disabled = !!work;
         caption.addEventListener('input', () => {
           position.caption = caption.value || undefined;
-          changed();
+          edited();
         });
         captionLabel.append(label('caption'), caption);
         const go = () => {
@@ -318,7 +336,7 @@ export function mountStudyProject(
       return announce('duplicate');
     if (draft.positions.length === STUDY_PROJECT_LIMITS.positions) return announce('full');
     draft.positions.push({ nodeId, move: state.position.moveNumber });
-    changed();
+    edited();
     render();
     announce('added');
   }
@@ -344,7 +362,7 @@ export function mountStudyProject(
         return false;
       }
       draft.puzzles.push(puzzle);
-      changed();
+      edited();
       render();
       announce('puzzleAdded');
       return true;
@@ -389,24 +407,55 @@ export function mountStudyProject(
       const archive = await save();
       if (!task.current()) return;
       draftFor(board).review = { settings, archive };
-      changed();
+      edited();
       announce('attached');
     });
+  }
+
+  function locatePositions(board: StudioBoard, draft: StudyDraft) {
+    const { record } = board.controller.getState();
+    const reference = new WeakRef(record);
+    const positions = [];
+    for (const entry of draft.positions) {
+      const target =
+        entry.locator?.record.deref() === record
+          ? entry.locator.target
+          : board.controller.locateNode(entry.nodeId);
+      if (!target) return;
+      entry.locator = { record: reference, target };
+      positions.push({
+        target,
+        ...(entry.caption === undefined ? {} : { caption: entry.caption }),
+      });
+    }
+    return positions;
+  }
+
+  function captureDraft(board: StudioBoard): StudyDraftSnapshot | undefined {
+    const draft = drafts.get(board);
+    if (!draft?.edited || draft.generation !== board.controller.getState().recordGeneration) return;
+    const positions = locatePositions(board, draft);
+    if (!positions || !draft.title.trim()) throw Error('Invalid study draft');
+    const puzzles = draft.puzzles.map(({ text }) => text);
+    let attachments = draftAttachments.get(draft);
+    if (
+      !attachments ||
+      attachments.review !== draft.review ||
+      puzzles.length !== attachments.puzzles.length ||
+      !puzzles.every((puzzle, index) => puzzle === attachments!.puzzles[index])
+    ) {
+      attachments = { attachmentsId: crypto.randomUUID(), puzzles, review: draft.review };
+      draftAttachments.set(draft, attachments);
+    }
+    return { title: draft.title, positions, ...attachments };
   }
 
   async function emit(task: StudioTabTask, publish: boolean) {
     announce(publish ? 'publishing' : 'saving');
     const { board } = task.target;
     const draft = draftFor(board);
-    const positions = [];
-    for (const entry of draft.positions) {
-      const target = board.controller.locateNode(entry.nodeId);
-      if (!target) return announce('missing');
-      positions.push({
-        target,
-        ...(entry.caption === undefined ? {} : { caption: entry.caption }),
-      });
-    }
+    const positions = locatePositions(board, draft);
+    if (!positions) return announce('missing');
     const project: StudyProject = {
       schemaVersion: 'banora.study-project/v1',
       checkpoint: board.controller.createCheckpoint(),
@@ -452,7 +501,7 @@ export function mountStudyProject(
     'input',
     () => {
       draftFor(workspace.active).title = name.value;
-      changed();
+      edited();
     },
     event,
   );
@@ -487,7 +536,7 @@ export function mountStudyProject(
     'click',
     () => {
       delete draftFor(workspace.active).review;
-      changed();
+      edited();
       render();
     },
     event,
@@ -508,47 +557,54 @@ export function mountStudyProject(
         const bytes = await file.arrayBuffer();
         if (!task.current()) return;
         const { board } = task.target;
-        const { project, puzzleIds, preview } = await prepareStudyOpen(
-          bytes,
-          board.controller,
-          task.signal,
-        );
+        const prepared = await prepareStudyProjectAsync(board.controller, bytes, {
+          signal: task.signal,
+          transfer: true,
+        });
         if (!task.current()) return;
         await replace(
-          preview,
+          prepared.preview,
           file.name.replace(/(?:\.banora-study)?\.json$/i, '') + '.sgf',
           task,
-          () => {
-            const { record, recordGeneration } = board.controller.getState();
-            if (project.review)
-              verifiedReviews.set(project.review, {
-                record: new WeakRef(record),
-                rules: project.checkpoint.rules,
-              });
-            drafts.set(board, {
-              generation: recordGeneration,
-              title: project.title,
-              positions: project.positions.map(({ target, caption }) => {
-                const node = recordNodeAt(record, target)!;
-                return {
-                  nodeId: node.id,
-                  move: board.controller.inspectNode(node.id)?.position.moveNumber ?? 0,
-                  caption,
-                };
-              }),
-              puzzles: project.puzzles.map((text, index) => ({ text, id: puzzleIds[index]! })),
-              review: project.review,
-            });
-            changed();
-            render();
-            announce('opened');
-          },
+          () => restoreStudy(board, prepared),
           label('opened'),
         );
       });
     },
     event,
   );
+  function restoreStudy(
+    board: StudioBoard,
+    { project, puzzleIds, positionMoves, reviewVerified }: PreparedStudyProject,
+  ) {
+    const { record, recordGeneration } = board.controller.getState();
+    const reference = new WeakRef(record);
+    if (project.review && reviewVerified)
+      verifiedReviews.set(project.review, {
+        record: new WeakRef(record),
+        rules: project.checkpoint.rules,
+      });
+    drafts.set(board, {
+      generation: recordGeneration,
+      edited: true,
+      title: project.title,
+      positions: project.positions.map(({ target, caption }, index) => {
+        const node = recordNodeAt(record, target)!;
+        return {
+          nodeId: node.id,
+          move: positionMoves[index]!,
+          caption,
+          locator: { record: reference, target },
+        };
+      }),
+      puzzles: project.puzzles.map((text, index) => ({ text, id: puzzleIds[index]! })),
+      review: project.review,
+    });
+    changed();
+    onDraftChange();
+    render();
+    announce('opened');
+  }
   puzzleFile.addEventListener(
     'change',
     () => {
@@ -585,6 +641,8 @@ export function mountStudyProject(
   return {
     addPosition,
     attachReview,
+    restoreStudy,
+    captureDraft,
     addPuzzle: (text: string) => !work && addPuzzle(workspace.active, text),
     dispose() {
       work?.cancel();

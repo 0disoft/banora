@@ -229,35 +229,41 @@ async (rootPage, _studioControl, launcherUrl) => {
       await page.waitForFunction(() => typeof window.releaseStudyRead === 'function');
     };
     const release = () => page.evaluate(() => window.releaseStudyRead());
-    await page.evaluate(() => {
-      const post = Worker.prototype.postMessage;
-      const add = Worker.prototype.addEventListener;
-      const checkpoints = new WeakSet();
-      Worker.prototype.postMessage = function (message, ...transfer) {
-        if (message.kind === 'checkpoint') checkpoints.add(this);
-        return post.call(this, message, ...transfer);
-      };
-      Worker.prototype.addEventListener = function (type, listener, options) {
-        if (type !== 'message') return add.call(this, type, listener, options);
-        return add.call(
-          this,
-          type,
-          (result) => {
-            if (!checkpoints.has(this)) {
-              listener.call(this, result);
-              return;
-            }
-            Worker.prototype.postMessage = post;
-            Worker.prototype.addEventListener = add;
-            window.releaseStudyCheckpoint = () => {
-              delete window.releaseStudyCheckpoint;
-              listener.call(this, result);
-            };
-          },
-          options,
-        );
-      };
-    });
+    const delayPreparedStudy = () =>
+      page.evaluate(() => {
+        const post = Worker.prototype.postMessage;
+        const add = Worker.prototype.addEventListener;
+        const checkpoints = new WeakSet();
+        const deferred = [];
+        let holding = true;
+        Worker.prototype.postMessage = function (message, ...transfer) {
+          if (message.kind === 'checkpoint' || message.kind === 'study') checkpoints.add(this);
+          return post.call(this, message, ...transfer);
+        };
+        Worker.prototype.addEventListener = function (type, listener, options) {
+          if (type !== 'message') return add.call(this, type, listener, options);
+          return add.call(
+            this,
+            type,
+            (result) => {
+              if (!checkpoints.has(this) || !holding) {
+                listener.call(this, result);
+                return;
+              }
+              deferred.push(() => listener.call(this, result));
+              window.releaseStudyCheckpoint = () => {
+                holding = false;
+                Worker.prototype.postMessage = post;
+                Worker.prototype.addEventListener = add;
+                delete window.releaseStudyCheckpoint;
+                for (const deliver of deferred.splice(0)) deliver();
+              };
+            },
+            options,
+          );
+        };
+      });
+    await delayPreparedStudy();
     await upload('study-file', 'late-checkpoint.json', project);
     await page.waitForFunction(() => typeof window.releaseStudyCheckpoint === 'function');
     await loc('board-tab-1').click();
@@ -306,6 +312,136 @@ async (rootPage, _studioControl, launcherUrl) => {
       loc('study-downloads').getByRole('button', { name: /Download all/ }),
     );
     verify(reopenedMaterials.equals(materials), 'Publishing a validated study changed its bundle');
+    if (new URL(launcherUrl).searchParams.has('studyDrafts')) {
+      const readDraft = (title) =>
+        page.evaluate(
+          (name) =>
+            new Promise((resolve, reject) => {
+              const open = indexedDB.open('banora.studio.drafts', 1);
+              open.onerror = () => reject(open.error);
+              open.onsuccess = () => {
+                const db = open.result;
+                const read = db.transaction(['drafts', 'entries'], 'readonly');
+                const drafts = read.objectStore('drafts').getAll();
+                const entries = read.objectStore('entries').getAll();
+                read.oncomplete = () => {
+                  db.close();
+                  const draft = drafts.result.find((row) => row.study?.title === name);
+                  const summary = draft && {
+                    id: draft.id,
+                    revision: draft.revision,
+                    attachmentsId: draft.study.attachmentsId,
+                    entry: entries.result.find((row) => row.id === draft.id),
+                    attachment: drafts.result.find(
+                      (row) => Array.isArray(row.id) && row.id[0] === draft.id,
+                    ),
+                  };
+                  const archive = summary?.attachment?.review?.archive;
+                  if (archive instanceof Blob)
+                    archive.text().then((text) => {
+                      summary.attachment.review.archive = text;
+                      resolve(summary);
+                    }, reject);
+                  else resolve(summary);
+                };
+                read.onabort = () => {
+                  db.close();
+                  reject(read.error);
+                };
+              };
+            }),
+          title,
+        );
+      const draftAt = async (title) => {
+        const deadline = Date.now() + 10_000;
+        while (Date.now() < deadline) {
+          const result = await readDraft(title);
+          if (result) return result;
+          await page.waitForTimeout(100);
+        }
+        throw Error(`Missing autosave for ${title} · ${await loc('draft-status').textContent()}`);
+      };
+      await loc('study-name').fill('Class autosave initial');
+      const initial = await draftAt('Class autosave initial');
+      await loc('study-name').fill('Class autosave restored');
+      await loc('study-positions').locator('li').first().locator('input').fill('Saved caption');
+      const changed = await draftAt('Class autosave restored');
+      verify(
+        changed.id === initial.id &&
+          changed.revision > initial.revision &&
+          changed.attachmentsId === initial.attachmentsId &&
+          changed.entry.attachmentsId === changed.attachmentsId &&
+          changed.attachment.attachmentsId === changed.attachmentsId &&
+          changed.attachment.review.archive === projectData.review.archive &&
+          JSON.stringify(changed.attachment.puzzles) === JSON.stringify(projectData.puzzles),
+        'A metadata-only autosave changed the attachment revision or lost content',
+      );
+      const openDrafts = async () => {
+        await loc('app-menu').click();
+        await page.locator('[data-board-menu-section="drafts"]').click();
+        await loc('drafts-dialog').waitFor();
+      };
+      await page.reload();
+      await openDrafts();
+      await loc('draft-list').selectOption(changed.id);
+      const backup = JSON.parse((await download(loc('draft-backup'))).toString('utf8'));
+      verify(
+        backup.study?.positions[0].caption === 'Saved caption' &&
+          backup.study.review.archive === projectData.review.archive,
+        'Backing up a saved draft lost its study content',
+      );
+      await loc('draft-restore').click();
+      await loc('drafts-dialog').waitFor({ state: 'hidden' });
+      await loc('app-menu').click();
+      await page.locator('[data-board-menu-section="study"]').click();
+      verify(
+        (await loc('study-name').inputValue()) === 'Class autosave restored' &&
+          (await loc('comment').inputValue()) === 'Unexported annotation' &&
+          (await loc('study-positions').locator('li').first().locator('input').inputValue()) ===
+            'Saved caption' &&
+          (await loc('study-puzzles').locator('li').count()) === 2 &&
+          (await loc('dirty').textContent()) === 'Unsaved changes',
+        'Reload and restore lost the study or dirty record',
+      );
+      const restored = JSON.parse((await download(loc('study-save'))).toString('utf8'));
+      verify(
+        JSON.stringify(restored) ===
+          JSON.stringify({
+            ...projectData,
+            title: 'Class autosave restored',
+            positions: projectData.positions.map((position, index) =>
+              index ? position : { ...position, caption: 'Saved caption' },
+            ),
+          }),
+        'Autosave recovery changed the checkpoint, reference order, puzzles, or provenance',
+      );
+      await loc('new').click();
+      const unrelated = await loc('game-name').textContent();
+      await openDrafts();
+      await loc('draft-list').selectOption(changed.id);
+      await delayPreparedStudy();
+      await loc('draft-restore').click();
+      await page.waitForFunction(() => typeof window.releaseStudyCheckpoint === 'function');
+      await loc('draft-close').click();
+      await loc('drafts-dialog').waitFor({ state: 'hidden' });
+      await page.evaluate(() => window.releaseStudyCheckpoint());
+      verify(
+        (await loc('game-name').textContent()) === unrelated,
+        'Closed draft restore was applied',
+      );
+      await openDrafts();
+      await upload('backup-file', 'saved-study.draft.json', JSON.stringify(backup));
+      await loc('drafts-dialog').waitFor({ state: 'hidden' });
+      if (!(await loc('study-panel').isVisible())) {
+        await loc('app-menu').click();
+        await page.locator('[data-board-menu-section="study"]').click();
+      }
+      verify(
+        (await loc('study-name').inputValue()) === 'Class autosave restored' &&
+          (await loc('comment').inputValue()) === 'Unexported annotation',
+        'The downloaded draft backup could not recover the study',
+      );
+    }
     await loc('game-info-open').click();
     await loc('game-info-komi').fill('7.5');
     await loc('game-info-save').click();

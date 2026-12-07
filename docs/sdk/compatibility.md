@@ -501,6 +501,20 @@ files can be opened directly. Studio's local drafts retain the existing storage
 and restore flow. The new project, materials and embed schemas are independently
 versioned. See the [study contract](study-project.md) and [validation](../../VALIDATION.md#070-study-projects-and-teaching-materials).
 
+### Upgrade from 0.7.0 to 0.8.0
+
+Upgrade the SDK, CLI and installed adapters together. The CLI and the React,
+Vue and Svelte adapters require `@0disoft/banora >=0.8.0 <0.9.0`. Existing
+SGF, checkpoint, automation, puzzle, review, study project, materials and
+embed formats retain their versions. `openStudyProject` retains its
+`onCheckpoint` observer. `prepareStudyProjectAsync` is additive.
+
+Studio continues to read v1 local drafts and backups. Optional study data in a
+new saved draft uses the existing database and an attachment entry written
+with the record revision. Older Studio versions can open the record portion
+of a draft or backup that contains a study. Use a portable study project file
+to carry the study through an older Studio version.
+
 Record actual tested runtime versions in the [implementation status](../engineering/08-implementation-status.md).
 The [maintenance release record](../engineering/36-maintenance-release.md)
 documents the published 0.1.3 package family. The 0.2.0 and 0.3.0 evidence above

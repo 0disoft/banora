@@ -1,9 +1,12 @@
 import { settingsSnapshot } from './analysis-provider.js';
-import { AnalysisReview } from './analysis-review.js';
+import { AnalysisReview, ANALYSIS_REVIEW_LIMITS } from './analysis-review.js';
 import type { AnalysisSettings } from './analysis-types.js';
 import type { RecordCheckpoint } from './checkpoint.js';
-import { snapshotRecordCheckpoint } from './checkpoint-validation.js';
+import { prepareRecordCheckpoint, snapshotRecordCheckpoint } from './checkpoint-validation.js';
+import type { RecordCheckpointResult } from './checkpoint-validation.js';
 import { RecordController } from './controller.js';
+import { controllerImports } from './record-import.js';
+import { RecordPositionCache } from './record-position-cache.js';
 import { createDiagramBook, DIAGRAM_BOOK_LIMITS } from './diagram-book.js';
 import type { DiagramBook, DiagramBookPosition } from './diagram-book.js';
 import { compilePuzzle } from './puzzle-authoring.js';
@@ -11,7 +14,7 @@ import type { CompiledPuzzle } from './puzzle-authoring.js';
 import type { PuzzleDefinition, PuzzleNode } from './puzzle-types.js';
 import { captureRecordSelection } from './record-selection.js';
 import { RULE_PROFILES } from './rules.js';
-import type { RecordLocator } from './sgf.js';
+import type { RecordLocator, SgfLimits } from './sgf.js';
 
 const schemaVersion = 'banora.study-project/v1';
 const encoder = new TextEncoder();
@@ -165,8 +168,12 @@ export async function openStudyProject(
     onCheckpoint?: (checkpoint: RecordCheckpoint) => void;
   } = {},
 ): Promise<StudyProject> {
-  return withProject(parseProject(text), (project) => project, options.onCheckpoint);
+  return withProject(parseProject(text), (project) => project, {
+    onCheckpoint: options.onCheckpoint,
+  });
 }
+
+type ParsedCheckpoint = Extract<RecordCheckpointResult, { ok: true }>;
 
 async function withProject<T>(
   data: unknown,
@@ -174,8 +181,24 @@ async function withProject<T>(
     project: StudyProject,
     controller: RecordController,
     puzzles: StudyMaterials['embed']['puzzles'],
+    prepared: {
+      parsed: ParsedCheckpoint;
+      replay: RecordPositionCache;
+      nodeIds: readonly string[];
+      reviewVerified: boolean;
+    },
   ) => T,
-  onCheckpoint?: (checkpoint: RecordCheckpoint) => void,
+  {
+    onCheckpoint,
+    limits,
+    onPrepared,
+    allowUnverifiedReview = false,
+  }: {
+    onCheckpoint?: (checkpoint: RecordCheckpoint) => void;
+    limits?: Partial<SgfLimits>;
+    onPrepared?: (checkpoint: ParsedCheckpoint, dirty: boolean) => void;
+    allowUnverifiedReview?: boolean;
+  } = {},
 ): Promise<T> {
   if (
     !fields(data, ['schemaVersion', 'title', 'checkpoint', 'positions', 'puzzles', 'review']) ||
@@ -229,17 +252,22 @@ async function withProject<T>(
     puzzles.push({ name: `${id}.puzzle.json`, definition: embedPuzzle(definition, compiled) });
   }
 
-  const controller = new RecordController();
+  const controller = new RecordController({ limits });
   try {
-    if (!controller.loadCheckpoint(data.checkpoint).ok)
+    const replay = new RecordPositionCache();
+    const parsed = prepareRecordCheckpoint(data.checkpoint, limits, replay);
+    if (!parsed.ok) throw new TypeError('Invalid study project checkpoint');
+    const prepared = controllerImports.get(controller)!.checkpointIssuer()(parsed, replay);
+    if (!prepared.ok || !controller.applyCheckpoint(prepared.preview).ok)
       throw new TypeError('Invalid study project checkpoint');
-    const positions = targets.length
-      ? captureRecordSelection(controller, targets).positions.map(({ locator }, index) => {
-          const caption = captions[index];
-          return Object.freeze({ target: locator, ...(caption === undefined ? {} : { caption }) });
-        })
-      : [];
+    onPrepared?.(parsed, controller.getState().dirty);
+    const references = targets.length ? captureRecordSelection(controller, targets).positions : [];
+    const positions = references.map(({ locator }, index) => {
+      const caption = captions[index];
+      return Object.freeze({ target: locator, ...(caption === undefined ? {} : { caption }) });
+    });
     let review: StudyProject['review'];
+    let reviewVerified = false;
     if (data.review !== undefined) {
       if (
         !fields(data.review, ['settings', 'archive']) ||
@@ -249,26 +277,69 @@ async function withProject<T>(
         throw new TypeError('Invalid study review attachment');
       const { archive } = data.review;
       const settings = settingsSnapshot(data.review.settings);
-      await AnalysisReview.open(controller, settings, archive);
+      try {
+        await AnalysisReview.open(controller, settings, archive);
+        reviewVerified = true;
+      } catch (error) {
+        if (!allowUnverifiedReview) throw error;
+        bounded(archive, ANALYSIS_REVIEW_LIMITS.bytes);
+      }
       review = Object.freeze({ settings, archive });
     }
-    // The checkpoint's exact validated SGF strings preserve the portable source and baseline.
-    const checkpoint = data.checkpoint as RecordCheckpoint;
-    Object.freeze(checkpoint.selection.path);
-    Object.freeze(checkpoint.selection);
-    Object.freeze(checkpoint.rules);
     const project: StudyProject = Object.freeze({
       schemaVersion,
       title: data.title,
-      checkpoint: Object.freeze(checkpoint),
+      checkpoint: parsed.value,
       positions: Object.freeze(positions),
       puzzles: Object.freeze(attachments),
       ...(review && { review }),
     });
-    return read(project, controller, puzzles);
+    return read(project, controller, puzzles, {
+      parsed,
+      replay,
+      nodeIds: references.map(({ nodeId }) => nodeId),
+      reviewVerified,
+    });
   } finally {
     controller.dispose();
   }
+}
+
+/** The browser worker and the headless fallback both use the validated record for the preview. */
+export function readStudyImport(
+  input: ArrayBuffer | StudyProject,
+  limits: Partial<SgfLimits>,
+  options: {
+    allowUnverifiedReview?: boolean;
+    onPrepared?: (checkpoint: ParsedCheckpoint, dirty: boolean) => void;
+  } = {},
+) {
+  if (input instanceof ArrayBuffer && input.byteLength > STUDY_PROJECT_LIMITS.bytes)
+    throw new RangeError('Study project too large');
+  const data =
+    input instanceof ArrayBuffer
+      ? JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(input))
+      : input;
+  return withProject(
+    data,
+    (project, controller, puzzles, { parsed, replay, nodeIds, reviewVerified }) => {
+      const selected = controller.getState().position;
+      replay.remember(parsed.node.id, parsed.value.selection.path.length + 1, selected);
+      const savedReplay = replay.copy();
+      return {
+        study: {
+          project,
+          puzzleIds: puzzles.map(({ definition }) => definition.id),
+          positionMoves: nodeIds.map((id) => controller.inspectNode(id)!.position.moveNumber),
+          reviewVerified,
+        },
+        parsed,
+        replay: savedReplay,
+        dirty: controller.getState().dirty,
+      };
+    },
+    { limits, ...options },
+  );
 }
 
 /** Shared Studio and CLI exporter for printable SVGs and existing read-only widgets. */

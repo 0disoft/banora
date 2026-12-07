@@ -11,11 +11,18 @@ set the order of positions and puzzles.
 
 **Download project** saves a reusable local JSON file. Open that file with
 **Open project**. To include an older Studio draft, restore it from **Local
-drafts** and start the study from that board. A successful project open
+drafts**. A successful project open
 starts a fresh controller session with the saved checkpoint's selected
 variation and dirty baseline. While a record is open, downloading or
 publishing a project leaves its SGF, Undo history and export baseline intact.
-Download project changes before closing the tab.
+With **Autosave on this browser** enabled, **Local drafts** can restore
+the study title, positions and captions, puzzles and attached review together
+with the selected variation and export baseline. **Back up draft** includes
+the saved study when present. **Download project** remains the portable study file.
+The current-board **Download backup** action creates a record checkpoint backup.
+When a saved review no longer matches an edited game, recovery keeps its
+archive with the draft. Opening the review or publishing the study still
+requires the archive to match the current game.
 
 An attached review checked during open can be reused when publishing from
 the same record and play policy. A different record or policy requires
@@ -33,9 +40,17 @@ The package root and `@0disoft/banora/study-project` export the same entrypoints
   Open an attached review with `AnalysisReview.open(controller, project.review.settings, project.review.archive)`
   after adopting the checkpoint. Open and replay work offline.
 - `openStudyProject(text, { onCheckpoint })` calls the observer with a frozen
-  checkpoint envelope before SGF and attachment validation finishes. Studio
-  starts controller preparation in parallel and waits for both results before
-  offering to replace the active board.
+  checkpoint envelope before SGF and attachment validation finishes.
+- `prepareStudyProjectAsync(controller, input, options)` validates a
+  UTF-8 project `ArrayBuffer` or a local `StudyProject` and returns the project,
+  position move numbers, puzzle IDs and an owned checkpoint preview. The
+  caller can use `controller.applyCheckpoint(preview)` after approval.
+  Browsers with module workers validate off the main thread. The preview
+  follows the controller's replacement lifetime. An optional abort signal
+  cancels the preparation. Set `transfer: true` to give the worker ownership
+  of a disposable buffer.
+  With `allowUnverifiedReview: true`, recovery can retain an unverified archive
+  with `reviewVerified: false`. Only a matching archive yields `reviewVerified: true`.
 - `serializeStudyProject(project)` writes UTF-8 JSON text for a validated
   project. `exportStudyProject(text)` publishes a saved project, and
   `exportStudyProject(controller, options)` publishes a snapshot of the

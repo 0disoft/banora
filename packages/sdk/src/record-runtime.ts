@@ -76,6 +76,12 @@ export function indexedSnapshotNodes(
 }
 
 export function indexRecord(record: SgfRecord): RecordIndex {
+  const builder = createRecordIndexBuilder(record);
+  builder.advance(Infinity);
+  return builder.index;
+}
+
+export function createRecordIndexBuilder(record: SgfRecord) {
   const nodes = new Map<string, SgfNode>();
   const index: RecordIndex = {
     nodes,
@@ -85,15 +91,20 @@ export function indexRecord(record: SgfRecord): RecordIndex {
   };
   const pending: { node: SgfNode; parent: string | null; game: number }[] = [];
   record.games.forEach((node, game) => pending.push({ node, game, parent: null }));
-  while (pending.length) {
-    const { node, parent, game } = pending.pop()!;
-    if (index.nodes.has(node.id)) throw new Error('Record node identities must be unique');
-    index.nodes.set(node.id, node);
-    index.parents.set(node.id, parent);
-    index.games.set(node.id, game);
-    for (const child of node.children) pending.push({ node: child, parent: node.id, game });
-  }
-  return index;
+  return {
+    index,
+    advance(limit: number): boolean {
+      for (let count = 0; count < limit && pending.length; count++) {
+        const { node, parent, game } = pending.pop()!;
+        if (index.nodes.has(node.id)) throw new Error('Record node identities must be unique');
+        index.nodes.set(node.id, node);
+        index.parents.set(node.id, parent);
+        index.games.set(node.id, game);
+        for (const child of node.children) pending.push({ node: child, parent: node.id, game });
+      }
+      return pending.length === 0;
+    },
+  };
 }
 
 /** Refresh only node references after a validated, topology-preserving C-only edit.

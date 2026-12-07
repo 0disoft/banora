@@ -1,5 +1,69 @@
 # Validation
 
+## 0.8.0 Study Preparation and Recovery
+
+The SDK prepares both saved editions in one study worker. It sends the verified
+checkpoint to its owning controller for sliced reconstruction while it validates
+the remaining references and review. Studio waits for both before prompting for
+replacement. The checkpoint consumer builds its record index in the same
+preparation stage. Plain SGF property values share their immutable raw storage.
+Validated study locators are reused while the record is unchanged.
+
+Study autosave uses the existing v1 IndexedDB database. One revision check and
+one transaction cover the record and study descriptor, and a separate attachment
+key carries puzzles and the review. Title, caption and reference edits reuse the
+attachment key and revision. A worker handles the first large review write
+so IndexedDB serialization runs off the main thread. Archive strings that
+round-trip through UTF-8 use Blob storage. The Studio smoke
+exercises project adoption, switch and close cancellation, same-revision
+attachment reuse, reload recovery and portable backup recovery.
+
+The isolated Node 24 consumer installed the SDK, CLI and all three adapters
+with strict npm peer constraints. The same sources and saved artifacts passed
+with the 0.7.0 and 0.8.0 packages. Checks covered legacy SGF and Latin-1,
+checkpoint selection and dirty baseline, share links, puzzles, automation
+requests, the saved review, the study observer and the installed study exporter.
+The maximum study produced the same materials through the packaged SDK in
+both versions. Unchanged Vite consumers built, and standalone types checked.
+
+Run `bun scripts/browser-smoke.ts --study-performance-only` after building the
+examples. Point `BANORA_STUDY_BASELINE` to a retained examples build to alternate
+the baseline and candidate in the same Chromium process. Set
+`BANORA_STUDY_SAMPLES` to the number of measured runs per variant. The scope
+generates the same 33,554,432-byte input used in 0.7.0 and checks its SHA-256,
+the adopted move and attachments, and the SHA-256 of every downloaded bundle.
+It reports elapsed time from the file event or publish click through two frames
+after the expected status, long-task durations and Chrome CDP's sampled main
+JavaScript heap. The phase excludes file selection, download writes and worker
+heap. Raw samples and nearest-rank percentiles are written to
+`output/playwright/study-performance-samples.json`.
+The paired gate requires at least 15% lower median open time, no increase in
+median export time, and no increase in the p95 longest task for either phase.
+
+The final comparison alternated a clean 0.7.0 build at `9608a13` and the 0.8.0
+candidate on Windows under Headless Chrome 158. Each variant ran one warmup and
+20 measured samples in fresh contexts with autosave enabled.
+
+| Metric                           | 0.7.0 open | 0.8.0 open | 0.7.0 export | 0.8.0 export |
+| -------------------------------- | ---------- | ---------- | ------------ | ------------ |
+| Elapsed median                   | 4,348 ms   | 3,452 ms   | 2,327 ms     | 2,241 ms     |
+| Elapsed p95                      | 6,165 ms   | 4,518 ms   | 3,138 ms     | 2,678 ms     |
+| Longest task p95                 | 125 ms     | 115 ms     | 98 ms        | 71 ms        |
+| Cumulative long tasks median     | 168 ms     | 106 ms     | 86 ms        | 68 ms        |
+| Cumulative long tasks p95        | 182 ms     | 168 ms     | 98 ms        | 123 ms       |
+| Sampled main JavaScript heap p95 | 152.1 MiB  | 104.1 MiB  | 159.1 MiB    | 106.0 MiB    |
+
+All four paired targets passed. The cumulative export-tail time increased.
+The 10,735,967-byte material bundle matched the retained SHA-256
+`61fc5114f965ea7819379948dbfa4a1cccabd8081c650c0b8c6a8c7f48154137` on every run.
+
+Local verification passed 411 package and script tests, 475 installed CLI
+checks, packed SDK declarations and the classic global, root and Svelte
+type checks, repository boundaries, lint, formatting and documentation links.
+Chrome passed the study, recovery, file-drop and workspace scenarios.
+Firefox 156 passed the study scenario. Physical-device measurements, the full
+browser matrix and hosted CI execution were outside this run.
+
 ## 0.7.0 Study Projects and Teaching Materials
 
 The [study project contract](docs/sdk/study-project.md) specifies checkpoint

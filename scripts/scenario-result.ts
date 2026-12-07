@@ -22,7 +22,7 @@ export function scenarioExpression(
 }
 
 /** Only an actual CLI Result can prove the complete scenario returned. */
-export function requireScenarioResult(output: string, expected: string): void {
+export function readScenarioResult(output: string): unknown {
   const results = output.split(/^### /m).filter((section) => /^Result\r?\n/.test(section));
   let value: unknown;
   try {
@@ -30,5 +30,10 @@ export function requireScenarioResult(output: string, expected: string): void {
   } catch {
     /* Incomplete or malformed output cannot establish completion. */
   }
-  if (value !== expected) throw new Error(`Scenario did not return ${expected}:\n${output}`);
+  return value;
+}
+
+export function requireScenarioResult(output: string, expected: string): void {
+  if (readScenarioResult(output) !== expected)
+    throw new Error(`Scenario did not return ${expected}:\n${output}`);
 }

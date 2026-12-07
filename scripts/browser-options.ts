@@ -3,6 +3,7 @@ export const browserSmokeScopes = Object.freeze([
   '--memory-only',
   '--viewer-disposal-only',
   '--performance-only',
+  '--study-performance-only',
   '--hover-only',
   '--ink-only',
   '--desktop-only',
@@ -78,6 +79,7 @@ export function parseBrowserOptions(args: readonly string[]): Readonly<{
     throw Error('Native zoom verification requires --browser=chrome.');
   if (
     (scope === '--performance-only' ||
+      scope === '--study-performance-only' ||
       scope === '--memory-only' ||
       scope === '--viewer-disposal-only') &&
     engine !== 'chromium'

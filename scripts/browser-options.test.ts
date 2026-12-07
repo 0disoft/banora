@@ -40,6 +40,7 @@ test('unknown, conflicting and incompatible options reject rather than selecting
     ['--locale-only', '--touch-only'],
     ['--locale-only', '--locale-only'],
     ['--browser=firefox', '--performance-only'],
+    ['--browser=firefox', '--study-performance-only'],
     ['--browser=webkit', '--memory-only'],
     ['--browser=firefox', '--viewer-disposal-only'],
     ['--browser=webkit', '--viewer-disposal-only'],

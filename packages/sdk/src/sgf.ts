@@ -469,9 +469,11 @@ function parse(text: string, limits: SgfLimits, size?: ParseSize): SgfRecord {
     // These maps and arrays belong exclusively to the parser. Freeze them in
     // place; createSgfNode still defensively copies caller-owned input.
     for (const values of Object.values(node.properties)) Object.freeze(values);
-    for (const values of Object.values(node.rawProperties)) Object.freeze(values);
     Object.freeze(node.properties);
-    Object.freeze(node.rawProperties);
+    if (decodedRaw?.has(node)) {
+      for (const values of Object.values(node.rawProperties)) Object.freeze(values);
+      Object.freeze(node.rawProperties);
+    } else node.rawProperties = node.properties;
     Object.freeze(node.children);
     Object.freeze(node);
   }

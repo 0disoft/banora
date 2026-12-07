@@ -1,6 +1,6 @@
 {
   "name": "@0disoft/banora",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Framework-independent Go board, rules and SGF toolkit",
   "type": "module",
   "license": "MIT",
@@ -20,7 +20,7 @@
       "import": "./dist/diagram-book.js"
     },
     "./study-project": {
-      "types": "./dist/study-project.d.ts",
+      "types": "./dist/study-project-entry.d.ts",
       "import": "./dist/study-project.js"
     },
     ".": {

@@ -852,7 +852,7 @@ window.addEventListener('pagehide', (event) => {
     disposeWorkspaceSwitch();
     disposeVariationMenu();
     variationTree.reset();
-    disposeRecovery();
+    recoveryControls.dispose();
     disposeSupport();
     diagnostics.dispose();
     disposeSearch();
@@ -922,10 +922,18 @@ const disposeScoring = mountScoringControls(find('scoring-host'), controller, {
     if (result.ok) showStatus('Result saved.');
   },
 });
-const disposeRecovery = mountRecoveryControls(find('drafts-host'), controller, {
+const studyProject = mountStudyProject(
+  find('study-panel'),
+  workspace,
+  openCheckpoint,
+  (board, attachment) => gameReview.openAttached(board, attachment),
+  () => recoveryControls.studyChanged(),
+);
+const recoveryControls = mountRecoveryControls(find('drafts-host'), controller, {
   diagnostics,
   filename: () => workspace.active.filename,
   workspace,
+  study: studyProject,
   replace: openCheckpoint,
   autosave: preferences.get('autosave'),
   onAutosaveChange: (enabled) => {
@@ -938,12 +946,6 @@ const disposePreferences = mountPreferenceControls(find('preferences-host'), pre
   playbackControls.playback.pause();
 });
 const disposeSearch = mountSearchControls(find('search-host'), workspace, localKataGo, diagnostics);
-const studyProject = mountStudyProject(
-  find('study-panel'),
-  workspace,
-  openCheckpoint,
-  (board, attachment) => gameReview.openAttached(board, attachment),
-);
 const gameReview = mountGameReview(find('review-panel'), workspace, localKataGo, studyProject);
 const disposeGameInfo = mountGameInfoControls(document.querySelector('.metadata')!, controller);
 const disposePuzzleAuthor = mountPuzzleAuthorControls(
