@@ -64,7 +64,17 @@ export interface CourseLesson {
   readonly chapters: readonly LessonChapter[];
 }
 
+export interface CourseSourceChapter extends Omit<CourseChapter, 'source'> {
+  readonly source: Blob;
+}
+
+/** A lesson issued by a compiler in this runtime. */
+export interface PreparedCourseLesson {
+  readonly version: string;
+}
+
 const details = new WeakMap<CourseChapter, CourseChapterDetails>();
+const preparedLessons = new WeakMap<PreparedCourseLesson, CourseLesson>();
 
 function fields(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
   return (
@@ -125,7 +135,10 @@ function parseChapter(value: unknown): CourseChapter {
 
 function parseCourse(text: string): CourseBundle {
   bounded(text, COURSE_LIMITS.bytes);
-  const value: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
+  return readCourse(JSON.parse(text.replace(/^\uFEFF/, '')));
+}
+
+function readCourse(value: unknown): CourseBundle {
   if (
     !fields(value, ['schemaVersion', 'title', 'chapters']) ||
     value.schemaVersion !== courseSchema ||
@@ -152,8 +165,10 @@ async function compileChapter(
   options: ChapterOptions,
   publish: boolean,
   restored?: CourseChapter,
+  verifiedDigest?: string,
 ) {
-  const sourceSha256 = hex(await digest(bounded(source, COURSE_LIMITS.sourceBytes)));
+  const sourceSha256 =
+    verifiedDigest ?? hex(await digest(bounded(source, COURSE_LIMITS.sourceBytes)));
   if (restored && sourceSha256 !== restored.sourceSha256)
     throw new TypeError('Course chapter source has changed');
   return withStudySource(source, (project, controller, puzzles, nodeIds) => {
@@ -254,23 +269,116 @@ export async function prepareCourseLesson(text: string): Promise<CourseLesson> {
     if (bytes > COURSE_LIMITS.lessonBytes) throw new RangeError('Course lesson is too large');
     chapters.push(lesson!);
   }
+  return finishLesson(course.title, chapters);
+}
+
+async function finishLesson(
+  title: string,
+  chapters: readonly LessonChapter[],
+): Promise<CourseLesson> {
   const lesson = {
     schemaVersion: 'banora.course-lesson/v1' as const,
-    title: course.title,
+    title,
     chapters,
   };
   const version = hex(await digest(bounded(JSON.stringify(lesson), COURSE_LIMITS.lessonBytes)));
   return { ...lesson, version };
 }
 
+interface CachedChapter {
+  readonly material: Pick<LessonChapter, 'positions' | 'puzzles'>;
+  readonly sourceJsonBytes: number;
+  readonly lessonBytes: number;
+}
+
+/** Prepare lessons from immutable original files without serializing a teacher bundle first. */
+export class CourseLessonCompiler {
+  readonly #chapters = new Map<string, CachedChapter>();
+  #bytes = 0;
+
+  async prepare(input: {
+    readonly title: string;
+    readonly chapters: readonly CourseSourceChapter[];
+  }): Promise<PreparedCourseLesson> {
+    if (!Array.isArray(input.chapters) || input.chapters.length > COURSE_LIMITS.chapters)
+      throw new TypeError('Invalid course bundle');
+    const sources = input.chapters.map(({ source }) => source);
+    const course = readCourse({
+      title: input.title,
+      schemaVersion: courseSchema,
+      chapters: input.chapters.map((chapter) => ({ ...chapter, source: '' })),
+    });
+    let encodedCourseBytes = encoder.encode(JSON.stringify(course)).byteLength;
+    let lessonBytes = 0;
+    const chapters: LessonChapter[] = [];
+    for (const [index, chapter] of course.chapters.entries()) {
+      const source = sources[index];
+      if (!(source instanceof Blob) || source.size > COURSE_LIMITS.sourceBytes)
+        throw new RangeError('Course source exceeds its size limit');
+      const bytes = new Uint8Array(await source.arrayBuffer());
+      const actualDigest = hex(await digest(bytes));
+      if (actualDigest !== chapter.sourceSha256)
+        throw new TypeError('Course chapter source has changed');
+      const key = JSON.stringify([actualDigest, chapter.positions, chapter.puzzles]);
+      const entry =
+        this.#chapters.get(key) ?? (await this.#compileChapter(bytes, chapter, actualDigest));
+      encodedCourseBytes += entry.sourceJsonBytes - 2; // The manifest already includes "".
+      lessonBytes += entry.lessonBytes;
+      if (encodedCourseBytes > COURSE_LIMITS.bytes || lessonBytes > COURSE_LIMITS.lessonBytes)
+        throw new RangeError('Course data exceeds its size limit');
+      this.#retain(key, entry);
+      chapters.push({ id: chapter.id, title: chapter.title, ...entry.material });
+    }
+    const lesson = await finishLesson(course.title, chapters);
+    const prepared = Object.freeze({ version: lesson.version });
+    preparedLessons.set(prepared, lesson);
+    return prepared;
+  }
+
+  async #compileChapter(
+    bytes: Uint8Array<ArrayBuffer>,
+    chapter: CourseChapter,
+    verifiedDigest: string,
+  ): Promise<CachedChapter> {
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    const { lesson } = await compileChapter(text, chapter, true, chapter, verifiedDigest);
+    const material = { positions: lesson!.positions, puzzles: lesson!.puzzles };
+    return {
+      material,
+      sourceJsonBytes: encoder.encode(JSON.stringify(text)).byteLength,
+      lessonBytes: bounded(JSON.stringify(material), COURSE_LIMITS.lessonBytes).byteLength,
+    };
+  }
+
+  #retain(key: string, entry: CachedChapter) {
+    const previous = this.#chapters.get(key);
+    if (previous) {
+      this.#chapters.delete(key);
+      this.#bytes -= previous.lessonBytes;
+    }
+    this.#chapters.set(key, entry);
+    this.#bytes += entry.lessonBytes;
+    while (
+      this.#bytes > COURSE_LIMITS.lessonBytes ||
+      this.#chapters.size > COURSE_LIMITS.chapters * 2
+    ) {
+      const oldest = this.#chapters.keys().next().value!;
+      this.#bytes -= this.#chapters.get(oldest)!.lessonBytes;
+      this.#chapters.delete(oldest);
+    }
+  }
+}
+
 /** Build a standalone document. The runtime is trusted code from the Banora build. */
 export async function renderCourseLessonHtml(
-  text: string,
+  input: string | PreparedCourseLesson,
   runtime: string,
   locale: 'en' | 'ko' = 'en',
 ): Promise<string> {
   if (locale !== 'en' && locale !== 'ko') throw new TypeError('Unsupported course lesson language');
-  const lesson = await prepareCourseLesson(text);
+  const lesson =
+    typeof input === 'string' ? await prepareCourseLesson(input) : preparedLessons.get(input);
+  if (!lesson) throw new TypeError('Invalid prepared course lesson');
   const payload = JSON.stringify(lesson).replaceAll('<', '\\u003c');
   bounded(payload, COURSE_LIMITS.lessonBytes);
   const script = runtime.replace(/\r\n?/g, '\n');

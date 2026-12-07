@@ -520,10 +520,17 @@ reorder chapters, recover each original project, and download a course bundle.
 References bind to the exact validated study source. Replacing a source requires
 selecting its material again. Course files have chapter and aggregate size limits.
 
+With autosave enabled, Studio keeps one browser-local course recovery copy.
+The stored revision ties the title, ordered chapters and selections to the
+exact original study Blobs. Small edits update the manifest alone. A competing
+writer can download its own course, restore the current copy or explicitly
+replace it. Recovery verifies all sources before updating the course editor.
+
 The offline lesson download contains selected position diagrams, captions,
 comments and playable puzzles. It opens directly in a browser using the same
 Viewer and Puzzle widgets. Learner results stay on the device and use the
 published material version, chapter and puzzle ID to distinguish attempts.
+Repeated publishing reuses validated selected material in the course worker.
 The CLI can publish a lesson or extract a chapter. See the
 [course formats](../sdk/course.md).
 

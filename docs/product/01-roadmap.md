@@ -107,6 +107,15 @@ and [upgrade contract](../sdk/compatibility.md#upgrade-from-080-to-090).
 
 See [course lessons](../sdk/course.md) and the [upgrade contract](../sdk/compatibility.md#upgrade-from-090-to-0100).
 
+## 0.11.0 Local Development
+
+| Priority | Work                            | Delivered behavior                                                                                                                                        |
+| -------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0       | Recover Studio course drafts    | Restore the course title, chapter order, selections and original study files after reload. Protect the saved revision when two windows edit concurrently. |
+| P1       | Reuse validated lesson material | Publish from original file Blobs in Studio's course worker. Reuse selected material when the source digest and choices match.                             |
+
+See the [course contract](../sdk/course.md) and the [upgrade contract](../sdk/compatibility.md#upgrade-from-0100-to-0110).
+
 ## M1: Banora Studio and Read-Only Embedding
 
 The active post-release usability work is tracked separately in the

@@ -533,6 +533,16 @@ SGF, checkpoints, review archives, locally stored review progress, study project
 and teaching material outputs retain their formats. The course and standalone
 lesson entrypoints are additive. See [course lessons](course.md).
 
+### Upgrade from 0.10.0 to 0.11.0
+
+Upgrade the SDK, CLI and installed adapters together. The CLI and the React,
+Vue and Svelte adapters require `@0disoft/banora >=0.11.0 <0.12.0`. Course,
+offline lesson and study files retain their schemas. Existing string-based
+SDK calls and CLI commands keep working with the same inputs. The compiler
+for Blob-backed lesson publication is additive. Course recovery adds optional
+records in the existing Studio database and uses the same autosave preference.
+See [course lessons](course.md) and [validation](../../VALIDATION.md#0110-course-recovery-and-repeat-publication).
+
 Record actual tested runtime versions in the [implementation status](../engineering/08-implementation-status.md).
 The [maintenance release record](../engineering/36-maintenance-release.md)
 documents the published 0.1.3 package family. The 0.2.0 and 0.3.0 evidence above

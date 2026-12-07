@@ -1,6 +1,15 @@
 import type { RecordCheckpoint } from '@0disoft/banora/checkpoint';
 import type { StudyProject } from '@0disoft/banora/study-project';
 import type { AnalysisSettings } from '@0disoft/banora/analysis';
+import type { CourseRecoveryDraft } from './course-jobs.js';
+
+type CourseDraftManifest = {
+  readonly schemaVersion: 'banora.studio-course-draft/v1';
+  readonly id: string[];
+  readonly revision: string;
+  readonly title: string;
+  readonly chapters: readonly Omit<CourseRecoveryDraft['chapters'][number], 'source'>[];
+};
 
 export interface ReviewJobSource {
   readonly id: string;
@@ -91,6 +100,8 @@ export interface DraftListing {
 const studyKey = (id: string) => [id, 'study-attachments'];
 const reviewSlot = ['local-review-job'];
 const reviewSource = ['local-review-source'];
+const courseSlot = ['local-course-draft'];
+const courseSourceKey = (sha256: string) => ['local-course-source', sha256];
 
 export class DraftStore {
   #opening: Promise<IDBDatabase> | undefined;
@@ -255,6 +266,90 @@ export class DraftStore {
     return this.#transaction('readonly', (transaction, result) => {
       const request = transaction.objectStore('drafts').get(reviewSlot);
       request.onsuccess = () => result(request.result?.revision);
+    });
+  }
+  courseRevision(): Promise<string | undefined> {
+    return this.#transaction('readonly', (transaction, result) => {
+      const request = transaction.objectStore('drafts').get(courseSlot);
+      request.onsuccess = () => result(request.result?.revision);
+    });
+  }
+
+  readCourseDraft(): Promise<{ revision: string; draft: CourseRecoveryDraft } | undefined> {
+    return this.#transaction('readonly', (transaction, result, fail) => {
+      const store = transaction.objectStore('drafts');
+      const request = store.get(courseSlot);
+      request.onsuccess = guarded(fail, () => {
+        const manifest = request.result as CourseDraftManifest | undefined;
+        if (!manifest) return result(undefined);
+        if (
+          manifest.schemaVersion !== 'banora.studio-course-draft/v1' ||
+          typeof manifest.revision !== 'string' ||
+          typeof manifest.title !== 'string' ||
+          !Array.isArray(manifest.chapters)
+        )
+          return fail(new DraftError('invalid'));
+        const chapters: CourseRecoveryDraft['chapters'][number][] = [];
+        const sources = new Map<string, Blob>();
+        const hashes = new Set(manifest.chapters.map(({ sourceSha256 }) => sourceSha256));
+        if (!hashes.size)
+          return result({
+            revision: manifest.revision,
+            draft: { title: manifest.title, chapters },
+          });
+        for (const sha256 of hashes) {
+          if (typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256))
+            return fail(new DraftError('invalid'));
+          const source = store.get(courseSourceKey(sha256));
+          source.onsuccess = guarded(fail, () => {
+            const blob = source.result?.source;
+            if (!(blob instanceof Blob)) return fail(new DraftError('invalid'));
+            sources.set(sha256, blob);
+            if (sources.size !== hashes.size) return;
+            for (const chapter of manifest.chapters)
+              chapters.push({ ...chapter, source: sources.get(chapter.sourceSha256)! });
+            result({ revision: manifest.revision, draft: { title: manifest.title, chapters } });
+          });
+        }
+      });
+    });
+  }
+
+  saveCourseDraft(
+    draft: CourseRecoveryDraft,
+    expectedRevision: string | undefined,
+  ): Promise<string> {
+    return this.#transaction('readwrite', (transaction, result, fail) => {
+      const store = transaction.objectStore('drafts');
+      const request = store.get(courseSlot);
+      request.onsuccess = guarded(fail, () => {
+        const previous = request.result as CourseDraftManifest | undefined;
+        if (previous?.revision !== expectedRevision) return fail(new DraftError('conflict'));
+        const previousSources = new Set(
+          previous?.chapters?.map(({ sourceSha256 }) => sourceSha256),
+        );
+        const nextSources = new Set<string>();
+        const chapters = draft.chapters.map(
+          ({ source, sourceSha256, id, title, positions, puzzles }) => {
+            if (!previousSources.has(sourceSha256) && !nextSources.has(sourceSha256))
+              store.put({ id: courseSourceKey(sourceSha256), source });
+            nextSources.add(sourceSha256);
+            return { sourceSha256, id, title, positions, puzzles };
+          },
+        );
+        for (const sha256 of previousSources)
+          if (!nextSources.has(sha256)) store.delete(courseSourceKey(sha256));
+        const revision = crypto.randomUUID();
+        const manifest: CourseDraftManifest = {
+          id: courseSlot,
+          schemaVersion: 'banora.studio-course-draft/v1',
+          revision,
+          title: draft.title,
+          chapters,
+        };
+        store.put(manifest);
+        result(revision);
+      });
     });
   }
   async readReviewJob(): Promise<SavedReviewJob | undefined> {

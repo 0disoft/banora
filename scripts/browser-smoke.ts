@@ -11,6 +11,7 @@ import { syntheticReview } from './performance.js';
 import { browserMemory } from './browser-memory.js';
 import { browserZoom } from './browser-zoom.js';
 import { parseBrowserOptions } from './browser-options.js';
+import { browserCoursePerformance } from './course-performance.js';
 import { RecordController, PuzzleSession } from '@0disoft/banora';
 
 const root = process.cwd();
@@ -22,10 +23,14 @@ const releaseVersion = release
   : undefined;
 const supports = (version: string) =>
   !releaseVersion || Bun.semver.satisfies(releaseVersion, version);
-const studyBaseline =
-  scope === '--study-performance-only' && process.env.BANORA_STUDY_BASELINE
-    ? resolve(process.env.BANORA_STUDY_BASELINE)
-    : undefined;
+const baselinePath =
+  scope === '--study-performance-only'
+    ? process.env.BANORA_STUDY_BASELINE
+    : scope === '--course-performance-only'
+      ? process.env.BANORA_COURSE_BASELINE
+      : undefined;
+const baselineDirectory = baselinePath ? resolve(baselinePath) : undefined;
+const studyBaseline = scope === '--study-performance-only' ? baselineDirectory : undefined;
 const output = resolve(root, 'output/playwright');
 await mkdir(output, { recursive: true });
 const session = `banora-smoke-${process.pid}`;
@@ -48,9 +53,9 @@ const server = Bun.serve({
       );
     }
     const sdk = pathname.startsWith('/sdk/');
-    const baseline = studyBaseline && pathname.startsWith('/baseline/');
+    const baseline = baselineDirectory && pathname.startsWith('/baseline/');
     const directory = baseline
-      ? studyBaseline
+      ? baselineDirectory
       : release
         ? resolve(release, sdk ? 'browser-sdk' : 'examples')
         : resolve(root, sdk ? 'packages/sdk/dist' : 'dist/examples');
@@ -438,6 +443,8 @@ async function studySmoke(): Promise<void> {
 }
 async function courseSmoke(): Promise<void> {
   if (supports('>=0.10.0')) await scenario('course', 'banora-course-complete', { isolated: true });
+  if (supports('>=0.11.0'))
+    await scenario('course-recovery', 'banora-course-recovery-complete', { isolated: true });
 }
 async function menuSmoke(): Promise<void> {
   await scenario('menu', 'banora-menu-complete', {
@@ -711,6 +718,10 @@ try {
     if (!supports('>=0.10.0')) throw Error('Courses require Studio 0.10.0 or newer.');
     await courseSmoke();
     console.log('Focused offline course smoke passed.');
+  } else if (scope === '--course-performance-only') {
+    if (release || !baselineDirectory)
+      throw Error('Set BANORA_COURSE_BASELINE to a v0.10.0 examples build.');
+    await browserCoursePerformance(output, (input) => runScenario('course-performance', { input }));
   } else if (scope === '--preferences-only') {
     await preferencesSmoke();
     console.log(

@@ -12,6 +12,14 @@ variation, puzzle and optional review. **Download source study** recovers the
 exact original project. Open a course file to restore its chapter order and
 selections.
 
+With Studio autosave enabled, edits also update one course recovery copy for
+the current browser origin. Choose **Restore local course** after a reload.
+Title, chapter order and selections are saved separately from the original
+study bytes, which are stored once per source digest. When another window
+has updated the recovery copy, Studio keeps the current work available for
+download and asks before replacing the saved copy. Course recovery also reads
+the saved copy when autosave is disabled.
+
 **Download offline lesson** writes one HTML file. Open it directly in a browser
 to browse diagrams or play the chosen puzzles. The player carries selected
 board positions, their marks, captions and current-node comments, and the
@@ -54,6 +62,14 @@ bundle to list the source positions and puzzles. `prepareCourseLesson(text)`
 returns the selected learner data for hosts that provide their own presentation.
 The HTML exporter embeds the versioned data, the compiled Viewer and Puzzle
 runtime, and a content security policy that disables external resource loads.
+
+For repeated exports from immutable study files, keep a `CourseLessonCompiler`
+instance and use `prepare({ title, chapters })` with a `Blob` in each chapter's
+`source` field. Pass the returned `PreparedCourseLesson` to `exportCourseLesson`.
+The compiler verifies the source bytes on each call, then reuses validated
+selected material for matching digests and selections. Studio runs this path
+in its publishing worker and keeps that worker for the open course dialog.
+The existing string-based export continues to accept portable course files.
 
 ```sh
 banora course-export --input class.banora-course.json --output class.html

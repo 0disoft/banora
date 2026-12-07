@@ -1,5 +1,47 @@
 # Validation
 
+## 0.11.0 Course Recovery and Repeat Publication
+
+Studio uses an atomic browser-local recovery slot for the course editor. It
+stores each original study Blob once per digest and updates only the recovery
+manifest for title, order or selection edits. Explicit recovery validates the
+sources before applying the saved course. Compare-and-swap protects the slot
+when two windows edit the course.
+
+Chrome 158 and Firefox 156 exercise reload recovery, chapter order, selections
+and byte-exact source extraction with a UTF-8 BOM. They count IndexedDB Blob
+writes during a title change, reject a stale writer while allowing its portable
+download, restore or explicitly replace the newer copy, and check rollback
+when the manifest write fails with a quota error. Turning autosave off leaves
+the saved copy available for explicit recovery.
+
+An isolated Node 24.21.0 consumer installs the five v0.10.0 tarballs and
+upgrades to the five v0.11.0 tarballs with strict peers. The untouched v0.10.0
+Studio, React, Vue and Svelte examples build with both sets. Existing TypeScript
+course exports still compile. Both installed CLIs produce identical HTML and
+exact original study files from the course saved by v0.10.0, including the
+32 MiB study and a small study with a UTF-8 BOM. Older SGF, checkpoint, puzzle,
+share, CLI automation, review and study fixture contracts also pass.
+
+The Windows Chrome 158 paired benchmark compares the v0.10.0 Studio build
+at `0c400fc` with this implementation. It measures the interval from clicking
+**Download offline lesson** to the download confirmation, with autosave off
+in both builds. Each fixture has one first publication and five alternating
+paired repeats with a different title and identical chapter material.
+
+| Course input                                      | First publish, before → after | Repeat median, before → after | Repeat p95, before → after |
+| ------------------------------------------------- | ----------------------------: | ----------------------------: | -------------------------: |
+| 32 MiB original study in a 46,319,263-byte course |              4,580 → 4,079 ms |                5,175 → 138 ms |             5,731 → 185 ms |
+| 67,107,840-byte course with two large sources     |              5,215 → 4,517 ms |                5,450 → 116 ms |             7,930 → 154 ms |
+
+All paired HTML SHA-256 values matched. Chrome's main-thread Long Tasks
+observer recorded zero tasks of 50 ms or more in all publication intervals.
+Open time and worker memory are outside this measurement. Re-run with
+`BANORA_COURSE_BASELINE` set to the v0.10.0 examples directory and run
+`bun scripts/browser-smoke.ts --course-performance-only` after building the
+current examples. The raw timings and fixture digests are written to
+`output/playwright/course-performance-samples.json`.
+
 ## 0.10.0 Course Bundles and Offline Lessons
 
 The course SDK tests exercise native source round trips, ordered selections,

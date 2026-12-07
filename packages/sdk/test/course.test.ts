@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { RecordController } from '../src/controller.js';
 import {
   COURSE_LIMITS,
+  CourseLessonCompiler,
   createCourseChapter,
   getCourseChapterDetails,
   openCourseBundle,
@@ -96,6 +97,50 @@ test('courses preserve native sources and publish ordered selected chapters with
   expect(html).not.toContain(escaped);
   expect(html).toContain('\\u003c/script>');
   await expect(renderCourseLessonHtml(serialized, '</script>')).rejects.toThrow('Unsafe inline');
+});
+
+test('cached course compilation preserves the portable output and verifies every supplied source', async () => {
+  const source = await study('Source with BOM');
+  const chapter = await createCourseChapter(source, {
+    id: 'first',
+    positions: [0],
+    puzzles: ['shared'],
+  });
+  const compiler = new CourseLessonCompiler();
+  const blob = new Blob([source]);
+  for (const [title, positions] of [
+    ['Course', [0]],
+    ['Renamed', [0]],
+    ['New selection', [1]],
+  ] as const) {
+    const chapters = [
+      { ...chapter, positions },
+      { ...chapter, id: 'second', positions: [0] },
+    ];
+    const native = serializeCourseBundle({ schemaVersion: 'banora.course/v1', title, chapters });
+    const prepared = await compiler.prepare({
+      title,
+      chapters: chapters.map((item) => ({ ...item, source: blob })),
+    });
+    expect(await renderCourseLessonHtml(prepared, 'void 0;', 'ko')).toBe(
+      await renderCourseLessonHtml(native, 'void 0;', 'ko'),
+    );
+  }
+  await expect(
+    compiler.prepare({
+      title: 'Changed bytes',
+      chapters: [{ ...chapter, source: new Blob([source + ' ']) }],
+    }),
+  ).rejects.toThrow('source has changed');
+  await expect(
+    compiler.prepare({
+      title: 'Invalid selection',
+      chapters: [{ ...chapter, source: blob, positions: [2] }],
+    }),
+  ).rejects.toThrow('reference');
+  await expect(renderCourseLessonHtml({ version: 'forged' }, 'void 0;')).rejects.toThrow(
+    'Invalid prepared',
+  );
 });
 
 test('course open rejects changed sources, invalid references, duplicate IDs and limits before publication', async () => {

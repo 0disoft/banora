@@ -859,7 +859,7 @@ window.addEventListener('pagehide', (event) => {
     disposeSearch();
     gameReview.dispose();
     studyProject.dispose();
-    disposeCourse();
+    courseControls.dispose();
     localKataGo.disconnect();
     disposeGameInfo();
     puzzleAuthor.dispose();
@@ -931,8 +931,10 @@ const studyProject = mountStudyProject(
   (board, attachment) => gameReview.openAttached(board, attachment),
   () => recoveryControls.studyChanged(),
 );
-const disposeCourse = mountCourseControls(find('course-dialog'), () =>
-  studyProject.snapshot(workspace.active),
+const courseControls = mountCourseControls(
+  find('course-dialog'),
+  () => studyProject.snapshot(workspace.active),
+  () => preferences.get('autosave'),
 );
 const recoveryControls = mountRecoveryControls(find('drafts-host'), controller, {
   diagnostics,
@@ -944,6 +946,7 @@ const recoveryControls = mountRecoveryControls(find('drafts-host'), controller, 
   onAutosaveChange: (enabled) => {
     preferences.set('autosave', enabled);
     if (!enabled) gameReview.stopSaving();
+    courseControls.autosaveChanged(enabled);
   },
 });
 const disposePreferences = mountPreferenceControls(find('preferences-host'), preferences, () => {

@@ -18,6 +18,7 @@ export const browserSmokeScopes = Object.freeze([
   '--review-only',
   '--study-only',
   '--course-only',
+  '--course-performance-only',
   '--preferences-only',
   '--recovery-only',
   '--locale-only',
@@ -81,6 +82,7 @@ export function parseBrowserOptions(args: readonly string[]): Readonly<{
   if (
     (scope === '--performance-only' ||
       scope === '--study-performance-only' ||
+      scope === '--course-performance-only' ||
       scope === '--memory-only' ||
       scope === '--viewer-disposal-only') &&
     engine !== 'chromium'

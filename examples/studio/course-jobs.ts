@@ -1,11 +1,17 @@
 import {
   COURSE_LIMITS,
+  CourseLessonCompiler,
   createCourseChapter,
   getCourseChapterDetails,
   openCourseBundle,
   serializeCourseBundle,
 } from '@0disoft/banora/course';
-import type { CourseBundle, CourseChapter, CourseChapterDetails } from '@0disoft/banora/course';
+import type {
+  CourseBundle,
+  CourseChapter,
+  CourseChapterDetails,
+  CourseSourceChapter,
+} from '@0disoft/banora/course';
 import { serializeStudyProject } from '@0disoft/banora/study-project';
 import type { StudyProject } from '@0disoft/banora/study-project';
 
@@ -19,14 +25,21 @@ export interface CourseDraft {
   readonly chapters: readonly CourseDraftChapter[];
 }
 
+export interface CourseRecoveryDraft {
+  readonly title: string;
+  readonly chapters: readonly CourseSourceChapter[];
+}
+
 export type CourseJobInputs = {
   'course-open': File;
+  'course-restore': CourseRecoveryDraft;
   'course-add': readonly { id: string; source: File | StudyProject }[];
   'course-save': CourseDraft;
   'course-publish': { draft: CourseDraft; locale: 'en' | 'ko' };
 };
 export type CourseJobOutputs = {
   'course-open': CourseDraft;
+  'course-restore': CourseDraft;
   'course-add': readonly CourseDraftChapter[];
   'course-save': Blob;
   'course-publish': Blob;
@@ -34,6 +47,8 @@ export type CourseJobOutputs = {
 export type CourseJob = {
   [Kind in keyof CourseJobInputs]: { kind: Kind; input: CourseJobInputs[Kind] };
 }[keyof CourseJobInputs];
+
+const compiler = new CourseLessonCompiler();
 
 async function decode(value: Blob, max: number): Promise<string> {
   if (value.size > max) throw new RangeError('Course file too large');
@@ -65,6 +80,27 @@ export async function prepareCourseJob(
     const course = await openCourseBundle(await decode(job.input, COURSE_LIMITS.bytes));
     return { title: course.title, chapters: course.chapters.map((chapter) => forEditor(chapter)) };
   }
+  if (job.kind === 'course-restore') {
+    const ids = new Set(job.input.chapters.map(({ id }) => id.toLowerCase()));
+    const bytes = job.input.chapters.reduce((sum, { source }) => sum + source.size, 0);
+    if (
+      ids.size !== job.input.chapters.length ||
+      ids.size > COURSE_LIMITS.chapters ||
+      job.input.title.length > COURSE_LIMITS.title ||
+      bytes > COURSE_LIMITS.bytes
+    )
+      throw new RangeError('Invalid course recovery copy');
+    const chapters: CourseDraftChapter[] = [];
+    for (const { source, sourceSha256, ...options } of job.input.chapters) {
+      const chapter = await createCourseChapter(
+        await decode(source, COURSE_LIMITS.sourceBytes),
+        options,
+      );
+      if (chapter.sourceSha256 !== sourceSha256) throw new TypeError('Course source has changed');
+      chapters.push(forEditor(chapter, source));
+    }
+    return { title: job.input.title, chapters };
+  }
   if (job.kind === 'course-add') {
     const chapters: CourseDraftChapter[] = [];
     for (const { id, source } of job.input) {
@@ -82,6 +118,10 @@ export async function prepareCourseJob(
     return new Blob([text], { type: 'application/json' });
   }
   const { exportCourseLesson } = await import('@0disoft/banora/course-lesson');
-  const html = await exportCourseLesson(await serialize(job.input.draft), job.input.locale);
+  const prepared = await compiler.prepare({
+    title: job.input.draft.title,
+    chapters: job.input.draft.chapters.map(({ details: _details, ...chapter }) => chapter),
+  });
+  const html = await exportCourseLesson(prepared, job.input.locale);
   return new Blob([html], { type: 'text/html;charset=utf-8' });
 }

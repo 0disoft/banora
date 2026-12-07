@@ -1,14 +1,17 @@
 import { COURSE_LIMITS } from '@0disoft/banora/course';
 import type { StudyProject } from '@0disoft/banora/study-project';
 import { getUiLocale, setUiText, subscribeUiLanguage } from '../ui-language.js';
-import type { CourseDraft, CourseDraftChapter } from './course-jobs.js';
-import { runStudyJob } from './study-project-client.js';
+import { CourseAutosave } from './course-autosave.js';
+import type { CourseDraft, CourseDraftChapter, CourseRecoveryDraft } from './course-jobs.js';
+import { StudyJobClient, runStudyJob } from './study-project-client.js';
 import './course.css';
 
 const text = {
   title: ['Course lessons', '수업 교재'],
   name: ['Course title', '수업 제목'],
   open: ['Open course file', '수업 파일 열기'],
+  recover: ['Restore local course', '이 브라우저의 수업 복구'],
+  overwrite: ['Replace local recovery copy', '로컬 복구본 교체'],
   add: ['Add study files', '학습 파일 추가'],
   current: ['Add current study', '현재 학습 프로젝트 추가'],
   save: ['Download course', '수업 파일 다운로드'],
@@ -45,6 +48,27 @@ const text = {
     'Replace the unsaved course with the chosen file?',
     '저장하지 않은 수업을 선택한 파일로 교체할까요?',
   ],
+  discardForRecovery: [
+    'Replace the unsaved course with the local recovery copy?',
+    '저장하지 않은 수업을 로컬 복구본으로 교체할까요?',
+  ],
+  confirmOverwrite: [
+    'Replace the local recovery copy with the course in this window?',
+    '로컬 복구본을 현재 창의 수업으로 교체할까요?',
+  ],
+  savingLocal: ['Saving course draft locally…', '수업 초안을 이 브라우저에 저장하는 중…'],
+  savedLocal: ['Course draft saved on this browser.', '이 브라우저에 수업 초안을 저장했습니다.'],
+  restoredLocal: ['Local course restored.', '로컬 수업을 복구했습니다.'],
+  noLocal: ['No local course recovery copy.', '로컬 수업 복구본이 없습니다.'],
+  conflictLocal: [
+    'Another window saved a course. Restore it or download your own course before replacing the recovery copy.',
+    '다른 창에서 수업을 저장했습니다. 복구본을 열거나, 복구본을 교체하기 전에 이 창의 수업을 다운로드하세요.',
+  ],
+  failedLocal: [
+    'Could not save the local course draft. Download the course to keep your changes.',
+    '로컬 수업 초안을 저장할 수 없습니다. 변경 사항을 보관하려면 수업을 다운로드하세요.',
+  ],
+  failedRestore: ['Could not restore the local course.', '로컬 수업을 복구할 수 없습니다.'],
 } as const;
 type Label = keyof typeof text;
 const label = (key: Label) => text[key][getUiLocale() === 'ko' ? 1 : 0];
@@ -52,6 +76,7 @@ const label = (key: Label) => text[key][getUiLocale() === 'ko' ? 1 : 0];
 export function mountCourseControls(
   dialog: HTMLDialogElement,
   snapshot: () => StudyProject | undefined,
+  autosaveEnabled: () => boolean,
 ) {
   const opener = document.querySelector<HTMLButtonElement>('#course-open')!;
   const abort = new AbortController();
@@ -60,6 +85,7 @@ export function mountCourseControls(
     '<h2 id="course-title" data-course="title"></h2>' +
     '<div class="course-actions">' +
     '<button type="button" class="button" id="course-read" data-course="open"></button>' +
+    '<button type="button" class="button" id="course-recover" data-course="recover"></button>' +
     '<button type="button" class="button" id="course-add" data-course="add"></button>' +
     '<button type="button" class="button" id="course-current" data-course="current"></button>' +
     '<input type="file" id="course-file" accept=".json,application/json" hidden>' +
@@ -84,7 +110,9 @@ export function mountCourseControls(
     '<fieldset><legend data-course="puzzles"></legend><div id="course-puzzles"></div></fieldset>' +
     '</div>' +
     '<p id="course-status" role="status"></p>' +
+    '<p id="course-storage-status" role="status" hidden></p>' +
     '<div class="course-actions">' +
+    '<button type="button" class="button" id="course-overwrite" data-course="overwrite" hidden></button>' +
     '<button type="button" class="button" id="course-save" data-course="save"></button>' +
     '<button type="button" class="button primary" id="course-publish" data-course="publish"></button>' +
     '<button type="button" class="button" id="course-close" data-course="close"></button>' +
@@ -104,6 +132,37 @@ export function mountCourseControls(
   let dirty = false;
   let work: AbortController | undefined;
   let notice: Label | undefined;
+  let storageNotice: Label | undefined;
+  let storageConflict = false;
+  const publisher = new StudyJobClient();
+  const autosave = new CourseAutosave(autosaveEnabled, (status) => {
+    const labels = {
+      saving: 'savingLocal',
+      saved: 'savedLocal',
+      conflict: 'conflictLocal',
+      failed: 'failedLocal',
+    } as const;
+    storageConflict = status === 'conflict';
+    storageMessage(labels[status]);
+  });
+
+  function draft(): CourseRecoveryDraft {
+    return { title: name.value, chapters: [...chapters] };
+  }
+
+  function changed() {
+    dirty = true;
+    autosave.schedule(draft());
+  }
+
+  function storageMessage(value?: Label) {
+    storageNotice = value;
+    const status = find('storage-status');
+    status.textContent = value ? label(value) : '';
+    status.hidden = !value;
+    const overwrite = find<HTMLButtonElement>('overwrite');
+    overwrite.hidden = !storageConflict || !autosaveEnabled();
+  }
 
   function message(value?: Label) {
     notice = value;
@@ -118,6 +177,8 @@ export function mountCourseControls(
       'add',
       'current',
       'read',
+      'recover',
+      'overwrite',
       'source',
       'replace',
       'up',
@@ -136,7 +197,7 @@ export function mountCourseControls(
           !material ||
           (id === 'publish' &&
             chapters.some(({ positions, puzzles }) => !positions.length && !puzzles.length));
-      else if (id !== 'read')
+      else if (id !== 'read' && id !== 'recover' && id !== 'overwrite')
         disabled ||=
           !current || (id === 'up' && !index) || (id === 'down' && index === chapters.length - 1);
       button.disabled = disabled;
@@ -153,7 +214,7 @@ export function mountCourseControls(
   ) {
     if (chapters[index] !== current || work) return;
     chapters[index] = { ...current, positions, puzzles };
-    dirty = true;
+    changed();
     availability();
   }
 
@@ -274,7 +335,7 @@ export function mountCourseControls(
         chapters[replaceIndex] = added[0]!;
         index = replaceIndex;
       }
-      dirty = true;
+      changed();
       message(old ? 'replaced' : 'added');
     });
   }
@@ -307,6 +368,8 @@ export function mountCourseControls(
   const stop = () => {
     work?.abort();
     work = undefined;
+    publisher.close();
+    void autosave.flush();
     message();
     availability();
   };
@@ -317,6 +380,50 @@ export function mountCourseControls(
     dialog.close();
   });
   on('read', () => file.click());
+  on('recover', () => {
+    if (dirty && !window.confirm(label('discardForRecovery'))) return;
+    void run(async (signal) => {
+      try {
+        const saved = await autosave.read();
+        signal.throwIfAborted();
+        if (!saved) {
+          message();
+          storageMessage('noLocal');
+          return;
+        }
+        const restored = await runStudyJob({ kind: 'course-restore', input: saved.draft }, signal);
+        signal.throwIfAborted();
+        autosave.accept(saved.revision);
+        storageConflict = false;
+        load(restored);
+        message();
+        storageMessage('restoredLocal');
+      } catch {
+        if (signal.aborted) return;
+        message();
+        storageMessage('failedRestore');
+      }
+    });
+  });
+  on('overwrite', () => {
+    if (!autosaveEnabled() || !window.confirm(label('confirmOverwrite'))) return;
+    void run(async (signal) => {
+      const local = draft();
+      try {
+        const revision = await autosave.currentRevision();
+        signal.throwIfAborted();
+        autosave.accept(revision);
+        autosave.schedule(local);
+        await autosave.flush();
+        signal.throwIfAborted();
+        message();
+      } catch {
+        if (signal.aborted) return;
+        message();
+        storageMessage('failedLocal');
+      }
+    });
+  });
   on('add', () => studies.click());
   on('replace', () => replacement.click());
   on('current', () => {
@@ -328,6 +435,13 @@ export function mountCourseControls(
       message('invalid');
     }
   });
+  function load(loaded: CourseDraft) {
+    name.value = loaded.title;
+    chapters = [...loaded.chapters];
+    index = 0;
+    next = 0;
+    dirty = false;
+  }
   file.addEventListener(
     'change',
     () => {
@@ -337,11 +451,8 @@ export function mountCourseControls(
       void run(async (signal) => {
         const draft = await runStudyJob({ kind: 'course-open', input: chosen }, signal);
         signal.throwIfAborted();
-        name.value = draft.title;
-        chapters = [...draft.chapters];
-        index = 0;
-        next = 0;
-        dirty = false;
+        load(draft);
+        autosave.schedule({ title: draft.title, chapters: draft.chapters });
         message('reopened');
       });
     },
@@ -376,7 +487,7 @@ export function mountCourseControls(
   name.addEventListener(
     'input',
     () => {
-      dirty = true;
+      changed();
       availability();
     },
     event,
@@ -390,13 +501,13 @@ export function mountCourseControls(
       if (!chapters[target]) return;
       [chapters[index], chapters[target]] = [chapters[target]!, chapters[index]!];
       index = target;
-      dirty = true;
+      changed();
       render();
     });
   on('remove', () => {
     chapters.splice(index, 1);
     index = Math.max(0, Math.min(index, chapters.length - 1));
-    dirty = true;
+    changed();
     render();
   });
   for (const id of ['select', 'clear'] as const)
@@ -421,7 +532,7 @@ export function mountCourseControls(
         const content =
           id === 'save'
             ? await runStudyJob({ kind: 'course-save', input: draft }, signal)
-            : await runStudyJob(
+            : await publisher.run(
                 {
                   kind: 'course-publish',
                   input: { draft, locale: getUiLocale() === 'ko' ? 'ko' : 'en' },
@@ -440,19 +551,37 @@ export function mountCourseControls(
     for (const item of dialog.querySelectorAll<HTMLElement>('[data-course]'))
       item.textContent = label(item.dataset.course as Label);
     message(notice);
+    storageMessage(storageNotice);
     render();
   }
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.visibilityState === 'hidden') void autosave.flush();
+    },
+    event,
+  );
   const unsubscribe = subscribeUiLanguage(localize);
   localize();
-  return () => {
-    work?.abort();
-    dialog.close();
-    abort.abort();
-    unsubscribe();
-    for (const [url, timer] of urls) {
-      clearTimeout(timer);
-      URL.revokeObjectURL(url);
-    }
-    urls.clear();
+  return {
+    autosaveChanged(enabled: boolean) {
+      if (!enabled) {
+        autosave.stop();
+        storageMessage();
+      } else if (storageConflict) storageMessage('conflictLocal');
+      else if (dirty || chapters.length) autosave.schedule(draft());
+    },
+    dispose() {
+      stop();
+      dialog.close();
+      abort.abort();
+      autosave.dispose();
+      unsubscribe();
+      for (const [url, timer] of urls) {
+        clearTimeout(timer);
+        URL.revokeObjectURL(url);
+      }
+      urls.clear();
+    },
   };
 }
