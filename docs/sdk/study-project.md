@@ -17,6 +17,11 @@ variation and dirty baseline. While a record is open, downloading or
 publishing a project leaves its SGF, Undo history and export baseline intact.
 Download project changes before closing the tab.
 
+An attached review checked during open can be reused when publishing from
+the same record and play policy. A different record or policy requires
+validating the attachment again. The archive still counts toward the project
+size limit.
+
 ## Headless API
 
 The package root and `@0disoft/banora/study-project` export the same entrypoints.
@@ -27,10 +32,19 @@ The package root and `@0disoft/banora/study-project` export the same entrypoints
   adopt `project.checkpoint` with the usual `loadCheckpoint` replacement policy.
   Open an attached review with `AnalysisReview.open(controller, project.review.settings, project.review.archive)`
   after adopting the checkpoint. Open and replay work offline.
+- `openStudyProject(text, { onCheckpoint })` calls the observer with a frozen
+  checkpoint envelope before SGF and attachment validation finishes. Studio
+  starts controller preparation in parallel and waits for both results before
+  offering to replace the active board.
 - `serializeStudyProject(project)` writes UTF-8 JSON text for a validated
   project. `exportStudyProject(text)` publishes a saved project, and
   `exportStudyProject(controller, options)` publishes a snapshot of the
   current board. Both use the same position and attachment validation.
+- `exportStudySnapshot(snapshot)` publishes a live checkpoint created by the
+  SDK together with its study options. The saved baseline counts toward the
+  project size limit. Publishing validates the current SGF, positions and
+  attachments and renders from that edition. Use `exportStudyProject(text)`
+  to check and publish a saved file, including its baseline SGF.
 
 `banora.study-project/v1` contains a title, a checkpoint v1, ordered
 `{ target, caption? }` entries, ordered puzzle v1 JSON strings, and an

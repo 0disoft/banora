@@ -1,6 +1,8 @@
+import { settingsSnapshot } from './analysis-provider.js';
 import { AnalysisReview } from './analysis-review.js';
 import type { AnalysisSettings } from './analysis-types.js';
 import type { RecordCheckpoint } from './checkpoint.js';
+import { snapshotRecordCheckpoint } from './checkpoint-validation.js';
 import { RecordController } from './controller.js';
 import { createDiagramBook, DIAGRAM_BOOK_LIMITS } from './diagram-book.js';
 import type { DiagramBook, DiagramBookPosition } from './diagram-book.js';
@@ -150,21 +152,31 @@ function embedPuzzle(definition: PuzzleDefinition, compiled: CompiledPuzzle): Pu
   };
 }
 
+function parseProject(text: string): unknown {
+  bounded(text, STUDY_PROJECT_LIMITS.bytes);
+  return JSON.parse(text.replace(/^\uFEFF/, ''));
+}
+
 /** Validate a saved project independently of the caller's active board. */
-export function openStudyProject(text: string): Promise<StudyProject> {
-  return withProject(text, (project) => project);
+export async function openStudyProject(
+  text: string,
+  options: {
+    /** May start separate checkpoint preparation. Wait for both results before adoption. */
+    onCheckpoint?: (checkpoint: RecordCheckpoint) => void;
+  } = {},
+): Promise<StudyProject> {
+  return withProject(parseProject(text), (project) => project, options.onCheckpoint);
 }
 
 async function withProject<T>(
-  text: string,
+  data: unknown,
   read: (
     project: StudyProject,
     controller: RecordController,
     puzzles: StudyMaterials['embed']['puzzles'],
   ) => T,
+  onCheckpoint?: (checkpoint: RecordCheckpoint) => void,
 ): Promise<T> {
-  bounded(text, STUDY_PROJECT_LIMITS.bytes);
-  const data: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
   if (
     !fields(data, ['schemaVersion', 'title', 'checkpoint', 'positions', 'puzzles', 'review']) ||
     data.schemaVersion !== schemaVersion ||
@@ -193,6 +205,11 @@ async function withProject<T>(
       throw new TypeError('Invalid study position');
     targets.push(position.target as unknown as RecordLocator);
     captions.push(position.caption);
+  }
+  if (onCheckpoint) {
+    const checkpoint = snapshotRecordCheckpoint(data.checkpoint);
+    if (!checkpoint) throw new TypeError('Invalid study project checkpoint');
+    onCheckpoint(checkpoint);
   }
   const attachments: string[] = [];
   const puzzles: StudyMaterials['embed']['puzzles'][number][] = [];
@@ -230,10 +247,10 @@ async function withProject<T>(
         typeof data.review.archive !== 'string'
       )
         throw new TypeError('Invalid study review attachment');
-      const { settings, archive } = data.review;
+      const { archive } = data.review;
+      const settings = settingsSnapshot(data.review.settings);
       await AnalysisReview.open(controller, settings, archive);
-      if (settings.scoring) Object.freeze(settings.scoring);
-      review = Object.freeze({ settings: Object.freeze(settings), archive });
+      review = Object.freeze({ settings, archive });
     }
     // The checkpoint's exact validated SGF strings preserve the portable source and baseline.
     const checkpoint = data.checkpoint as RecordCheckpoint;
@@ -265,24 +282,42 @@ export async function exportStudyProject(
   options?: StudyProjectOptions,
 ): Promise<StudyMaterials> {
   const text = typeof source === 'string' ? source : projectText(source, options!);
-  return withProject(text, (project, controller, puzzles) => {
-    if (!project.positions.length && !puzzles.length)
-      throw new RangeError('Add at least one study position or puzzle before publishing');
-    const positions: readonly DiagramBookPosition[] = project.positions;
-    const book = positions.length
-      ? createDiagramBook(controller, { title: project.title, positions, puzzles: project.puzzles })
-      : null;
-    const { sgf, selection, rules } = project.checkpoint;
-    return {
-      schemaVersion: 'banora.study-materials/v1',
-      title: project.title,
-      book,
-      embed: {
-        schemaVersion: 'banora.study-embed/v1',
-        viewer: { sgf, selection, rules, editable: false },
-        positions: project.positions,
-        puzzles,
-      },
-    };
-  });
+  return withProject(parseProject(text), buildStudyMaterials);
+}
+
+/** Publish from an SDK-created controller checkpoint. The saved baseline is only used for project sizing. */
+export async function exportStudySnapshot(snapshot: StudyProject): Promise<StudyMaterials> {
+  serializeStudyProject(snapshot);
+  const checkpoint = snapshotRecordCheckpoint(snapshot.checkpoint);
+  if (!checkpoint) throw new TypeError('Invalid study project checkpoint');
+  // Publishing uses the current record. The controller already validated its saved baseline.
+  return withProject(
+    { ...snapshot, checkpoint: { ...checkpoint, baselineSgf: checkpoint.sgf } },
+    buildStudyMaterials,
+  );
+}
+
+function buildStudyMaterials(
+  project: StudyProject,
+  controller: RecordController,
+  puzzles: StudyMaterials['embed']['puzzles'],
+): StudyMaterials {
+  if (!project.positions.length && !puzzles.length)
+    throw new RangeError('Add at least one study position or puzzle before publishing');
+  const positions: readonly DiagramBookPosition[] = project.positions;
+  const book = positions.length
+    ? createDiagramBook(controller, { title: project.title, positions, puzzles: project.puzzles })
+    : null;
+  const { sgf, selection, rules } = project.checkpoint;
+  return {
+    schemaVersion: 'banora.study-materials/v1',
+    title: project.title,
+    book,
+    embed: {
+      schemaVersion: 'banora.study-embed/v1',
+      viewer: { sgf, selection, rules, editable: false },
+      positions: project.positions,
+      puzzles,
+    },
+  };
 }

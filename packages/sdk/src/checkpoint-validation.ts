@@ -94,6 +94,22 @@ export function* replayCheckpointSelection(
   }
 }
 
+/** Copy the portable fields before an asynchronous consumer observes them. */
+export function snapshotRecordCheckpoint(input: unknown): RecordCheckpoint | null {
+  if (!matches(input, CHECKPOINT_SCHEMA)) return null;
+  const data = input as RecordCheckpoint;
+  return Object.freeze({
+    schemaVersion: 'banora.checkpoint/v1',
+    sgf: data.sgf,
+    baselineSgf: data.baselineSgf,
+    selection: Object.freeze({
+      gameIndex: data.selection.gameIndex,
+      path: Object.freeze([...data.selection.path]),
+    }),
+    rules: Object.freeze({ ...data.rules }),
+  });
+}
+
 /** Internal validation plus a bounded replay window, adopted only after approval. */
 export function prepareRecordCheckpoint(
   input: unknown,
@@ -104,9 +120,8 @@ export function prepareRecordCheckpoint(
     ok: false,
     diagnostics: [{ code: 'property', message }],
   });
-  if (!matches(input, CHECKPOINT_SCHEMA))
-    return fail('Unsupported or malformed record checkpoint.');
-  const data = input as RecordCheckpoint;
+  const data = snapshotRecordCheckpoint(input);
+  if (!data) return fail('Unsupported or malformed record checkpoint.');
   const record = parseCheckpointSgf(data.sgf, limits);
   if (!record.ok) return record;
   const baseline =
@@ -122,15 +137,5 @@ export function prepareRecordCheckpoint(
   } catch {
     return fail('Checkpoint selected path contains an invalid recorded transition.');
   }
-  const value: RecordCheckpoint = Object.freeze({
-    schemaVersion: 'banora.checkpoint/v1',
-    sgf: data.sgf,
-    baselineSgf: data.baselineSgf,
-    selection: Object.freeze({
-      gameIndex: data.selection.gameIndex,
-      path: Object.freeze([...data.selection.path]),
-    }),
-    rules: Object.freeze({ ...data.rules }),
-  });
-  return { ok: true, value, record: record.record, baseline: baseline.record, node };
+  return { ok: true, value: data, record: record.record, baseline: baseline.record, node };
 }

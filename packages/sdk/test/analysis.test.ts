@@ -342,7 +342,7 @@ test('validated results use Black metrics and derive score loss for the actual p
   expect(controller.getState().dirty).toBe(false);
   controller.dispose();
 });
-test('candidate legality is reused for the identical first PV move without changing frozen output', () => {
+test('a full board of legal one-step candidates yields frozen results without transitions', () => {
   const controller = new RecordController({ size: 19 });
   const request: AnalysisRequest = {
     id: 'one-step',
@@ -368,8 +368,8 @@ test('candidate legality is reused for the identical first PV move without chang
     const completed = normalizeAnalysisResult(request, input);
     expect(completed.ok).toBe(true);
     if (!completed.ok) throw Error(completed.message);
-    expect(play).toHaveBeenCalledTimes(361);
-    expect(pass).toHaveBeenCalledTimes(1);
+    expect(play).not.toHaveBeenCalled();
+    expect(pass).not.toHaveBeenCalled();
     expect(completed.result.candidates.map((candidate) => candidate.rank)).toEqual(
       Array.from({ length: 362 }, (_, rank) => rank),
     );
@@ -439,18 +439,27 @@ test('PV snapshots preserve every indexed move without invoking host map, iterat
   }
 });
 
-test('PV reuse preserves empty, multi-step, pass, occupied and ko validation boundaries', () => {
+test('terminal candidates avoid successor allocation and still enforce suicide and ko', () => {
   const point = { x: 1, y: 2 },
     recapture = { x: 1, y: 1 };
   for (const [sgf, move, pv, error, plays, passes] of [
-    ['(;SZ[5])', point, [], '', 1, 0],
-    ['(;SZ[5])', point, [point], '', 1, 0],
+    ['(;SZ[5])', point, [], '', 0, 0],
+    ['(;SZ[5])', point, [point], '', 0, 0],
     ['(;SZ[5])', point, [point, null, null], '', 1, 2],
-    ['(;SZ[5])', null, [], '', 0, 1],
+    ['(;SZ[5])', null, [], '', 0, 0],
     ['(;SZ[5])', null, [null, point], '', 1, 1],
     ['(;SZ[5])', point, [recapture], 'must start', 0, 0],
     ['(;SZ[5])', point, [point, point], 'Principal variation is illegal: occupied.', 2, 0],
-    ['(;SZ[5]AB[bc])', point, [], 'Analysis candidate is illegal: occupied.', 1, 0],
+    ['(;SZ[5]AB[bc])', point, [], 'Analysis candidate is illegal: occupied.', 0, 0],
+    ['(;SZ[5]AW[ac][bb][cc][bd])', point, [point], 'Analysis candidate is illegal: suicide.', 1, 0],
+    [
+      '(;SZ[5]AW[bb][ac][cc][bd]AB[ab][ba][cb];B[bc])',
+      recapture,
+      [recapture],
+      'Analysis candidate is illegal: ko.',
+      1,
+      0,
+    ],
     [
       '(;SZ[5]AW[bb][ac][cc][bd]AB[ab][ba][cb])',
       point,
@@ -461,6 +470,7 @@ test('PV reuse preserves empty, multi-step, pass, occupied and ko validation bou
     ],
   ] as const) {
     const controller = new RecordController({ sgf });
+    controller.next();
     const request: AnalysisRequest = {
       id: 'boundaries',
       providerId: 'manual',

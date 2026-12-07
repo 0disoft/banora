@@ -1,5 +1,6 @@
 import type { AnalysisSettings } from '@0disoft/banora/analysis';
 import type { RecordCheckpointPreview } from '@0disoft/banora/controller';
+import type { RulePolicy } from '@0disoft/banora/core';
 import { STUDY_PROJECT_LIMITS } from '@0disoft/banora/study-project';
 import type { StudyProject } from '@0disoft/banora/study-project';
 import { recordNodeAt } from '@0disoft/banora/sgf';
@@ -7,7 +8,7 @@ import type { SgfRecord } from '@0disoft/banora/sgf';
 import { PuzzleSession } from '@0disoft/banora/puzzle';
 import { getUiLocale, setUiText, subscribeUiLanguage, translateUi } from '../ui-language.js';
 import type { StudioBoard, StudioTabTask, StudioWorkspace } from './workspace.js';
-import { runStudyJob } from './study-project-client.js';
+import { prepareStudyOpen, runStudyJob } from './study-project-client.js';
 import type { PreparedTeachingFiles } from './study-project-jobs.js';
 import './study-project.css';
 
@@ -130,6 +131,11 @@ export function mountStudyProject(
   let shownBoard: StudioBoard | undefined;
   let shownRecord: SgfRecord | undefined;
   let work: StudioTabTask | undefined;
+  // The archive was checked on open. Keep the board reference weak so edits can release it.
+  const verifiedReviews = new WeakMap<
+    StudyReview,
+    { record: WeakRef<SgfRecord>; rules: RulePolicy }
+  >();
   let notice: Label | undefined;
   let publication:
     | { board: StudioBoard; record: SgfRecord; draft: StudyDraft; materials: PreparedTeachingFiles }
@@ -416,7 +422,17 @@ export function mountStudyProject(
       announce('saved');
       return;
     }
-    const materials = await runStudyJob({ kind: 'publish', input: project }, task.signal);
+    const proof = draft.review && verifiedReviews.get(draft.review);
+    const rules = project.checkpoint.rules;
+    const reviewVerified =
+      proof?.record.deref() === board.controller.getState().record &&
+      proof.rules.ko === rules.ko &&
+      proof.rules.suicide === rules.suicide &&
+      proof.rules.passStones === rules.passStones;
+    const materials = await runStudyJob(
+      { kind: 'publish', input: { project, reviewVerified } },
+      task.signal,
+    );
     if (!task.current()) return;
     publication = { board, record: board.controller.getState().record, draft, materials };
     render();
@@ -491,23 +507,24 @@ export function mountStudyProject(
         if (file.size > STUDY_PROJECT_LIMITS.bytes) throw RangeError('Study project too large');
         const bytes = await file.arrayBuffer();
         if (!task.current()) return;
-        const { project, puzzleIds } = await runStudyJob(
-          { kind: 'open', input: bytes },
+        const { board } = task.target;
+        const { project, puzzleIds, preview } = await prepareStudyOpen(
+          bytes,
+          board.controller,
           task.signal,
         );
         if (!task.current()) return;
-        const { board } = task.target;
-        const prepared = await board.controller.prepareCheckpointAsync(project.checkpoint, {
-          signal: task.signal,
-        });
-        if (!task.current()) return;
-        if (!prepared.ok) throw Error('Invalid study checkpoint');
         await replace(
-          prepared.preview,
+          preview,
           file.name.replace(/(?:\.banora-study)?\.json$/i, '') + '.sgf',
           task,
           () => {
             const { record, recordGeneration } = board.controller.getState();
+            if (project.review)
+              verifiedReviews.set(project.review, {
+                record: new WeakRef(record),
+                rules: project.checkpoint.rules,
+              });
             drafts.set(board, {
               generation: recordGeneration,
               title: project.title,

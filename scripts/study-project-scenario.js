@@ -300,6 +300,21 @@ async (rootPage, _studioControl, launcherUrl) => {
       JSON.stringify(JSON.parse(reopened.toString('utf8'))) === JSON.stringify(projectData),
       'Reopened project changed reference order, source, puzzles or archive',
     );
+    await loc('study-publish').click();
+    await status('study-status', 'Materials are ready');
+    const reopenedMaterials = await download(
+      loc('study-downloads').getByRole('button', { name: /Download all/ }),
+    );
+    verify(reopenedMaterials.equals(materials), 'Publishing a validated study changed its bundle');
+    await loc('game-info-open').click();
+    await loc('game-info-komi').fill('7.5');
+    await loc('game-info-save').click();
+    await loc('study-publish').click();
+    await status('study-status', 'Project validation failed');
+    verify(
+      (await loc('study-downloads').locator('button').count()) === 0,
+      'Publishing reused analysis validation after the komi changed',
+    );
     verify(!errors.length, errors.join(', '));
     return 'banora-study-project-complete';
   } catch (error) {

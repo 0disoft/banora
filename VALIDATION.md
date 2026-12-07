@@ -100,6 +100,50 @@ The bundle contained eight SVG pages and preserved SGF, selection, 32 study
 positions and eight puzzle attachments. The reopened board showed the intended
 move and retained the unsaved baseline in every trial.
 
+### Studio study-project completion time
+
+Stage marks in a separate instrumented build of `125e8cb` traced the same
+32 MiB open and publish actions. Across two measured trials, the study
+worker spent 2.43–2.74 s loading the project checkpoint before sending the
+result. Only then did Studio start the SDK worker, which spent another
+1.79–2.39 s parsing and replaying the checkpoint and 0.72–0.76 s encoding
+the wire data. The UI reconstructed both records in slices over another
+0.79–0.98 s. Publication spent 1.61–2.50 s reloading the checkpoint,
+including its saved baseline, before validating the review and rendering
+the material. Saved review row validation accounted for 0.62–0.92 s across
+open and publish.
+
+Studio now starts checkpoint preparation when the study worker reads the
+validated envelope. The tab applies its preview only after both checkpoint
+and full project validation succeed. Publishing from a live controller
+validates and renders the current SGF directly. Its known saved baseline
+still counts toward the project size limit. The same archived review can
+reuse its validation while its original record and rules remain in use.
+The archive still counts toward the size limit, and changes to the record,
+rules or attachment require validating the review. The saved-file exporter
+and CLI continue validating both editions. A terminal analysis candidate
+with a direct legality proof no longer allocates a successor position.
+Ko, suicide and longer continuations still use the full transition where
+needed.
+
+The timing comparison used clean production builds of `125e8cb` and the
+optimized code in the same foreground Chrome 158 session, with default
+autosave. The builds alternated order between pairs. Each build had a
+warm-up followed by five measured trials using the exact same input SHA-256
+as the earlier test. The stage marks were absent from these builds.
+
+| Studio action                                | Elapsed median, before → after | Cumulative long-task median, before → after | Longest observed task, before → after |
+| -------------------------------------------- | -----------------------------: | ------------------------------------------: | ------------------------------------: |
+| Open project                                 |                6.36 s → 4.94 s |                             200 ms → 201 ms |                       139 ms → 159 ms |
+| Generate materials and start bundle download |                3.63 s → 2.72 s |                               75 ms → 80 ms |                        81 ms → 121 ms |
+
+The comparison uses a fresh measurement of the earlier build. Elapsed times
+ranged from 3.62–9.88 s to 2.59–6.25 s for opening and from 2.10–11.65 s to
+1.45–4.18 s for publication and download initiation. All 12 exported bundles,
+including warm-ups, had the original 10,735,967-byte length and SHA-256.
+Other browser engines, concurrent large project workloads and peak memory
+were outside this timing comparison.
+
 ## 0.6.0 Mainline Game Review
 
 The [review contract](docs/sdk/analysis.md#game-review) describes the additive

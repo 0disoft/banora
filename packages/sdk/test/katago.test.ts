@@ -359,7 +359,7 @@ test('decoder proofs avoid replay while preserving raw order, absent ownership a
   try {
     const decoded = decodeKataGoResult(current, raw, options);
     expect(plays).toHaveBeenCalledTimes(2);
-    expect(passes).toHaveBeenCalledTimes(1);
+    expect(passes).not.toHaveBeenCalled();
     expect(decoded.candidates.map((candidate) => candidate.rank)).toEqual([1, 0]);
     expect(Object.hasOwn(decoded, 'ownership')).toBe(false);
     const completed = normalizeAnalysisResult(current, decoded);
@@ -369,11 +369,11 @@ test('decoder proofs avoid replay while preserving raw order, absent ownership a
     const copiedRequest = { ...current, limits: { ...current.limits } };
     expect(normalizeAnalysisResult(copiedRequest, decoded)).toEqual(completed);
     expect(plays).toHaveBeenCalledTimes(2);
-    expect(passes).toHaveBeenCalledTimes(1);
+    expect(passes).not.toHaveBeenCalled();
     const foreign = JSON.parse(JSON.stringify(decoded));
     expect(normalizeAnalysisResult(current, foreign)).toEqual(completed);
     expect(plays).toHaveBeenCalledTimes(4);
-    expect(passes).toHaveBeenCalledTimes(2);
+    expect(passes).not.toHaveBeenCalled();
     foreign.candidates[0].move = { x: 99, y: 99 };
     Object.freeze(foreign);
     expect(normalizeAnalysisResult(current, foreign).ok).toBe(false);
@@ -404,7 +404,7 @@ test('decoder proofs avoid replay while preserving raw order, absent ownership a
       expect(result.result).not.toBe(completed.result);
       expect(result.result.providerId).toBe(changed.providerId);
       expect(plays).toHaveBeenCalledTimes(2);
-      expect(passes).toHaveBeenCalledTimes(1);
+      expect(passes).not.toHaveBeenCalled();
     }
     expect(normalizeAnalysisResult({ ...current, id: 'different' }, decoded).ok).toBe(false);
     expect(
@@ -473,7 +473,7 @@ test('provider-to-session completion validates each candidate/PV transition only
     expect(session.getState().result).toBe(completed.result);
     expect(completed.result.candidates).toHaveLength(2);
     expect(plays).toHaveBeenCalledTimes(2);
-    expect(passes).toHaveBeenCalledTimes(1);
+    expect(passes).not.toHaveBeenCalled();
     expect(controller.getState()).toBe(before);
   } finally {
     plays.mockRestore();

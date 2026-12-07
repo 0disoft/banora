@@ -6,6 +6,7 @@ import { recordNodeAt } from '../src/sgf.js';
 import {
   createStudyProject,
   exportStudyProject,
+  exportStudySnapshot,
   openStudyProject,
   serializeStudyProject,
   STUDY_PROJECT_LIMITS,
@@ -94,6 +95,20 @@ test('a study reopens the dirty checkpoint, variation, review and authored puzzl
     expect(archiveAgain.engine).toEqual(engine);
     expect(archiveAgain.rows[2]?.result?.root.scoreLeadBlack).toBe(1);
     const material = await exportStudyProject(text);
+    const liveSettings = { ...settings };
+    expect(
+      await exportStudySnapshot({ ...project, review: { settings: liveSettings, archive } }),
+    ).toEqual(material);
+    expect(Object.isFrozen(liveSettings)).toBe(false);
+    await expect(
+      exportStudySnapshot({
+        ...project,
+        checkpoint: {
+          ...project.checkpoint,
+          sgf: project.checkpoint.sgf.replace('KM[6.5]', 'KM[7.5]'),
+        },
+      }),
+    ).rejects.toThrow('does not match');
     expect(material).toEqual(await exportStudyProject(serializeStudyProject(reopened)));
     expect(material.book?.manifest.pages[0]?.positions.map(({ target }) => target.path)).toEqual([
       [0, 1],
@@ -142,6 +157,20 @@ test('invalid versions, references and attachments fail without touching the sou
     ]) {
       await expect(openStudyProject(JSON.stringify(invalid))).rejects.toThrow();
     }
+    let announced = false;
+    await expect(
+      openStudyProject(
+        JSON.stringify({ ...project, positions: [{ target: { gameIndex: 0, path: [3] } }] }),
+        {
+          onCheckpoint(checkpoint) {
+            announced = true;
+            expect(checkpoint).toEqual(project.checkpoint);
+            expect(Object.isFrozen(checkpoint.selection.path)).toBe(true);
+          },
+        },
+      ),
+    ).rejects.toThrow('must exist');
+    expect(announced).toBe(true);
     await expect(openStudyProject(' '.repeat(STUDY_PROJECT_LIMITS.bytes + 1))).rejects.toThrow(
       'size limit',
     );

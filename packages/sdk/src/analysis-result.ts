@@ -1,5 +1,5 @@
 import { isOnBoard, pass, play } from './core.js';
-import type { Point } from './core.js';
+import type { MoveFailure, Point, Position } from './core.js';
 import { AnalysisError } from './analysis-types.js';
 import type {
   AnalysisCandidate,
@@ -82,6 +82,29 @@ export function analysisArray<T>(
   return result;
 }
 const key = (move: Point | null) => (move ? `${move.x},${move.y}` : 'pass');
+/** A terminal move only needs a legality proof, not an allocated successor position. */
+function terminalMoveFailure(position: Position, move: Point | null): MoveFailure | undefined {
+  // Analysis always uses the current side to play, which may pass under all supported policies.
+  if (move === null) return;
+  const { board, width, height, rules, previousBoard, toPlay } = position;
+  const { x, y } = move;
+  const index = y * width + x;
+  if (board[index] !== null) return 'occupied';
+  if (
+    (rules.ko === 'none' || (rules.ko === 'simple' && previousBoard?.[index] !== toPlay)) &&
+    ((x > 0 && board[index - 1] === null) ||
+      (x + 1 < width && board[index + 1] === null) ||
+      (y > 0 && board[index - width] === null) ||
+      (y + 1 < height && board[index + width] === null))
+  ) {
+    // The neighbor stays empty after captures. The played stone survives and
+    // differs from the previous board at this index when simple ko applies.
+    return;
+  }
+  const result = play(position, move);
+  return result.ok ? undefined : result.reason;
+}
+
 export function normalizeAnalysisResult(
   request: AnalysisRequest,
   input: unknown,
@@ -157,16 +180,20 @@ export function normalizeAnalysisResult(
         pvTotal += principalVariation.length;
         if (principalVariation.length && key(principalVariation[0]!) !== key(point))
           fail('Principal variation must start with its candidate move.');
-        const proposed = point === null ? pass(position) : play(position, point);
-        if (!proposed.ok) fail(`Analysis candidate is illegal: ${proposed.reason}.`);
-        // The first PV move was checked equal to the legal candidate above.
-        // Continue from that exact transition instead of playing it twice.
-        let current = proposed.position;
-        for (let index = 1; index < principalVariation.length; index++) {
-          const step = principalVariation[index]!;
-          const result = step === null ? pass(current) : play(current, step);
-          if (!result.ok) fail(`Principal variation is illegal: ${result.reason}.`);
-          current = result.position;
+        if (principalVariation.length <= 1) {
+          const reason = terminalMoveFailure(position, point);
+          if (reason) fail(`Analysis candidate is illegal: ${reason}.`);
+        } else {
+          const proposed = point === null ? pass(position) : play(position, point);
+          if (!proposed.ok) fail(`Analysis candidate is illegal: ${proposed.reason}.`);
+          // Continue from the already validated candidate transition.
+          let current = proposed.position;
+          for (let index = 1; index < principalVariation.length; index++) {
+            const step = principalVariation[index]!;
+            const result = step === null ? pass(current) : play(current, step);
+            if (!result.ok) fail(`Principal variation is illegal: ${result.reason}.`);
+            current = result.position;
+          }
         }
         return Object.freeze({
           ...metrics(data),
