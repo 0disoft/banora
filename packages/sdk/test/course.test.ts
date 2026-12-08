@@ -1,6 +1,7 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { RecordController } from '../src/controller.js';
 import {
+  checkCourse,
   compareCourseRevisions,
   COURSE_LIMITS,
   CourseLessonCompiler,
@@ -168,7 +169,7 @@ test('edition previews and replacement suggestions share the published puzzle id
   await expect(compareCourseRevisions(old, damaged)).rejects.toThrow('changed');
 });
 
-test('cached course compilation preserves the portable output and verifies every supplied source', async () => {
+test('cached course compilation preserves portable output and verifies each new source', async () => {
   const source = await study('Source with BOM');
   const chapter = await createCourseChapter(source, {
     id: 'first',
@@ -209,6 +210,91 @@ test('cached course compilation preserves the portable output and verifies every
   ).rejects.toThrow('reference');
   await expect(renderCourseLessonHtml({ version: 'forged' }, 'void 0;')).rejects.toThrow(
     'Invalid prepared',
+  );
+});
+
+test('opening and comparing keep the current source proof for changed material selections', async () => {
+  const source = await study('Proof');
+  const chapter = await createCourseChapter(source, {
+    id: 'first',
+    positions: [0],
+    puzzles: ['shared'],
+  });
+  const native = serializeCourseBundle({
+    schemaVersion: 'banora.course/v1',
+    title: 'Class',
+    chapters: [chapter],
+  });
+  const file = new Blob([native]);
+  const reads = spyOn(Blob.prototype, 'arrayBuffer');
+  try {
+    const compiler = new CourseLessonCompiler();
+    const opened = await compiler.open(file);
+    expect(reads).toHaveBeenCalledTimes(1);
+    const draft = { ...opened, chapters: [{ ...opened.chapters[0]!, positions: [1] }] };
+    await compiler.prepare(opened);
+    expect(await compiler.compare(file, draft)).toEqual(
+      await compareCourseRevisions(native, native),
+    );
+    const prepared = await compiler.prepare(draft);
+    const changed = serializeCourseBundle({
+      schemaVersion: 'banora.course/v1',
+      title: 'Class',
+      chapters: [{ ...chapter, positions: [1] }],
+    });
+    expect(await renderCourseLessonHtml(prepared, 'void 0;')).toBe(
+      await renderCourseLessonHtml(changed, 'void 0;'),
+    );
+    expect(reads).toHaveBeenCalledTimes(2);
+    await compiler.prepare({
+      ...draft,
+      chapters: [{ ...draft.chapters[0]!, source: new Blob([source]) }],
+    });
+    expect(reads).toHaveBeenCalledTimes(3);
+    await expect(
+      compiler.prepare({
+        ...draft,
+        chapters: [{ ...draft.chapters[0]!, source: new Blob([source + ' ']) }],
+      }),
+    ).rejects.toThrow(TypeError);
+    expect(reads).toHaveBeenCalledTimes(4);
+    const original = await opened.chapters[0]!.source.arrayBuffer();
+    expect(new TextDecoder('utf-8', { ignoreBOM: true }).decode(original)).toBe(source);
+  } finally {
+    reads.mockRestore();
+  }
+});
+
+test('course readiness reports the failing chapter and can publish the checked lesson', async () => {
+  const source = await study('Check');
+  const chapter = await createCourseChapter(source, { id: 'first', positions: [0], puzzles: [] });
+  const pack = (selected: typeof chapter) =>
+    serializeCourseBundle({
+      schemaVersion: 'banora.course/v1',
+      title: 'Class',
+      chapters: [selected],
+    });
+  expect(await checkCourse(pack({ ...chapter, positions: [] }))).toEqual({
+    ok: false,
+    issue: { code: 'empty-selection', chapter: 'first' },
+  });
+  expect(await checkCourse(pack({ ...chapter, positions: [2] }))).toEqual({
+    ok: false,
+    issue: { code: 'invalid-selection', chapter: 'first' },
+  });
+  expect(await checkCourse(pack({ ...chapter, source: source + ' ' }))).toEqual({
+    ok: false,
+    issue: { code: 'source-changed', chapter: 'first' },
+  });
+  const checked = await checkCourse(new Blob([pack(chapter)]));
+  expect(checked).toMatchObject({
+    ok: true,
+    title: 'Class',
+    chapters: [{ id: 'first', positions: 1, puzzles: 0 }],
+  });
+  if (!checked.ok) throw Error('Expected a course ready to publish');
+  expect(await renderCourseLessonHtml(checked.lesson, 'void 0;')).toBe(
+    await renderCourseLessonHtml(pack(chapter), 'void 0;'),
   );
 });
 

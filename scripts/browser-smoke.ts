@@ -26,7 +26,7 @@ const supports = (version: string) =>
 const baselinePath =
   scope === '--study-performance-only'
     ? process.env.BANORA_STUDY_BASELINE
-    : scope === '--course-performance-only'
+    : scope === '--course-performance-only' || scope === '--course-workflow-only'
       ? process.env.BANORA_COURSE_BASELINE
       : undefined;
 const baselineDirectory = baselinePath ? resolve(baselinePath) : undefined;
@@ -730,6 +730,16 @@ try {
     if (release || !baselineDirectory)
       throw Error('Set BANORA_COURSE_BASELINE to a v0.10.0 examples build.');
     await browserCoursePerformance(output, (input) => runScenario('course-performance', { input }));
+  } else if (scope === '--course-workflow-only') {
+    if (!baselineDirectory || release)
+      throw Error(
+        'Set BANORA_COURSE_BASELINE to a v0.15.0 examples build and run against a local build.',
+      );
+    await browserCoursePerformance(
+      output,
+      (input) => runScenario('course-workflow', { input }),
+      true,
+    );
   } else if (scope === '--preferences-only') {
     await preferencesSmoke();
     console.log(

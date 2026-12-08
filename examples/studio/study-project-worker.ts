@@ -1,4 +1,6 @@
-import { prepareStudyJob } from './study-project-jobs.js';
+import { createStudyJobRunner } from './study-project-jobs.js';
+
+const prepareStudyJob = createStudyJobRunner();
 
 self.addEventListener(
   'message',

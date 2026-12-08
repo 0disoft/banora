@@ -8,7 +8,7 @@ import { getRecipe, listRecipes } from './recipes.js';
 import { renderDiagramCommand } from './diagram.js';
 import { renderDiagramBookCommand } from './diagram-book.js';
 import { exportStudyCommand } from './study-export.js';
-import { courseCommand } from './course.js';
+import { checkCourseCommand, courseCommand, publishCourseBatch } from './course.js';
 import { saveResponse, stringifyResponse } from './json-response.js';
 
 const commands = {
@@ -26,6 +26,8 @@ const commands = {
   'study-export': ['input', 'output', 'force'],
   'course-export': ['input', 'output', 'force'],
   'course-chapter': ['input', 'chapter', 'output', 'force'],
+  'course-check': ['input'],
+  'course-publish-batch': ['manifest', 'force'],
 } as const;
 const help = {
   schemaVersion: 'banora.cli/v1',
@@ -35,7 +37,7 @@ const help = {
     flags: flags.map((flag) => `--${flag}`),
   })),
   usage:
-    'banora schema | recipe [--name NAME] | run --request FILE | diagnose --request FILE | inspect --input SGF | search --input SGF --query TEXT | edit --input SGF --operations JSON | create --size N | snapshot --input JSON | diagram --input SGF [--output SVG] | diagram-book --input SGF --request JSON [--output JSON] | study-export --input PROJECT [--output JSON] | course-export --input COURSE --output HTML | course-chapter --input COURSE --chapter ID --output PROJECT',
+    'banora schema | recipe [--name NAME] | run --request FILE | diagnose --request FILE | inspect --input SGF | search --input SGF --query TEXT | edit --input SGF --operations JSON | create --size N | snapshot --input JSON | diagram --input SGF [--output SVG] | diagram-book --input SGF --request JSON [--output JSON] | study-export --input PROJECT [--output JSON] | course-export --input COURSE --output HTML | course-chapter --input COURSE --chapter ID --output PROJECT | course-check --input COURSE | course-publish-batch --manifest FILE [--force]',
   stdin: 'Use - instead of a filename. run and diagnose default to stdin.',
   output:
     'One JSON response on stdout. --output saves successful SGF, normalized snapshot JSON or SVG; existing files require --force. Inputs are never overwritten.',
@@ -46,7 +48,7 @@ const help = {
   studyExport:
     'Read a Banora study project and publish an ordered bundle of printable SVGs and read-only embed data. --output saves the same bundle Studio downloads.',
   course:
-    'course-export publishes offline lesson HTML from a course bundle. course-chapter extracts the original study project identified by its chapter ID.',
+    'course-export writes offline HTML. course-chapter extracts an original study project. course-check reports publication readiness. course-publish-batch reads a banora.course-publish/v1 manifest and reports each course. Exit 3 means at least one course failed.',
   coordinates: 'Zero-based x,y from top left. Discover operation fields with banora schema.',
   diagnostics:
     'diagnose executes a request once on isolated state and returns banora.cli-diagnostics/v1 without authored data. --output saves this report even on SDK failure; no SGF is saved.',
@@ -93,6 +95,9 @@ async function main(): Promise<string> {
     if (!request) throw new CliError('usage', 'Unknown recipe. Run banora recipe.');
     return stringifyResponse(request);
   }
+  if (command === 'course-check') return stringifyResponse(await checkCourseCommand(flags.input));
+  if (command === 'course-publish-batch')
+    return stringifyResponse(await publishCourseBatch(flags.manifest, flags.force === true));
   if (flags.force && !flags.output) throw new CliError('usage', '--force requires --output.');
   const inputPaths: string[] = [];
   const read = async (path: string, maximumBytes?: number) => {

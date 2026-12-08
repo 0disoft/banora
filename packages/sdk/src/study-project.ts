@@ -155,8 +155,10 @@ function embedPuzzle(definition: PuzzleDefinition, compiled: CompiledPuzzle): Pu
   };
 }
 
-function parseProject(text: string): unknown {
-  bounded(text, STUDY_PROJECT_LIMITS.bytes);
+function parseProject(text: string, verifiedBytes?: number): unknown {
+  if (verifiedBytes === undefined) bounded(text, STUDY_PROJECT_LIMITS.bytes);
+  else if (verifiedBytes > STUDY_PROJECT_LIMITS.bytes)
+    throw new RangeError('Study data exceeds its size limit');
   return JSON.parse(text.replace(/^\uFEFF/, ''));
 }
 
@@ -185,9 +187,10 @@ export function withStudySource<T>(
     nodeIds: readonly string[],
   ) => T,
   onPuzzle?: (puzzle: CompiledPuzzle) => void,
+  verifiedBytes?: number,
 ): Promise<T> {
   return withProject(
-    parseProject(text),
+    parseProject(text, verifiedBytes),
     (project, controller, puzzles, { nodeIds }) => read(project, controller, puzzles, nodeIds),
     { onPuzzle },
   );

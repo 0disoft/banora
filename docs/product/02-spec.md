@@ -562,8 +562,11 @@ The offline review list prioritizes mistakes and hints before other due puzzles.
 An incorrect result or an unfinished assisted attempt is immediately due. A
 correct result is due after one day if assisted, or three days otherwise. The
 review list opens the selected puzzle and retains normal chapter navigation.
-Repeated publishing reuses validated selected material in the course worker.
-The CLI can publish a lesson or extract a chapter. See the
+The course worker reuses verified study sources across opening, comparing, and
+publishing. Current selections are checked on each operation. Replacement
+sources are verified before use, and closing the editor releases the worker.
+The CLI can publish one lesson, extract a chapter, check publication readiness,
+or publish a manifest with a separate result for each course. See the
 [course formats](../sdk/course.md).
 
 Studio's playback dock includes a localized placement-sound toggle. It defaults

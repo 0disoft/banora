@@ -118,22 +118,55 @@ the selected IDs that share the same grading fingerprints in both chapters.
 The HTML exporter embeds the versioned data, the compiled Viewer and Puzzle
 runtime, and a content security policy that disables external resource loads.
 
-For repeated exports from immutable study files, keep a `CourseLessonCompiler`
-instance and use `prepare({ title, chapters, lineage })` with a `Blob` in each chapter's
-`source` field. Pass the returned `PreparedCourseLesson` to `exportCourseLesson`.
-The compiler verifies the source bytes on each call, then reuses validated
-selected material for matching digests and selections. Studio runs this path
-in its publishing worker and keeps that worker for the open course dialog.
-The existing string-based export continues to accept portable course files.
+Keep a `CourseLessonCompiler` for one editing session. Call `open(file)` for a
+teacher bundle or `createChapter(source, options)` for an individual study
+`Blob`. Keep the returned chapter's source object when editing selections or
+titles. `compare(previousFile, draft)` checks a previous edition against the
+draft. `prepare(draft)` checks the current selections and returns a
+`PreparedCourseLesson` for `exportCourseLesson`. The compiler reuses a bounded
+cache for the same immutable Blob instance. It verifies every new source,
+including a new Blob with a previously seen digest. Studio keeps a compiler in
+the course dialog's worker and releases it on close. Hosts that keep a compiler
+across editing sessions can release its cached sources with `clear()`. The existing string-based
+export continues to accept portable course files.
+
+`checkCourse(input)` accepts course JSON text or a course Blob. A successful
+result includes the title, selected position and puzzle counts for each chapter,
+and the prepared lesson. A failure includes an issue code and the chapter ID
+when the issue applies to one chapter.
 
 ```sh
 banora course-export --input class.banora-course.json --output class.html
 banora course-chapter --input class.banora-course.json --chapter opening --output opening.banora-study.json
+banora course-check --input class.banora-course.json
+banora course-publish-batch --manifest publish.json
 ```
 
-Both commands take UTF-8 course data from a file or stdin and write an explicit
-output path. File output is atomic and protects the source. The existing
-`study-export` command continues to publish individual study projects.
+The first three commands take UTF-8 course data from a file or stdin.
+`course-check` returns the lesson version and selection counts on success
+(exit 0), or an issue such as `empty-selection`, `source-changed`, or
+`lesson-limit` (exit 2). The existing `study-export` command publishes
+individual study projects.
+
+```json
+{
+  "schemaVersion": "banora.course-publish/v1",
+  "courses": [
+    { "input": "beginner.banora-course.json", "output": "beginner.html" },
+    { "input": "review.banora-course.json", "output": "review.html", "locale": "ko" }
+  ]
+}
+```
+
+A batch manifest can contain 1 to 32 entries and is limited to 64 KiB. Paths
+are relative to the manifest directory, or the current directory for
+`--manifest -`. Each entry uses explicit file paths and defaults to the
+`en` lesson locale. The CLI reports entries in manifest order with a zero-based
+index, resolved input and output paths, and a lesson version or issue code.
+A malformed manifest or duplicate output paths fails before writing (exit 2).
+Any failed entry results in exit 3, with successful outputs still available.
+Each output is atomic. `--force` permits replacing existing output files
+while protecting the manifest and every course input.
 
 A course file allows up to 12 chapters and 64 MiB total encoded JSON, plus up
 to 49 bytes for the optional course identity. Each study source keeps its 32

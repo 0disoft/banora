@@ -4,7 +4,7 @@ import type { StudyProject } from '@0disoft/banora/study-project';
 import { getUiLocale, setUiText, subscribeUiLanguage } from '../ui-language.js';
 import { CourseAutosave } from './course-autosave.js';
 import type { CourseDraft, CourseDraftChapter } from './course-jobs.js';
-import { StudyJobClient, runStudyJob } from './study-project-client.js';
+import { StudyJobClient } from './study-project-client.js';
 import './course.css';
 
 const text = {
@@ -165,7 +165,7 @@ export function mountCourseControls(
   let revision = 0;
   let report: CourseRevisionComparison | undefined;
   let suggestion: { chapter: CourseDraftChapter; puzzles: readonly string[] } | undefined;
-  const publisher = new StudyJobClient();
+  const worker = new StudyJobClient();
   const autosave = new CourseAutosave(autosaveEnabled, (status) => {
     const labels = {
       saving: 'savingLocal',
@@ -416,7 +416,7 @@ export function mountCourseControls(
         ...sources.filter((source) => source instanceof Blob),
       ]);
       const input = sources.map((source) => ({ source, id: allocate() }));
-      const added = await runStudyJob({ kind: 'course-add', input }, signal);
+      const added = await worker.run({ kind: 'course-add', input }, signal);
       signal.throwIfAborted();
       size([...chapters, ...added].map(({ source }) => source));
       index = chapters.length;
@@ -454,7 +454,7 @@ export function mountCourseControls(
   const stop = () => {
     work?.abort();
     work = undefined;
-    publisher.close();
+    worker.close();
     invalidateComparison();
     void autosave.flush();
     message();
@@ -486,7 +486,7 @@ export function mountCourseControls(
           storageMessage('noLocal');
           return;
         }
-        const restored = await runStudyJob({ kind: 'course-restore', input: saved.draft }, signal);
+        const restored = await worker.run({ kind: 'course-restore', input: saved.draft }, signal);
         signal.throwIfAborted();
         autosave.accept(saved.revision);
         storageConflict = false;
@@ -547,7 +547,7 @@ export function mountCourseControls(
       file.value = '';
       if (!chosen || (dirty && !window.confirm(label('discard')))) return;
       void run(async (signal) => {
-        const loaded = await runStudyJob({ kind: 'course-open', input: chosen }, signal);
+        const loaded = await worker.run({ kind: 'course-open', input: chosen }, signal);
         signal.throwIfAborted();
         load(loaded);
         autosave.schedule(draft());
@@ -575,7 +575,7 @@ export function mountCourseControls(
       void run(async (signal) => {
         const selected = index;
         size(chapters.map((chapter) => (chapter === previous ? source : chapter.source)));
-        const result = await runStudyJob(
+        const result = await worker.run(
           { kind: 'course-replace', input: { previous, source } },
           signal,
         );
@@ -599,7 +599,7 @@ export function mountCourseControls(
         invalidateComparison();
         const captured = revision;
         const snapshot = { ...draft(), title: name.value.trim() };
-        const comparison = await runStudyJob(
+        const comparison = await worker.run(
           { kind: 'course-compare', input: { previous, draft: snapshot } },
           signal,
         );
@@ -678,8 +678,8 @@ export function mountCourseControls(
         const snapshot = { ...draft(), title: name.value.trim() };
         const content =
           id === 'save'
-            ? await runStudyJob({ kind: 'course-save', input: snapshot }, signal)
-            : await publisher.run(
+            ? await worker.run({ kind: 'course-save', input: snapshot }, signal)
+            : await worker.run(
                 {
                   kind: 'course-publish',
                   input: { draft: snapshot, locale: getUiLocale() === 'ko' ? 'ko' : 'en' },

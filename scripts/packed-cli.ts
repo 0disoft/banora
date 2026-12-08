@@ -869,6 +869,87 @@ if (Bun.semver.satisfies(expectedCliVersion, '>=0.10.0')) {
       )),
     'Installed CLI partially extracted an unknown chapter',
   );
+  if (Bun.semver.satisfies(expectedCliVersion, '>=0.16.0')) {
+    const version = cli(['course-check', '--input', '-'], 0, bundle).version;
+    check(typeof version === 'string' && html.includes(version), 'Course check has wrong edition');
+    const invalid = JSON.stringify({
+      ...JSON.parse(bundle),
+      chapters: [{ ...source, positions: [] }],
+    });
+    await writeFile(resolve(directory, 'draft-course.json'), invalid);
+    const issue = cli(['course-check', '--input', 'draft-course.json'], 2).issue;
+    check(
+      issue.code === 'empty-selection' && issue.chapter === source.id,
+      'Course check did not identify an empty chapter',
+    );
+    const manifest = (courses: { input: string; output: string; locale?: string }[]) =>
+      JSON.stringify({ schemaVersion: 'banora.course-publish/v1', courses });
+    const publication = manifest([
+      { input: './course.json', output: './batch-valid.html' },
+      { input: './draft-course.json', output: './batch-invalid.html' },
+      { input: './course.json', output: './batch-ko.html', locale: 'ko' },
+    ]);
+    await writeFile(resolve(directory, 'publish.json'), publication);
+    const batch = cli(['course-publish-batch', '--manifest', 'publish.json'], 3);
+    check(
+      batch.kind === 'course-publish-batch' &&
+        !batch.ok &&
+        batch.courses[0].ok &&
+        batch.courses[0].index === 0 &&
+        batch.courses[0].version === version &&
+        batch.courses[1].issue.code === 'empty-selection' &&
+        batch.courses[2].ok,
+      'Batch did not report ordered partial success',
+    );
+    check(
+      (await readFile(resolve(directory, 'batch-valid.html'), 'utf8')) === html &&
+        (await readFile(resolve(directory, 'batch-ko.html'), 'utf8')).includes(
+          '<html lang="ko">',
+        ) &&
+        !(await Bun.file(resolve(directory, 'batch-invalid.html')).exists()),
+      'Batch output differs from course-export or left a failed output',
+    );
+    const collisions = cli(['course-publish-batch', '--manifest', 'publish.json'], 3);
+    check(
+      collisions.courses[0].issue.code === 'output' &&
+        collisions.courses[2].issue.code === 'output',
+      'Batch replaced an existing file without --force',
+    );
+    const overwrite = cli(
+      ['course-publish-batch', '--manifest', '-', '--force'],
+      3,
+      manifest([
+        { input: 'course.json', output: 'draft-course.json' },
+        { input: 'draft-course.json', output: 'batch-invalid.html' },
+        { input: 'course.json', output: 'batch-valid.html' },
+      ]),
+    );
+    check(
+      overwrite.courses[0].issue.code === 'output' &&
+        overwrite.courses[2].ok &&
+        (await readFile(resolve(directory, 'draft-course.json'), 'utf8')) === invalid,
+      'Forced batch overwrote a later input or could not replace an explicit output',
+    );
+    const protectedManifest = manifest([{ input: 'course.json', output: './protected.json' }]);
+    await writeFile(resolve(directory, 'protected.json'), protectedManifest);
+    check(
+      cli(['course-publish-batch', '--manifest', 'protected.json', '--force'], 3).courses[0].issue
+        .code === 'output' &&
+        (await readFile(resolve(directory, 'protected.json'), 'utf8')) === protectedManifest,
+      'Forced batch overwrote its manifest',
+    );
+    check(
+      cli(
+        ['course-publish-batch', '--manifest', '-'],
+        2,
+        manifest([
+          { input: 'course.json', output: 'duplicate.html' },
+          { input: 'course.json', output: './duplicate.html' },
+        ]),
+      ).error.code === 'input' && !(await Bun.file(resolve(directory, 'duplicate.html')).exists()),
+      'Duplicate destinations were not rejected before output',
+    );
+  }
 }
 check(
   (

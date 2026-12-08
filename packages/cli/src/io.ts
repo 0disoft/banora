@@ -1,7 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { link, open, realpath, rename, unlink } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
-import { resolve, dirname, join } from 'node:path';
+import { resolve, dirname, join, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 export class CliError extends Error {
@@ -12,7 +12,10 @@ export class CliError extends Error {
     super(message);
   }
 }
-export async function readInput(path: string, maximumBytes = 8 * 1024 * 1024): Promise<Buffer> {
+export async function readInput(
+  path: string,
+  maximumBytes = 8 * 1024 * 1024,
+): Promise<Buffer<ArrayBuffer>> {
   if (path === '-' && process.stdin.isTTY)
     throw new CliError(
       'usage',
@@ -54,6 +57,19 @@ interface OutputIO {
 }
 const outputIO: OutputIO = { realpath, open, link, rename, unlink, createId: randomUUID };
 
+export async function canonicalPath(
+  path: string,
+  locate: OutputIO['realpath'] = realpath,
+): Promise<string> {
+  const absolute = resolve(path);
+  return locate(absolute).catch(async () => {
+    const parent = dirname(absolute);
+    return join(await locate(parent).catch(() => parent), basename(absolute));
+  });
+}
+
+export const pathKey = (path: string) => (process.platform === 'win32' ? path.toLowerCase() : path);
+
 export async function saveOutput(
   path: string,
   text: string,
@@ -62,13 +78,12 @@ export async function saveOutput(
   overrides: Partial<OutputIO> = {},
 ): Promise<string> {
   const io = { ...outputIO, ...overrides };
-  const output = resolve(path),
-    fold = (value: string) => (process.platform === 'win32' ? value.toLowerCase() : value);
-  const canonicalOutput = await io.realpath(output).catch(() => output);
+  const output = resolve(path);
+  const canonicalOutput = pathKey(await canonicalPath(output, io.realpath));
   for (const input of inputs.filter((item) => item !== '-')) {
     if (
-      fold(output) === fold(resolve(input)) ||
-      fold(canonicalOutput) === fold(await io.realpath(input).catch(() => resolve(input)))
+      pathKey(output) === pathKey(resolve(input)) ||
+      canonicalOutput === pathKey(await canonicalPath(input, io.realpath))
     )
       throw new CliError('output', 'Output must not replace an input file, including aliases.');
   }

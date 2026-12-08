@@ -11,6 +11,7 @@ const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 export async function browserCoursePerformance(
   output: string,
   run: (input: string) => Promise<string>,
+  workflow = false,
 ) {
   const study = resolve(output, 'course-performance-source.json');
   await writeStudyPerformanceFixture(study);
@@ -38,6 +39,7 @@ export async function browserCoursePerformance(
       schemaVersion: 'banora.course/v1',
       title: 'Course benchmark',
       chapters,
+      ...(workflow && { lineage: '4060a4cb-99ec-4f10-aafb-74e1b1b2f5cc' }),
     });
   const project = JSON.parse(source);
   delete project.review;
@@ -47,15 +49,16 @@ export async function browserCoursePerformance(
     positions: [0],
     puzzles: [],
   });
-  const padding = COURSE_LIMITS.bytes - Buffer.byteLength(pack([first, large])) - 1024;
+  const target = workflow ? COURSE_LIMITS.fileBytes : COURSE_LIMITS.bytes - 1024;
+  const padding = target - Buffer.byteLength(pack([first, large]));
   large = await createCourseChapter(large.source + ' '.repeat(padding), large);
   const fixtures = [];
   for (const [name, chapters] of [
     ['source-32mib', [first, second]],
-    ['course-near-64mib', [first, large]],
+    [workflow ? 'course-exact-64mib' : 'course-near-64mib', [first, large]],
   ] as const) {
     const bundle = pack(chapters);
-    const path = resolve(output, name + '.banora-course.json');
+    const path = resolve(output, (workflow ? 'workflow-' : '') + name + '.banora-course.json');
     await writeFile(path, bundle);
     fixtures.push({ name, path, bytes: Buffer.byteLength(bundle), sha256: hash(bundle) });
   }
@@ -68,6 +71,19 @@ export async function browserCoursePerformance(
   type Series = Record<string, Record<'baseline' | 'candidate', Sample[]>>;
   const samples = 5;
   const response = await run(JSON.stringify({ fixtures, samples }));
+  if (workflow) {
+    const result = readScenarioResult(response) as
+      | { browser: string; results: { name: string; runs: unknown }[] }
+      | undefined;
+    if (!result?.browser || result.results?.length !== fixtures.length)
+      throw Error('Course workflow benchmark did not complete:\n' + response);
+    const report = { ...result, fixtures, samples };
+    const path = resolve(output, 'course-workflow-samples.json');
+    await writeFile(path, JSON.stringify(report, null, 2) + '\n');
+    const results = result.results.map(({ runs: _runs, ...comparison }) => comparison);
+    console.log(JSON.stringify({ ...report, results, path }, null, 2));
+    return;
+  }
   const result = readScenarioResult(response) as { browser: string; results: Series } | undefined;
   if (!result?.browser || !result.results)
     throw Error('Course benchmark did not complete:\n' + response);

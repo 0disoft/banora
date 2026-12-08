@@ -159,6 +159,16 @@ See the [lesson workflow](../sdk/course.md),
 See the [review workflow](../sdk/analysis.md#practice-drafts-and-remeasurement) and
 [upgrade contract](../sdk/compatibility.md#upgrade-from-0140-to-0150).
 
+## 0.16.0 Local Development
+
+| Priority | Work                    | Delivered behavior                                                                                     |
+| -------- | ----------------------- | ------------------------------------------------------------------------------------------------------ |
+| P0       | Reuse course validation | Studio shares verified study sources across open, edition comparison, and publishing after edits.      |
+| P1       | Batch course publishing | Check publication readiness and publish explicit manifest entries with an independent result per file. |
+
+See the [course workflow](../sdk/course.md) and
+[upgrade contract](../sdk/compatibility.md#upgrade-from-0150-to-0160).
+
 ## M1: Banora Studio and Read-Only Embedding
 
 The active post-release usability work is tracked separately in the

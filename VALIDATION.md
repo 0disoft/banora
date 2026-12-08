@@ -1,5 +1,60 @@
 # Validation
 
+## 0.16.0 Course Validation and Batch Publishing
+
+Windows Chrome 158 ran the same files in the v0.15.0 and v0.16.0 production
+Studio builds. The two fixtures included a 32 MiB source study and a
+67,108,913-byte course at the size limit with a course identity. Each
+fixture and build had one warm-up and five measured sessions. A session opened
+the file, published once, replaced the first selected position, and published
+again. The baseline and candidate order alternated. Autosave was disabled.
+Measurements start at the file change or publish click and end at the
+corresponding Studio status update.
+
+| Fixture and operation                   | Elapsed median, ms | Elapsed p95, ms | Sampled worker peak median, MiB | Sampled worker peak p95, MiB |
+| --------------------------------------- | -----------------: | --------------: | ------------------------------: | ---------------------------: |
+| 32 MiB source course, open              |      3,724 → 3,676 |   5,829 → 5,293 |                       287 → 238 |                    287 → 245 |
+| 32 MiB source course, first publish     |         3,229 → 29 |     4,126 → 242 |                       309 → 191 |                    310 → 191 |
+| 32 MiB source course, changed selection |         3,267 → 12 |      4,619 → 16 |                       407 → 191 |                    410 → 191 |
+| Exact 64 MiB course, open               |      5,242 → 4,533 |   5,959 → 5,986 |                       446 → 300 |                    456 → 406 |
+| Exact 64 MiB course, first publish      |         4,257 → 20 |      4,835 → 23 |                       353 → 150 |                    354 → 400 |
+| Exact 64 MiB course, changed selection  |         2,648 → 13 |      3,569 → 15 |                       294 → 150 |                    297 → 363 |
+
+Chrome reported zero main-thread long tasks of 50 ms or more for both builds
+in these operation windows. The p95 is the largest of five measured sessions.
+Worker memory is the highest sampled CDP V8 heap plus reported backing storage
+during each operation and its observation window. Browser-process memory and
+transient allocations between samples are outside that metric. For the
+64 MiB file, the open p95 was roughly level and the publish memory p95 rose
+while the median fell. Each published HTML file matched its paired baseline
+byte for byte, including after the selection change.
+
+The installed CLI passed 520 checks on Windows. These include chapter-specific
+readiness errors, ordered partial batch results, locale selection, exclusive
+publication, protection for every input and the manifest, and rejection of
+duplicate output paths before writing. Batch publication produced the same
+HTML bytes as Studio for both large inputs and both selections. Extracting the
+32 MiB study from the maximum course produced the original SHA-256.
+
+An isolated Node 24.21.0 consumer installed all five v0.15.0 tarballs and
+upgraded to v0.16.0 with strict peers. Its existing Studio and framework
+examples built. The teacher bundle, lesson and learner identity payloads,
+review archive, and extracted 32 MiB and BOM-prefixed source files matched.
+Chrome reopened existing progress at the same file path and imported v1
+and v2 backups into a fresh profile without doubling the attempt count.
+
+Windows Chrome 158 and Firefox 156 passed the course editor, recovery, and
+offline learner scenarios, including cancellation of a pending edition
+comparison when closing the editor. The production examples build, TypeScript
+and Svelte checks, lint, formatting, module boundaries, documentation, and
+packed SDK consumer checks passed. The full suite passed 673 tests with
+`--timeout 45000`.
+
+Set `BANORA_COURSE_BASELINE` to the saved v0.15.0 build directory and run
+`bun scripts/browser-smoke.ts --course-workflow-only --browser=chrome` against
+the built candidate. The command writes raw samples and input hashes under
+`output/playwright/course-workflow-samples.json`.
+
 ## 0.15.0 Review Practice and Restricted KataGo Estimates
 
 The focused SDK checks cover unavailable-loss classification, a separate

@@ -1,4 +1,4 @@
-import { prepareStudyJob } from './study-project-jobs.js';
+import { createStudyJobRunner } from './study-project-jobs.js';
 import type {
   StudyJob,
   StudyJobInputs,
@@ -21,6 +21,7 @@ export async function runStudyJob<Kind extends keyof StudyJobInputs>(
 /** Owns a single worker with at most one request in flight. */
 export class StudyJobClient {
   #worker?: Worker;
+  #fallback?: ReturnType<typeof createStudyJobRunner>;
   #busy = false;
 
   async run<Kind extends keyof StudyJobInputs>(
@@ -34,7 +35,7 @@ export class StudyJobClient {
     const options = { signal: listeners.signal };
     try {
       if (typeof Worker === 'undefined') {
-        const value = await prepareStudyJob(job);
+        const value = await (this.#fallback ??= createStudyJobRunner())(job);
         signal.throwIfAborted();
         return value as StudyJobOutputs[Kind];
       }
@@ -76,5 +77,6 @@ export class StudyJobClient {
   close() {
     this.#worker?.terminate();
     this.#worker = undefined;
+    this.#fallback = undefined;
   }
 }

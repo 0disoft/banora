@@ -11,6 +11,13 @@ to publish one standalone offline lesson. Use
 `banora course-chapter --input class.banora-course.json --chapter opening --output opening.banora-study.json`
 to extract an original study project by chapter ID.
 
+Use `banora course-check --input class.banora-course.json` for publication
+readiness and chapter-specific failures. To publish multiple standalone HTML
+files, use `banora course-publish-batch --manifest publish.json` with a
+`banora.course-publish/v1` manifest. Each entry specifies `input`, `output`,
+and an optional `locale` (`en` or `ko`). The JSON response reports every entry.
+Exit 3 means at least one entry failed. Successful entries keep their outputs.
+
 An optional Node 24.x terminal consumer of the Banora SDK. Agents operate on
 logical board state and SGF with JSON requests/responses, without vision, a
 browser, an LLM service or a framework. Initial 0.1 release.

@@ -602,6 +602,20 @@ consumers can continue calling that API. Restricted estimates use an
 optional sidecar. Restore the source review with the same game and settings
 before importing it. See [practice and remeasurement](analysis.md#practice-drafts-and-remeasurement).
 
+## Upgrade from 0.15.0 to 0.16.0
+
+Upgrade the SDK, CLI and any React, Vue or Svelte adapters together. The
+course bundle, source study, learner data, and v1 and v2 learner backup
+formats stay at their existing versions. Existing string-based course
+functions, the Blob compiler's `prepare` method, and the `course-export`
+and `course-chapter` CLI commands retain their interfaces.
+
+`CourseLessonCompiler.open` and `createChapter` return the verified source
+Blob and chapter details. Hold the same Blob instance through selection
+edits to reuse source validation. `checkCourse` and the CLI's new
+`course-check` and `course-publish-batch` commands are additive.
+See [Course Lessons](course.md).
+
 Record actual tested runtime versions in the [implementation status](../engineering/08-implementation-status.md).
 The [maintenance release record](../engineering/36-maintenance-release.md)
 documents the published 0.1.3 package family. The 0.2.0 and 0.3.0 evidence above
