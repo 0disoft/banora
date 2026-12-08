@@ -549,15 +549,20 @@ The teacher chooses diagrams and changed puzzles again. The read-only edition
 comparison shows retained, reset, added and removed puzzle records. Draft edits
 or closing the editor clear the comparison. Course files have chapter and aggregate size limits.
 
-With autosave enabled, Studio keeps one browser-local course recovery copy.
-The stored revision ties the course identity, title, ordered chapters and selections to the
-exact original study Blobs. Small edits update the manifest alone. A competing
-writer can download its own course, restore the current copy or explicitly
-replace it. Recovery verifies all sources before updating the course editor.
+With autosave enabled, Studio keeps up to 20 named course drafts per browser
+origin. The selector reads metadata alone after migration. Each draft has its
+own revision and refers to exact study Blobs shared by digest. Small edits update
+metadata without reading or rewriting the study Blobs. Deleting the last library
+reference also removes its shared Blob in the same transaction. Studio preserves
+the previous single-slot keys when it migrates that draft. A competing writer can
+download its own course, restore the current copy or explicitly replace it.
+Recovery verifies all sources before updating the course editor.
 
 The offline lesson download contains selected position diagrams, captions,
 comments and playable puzzles. It opens directly in a browser using the same
-Viewer and Puzzle widgets. Learner results use the course identity, chapter and
+Viewer and Puzzle widgets. Studio's learner preview uses the same compiled lesson,
+in a sandboxed frame. Practice there starts empty and clears on closing the
+preview, editing or switching the draft. Learner results use the course identity, chapter and
 puzzle IDs, and the playable puzzle fingerprint. Text edits preserve totals.
 Changes to the initial position, rules or graded tree start a separate record
 for that problem. The player reads earlier totals when the original publication

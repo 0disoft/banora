@@ -1,5 +1,46 @@
 # Validation
 
+## 0.19.0 Studio Course Library and Learner Preview
+
+The course-library scenario opens two Studio windows against the same IndexedDB.
+Listing reads metadata without loading source Blobs, and a title change does
+not rewrite a Blob. A stale save leaves the newer revision intact and the
+losing window can still download its current version. A quota exception after
+a candidate source write rolls back the whole transaction. Shared source bytes
+survive deletion of the first draft and are removed after the last library
+reference is deleted. A changed Blob under an existing digest is rejected on
+restore even when the worker has the original source in memory. At 20 drafts,
+updates to an existing draft still work. A new draft remains available for
+portable download and autosave succeeds again after a slot is freed.
+
+The preview scenario compares its HTML byte for byte with the downloaded lesson
+after removing the preview-mode attribute. It checks chapter order, a caption
+and a playable puzzle. A published lesson with existing progress stays at one
+correct attempt. Each preview starts at zero and discards its temporary attempt.
+Changing the draft or closing the editor cancels the pending preview. A reply
+sent to the canceled worker after switching drafts cannot reopen the preview.
+
+In Chrome, a production v0.16.0 Studio build created a single-slot draft with a
+BOM-prefixed source. v0.19.0 restored the original editable course and source
+byte for byte. After an edit in v0.19.0, the same browser opened the original
+draft and study again in v0.16.0.
+
+The isolated Node 24.21.0 consumer upgraded all five v0.18.0 packages with
+strict peer checks. The existing typed consumer and v0.18.0 Studio and
+framework examples built against the new packages. Embedded lesson data and
+fingerprints, the review archive, and the extracted 32 MiB and BOM-prefixed
+studies matched. The installed learner reopened v0.18.0 browser progress
+and imported both v1 and v2 files without duplicate attempts.
+
+The production Chrome and Firefox course scenarios, Chrome board-recovery
+scenario, SDK consumer checks and 520 installed CLI checks passed. Firefox
+ran the same scenario files directly through Playwright after the CLI
+session stalled. The examples build, both typechecks, lint, formatting,
+boundaries and documentation checks passed.
+The final Windows test run passed all 680 tests with `--timeout 60000`.
+The prior run timed out in the existing review-batch fixture. It passed
+on the final run.
+
 ## 0.18.0 Shared KataGo Host and Resumable CLI Reviews
 
 The shared host tests verify executable/model/configuration hashes, a changed

@@ -33,6 +33,8 @@ export interface CourseRecoveryDraft {
   readonly lineage?: string;
 }
 
+type LessonInput = { draft: CourseDraft; locale: 'en' | 'ko' };
+
 export type CourseJobInputs = {
   'course-open': File;
   'course-restore': CourseRecoveryDraft;
@@ -40,7 +42,8 @@ export type CourseJobInputs = {
   'course-replace': { previous: CourseDraftChapter; source: File };
   'course-compare': { previous: File; draft: CourseDraft };
   'course-save': CourseDraft;
-  'course-publish': { draft: CourseDraft; locale: 'en' | 'ko' };
+  'course-publish': LessonInput;
+  'course-preview': LessonInput;
 };
 export type CourseJobOutputs = {
   'course-open': CourseDraft;
@@ -50,6 +53,7 @@ export type CourseJobOutputs = {
   'course-compare': CourseRevisionComparison;
   'course-save': Blob;
   'course-publish': Blob;
+  'course-preview': Blob;
 };
 export type CourseJob = {
   [Kind in keyof CourseJobInputs]: { kind: Kind; input: CourseJobInputs[Kind] };
@@ -80,10 +84,14 @@ export function createCourseJobs() {
   // Structured clone produces a different Blob wrapper for each job. Only
   // this worker can restore the identity of a source it has already opened.
   const sources = new Map<string, InspectedCourseChapter>();
+  const sourceKeys = new WeakMap<Blob, string>();
   let retainedBytes = 0;
   function forEditor(chapter: InspectedCourseChapter): CourseDraftChapter {
+    const existing = sourceKeys.get(chapter.source);
+    if (existing && sources.has(existing)) return { ...chapter, sourceKey: existing };
     const sourceKey = crypto.randomUUID();
     sources.set(sourceKey, chapter);
+    sourceKeys.set(chapter.source, sourceKey);
     retainedBytes += chapter.source.size;
     while (
       sources.size > COURSE_LIMITS.chapters * 2 ||
@@ -133,8 +141,30 @@ export function createCourseJobs() {
       )
         throw new RangeError('Invalid course recovery copy');
       const chapters: CourseDraftChapter[] = [];
-      for (const { source, sourceSha256, ...options } of job.input.chapters) {
+      const verified = new Map<Blob, { source: Blob; sha256: string }>();
+      for (const { source: stored, sourceSha256, ...options } of job.input.chapters) {
+        let source = stored;
+        const reused = verified.get(stored);
+        if (reused?.sha256 === sourceSha256) source = reused.source;
+        else {
+          const cached = [...sources.values()].find(
+            (chapter) =>
+              chapter.sourceSha256 === sourceSha256 && chapter.source.size === stored.size,
+          );
+          if (cached && cached.source !== stored) {
+            // A persisted Blob is untrusted until its exact bytes match this worker's proof.
+            const hash = new Uint8Array(
+              await crypto.subtle.digest('SHA-256', await stored.arrayBuffer()),
+            );
+            if (
+              Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('') ===
+              sourceSha256
+            )
+              source = cached.source;
+          }
+        }
         chapters.push(forEditor(await compiler.createChapter(source, options, sourceSha256)));
+        verified.set(stored, { source, sha256: sourceSha256 });
       }
       return { title: job.input.title, chapters, lineage: job.input.lineage };
     }
@@ -176,9 +206,11 @@ export function createCourseJobs() {
       const text = await serialize(job.input);
       return new Blob([text], { type: 'application/json' });
     }
-    const { exportCourseLesson } = await import('@0disoft/banora/course-lesson');
+    const { exportCourseLesson, exportCoursePreview } =
+      await import('@0disoft/banora/course-lesson');
     const prepared = await compiler.prepare(sourceDraft(job.input.draft));
-    const html = await exportCourseLesson(prepared, job.input.locale);
+    const exportHtml = job.kind === 'course-preview' ? exportCoursePreview : exportCourseLesson;
+    const html = await exportHtml(prepared, job.input.locale);
     return new Blob([html], { type: 'text/html;charset=utf-8' });
   };
 }

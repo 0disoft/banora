@@ -4,6 +4,7 @@ import type { StudyProject } from '@0disoft/banora/study-project';
 import { getUiLocale, setUiText, subscribeUiLanguage } from '../ui-language.js';
 import { CourseAutosave } from './course-autosave.js';
 import type { CourseDraft, CourseDraftChapter } from './course-jobs.js';
+import type { CourseLibraryEntry } from './course-library.js';
 import { StudyCourseInputError, StudyJobClient } from './study-project-client.js';
 import './course.css';
 
@@ -13,11 +14,30 @@ const text = {
   open: ['Open course file', '수업 파일 열기'],
   new: ['New course', '새 수업'],
   recover: ['Restore local course', '이 브라우저의 수업 복구'],
+  library: ['Local course library', '로컬 교재 보관함'],
+  untitled: ['Untitled course', '제목 없는 수업'],
+  deleteLocal: ['Delete saved draft', '저장된 초안 삭제'],
+  confirmDelete: ['Delete this saved course draft?', '저장된 수업 초안을 삭제할까요?'],
+  deletedLocal: ['Saved course draft deleted.', '저장된 수업 초안을 삭제했습니다.'],
+  failedDelete: [
+    'Could not delete the selected draft. Refresh the library and try again.',
+    '선택한 초안을 삭제할 수 없습니다. 보관함을 새로 불러오고 다시 시도하세요.',
+  ],
+  fullLocal: [
+    'The local course library is full. Delete a draft or download this course.',
+    '로컬 교재 보관함이 가득 찼습니다. 초안을 삭제하거나 이 수업을 다운로드하세요.',
+  ],
+  unreadableLegacy: [
+    'The previous recovery copy could not be read.',
+    '이전 복구본을 읽을 수 없습니다.',
+  ],
   overwrite: ['Replace local recovery copy', '로컬 복구본 교체'],
   add: ['Add study files', '학습 파일 추가'],
   current: ['Add current study', '현재 학습 프로젝트 추가'],
   save: ['Download course', '수업 파일 다운로드'],
   publish: ['Download offline lesson', '오프라인 수업 다운로드'],
+  preview: ['Preview as learner', '학습자 화면 미리보기'],
+  closePreview: ['Close learner preview', '학습자 미리보기 닫기'],
   close: ['Close', '닫기'],
   chapter: ['Chapter', '장'],
   source: ['Download source study', '원본 학습 파일 다운로드'],
@@ -132,7 +152,6 @@ export function mountCourseControls(
     '<div class="course-actions">' +
     '<button type="button" class="button" id="course-read" data-course="open"></button>' +
     '<button type="button" class="button" id="course-new" data-course="new"></button>' +
-    '<button type="button" class="button" id="course-recover" data-course="recover"></button>' +
     '<button type="button" class="button" id="course-add" data-course="add"></button>' +
     '<button type="button" class="button" id="course-current" data-course="current"></button>' +
     '<input type="file" id="course-file" accept=".json,application/json" hidden>' +
@@ -140,6 +159,9 @@ export function mountCourseControls(
     '<input type="file" id="course-replacement" accept=".json,application/json" hidden>' +
     '<input type="file" id="course-compare-file" accept=".json,application/json" hidden>' +
     '</div>' +
+    '<div class="course-actions"><label class="course-field"><span data-course="library"></span><select id="course-library"></select></label>' +
+    '<button type="button" class="button" id="course-recover" data-course="recover"></button>' +
+    '<button type="button" class="button" id="course-delete-local" data-course="deleteLocal"></button></div>' +
     '<label class="course-field"><span data-course="name"></span><input id="course-name"></label>' +
     '<label class="course-field" id="course-chapter-row"><span data-course="chapter"></span><select id="course-chapter"></select></label>' +
     '<div class="course-actions" id="course-source-actions">' +
@@ -166,9 +188,12 @@ export function mountCourseControls(
     '<button type="button" class="button" id="course-overwrite" data-course="overwrite" hidden></button>' +
     '<button type="button" class="button" id="course-save" data-course="save"></button>' +
     '<button type="button" class="button" id="course-compare" data-course="compare"></button>' +
+    '<button type="button" class="button" id="course-preview" data-course="preview"></button>' +
     '<button type="button" class="button primary" id="course-publish" data-course="publish"></button>' +
     '<button type="button" class="button" id="course-close" data-course="close"></button>' +
-    '</div>';
+    '</div><section id="course-preview-panel" hidden>' +
+    '<button type="button" class="button" id="course-close-preview" data-course="closePreview"></button>' +
+    '<iframe id="course-preview-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe></section>';
   const find = <T extends HTMLElement = HTMLElement>(id: string) =>
     dialog.querySelector<T>('#course-' + id)!;
   const name = find<HTMLInputElement>('name');
@@ -178,6 +203,9 @@ export function mountCourseControls(
   const studies = find<HTMLInputElement>('studies');
   const replacement = find<HTMLInputElement>('replacement');
   const compareFile = find<HTMLInputElement>('compare-file');
+  const library = find<HTMLSelectElement>('library');
+  const previewPanel = find('preview-panel');
+  const previewFrame = find<HTMLIFrameElement>('preview-frame');
   const urls = new Map<string, ReturnType<typeof setTimeout>>();
   let chapters: CourseDraftChapter[] = [];
   let lineage: string | undefined;
@@ -185,6 +213,10 @@ export function mountCourseControls(
   let next = 0;
   let dirty = false;
   let work: AbortController | undefined;
+  let previewTask: AbortController | undefined;
+  let previewUrl: string | undefined;
+  let entries: readonly CourseLibraryEntry[] = [];
+  let listing = 0;
   let notice: Label | CourseCheckIssue | undefined;
   let storageNotice: Label | undefined;
   let storageConflict = false;
@@ -192,16 +224,54 @@ export function mountCourseControls(
   let report: CourseRevisionComparison | undefined;
   let suggestion: { chapter: CourseDraftChapter; puzzles: readonly string[] } | undefined;
   const worker = new StudyJobClient();
-  const autosave = new CourseAutosave(autosaveEnabled, (status) => {
+  const autosave = new CourseAutosave(autosaveEnabled, (status, entry) => {
     const labels = {
       saving: 'savingLocal',
       saved: 'savedLocal',
       conflict: 'conflictLocal',
+      full: 'fullLocal',
       failed: 'failedLocal',
     } as const;
+    if (entry) {
+      listing++;
+      entries = [entry, ...entries.filter(({ id }) => id !== entry.id)];
+      renderLibrary(library.value || entry.id);
+    }
     storageConflict = status === 'conflict';
     storageMessage(labels[status]);
   });
+
+  function renderLibrary(preferred = library.value) {
+    library.replaceChildren(
+      ...entries.map(({ id, title }) => new Option(title.trim() || label('untitled'), id)),
+    );
+    library.value = entries.some(({ id }) => id === preferred) ? preferred : (entries[0]?.id ?? '');
+    availability();
+  }
+
+  async function refreshLibrary(signal?: AbortSignal) {
+    const attempt = ++listing;
+    const saved = await autosave.list();
+    signal?.throwIfAborted();
+    if (!dialog.open || listing !== attempt) return;
+    entries = saved.entries;
+    renderLibrary();
+    if (saved.unreadableLegacy && !storageNotice) storageMessage('unreadableLegacy');
+  }
+
+  function clearPreview() {
+    if (previewTask && work === previewTask) {
+      previewTask.abort();
+      work = undefined;
+    }
+    previewTask = undefined;
+    previewPanel.hidden = true;
+    if (!previewUrl) return;
+    previewFrame.removeAttribute('src');
+    previewFrame.hidden = true;
+    URL.revokeObjectURL(previewUrl);
+    previewUrl = undefined;
+  }
 
   function draft(): CourseDraft {
     return {
@@ -213,6 +283,7 @@ export function mountCourseControls(
 
   function changed() {
     dirty = true;
+    clearPreview();
     invalidateComparison();
     autosave.schedule(draft());
   }
@@ -294,6 +365,7 @@ export function mountCourseControls(
       'read',
       'new',
       'recover',
+      'delete-local',
       'overwrite',
       'source',
       'replace',
@@ -304,15 +376,18 @@ export function mountCourseControls(
       'clear',
       'save',
       'compare',
+      'preview',
       'publish',
     ]) {
       const button = find<HTMLButtonElement>(id);
-      let disabled = !!work;
+      const switching = id === 'read' || id === 'new' || id === 'recover' || id === 'delete-local';
+      let disabled = !!work && !(switching && work === previewTask);
       if (id === 'add' || id === 'current') disabled ||= full;
-      else if (id === 'save' || id === 'compare' || id === 'publish')
+      else if (id === 'delete-local') disabled ||= !library.value;
+      else if (id === 'save' || id === 'compare' || id === 'publish' || id === 'preview')
         disabled ||=
           !material ||
-          (id === 'publish' &&
+          ((id === 'publish' || id === 'preview') &&
             chapters.some(({ positions, puzzles }) => !positions.length && !puzzles.length));
       else if (id !== 'read' && id !== 'new' && id !== 'recover' && id !== 'overwrite')
         disabled ||=
@@ -321,6 +396,7 @@ export function mountCourseControls(
     }
     name.disabled = !!work;
     select.disabled = !!work;
+    library.disabled = !!work && work !== previewTask;
     const matches = find<HTMLButtonElement>('matches');
     const proposed = current && suggestion?.chapter === current ? suggestion.puzzles.length : 0;
     matches.hidden = !proposed;
@@ -407,20 +483,27 @@ export function mountCourseControls(
     availability();
   }
 
-  async function run(operation: (signal: AbortSignal) => Promise<void>) {
+  async function run(operation: (signal: AbortSignal) => Promise<void>, preview = false) {
     if (work || !dialog.open) return;
     const task = new AbortController();
     work = task;
+    if (preview) {
+      previewTask = task;
+      previewPanel.hidden = false;
+    }
     message('busy');
     availability();
     try {
       await operation(task.signal);
     } catch (error) {
-      if (!task.signal.aborted && work === task)
+      if (!task.signal.aborted && work === task) {
+        if (preview) previewPanel.hidden = true;
         message(error instanceof StudyCourseInputError ? error.issue : 'invalid');
+      }
     } finally {
       if (work === task) {
         work = undefined;
+        if (previewTask === task) previewTask = undefined;
         render();
       }
     }
@@ -477,11 +560,15 @@ export function mountCourseControls(
   opener.addEventListener(
     'click',
     () => {
-      if (!dialog.open) dialog.showModal();
+      if (dialog.open) return;
+      dialog.showModal();
+      void refreshLibrary().catch(() => {});
     },
     event,
   );
   const stop = () => {
+    listing++;
+    clearPreview();
     work?.abort();
     work = undefined;
     worker.close();
@@ -500,16 +587,27 @@ export function mountCourseControls(
   on('compare', () => compareFile.click());
   on('new', () => {
     if (dirty && !window.confirm(label('discardForNew'))) return;
-    load({ title: '', chapters: [] });
-    autosave.schedule(draft());
-    message();
-    render();
+    clearPreview();
+    void run(async (signal) => {
+      await autosave.flush();
+      signal.throwIfAborted();
+      autosave.accept();
+      library.value = '';
+      storageConflict = false;
+      load({ title: '', chapters: [] });
+      storageMessage();
+      message();
+    });
   });
   on('recover', () => {
     if (dirty && !window.confirm(label('discardForRecovery'))) return;
+    const selected = library.value;
+    clearPreview();
     void run(async (signal) => {
       try {
-        const saved = await autosave.read();
+        await refreshLibrary(signal);
+        const id = selected || library.value;
+        const saved = id ? await autosave.read(id) : undefined;
         signal.throwIfAborted();
         if (!saved) {
           message();
@@ -518,7 +616,8 @@ export function mountCourseControls(
         }
         const restored = await worker.run({ kind: 'course-restore', input: saved.draft }, signal);
         signal.throwIfAborted();
-        autosave.accept(saved.revision);
+        autosave.accept(saved.entry);
+        library.value = saved.entry.id;
         storageConflict = false;
         load(restored);
         message();
@@ -530,14 +629,43 @@ export function mountCourseControls(
       }
     });
   });
+  library.addEventListener('change', availability, event);
+  on('delete-local', () => {
+    const entry = entries.find(({ id }) => id === library.value);
+    if (!entry || !window.confirm(label('confirmDelete'))) return;
+    clearPreview();
+    void run(async (signal) => {
+      try {
+        // Flush edits before deleting another draft. A changed selected revision must be re-confirmed.
+        const active = await autosave.remove(entry, signal);
+        if (active) storageConflict = false;
+        signal.throwIfAborted();
+        if (active) dirty = !!name.value || !!chapters.length;
+        entries = entries.filter(({ id }) => id !== entry.id);
+        renderLibrary();
+        storageMessage('deletedLocal');
+      } catch {
+        if (signal.aborted) return;
+        await refreshLibrary(signal).catch(() => {});
+        if (!signal.aborted) storageMessage('failedDelete');
+      }
+      message();
+    });
+  });
   on('overwrite', () => {
     if (!autosaveEnabled() || !window.confirm(label('confirmOverwrite'))) return;
     void run(async (signal) => {
       const local = draft();
       try {
-        const revision = await autosave.currentRevision();
+        const { entries: remote } = await autosave.list();
         signal.throwIfAborted();
-        autosave.accept(revision);
+        const latest = remote.find(({ id }) => id === autosave.id);
+        if (!latest) {
+          message();
+          storageMessage('noLocal');
+          return;
+        }
+        autosave.accept(latest);
         autosave.schedule(local);
         await autosave.flush();
         signal.throwIfAborted();
@@ -561,6 +689,7 @@ export function mountCourseControls(
     }
   });
   function load(loaded: CourseDraft) {
+    clearPreview();
     invalidateComparison();
     suggestion = undefined;
     name.value = loaded.title;
@@ -576,9 +705,16 @@ export function mountCourseControls(
       const chosen = file.files?.[0];
       file.value = '';
       if (!chosen || (dirty && !window.confirm(label('discard')))) return;
+      clearPreview();
       void run(async (signal) => {
+        await autosave.flush();
+        signal.throwIfAborted();
         const loaded = await worker.run({ kind: 'course-open', input: chosen }, signal);
         signal.throwIfAborted();
+        autosave.accept();
+        library.value = '';
+        storageConflict = false;
+        storageMessage();
         load(loaded);
         autosave.schedule(draft());
         message('reopened');
@@ -723,12 +859,44 @@ export function mountCourseControls(
       });
     });
 
+  on('preview', () => {
+    clearPreview();
+    void run(async (signal) => {
+      const before = revision;
+      const content = await worker.run(
+        {
+          kind: 'course-preview',
+          input: {
+            draft: { ...draft(), title: name.value.trim() },
+            locale: getUiLocale() === 'ko' ? 'ko' : 'en',
+          },
+        },
+        signal,
+      );
+      signal.throwIfAborted();
+      if (before !== revision || !dialog.open) return clearPreview();
+      previewUrl = URL.createObjectURL(content);
+      previewFrame.src = previewUrl;
+      previewFrame.hidden = false;
+      message();
+      find('close-preview').focus();
+    }, true);
+  });
+  on('close-preview', () => {
+    clearPreview();
+    message();
+    availability();
+    find('preview').focus();
+  });
+
   function localize() {
     setUiText(opener, 'Course lessons');
+    previewFrame.title = label('preview');
     for (const item of dialog.querySelectorAll<HTMLElement>('[data-course]'))
       item.textContent = label(item.dataset.course as Label);
     message(notice);
     storageMessage(storageNotice);
+    renderLibrary();
     renderComparison();
     render();
   }

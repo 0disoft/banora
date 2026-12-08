@@ -49,10 +49,12 @@ await writeFile(
   resolve(output, 'course-lesson.js'),
   "import { renderCourseLessonHtml } from './course.js';\n" +
     `const player = ${JSON.stringify(runtime)};\n` +
-    'export function exportCourseLesson(input, locale) { return renderCourseLessonHtml(input, player, locale); }\n',
+    'export function exportCourseLesson(input, locale) { return renderCourseLessonHtml(input, player, locale); }\n' +
+    'export function exportCoursePreview(input, locale) { return renderCourseLessonHtml(input, player, locale, { preview: true }); }\n',
 );
 await writeFile(
   resolve(output, 'course-lesson.d.ts'),
   "import type { PreparedCourseLesson } from './course.js';\n" +
-    "export declare function exportCourseLesson(input: string | PreparedCourseLesson, locale?: 'en' | 'ko'): Promise<string>;\n",
+    "export declare function exportCourseLesson(input: string | PreparedCourseLesson, locale?: 'en' | 'ko'): Promise<string>;\n" +
+    "export declare function exportCoursePreview(input: string | PreparedCourseLesson, locale?: 'en' | 'ko'): Promise<string>;\n",
 );

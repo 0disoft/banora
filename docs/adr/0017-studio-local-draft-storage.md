@@ -21,6 +21,21 @@ Existing drafts can still update at the cap. Database open is bounded to 5 secon
 and transactions to 10 seconds; blocked/future-version/quota/unavailable failures
 remain explicit. Do not delete or recreate a failed database implicitly.
 
+### Course draft library
+
+Course drafts use separate keys in the version-1 database. A bounded catalog of
+20 entries contains titles, revisions, update times and chapter counts. The
+chapter manifests refer to original study Blobs by SHA-256. Each digest carries
+one reference per draft that uses it, even if several chapters share the study.
+A single transaction checks the selected draft revision and updates the catalog,
+manifest and changed source references. Removing the last reference deletes
+the library Blob. At capacity, existing drafts can still be updated.
+
+The first catalog access migrates the old single-slot course draft and leaves
+its keys intact for an older Studio. Restoring a course validates the stored
+sources and selections, then attaches the editor to that draft's revision.
+An unreadable legacy slot remains preserved and is reported in the course editor.
+
 ## Consumer Requirements
 
 Provide visible local-draft autosave control/status, explicit selection and guarded

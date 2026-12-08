@@ -142,11 +142,16 @@ export class CourseProgressStore {
   #pending = Promise.resolve();
   #storage?: Promise<IDBDatabase>;
   #closed = false;
-  #persistent = true;
+  #persistent: boolean;
   readonly #actor = newActor();
   readonly #volatileActor = newActor();
 
-  constructor(readonly course: string) {}
+  constructor(
+    readonly course: string,
+    private readonly preview = false,
+  ) {
+    this.#persistent = !preview;
+  }
 
   get persistent() {
     return this.#persistent;
@@ -157,6 +162,7 @@ export class CourseProgressStore {
   }
 
   refresh(historical: readonly PuzzleProgress[] = []) {
+    if (this.preview) return this.#queue(async () => {});
     return this.#queue(async () => {
       const legacy = await readLegacyCourse(this.course);
       try {

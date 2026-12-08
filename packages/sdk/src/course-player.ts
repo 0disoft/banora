@@ -14,6 +14,7 @@ import { mountPuzzle } from './puzzle-view.js';
 import { mountViewer } from './viewer.js';
 
 const main = document.querySelector<HTMLElement>('#lesson')!;
+const preview = main.hasAttribute('data-preview');
 const locale = document.documentElement.lang === 'ko' ? 'ko' : 'en';
 const ko = locale === 'ko';
 const text = {
@@ -26,6 +27,9 @@ const text = {
   local: ko
     ? '이 페이지를 여는 동안에만 풀이 기록을 보관합니다. 계속 사용하려면 기록을 다운로드하세요.'
     : 'Progress is kept while this page is open. Download a copy to keep it.',
+  preview: ko
+    ? '미리보기를 닫으면 이 풀이 기록이 사라집니다.'
+    : 'Progress is cleared when you close the preview.',
   solved: ko ? '정답' : 'Solved',
   incorrect: ko ? '오답' : 'Incorrect',
   hints: ko ? '힌트' : 'Hints',
@@ -111,7 +115,7 @@ async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
   const all = lessonPuzzles.flat();
   const keys = new Set(all.map(progressKey));
   const scope = learning?.lineage ?? 'edition:' + lesson.version;
-  const learner = new CourseProgressStore(scope);
+  const learner = new CourseProgressStore(scope, preview);
   function previousEdition(key: PuzzleProgressKey) {
     try {
       return legacyProgress(
@@ -124,12 +128,14 @@ async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
       return;
     }
   }
-  const historical = all.flatMap((key) => {
-    const old = previousEdition(key);
-    const { chapter, puzzle, fingerprint } = key;
-    return old ? [{ chapter, puzzle, fingerprint, replicas: [old] }] : [];
-  });
-  if (all.length) await learner.refresh(historical);
+  const historical = preview
+    ? []
+    : all.flatMap((key) => {
+        const old = previousEdition(key);
+        const { chapter, puzzle, fingerprint } = key;
+        return old ? [{ chapter, puzzle, fingerprint, replicas: [old] }] : [];
+      });
+  if (all.length && !preview) await learner.refresh(historical);
 
   const style = element(
     'style',
@@ -196,7 +202,7 @@ async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
   notice.id = 'lesson-transfer';
   notice.setAttribute('role', 'status');
   actions.append(exportButton, archiveButton, importButton, upload);
-  progressPanel.append(review, actions, storage, notice);
+  progressPanel.append(review, ...(preview ? [] : [actions]), storage, notice);
   main.replaceChildren(heading, nav, name, display, comment, score, progressPanel);
   progressPanel.hidden = !all.length;
   let view: { dispose(): void } | undefined;
@@ -260,7 +266,7 @@ async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
         ' ' +
         result.hints;
     }
-    storage.textContent = learner.persistent ? '' : text.local;
+    storage.textContent = preview ? text.preview : learner.persistent ? '' : text.local;
   }
 
   function record(key: PuzzleProgressKey, event: ProgressEvent) {
@@ -397,7 +403,7 @@ async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
   itemSelect.addEventListener('change', showItem);
   const timer = setInterval(renderProgress, 60_000);
   const lifecycle = new AbortController();
-  if (all.length)
+  if (all.length && !preview)
     window.addEventListener(
       'focus',
       () => {

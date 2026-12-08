@@ -157,7 +157,11 @@ test('CI routes documentation cheaply, combines focused changes and falls back s
   ).toEqual(['--preferences-only']);
   expect(
     planChecks(['examples/studio/draft-store.ts', 'scripts/recovery-scenario.js']).browser,
-  ).toEqual(['--recovery-only']);
+  ).toEqual(['--course-only', '--recovery-only']);
+  expect(
+    planChecks(['scripts/course-library-scenario.js', 'scripts/course-preview-scenario.js'])
+      .browser,
+  ).toEqual(['--course-only']);
   expect(
     planChecks(['examples/studio/recovery-controls.ts', 'examples/ui-korean.ts']).browser,
   ).toEqual(['--locale-only', '--recovery-only']);

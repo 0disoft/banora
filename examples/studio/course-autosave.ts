@@ -1,23 +1,30 @@
 import { DraftError, DraftStore } from './draft-store.js';
 import type { CourseRecoveryDraft } from './course-jobs.js';
+import type { CourseLibraryEntry } from './course-library.js';
+
+type Target = { id: string; revision?: string; conflict: boolean };
+type Status = 'saving' | 'saved' | 'conflict' | 'full' | 'failed';
 
 export class CourseAutosave {
   readonly #store = new DraftStore();
-  #revision?: string;
-  #pending?: CourseRecoveryDraft;
+  #target: Target = { id: crypto.randomUUID(), conflict: false };
+  #pending?: { target: Target; draft: CourseRecoveryDraft };
   #writing?: Promise<void>;
   #timer?: ReturnType<typeof setTimeout>;
   #closed = false;
-  #conflict = false;
 
   constructor(
     private readonly enabled: () => boolean,
-    private readonly notice: (status: 'saving' | 'saved' | 'conflict' | 'failed') => void,
+    private readonly notice: (status: Status, entry?: CourseLibraryEntry) => void,
   ) {}
 
+  get id() {
+    return this.#target.id;
+  }
+
   schedule(draft: CourseRecoveryDraft) {
-    if (!this.enabled() || this.#closed || this.#conflict) return;
-    this.#pending = draft;
+    if (!this.enabled() || this.#closed || this.#target.conflict) return;
+    this.#pending = { target: this.#target, draft };
     this.notice('saving');
     this.#timer ??= setTimeout(() => void this.flush(), 400);
   }
@@ -33,32 +40,48 @@ export class CourseAutosave {
 
   async #drain() {
     while (this.#pending) {
-      const draft = this.#pending;
+      const { draft, target } = this.#pending;
       this.#pending = undefined;
-      if (!this.enabled() || this.#conflict) continue;
+      if (!this.enabled() || target.conflict || this.#target !== target) continue;
       try {
-        this.#revision = await this.#store.saveCourseDraft(draft, this.#revision);
-        if (!this.#pending && !this.#closed && this.enabled()) this.notice('saved');
+        const saved = await this.#store.saveCourseDraft(target.id, draft, target.revision);
+        target.revision = saved.revision;
+        if (this.#target === target && !this.#pending && !this.#closed && this.enabled())
+          this.notice('saved', saved);
       } catch (error) {
-        this.#conflict = error instanceof DraftError && error.code === 'conflict';
-        if (!this.#closed && this.enabled()) this.notice(this.#conflict ? 'conflict' : 'failed');
+        const code = error instanceof DraftError ? error.code : 'failed';
+        target.conflict = code === 'conflict';
+        if (this.#target === target && !this.#closed && this.enabled())
+          this.notice(code === 'conflict' || code === 'full' ? code : 'failed');
       }
     }
   }
 
-  async read() {
+  async list() {
     await this.flush();
-    return this.#store.readCourseDraft();
+    return this.#store.listCourses();
   }
 
-  accept(revision: string | undefined) {
-    this.#revision = revision;
-    this.#conflict = false;
+  async read(id: string) {
+    await this.flush();
+    return this.#store.readCourseDraft(id);
   }
 
-  async currentRevision() {
+  async remove(entry: CourseLibraryEntry, signal: AbortSignal) {
     await this.flush();
-    return this.#store.courseRevision();
+    signal.throwIfAborted();
+    const target = this.#target;
+    await this.#store.deleteCourseDraft(entry);
+    const active = target.id === entry.id && this.#target === target;
+    if (active) this.accept();
+    return active;
+  }
+
+  accept(entry?: CourseLibraryEntry) {
+    this.stop();
+    this.#target = entry
+      ? { id: entry.id, revision: entry.revision, conflict: false }
+      : { id: crypto.randomUUID(), conflict: false };
   }
 
   stop() {

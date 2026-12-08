@@ -1087,6 +1087,7 @@ export async function renderCourseLessonHtml(
   input: string | PreparedCourseLesson,
   runtime: string,
   locale: 'en' | 'ko' = 'en',
+  { preview = false }: { preview?: boolean } = {},
 ): Promise<string> {
   if (locale !== 'en' && locale !== 'ko') throw new TypeError('Unsupported course lesson language');
   const output =
@@ -1114,7 +1115,9 @@ export async function renderCourseLessonHtml(
     '">' +
     '<title>' +
     label +
-    '</title><main id="lesson" aria-label="' +
+    '</title><main id="lesson"' +
+    (preview ? ' data-preview' : '') +
+    ' aria-label="' +
     label +
     '"></main>' +
     '<script type="application/json" id="lesson-data">' +

@@ -449,7 +449,10 @@ async function studySmoke(): Promise<void> {
 }
 async function courseSmoke(): Promise<void> {
   if (supports('>=0.10.0')) await scenario('course', 'banora-course-complete', { isolated: true });
-  if (supports('>=0.11.0'))
+  if (supports('>=0.19.0')) {
+    await scenario('course-library', 'banora-course-library-complete', { isolated: true });
+    await scenario('course-preview', 'banora-course-preview-complete', { isolated: true });
+  } else if (supports('>=0.11.0'))
     await scenario('course-recovery', 'banora-course-recovery-complete', { isolated: true });
   if (supports('>=0.13.0'))
     await scenario('course-learning', 'banora-course-learning-complete', { isolated: true });

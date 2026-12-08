@@ -1,6 +1,6 @@
 {
   "name": "@0disoft/banora-svelte",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "type": "module",
   "license": "MIT",
   "files": [
@@ -20,7 +20,7 @@
     }
   },
   "peerDependencies": {
-    "@0disoft/banora": ">=0.18.0 <0.19.0",
+    "@0disoft/banora": ">=0.19.0 <0.20.0",
     "svelte": "5.x"
   },
   "devDependencies": {

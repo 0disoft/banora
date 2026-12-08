@@ -189,6 +189,16 @@ See the [course workflow](../sdk/course.md) and
 See [resumable terminal batches](../sdk/analysis.md#resumable-terminal-batches) and
 [the upgrade contract](../sdk/compatibility.md#upgrade-from-0170-to-0180).
 
+## 0.19.0 Local Development
+
+| Priority | Work                        | Delivered behavior                                                                                  |
+| -------- | --------------------------- | --------------------------------------------------------------------------------------------------- |
+| P0       | Studio course draft library | Choose a named draft, protect its revision, share study sources by digest and migrate the old slot. |
+| P1       | Learner preview             | Inspect and play the same lesson Studio downloads, with temporary progress scoped to the preview.   |
+
+See [Course Lessons](../sdk/course.md) and the
+[upgrade contract](../sdk/compatibility.md#upgrade-from-0180-to-0190).
+
 ## M1: Banora Studio and Read-Only Embedding
 
 The active post-release usability work is tracked separately in the

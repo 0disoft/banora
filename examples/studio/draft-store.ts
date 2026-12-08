@@ -4,14 +4,11 @@ import { ANALYSIS_REVIEW_LIMITS } from '@0disoft/banora/analysis';
 import type { AnalysisReviewProgressUpdate, AnalysisSettings } from '@0disoft/banora/analysis';
 import type { CourseRecoveryDraft } from './course-jobs.js';
 
-type CourseDraftManifest = {
-  readonly schemaVersion: 'banora.studio-course-draft/v1';
-  readonly id: string[];
-  readonly revision: string;
-  readonly title: string;
-  readonly lineage?: string;
-  readonly chapters: readonly Omit<CourseRecoveryDraft['chapters'][number], 'source'>[];
-};
+import { DraftError, guarded, storageError } from './draft-errors.js';
+import { deleteCourse, listCourses, readCourse, saveCourse } from './course-library.js';
+import type { CourseLibraryEntry, CourseLibraryListing } from './course-library.js';
+export { DraftError } from './draft-errors.js';
+export type { DraftErrorCode } from './draft-errors.js';
 
 export interface ReviewJobSource {
   readonly id: string;
@@ -52,20 +49,6 @@ export interface StudioDraft extends DraftEntry {
   readonly checkpoint: RecordCheckpoint;
   readonly study?: StudyDraftContent;
 }
-export type DraftErrorCode =
-  | 'unavailable'
-  | 'blocked'
-  | 'quota'
-  | 'full'
-  | 'conflict'
-  | 'invalid'
-  | 'timeout'
-  | 'failed';
-export class DraftError extends Error {
-  constructor(readonly code: DraftErrorCode) {
-    super(`Draft storage: ${code}.`);
-  }
-}
 export function safeDraftFilename(input: string): string {
   // oxlint-disable-next-line eslint/no-control-regex -- Remove unsafe filename/control characters from authored names.
   return input.replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '-').slice(0, 100) || 'untitled.sgf';
@@ -88,22 +71,6 @@ export function isDraftEntry(input: unknown): input is DraftEntry {
     (data.revision as number) >= 1
   );
 }
-function storageError(error: unknown): DraftError {
-  if (error instanceof DraftError) return error;
-  const name = error && typeof error === 'object' && 'name' in error ? error.name : '';
-  return new DraftError(
-    name === 'QuotaExceededError' ? 'quota' : name === 'SecurityError' ? 'unavailable' : 'failed',
-  );
-}
-function guarded(fail: (error: DraftError) => void, action: () => void): () => void {
-  return () => {
-    try {
-      action();
-    } catch (error) {
-      fail(storageError(error));
-    }
-  };
-}
 export interface DraftListing {
   readonly entries: readonly { id: string; entry: DraftEntry | null }[];
   readonly total: number;
@@ -120,8 +87,6 @@ const reviewRow = (id: string, index: number) => ['local-review-result', id, ind
 const reviewRows = (id: string) =>
   IDBKeyRange.bound(reviewRow(id, 0), reviewRow(id, ANALYSIS_REVIEW_LIMITS.positions - 1));
 const reviewId = /^[A-Za-z0-9_-]{1,80}$/;
-const courseSlot = ['local-course-draft'];
-const courseSourceKey = (sha256: string) => ['local-course-source', sha256];
 
 function reviewEntries(value: unknown): readonly ReviewJobManifest[] {
   if (value === undefined) return [];
@@ -342,94 +307,36 @@ export class DraftStore {
       });
     });
   }
-  courseRevision(): Promise<string | undefined> {
-    return this.#transaction('readonly', (transaction, result) => {
-      const request = transaction.objectStore('drafts').get(courseSlot);
-      request.onsuccess = () => result(request.result?.revision);
-    });
+  listCourses(): Promise<CourseLibraryListing> {
+    return this.#transaction('readwrite', (transaction, result, fail) =>
+      listCourses(transaction.objectStore('drafts'), result, fail),
+    );
   }
 
-  readCourseDraft(): Promise<{ revision: string; draft: CourseRecoveryDraft } | undefined> {
-    return this.#transaction('readonly', (transaction, result, fail) => {
-      const store = transaction.objectStore('drafts');
-      const request = store.get(courseSlot);
-      request.onsuccess = guarded(fail, () => {
-        const manifest = request.result as CourseDraftManifest | undefined;
-        if (!manifest) return result(undefined);
-        if (
-          manifest.schemaVersion !== 'banora.studio-course-draft/v1' ||
-          typeof manifest.revision !== 'string' ||
-          typeof manifest.title !== 'string' ||
-          !Array.isArray(manifest.chapters)
-        )
-          return fail(new DraftError('invalid'));
-        const chapters: CourseRecoveryDraft['chapters'][number][] = [];
-        const sources = new Map<string, Blob>();
-        const hashes = new Set(manifest.chapters.map(({ sourceSha256 }) => sourceSha256));
-        if (!hashes.size)
-          return result({
-            revision: manifest.revision,
-            draft: { title: manifest.title, chapters, lineage: manifest.lineage },
-          });
-        for (const sha256 of hashes) {
-          if (typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256))
-            return fail(new DraftError('invalid'));
-          const source = store.get(courseSourceKey(sha256));
-          source.onsuccess = guarded(fail, () => {
-            const blob = source.result?.source;
-            if (!(blob instanceof Blob)) return fail(new DraftError('invalid'));
-            sources.set(sha256, blob);
-            if (sources.size !== hashes.size) return;
-            for (const chapter of manifest.chapters)
-              chapters.push({ ...chapter, source: sources.get(chapter.sourceSha256)! });
-            result({
-              revision: manifest.revision,
-              draft: { title: manifest.title, chapters, lineage: manifest.lineage },
-            });
-          });
-        }
-      });
-    });
+  readCourseDraft(
+    id: string,
+  ): Promise<{ entry: CourseLibraryEntry; draft: CourseRecoveryDraft } | undefined> {
+    return this.#transaction('readwrite', (transaction, result, fail) =>
+      readCourse(transaction.objectStore('drafts'), id, result, fail),
+    );
   }
 
   saveCourseDraft(
+    id: string,
     draft: CourseRecoveryDraft,
     expectedRevision: string | undefined,
-  ): Promise<string> {
-    return this.#transaction('readwrite', (transaction, result, fail) => {
-      const store = transaction.objectStore('drafts');
-      const request = store.get(courseSlot);
-      request.onsuccess = guarded(fail, () => {
-        const previous = request.result as CourseDraftManifest | undefined;
-        if (previous?.revision !== expectedRevision) return fail(new DraftError('conflict'));
-        const previousSources = new Set(
-          previous?.chapters?.map(({ sourceSha256 }) => sourceSha256),
-        );
-        const nextSources = new Set<string>();
-        const chapters = draft.chapters.map(
-          ({ source, sourceSha256, id, title, positions, puzzles }) => {
-            if (!previousSources.has(sourceSha256) && !nextSources.has(sourceSha256))
-              store.put({ id: courseSourceKey(sourceSha256), source });
-            nextSources.add(sourceSha256);
-            return { sourceSha256, id, title, positions, puzzles };
-          },
-        );
-        for (const sha256 of previousSources)
-          if (!nextSources.has(sha256)) store.delete(courseSourceKey(sha256));
-        const revision = crypto.randomUUID();
-        const manifest: CourseDraftManifest = {
-          id: courseSlot,
-          schemaVersion: 'banora.studio-course-draft/v1',
-          revision,
-          title: draft.title,
-          lineage: draft.lineage,
-          chapters,
-        };
-        store.put(manifest);
-        result(revision);
-      });
-    });
+  ): Promise<CourseLibraryEntry> {
+    return this.#transaction('readwrite', (transaction, result, fail) =>
+      saveCourse(transaction.objectStore('drafts'), id, draft, expectedRevision, result, fail),
+    );
   }
+
+  deleteCourseDraft(entry: CourseLibraryEntry): Promise<void> {
+    return this.#transaction('readwrite', (transaction, result, fail) =>
+      deleteCourse(transaction.objectStore('drafts'), entry, result, fail),
+    );
+  }
+
   listReviewJobs(): Promise<readonly ReviewJobEntry[]> {
     return this.#withReviewCatalog('readonly', (store, jobs, legacy, result, fail) => {
       if (!legacy || jobs.some(({ id }) => id === legacy.id)) return result(jobs);

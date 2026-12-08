@@ -23,13 +23,15 @@ and playable fingerprint. Without a course identity, matching puzzles can keep
 progress only for the exact lesson version. Changes to the draft clear the
 report. The comparison covers puzzle progress.
 
-With Studio autosave enabled, edits also update one course recovery copy for
-the current browser origin. Choose **Restore local course** after a reload.
-Title, chapter order and selections are saved separately from the original
-study bytes, which are stored once per source digest. When another window
-has updated the recovery copy, Studio keeps the current work available for
-download and asks before replacing the saved copy. Course recovery also reads
-the saved copy when autosave is disabled.
+With Studio autosave enabled, edits update the active local draft. The browser
+origin can keep up to 20 drafts. Select a title under **Local course library**
+and choose **Restore local course**, or choose **Delete saved draft** to free a
+slot. A new course or an opened course file starts a separate draft. Title,
+chapter order and selections are stored separately from the original study
+bytes, which are shared across drafts by digest. Each draft has its own
+revision. When another window updated that revision, Studio keeps the current
+work available for download and asks before replacing the saved copy. Saved
+drafts can still be restored when autosave is disabled.
 
 **Download offline lesson** writes one HTML file. Open it directly in a browser
 to browse diagrams or play the chosen puzzles. The player carries selected
@@ -38,6 +40,10 @@ selected puzzle definitions. Comments and captions appear as text. Source
 game trees, saved baselines, review archives and unselected study entries are
 kept in the teacher's bundle. A selected puzzle carries its own authored SGF
 and answer tree.
+
+**Preview as learner** shows that same lesson in Studio. You can browse its
+chapters, view captions and solve puzzles. Preview attempts stay in memory,
+start at zero and clear when the preview closes or the draft changes.
 
 ## Learner progress
 
@@ -129,6 +135,11 @@ including a new Blob with a previously seen digest. Studio keeps a compiler in
 the course dialog's worker and releases it on close. Hosts that keep a compiler
 across editing sessions can release its cached sources with `clear()`. The existing string-based
 export continues to accept portable course files.
+
+`exportCoursePreview(input, locale?)` from `@0disoft/banora/course-lesson`
+accepts the same input and embeds a player with temporary progress. Hosts can
+render it in a sandboxed iframe with `allow-scripts`. Studio revokes the
+preview URL when the frame closes or its draft changes.
 
 Verified sources and projected diagrams have separate cache budgets. The
 compiler prepares selected diagrams first and keeps small unselected diagrams

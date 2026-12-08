@@ -53,3 +53,22 @@
 #course-status:empty {
   display: none;
 }
+
+#course-preview-panel {
+  border-top: 1px solid var(--line, #ddd);
+  margin-block-start: 1rem;
+  padding-block-start: 0.75rem;
+}
+
+#course-preview-frame {
+  box-sizing: border-box;
+  width: 100%;
+  height: clamp(16rem, 58dvh, 34rem);
+  margin-block-start: 0.75rem;
+  border: 1px solid var(--line, #ddd);
+  border-radius: 0.5rem;
+}
+
+#course-preview-frame:not([hidden]) {
+  display: block;
+}

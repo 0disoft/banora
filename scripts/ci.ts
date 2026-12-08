@@ -15,7 +15,7 @@ const focused: readonly [RegExp, string][] = [
   [/^scripts\/browser-performance-scenario\.js$/, '--performance-only'],
   [/^scripts\/study-performance(\.ts|-fixture\.ts|-scenario\.js)$/, '--study-performance-only'],
   [
-    /^(packages\/sdk\/(?:src|test)\/course|packages\/cli\/src\/course\.ts|examples\/studio\/course[.-]|scripts\/course(?:-recovery|-learning|-retry)?-scenario\.js$)/,
+    /^(packages\/sdk\/(?:src|test)\/course|packages\/cli\/src\/course\.ts|examples\/studio\/course[.-]|scripts\/course(?:-recovery|-learning|-retry|-library|-preview)?-scenario\.js$)/,
     '--course-only',
   ],
   [
@@ -37,7 +37,7 @@ const focused: readonly [RegExp, string][] = [
     '--preferences-only',
   ],
   [
-    /^(examples\/studio\/(draft-store|draft-session|draft-save-client|draft-save-worker|recovery-controls)\.ts$|scripts\/(recovery-scenario\.js|draft-(store|session)\.test\.ts)$)/,
+    /^(examples\/studio\/(draft-session|draft-save-client|draft-save-worker|recovery-controls)\.ts$|scripts\/(recovery-scenario\.js|draft-(store|session)\.test\.ts)$)/,
     '--recovery-only',
   ],
   [
@@ -124,6 +124,9 @@ export function planChecks(paths: readonly string[] | null): CheckPlan {
         browser.add('--analysis-only');
       } else if (/^examples\/studio\/study-project-(?:client|jobs|worker)\.ts$/.test(path)) {
         browser.add('--study-only');
+        browser.add('--course-only');
+      } else if (/^examples\/studio\/draft-(?:store|errors)\.ts$/.test(path)) {
+        browser.add('--recovery-only');
         browser.add('--course-only');
       } else if (match) browser.add(match[1]);
       else if (path.startsWith('packages/sdk/src/katago')) browser.add('--analysis-only');

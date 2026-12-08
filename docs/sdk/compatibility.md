@@ -632,6 +632,17 @@ their existing contracts. `review-batch` and its manifest/checkpoint formats
 are additive CLI surfaces. The batch emits the existing portable review format
 for Studio. See [resumable terminal batches](analysis.md#resumable-terminal-batches).
 
+## Upgrade from 0.18.0 to 0.19.0
+
+Upgrade the SDK, CLI and React, Vue or Svelte adapters together. The course
+bundle, study project, published lesson data, learner progress and CLI output
+retain their existing formats. `exportCoursePreview(input, locale?)` is
+additive on the course-lesson entry point. Its preview mode keeps progress in
+memory. On first opening the Studio course library, an existing single-slot
+draft is copied into the library. Its original keys remain readable to older
+Studio versions. Edits to the migrated draft use the new library keys.
+See [Course Lessons](course.md).
+
 Record actual tested runtime versions in the [implementation status](../engineering/08-implementation-status.md).
 The [maintenance release record](../engineering/36-maintenance-release.md)
 documents the published 0.1.3 package family. The 0.2.0 and 0.3.0 evidence above
