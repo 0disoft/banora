@@ -1,5 +1,17 @@
 # SDK Compatibility
 
+## Upgrade from 1.1.0 to 1.2.0
+
+Upgrade the SDK, CLI, and React, Vue, and Svelte adapters together. Existing
+portable courses, lesson HTML, progress, and single-assignment manifests use
+their existing formats. The new course delta carries a target manifest and
+sources missing from the exact base. Keep the base and the previous lesson for
+rollback. v1.1 can read the full reconstructed course.
+
+`reportAssignmentProgress` and `assignment-results` produce a separate teacher
+report. Use the existing single-assignment workflow with a v1.1 host or reader.
+See the [course guide](course.md#publish-course-updates-and-compare-assignments).
+
 ## Upgrade from 1.0.0 to 1.1.0
 
 Upgrade SDK, CLI and framework adapters together under the tested-minor peer

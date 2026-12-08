@@ -5,8 +5,10 @@ import {
   coursePackageSchema,
   isCoursePackageFile,
   readCoursePackageFile,
+  readCoursePackageParts,
   writeCoursePackageFile,
 } from './course-package.js';
+import { stageCourseDelta, writeCourseDelta } from './course-delta.js';
 import type { CoursePackage, CoursePackageChapter, CoursePackageSource } from './course-package.js';
 import type { CoursePublication } from './course-publication.js';
 import { compareCourseEvidence } from './course-revision.js';
@@ -17,6 +19,8 @@ import type {
 } from './course-revision.js';
 import { coursePuzzleFingerprint } from './course-puzzle-identity.js';
 import { collectCourseResults } from './course-results.js';
+import { COURSE_ASSIGNMENT_LIMITS, collectAssignmentResults } from './course-assignment-results.js';
+import type { CourseAssignmentReport } from './course-assignment-results.js';
 import type { CourseResultLearner, CourseResultsReport } from './course-results.js';
 import type { CompiledPuzzle } from './puzzle-authoring.js';
 import type { PuzzleDefinition } from './puzzle-types.js';
@@ -29,6 +33,7 @@ const chapterId = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const digestPattern = /^[0-9a-f]{64}$/;
 export { isCourseLineage } from './course-lineage.js';
 export { COURSE_PACKAGE_LIMITS, isCoursePackageFile } from './course-package.js';
+export { COURSE_DELTA_LIMITS, CourseDeltaError, isCourseDeltaFile } from './course-delta.js';
 export type { CoursePackage, CoursePackageManifest } from './course-package.js';
 export { coursePublicationScope, isCoursePublication } from './course-publication.js';
 export type { CoursePublication } from './course-publication.js';
@@ -47,6 +52,8 @@ export {
 } from './course-progress.js';
 export type { CourseProgressFile } from './course-progress.js';
 export { COURSE_RESULTS_LIMITS, isCourseLearnerId } from './course-results.js';
+export { COURSE_ASSIGNMENT_LIMITS } from './course-assignment-results.js';
+export type { CourseAssignmentReport } from './course-assignment-results.js';
 export type {
   CourseResultLearner,
   CourseResultsReport,
@@ -488,6 +495,16 @@ export function openCourseBundle(input: Blob | string): Promise<CoursePackage | 
 /** Build the portable format from a verified draft, retaining each original source byte. */
 export function createCoursePackage(input: CourseSourceDraft): Promise<Blob> {
   return new CourseLessonCompiler().savePackage(input);
+}
+
+/** Create an update between two verified packages of the same course. */
+export function createCourseDelta(base: Blob, target: Blob): Promise<Blob> {
+  return new CourseLessonCompiler().createDelta(base, target);
+}
+
+/** Return an independent full package after verifying the base and every source. */
+export function applyCourseDelta(base: Blob, update: Blob): Promise<Blob> {
+  return new CourseLessonCompiler().applyDelta(base, update);
 }
 
 /** Migrate an inline course as a separate file. Retain the original for rollback. */
@@ -937,6 +954,23 @@ export class CourseLessonCompiler {
     const course = await readCoursePackageFile(input);
     await this.#packageDraft(course, false);
     return course;
+  }
+
+  async createDelta(base: Blob, target: Blob): Promise<Blob> {
+    const before = await readCoursePackageParts(base);
+    const after = await readCoursePackageParts(target);
+    const delta = await writeCourseDelta(before, after);
+    await this.#packageDraft(before.bundle, false);
+    await this.#packageDraft(after.bundle, false);
+    return delta;
+  }
+
+  async applyDelta(base: Blob, update: Blob): Promise<Blob> {
+    const before = await readCoursePackageParts(base);
+    const staged = await stageCourseDelta(before, update);
+    await this.#packageDraft(before.bundle, false);
+    await this.#packageDraft(staged.bundle, false);
+    return writeCoursePackageFile(staged.bundle, staged.manifestBytes);
   }
 
   async savePackage(input: CourseSourceDraft): Promise<Blob> {
@@ -1554,6 +1588,56 @@ export async function reportCourseProgress(
   const output = await courseOutput(input);
   if (!output) throw new TypeError('Invalid prepared course lesson');
   return collectCourseResults(output.lesson, output.learning, learners);
+}
+
+export interface CourseAssignmentInput {
+  readonly course: Blob | PreparedCourseLesson;
+  readonly assignmentId?: string;
+}
+
+/** Group exact-scope assignment results and show separate grading variants. */
+export async function reportAssignmentProgress(
+  inputs: readonly CourseAssignmentInput[],
+  learners: readonly CourseResultLearner[],
+): Promise<CourseAssignmentReport> {
+  if (
+    !Array.isArray(inputs) ||
+    inputs.length < 2 ||
+    inputs.length > COURSE_ASSIGNMENT_LIMITS.assignments
+  )
+    throw new RangeError('Choose between two and eight published assignments');
+  const blobs = new Set<Blob>();
+  let bytes = 0;
+  for (const { course } of inputs as readonly CourseAssignmentInput[]) {
+    if (course instanceof Blob && !blobs.has(course)) {
+      blobs.add(course);
+      bytes += course.size;
+      if (bytes > COURSE_ASSIGNMENT_LIMITS.courseBytes)
+        throw new RangeError('Assignment course files are too large');
+    }
+  }
+  const compiler = new CourseLessonCompiler();
+  const drafts = new Map<Blob, InspectedCourseDraft>();
+  const outputs: CourseOutput[] = [];
+  for (const { course, assignmentId } of inputs as readonly CourseAssignmentInput[]) {
+    let lesson: PreparedCourseLesson;
+    if (course instanceof Blob) {
+      const draft = drafts.get(course) ?? (await compiler.open(course));
+      drafts.set(course, draft);
+      lesson = await compiler.prepare(
+        assignmentId === undefined ? draft : { ...draft, assignmentId },
+      );
+    } else {
+      if (assignmentId !== undefined)
+        throw new TypeError('A prepared publication already has an assignment');
+      lesson = course;
+    }
+    const output = preparedLessons.get(lesson);
+    if (!output?.learning.publication?.assignmentId)
+      throw new TypeError('Each course must identify a published assignment');
+    outputs.push(output);
+  }
+  return collectAssignmentResults(outputs, learners);
 }
 
 async function courseOutput(

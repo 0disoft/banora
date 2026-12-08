@@ -5,11 +5,7 @@ import {
   readCourseHistory,
   serializeCourseHistory,
 } from '@0disoft/banora/course';
-import type {
-  CourseCheckIssue,
-  CourseRevisionComparison,
-  CourseRevisionImpact,
-} from '@0disoft/banora/course';
+import type { CourseRevisionComparison, CourseRevisionImpact } from '@0disoft/banora/course';
 import type { StudyProject } from '@0disoft/banora/study-project';
 import { getUiLocale, setUiText, subscribeUiLanguage } from '../ui-language.js';
 import { CourseAutosave } from './course-autosave.js';
@@ -18,6 +14,7 @@ import type { CourseDraft, CourseDraftChapter } from './course-jobs.js';
 import type { CourseLibraryEntry } from './course-library.js';
 import { attachCourseResults } from './course-results-controls.js';
 import { StudyCourseInputError, StudyJobClient } from './study-project-client.js';
+import type { StudyCourseIssue } from './study-project-jobs.js';
 import './course.css';
 
 const text = {
@@ -65,6 +62,25 @@ const text = {
   replace: ['Replace source and reselect', '출처 교체 후 다시 선택'],
   matches: ['Select matching puzzles', '일치하는 퍼즐 선택'],
   compare: ['Compare previous edition', '이전 개정판과 비교'],
+  updates: ['Course updates', '교재 변경분'],
+  createDelta: ['Choose base and download update', '기준 교재를 선택해 변경분 다운로드'],
+  applyDelta: ['Choose base and update', '기준 교재와 변경분 선택'],
+  applyDeltaHelp: [
+    'Select both files together to download a verified copy of the updated course.',
+    '두 파일을 함께 선택하면 검증된 개정 교재 사본을 다운로드합니다.',
+  ],
+  'invalid-delta': [
+    'Choose one valid update and its base course.',
+    '올바른 변경분 하나와 기준 교재를 선택하세요.',
+  ],
+  'wrong-base': [
+    'This update requires a different base manifest.',
+    '이 변경분이 요구하는 기준 매니페스트와 다릅니다.',
+  ],
+  'different-course': [
+    'The update and base must have the same course ID.',
+    '변경분과 기준 교재의 교재 ID가 같아야 합니다.',
+  ],
   importHistory: ['Import publication history', '발행 이력 가져오기'],
   exportHistory: ['Download publication history', '발행 이력 다운로드'],
   historyImported: ['Publication history imported.', '발행 이력을 가져왔습니다.'],
@@ -226,7 +242,13 @@ export function mountCourseControls(
     '<button type="button" class="button" id="course-preview" data-course="preview"></button>' +
     '<button type="button" class="button primary" id="course-publish" data-course="publish"></button>' +
     '<button type="button" class="button" id="course-close" data-course="close"></button>' +
-    '</div><details><summary data-course="legacyOptions"></summary><div class="course-actions">' +
+    '</div><details><summary data-course="updates"></summary><div class="course-actions">' +
+    '<button type="button" class="button" id="course-create-delta" data-course="createDelta"></button>' +
+    '<input type="file" id="course-delta-base" accept=".banora-course" hidden>' +
+    '<button type="button" class="button" id="course-apply-delta" data-course="applyDelta"></button>' +
+    '<input type="file" id="course-delta-files" accept=".banora-course,.banora-delta" multiple hidden>' +
+    '</div><p data-course="applyDeltaHelp"></p></details>' +
+    '<details><summary data-course="legacyOptions"></summary><div class="course-actions">' +
     '<button type="button" class="button" id="course-legacy-save" data-course="legacySave"></button>' +
     '<button type="button" class="button" id="course-legacy-publish" data-course="legacyPublish"></button>' +
     '</div></details><section id="course-preview-panel" hidden>' +
@@ -243,6 +265,8 @@ export function mountCourseControls(
   const studies = find<HTMLInputElement>('studies');
   const replacement = find<HTMLInputElement>('replacement');
   const compareFile = find<HTMLInputElement>('compare-file');
+  const deltaBase = find<HTMLInputElement>('delta-base');
+  const deltaFiles = find<HTMLInputElement>('delta-files');
   const library = find<HTMLSelectElement>('library');
   const previewPanel = find('preview-panel');
   const previewFrame = find<HTMLIFrameElement>('preview-frame');
@@ -259,7 +283,7 @@ export function mountCourseControls(
   let previewUrl: string | undefined;
   let entries: readonly CourseLibraryEntry[] = [];
   let listing = 0;
-  let notice: Label | CourseCheckIssue | undefined;
+  let notice: Label | StudyCourseIssue | undefined;
   let storageNotice: Label | undefined;
   let storageConflict = false;
   let revision = 0;
@@ -289,6 +313,25 @@ export function mountCourseControls(
         new Blob([JSON.stringify(report) + '\n'], { type: 'application/json' }),
       ),
     event.signal,
+    {
+      calculate(assignments, learners) {
+        void run(async (signal) => {
+          const output = await worker.run(
+            { kind: 'course-assignment-results', input: { assignments, learners } },
+            signal,
+          );
+          signal.throwIfAborted();
+          results.showAssignments(output);
+          message();
+        });
+      },
+      download(report) {
+        download(
+          'course.banora-assignment-results.json',
+          new Blob([JSON.stringify(report) + '\n'], { type: 'application/json' }),
+        );
+      },
+    },
   );
   const autosave = new CourseAutosave(autosaveEnabled, (status, entry) => {
     const labels = {
@@ -424,7 +467,7 @@ export function mountCourseControls(
     overwrite.hidden = !storageConflict || !autosaveEnabled();
   }
 
-  function message(value?: Label | CourseCheckIssue) {
+  function message(value?: Label | StudyCourseIssue) {
     notice = value;
     const chapter = typeof value === 'object' ? value.chapter : undefined;
     const reason = value ? label(typeof value === 'string' ? value : value.code) : '';
@@ -460,6 +503,8 @@ export function mountCourseControls(
       'legacy-publish',
       'issue-assignment',
       'compare',
+      'create-delta',
+      'apply-delta',
       'import-history',
       'export-history',
       'preview',
@@ -472,12 +517,13 @@ export function mountCourseControls(
       else if (id === 'delete-local') disabled ||= !library.value;
       else if (id === 'publish' || id === 'preview' || id === 'legacy-publish')
         disabled ||= !publishable;
-      else if (id === 'save' || id === 'legacy-save' || id === 'compare')
+      else if (id === 'save' || id === 'legacy-save' || id === 'compare' || id === 'create-delta')
         disabled ||= !material || !assignment.validity.valid;
       else if (
         id !== 'import-history' &&
         id !== 'export-history' &&
         id !== 'issue-assignment' &&
+        id !== 'apply-delta' &&
         id !== 'read' &&
         id !== 'new' &&
         id !== 'recover' &&
@@ -678,6 +724,8 @@ export function mountCourseControls(
   });
   on('read', () => file.click());
   on('compare', () => compareFile.click());
+  on('create-delta', () => deltaBase.click());
+  on('apply-delta', () => deltaFiles.click());
   on('new', () => {
     if (dirty && !window.confirm(label('discardForNew'))) return;
     clearPreview();
@@ -850,6 +898,49 @@ export function mountCourseControls(
         suggestion = { chapter: result.chapter, puzzles: result.matching };
         changed();
         message('replaced');
+      });
+    },
+    event,
+  );
+  deltaBase.addEventListener(
+    'change',
+    () => {
+      const base = deltaBase.files?.[0];
+      deltaBase.value = '';
+      if (!base || find<HTMLButtonElement>('create-delta').disabled) return;
+      void run(async (signal) => {
+        const artifact = await worker.run(
+          {
+            kind: 'course-create-delta',
+            input: { base, draft: { ...draft(), title: name.value.trim() } },
+          },
+          signal,
+        );
+        signal.throwIfAborted();
+        download('course.banora-delta', artifact);
+        message('saved');
+      });
+    },
+    event,
+  );
+  deltaFiles.addEventListener(
+    'change',
+    () => {
+      const inputs = Array.from(deltaFiles.files ?? []);
+      deltaFiles.value = '';
+      if (!inputs.length || find<HTMLButtonElement>('apply-delta').disabled) return;
+      if (inputs.length !== 2) {
+        message('invalid-delta');
+        return;
+      }
+      void run(async (signal) => {
+        const output = await worker.run(
+          { kind: 'course-apply-delta', input: [inputs[0]!, inputs[1]!] },
+          signal,
+        );
+        signal.throwIfAborted();
+        download('updated.banora-course', output);
+        message('saved');
       });
     },
     event,

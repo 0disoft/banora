@@ -4,7 +4,7 @@ import {
   serializeStudyProject,
 } from '@0disoft/banora/study-project';
 import type { StudyProject } from '@0disoft/banora/study-project';
-import type { CourseCheckIssue } from '@0disoft/banora/course';
+import type { CourseCheckIssue, CourseDeltaError } from '@0disoft/banora/course';
 import type { CourseJobInputs, CourseJobOutputs, createCourseJobs } from './course-jobs.js';
 
 export interface PreparedTeachingFiles {
@@ -25,7 +25,10 @@ export type StudyJob = {
   [Kind in keyof StudyJobInputs]: { kind: Kind; input: StudyJobInputs[Kind] };
 }[keyof StudyJobInputs];
 type Output = StudyJobOutputs[keyof StudyJobOutputs];
-export type StudyJobReply = { ok: true; value: Output } | { ok: false; issue?: CourseCheckIssue };
+export type StudyCourseIssue =
+  | CourseCheckIssue
+  | { code: CourseDeltaError['code']; chapter?: never };
+export type StudyJobReply = { ok: true; value: Output } | { ok: false; issue?: StudyCourseIssue };
 
 export function createStudyJobRunner() {
   let course: Promise<ReturnType<typeof createCourseJobs>> | undefined;
@@ -57,8 +60,11 @@ export function createStudyJobRunner() {
       return { ok: true, value: await prepareStudyJob(job) };
     } catch (error) {
       if (job.kind === 'save' || job.kind === 'publish') return { ok: false };
-      const { getCourseIssue } = await import('@0disoft/banora/course');
-      return { ok: false, issue: getCourseIssue(error) };
+      const { CourseDeltaError, getCourseIssue } = await import('@0disoft/banora/course');
+      return {
+        ok: false,
+        issue: error instanceof CourseDeltaError ? { code: error.code } : getCourseIssue(error),
+      };
     }
   };
 }

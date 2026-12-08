@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from 'bun:test';
 import { RecordController } from '../src/controller.js';
 import {
+  applyCourseDelta,
   checkCourse,
   clearCourseMaterialCache,
   compareCourseRevisions,
@@ -9,6 +10,7 @@ import {
   coursePublicationRecord,
   courseProgressFile,
   createCoursePackage,
+  createCourseDelta,
   createCourseChapter,
   getCourseChapterDetails,
   getCourseIssue,
@@ -21,12 +23,14 @@ import {
   prepareCourseLesson,
   renderCourseLessonHtml,
   readCourseHistory,
+  reportAssignmentProgress,
   reportCourseProgress,
   serializeCourseBundle,
   serializeCourseHistory,
   serializeCourseProgress,
 } from '../src/course.js';
 import type { CourseBundle } from '../src/course.js';
+import { readCoursePackageParts, writeCoursePackageFile } from '../src/course-package.js';
 import { createStudyProject, serializeStudyProject } from '../src/study-project.js';
 
 const escaped = '</script><img id="untrusted">';
@@ -229,6 +233,53 @@ test('portable chapters share a maximum-size source even when a downgrade cannot
   await expect(exportLegacyCourseBundle(file)).rejects.toThrow('size limit');
 }, 20_000);
 
+test('course delta reuses exact maximum-source bytes and verifies the base and result', async () => {
+  const raw = await study('Large study');
+  const source = new Blob([raw, ' '.repeat(COURSE_LIMITS.sourceBytes - new Blob([raw]).size)]);
+  const compiler = new CourseLessonCompiler();
+  const chapter = await compiler.createChapter(source, { id: 'unit', positions: [0], puzzles: [] });
+  const draft = { title: 'First', courseId: crypto.randomUUID(), chapters: [chapter] };
+  const base = await compiler.savePackage(draft);
+  const revised = await compiler.savePackage({ ...draft, title: 'Second' });
+  const { bundle, manifestBytes } = await readCoursePackageParts(revised);
+  const pretty = new TextEncoder().encode(
+    JSON.stringify(JSON.parse(new TextDecoder().decode(manifestBytes)), null, 2),
+  );
+  const target = writeCoursePackageFile(bundle, pretty);
+  const update = await createCourseDelta(base, target);
+  expect(update.size).toBeLessThan(2048);
+  const applied = await applyCourseDelta(base, update);
+  expect(await applied.arrayBuffer()).toEqual(await target.arrayBuffer());
+  expect((await checkCourse(applied)).ok).toBe(true);
+  await expect(applyCourseDelta(revised, update)).rejects.toMatchObject({ code: 'wrong-base' });
+  await expect(applyCourseDelta(base, new Blob([update, 'extra']))).rejects.toMatchObject({
+    code: 'invalid-delta',
+  });
+  const brokenBase = new Blob([base.slice(0, -1), '!']);
+  await expect(applyCourseDelta(brokenBase, update)).rejects.toThrow('source has changed');
+  const changed = await compiler.createChapter(new Blob([await study('Changed source')]), {
+    id: 'unit',
+    positions: [0],
+    puzzles: [],
+  });
+  const full = await compiler.savePackage({ ...draft, chapters: [changed] });
+  const replacement = await createCourseDelta(base, full);
+  expect(await (await applyCourseDelta(base, replacement)).arrayBuffer()).toEqual(
+    await full.arrayBuffer(),
+  );
+  await expect(applyCourseDelta(brokenBase, replacement)).rejects.toThrow('source has changed');
+  await expect(applyCourseDelta(base, new Blob([replacement.slice(0, -1), '!']))).rejects.toThrow(
+    'source has changed',
+  );
+  await expect(applyCourseDelta(base, replacement.slice(0, -1))).rejects.toMatchObject({
+    code: 'invalid-delta',
+  });
+  const unrelated = await compiler.savePackage({ ...draft, courseId: crypto.randomUUID() });
+  await expect(createCourseDelta(base, unrelated)).rejects.toMatchObject({
+    code: 'different-course',
+  });
+}, 30_000);
+
 test('assignment results isolate editions, sibling assignments, practice and historical progress', async () => {
   const compiler = new CourseLessonCompiler();
   const courseId = crypto.randomUUID();
@@ -276,6 +327,60 @@ test('assignment results isolate editions, sibling assignments, practice and his
     historical: { correct: 3 },
     results: [{ correct: 2 }],
   });
+  const siblingId = JSON.parse(sibling).publication.assignmentId as string;
+  const archived = await compiler.savePackage(draft);
+  const gradedText = (await study('Changed grading')).replaceAll('(;SZ[5])', '(;SZ[7])');
+  const revisedChapter = await compiler.createChapter(new Blob([gradedText]), {
+    id: 'unit',
+    positions: [],
+    puzzles: ['shared'],
+  });
+  const regraded = await compiler.prepare({ ...draft, chapters: [revisedChapter] });
+  const regradedLearning = JSON.parse(
+    (await renderCourseLessonHtml(regraded, 'void 0;')).match(/id="lesson-learning">([^<]*)</)![1]!,
+  );
+  const newKey = { ...key, fingerprint: regradedLearning.fingerprints[0][0] };
+  expect(newKey.fingerprint).not.toBe(key.fingerprint);
+  const regradedProgress = serializeCourseProgress(
+    courseProgressFile(regraded.publication!, [{ ...progress(4)[0]!, ...newKey }]),
+  );
+  const inputs = [
+    { course: archived },
+    { course: archived, assignmentId: siblingId },
+    { course: changed },
+    { course: regraded },
+  ];
+  const grouped = await reportAssignmentProgress(inputs, [
+    {
+      id: 'Learner',
+      submissions: [current, current, sibling, practice, history, otherEdition, regradedProgress],
+    },
+    { id: 'Second learner', submissions: [sibling, '{invalid'] },
+  ]);
+  expect(grouped.schemaVersion).toBe('banora.assignment-results/v1');
+  expect(
+    grouped.comparisons[0]?.grading.map(({ entries }) =>
+      entries.map(({ assignment }) => assignment),
+    ),
+  ).toEqual([[0, 1, 2], [3]]);
+  expect(grouped.learners[0]?.submissions.map(({ status }) => status)).toEqual([
+    'accepted',
+    'accepted',
+    'accepted',
+    'other-publication',
+    'historical',
+    'accepted',
+    'accepted',
+  ]);
+  expect(grouped.learners[0]?.results.map((cells) => cells[0]?.correct)).toEqual([2, 18, 10, 4]);
+  expect(grouped.learners[1]?.results.map((cells) => cells[0]?.correct)).toEqual([
+    undefined,
+    18,
+    undefined,
+    undefined,
+  ]);
+  expect(grouped.learners[1]?.submissions[1]?.status).toBe('invalid');
+  await expect(reportAssignmentProgress([inputs[0]!, inputs[0]!], [])).rejects.toThrow('Duplicate');
 });
 
 test('courses preserve native sources and publish ordered selected chapters without the teacher record', async () => {

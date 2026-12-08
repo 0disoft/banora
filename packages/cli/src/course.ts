@@ -64,6 +64,66 @@ export async function courseCommand(
 
 const response = { schemaVersion: 'banora.cli/v1' } as const;
 
+async function boundedCourseFile(path: string, limit: number): Promise<Blob> {
+  if (path === '-') return new Blob([await readInput(path, limit)]);
+  const file = await openAsBlob(path).catch(() => {
+    throw new CliError('input', 'Input file could not be read.');
+  });
+  if (file.size > limit) throw new CliError('limit', 'Course file exceeds its size limit.');
+  return file;
+}
+
+export async function courseDeltaCommand(
+  command: 'course-diff' | 'course-apply',
+  flags: Readonly<Record<string, string | boolean>>,
+) {
+  const { base, input, output } = flags;
+  if (
+    typeof base !== 'string' ||
+    typeof input !== 'string' ||
+    typeof output !== 'string' ||
+    output === '-' ||
+    (base === '-' && input === '-')
+  )
+    throw new CliError(
+      'usage',
+      'Use --base COURSE, --input FILE and --output FILE. Only one input may use stdin.',
+    );
+  const {
+    COURSE_DELTA_LIMITS,
+    COURSE_PACKAGE_LIMITS,
+    CourseDeltaError,
+    createCourseDelta,
+    applyCourseDelta,
+  } = await import('@0disoft/banora/course');
+  const original = await boundedCourseFile(base, COURSE_PACKAGE_LIMITS.fileBytes);
+  const incoming = await boundedCourseFile(
+    input,
+    command === 'course-diff' ? COURSE_PACKAGE_LIMITS.fileBytes : COURSE_DELTA_LIMITS.fileBytes,
+  );
+  let artifact;
+  try {
+    artifact =
+      command === 'course-diff'
+        ? await createCourseDelta(original, incoming)
+        : await applyCourseDelta(original, incoming);
+  } catch (error) {
+    throw new CliError(
+      'input',
+      error instanceof CourseDeltaError
+        ? error.message
+        : 'Could not verify the course packages or update.',
+    );
+  }
+  const saved = await saveOutput(
+    output,
+    new Uint8Array(await artifact.arrayBuffer()),
+    [base, input],
+    flags.force === true,
+  );
+  return { ...response, kind: command, ok: true, bytes: artifact.size, output: saved };
+}
+
 export async function courseImpactCommand(flags: Readonly<Record<string, string | boolean>>) {
   const { previous, input, history, output } = flags;
   if (
@@ -259,28 +319,72 @@ export async function publishCourseBatch(
   return { ...response, kind: 'course-publish-batch', ok, courses };
 }
 
-export async function courseResultsCommand(flags: Readonly<Record<string, string | boolean>>) {
+export async function courseResultsCommand(
+  flags: Readonly<Record<string, string | boolean>>,
+  kind: 'course-results' | 'assignment-results' = 'course-results',
+) {
   const { manifest: path, output } = flags;
-  if (typeof path !== 'string')
-    throw new CliError('usage', 'course-results requires --manifest FILE.');
+  if (typeof path !== 'string') throw new CliError('usage', `${kind} requires --manifest FILE.`);
   if (flags.force && (typeof output !== 'string' || output === '-'))
     throw new CliError('usage', '--force requires a report output file.');
   const base = path === '-' ? process.cwd() : dirname(resolve(path));
   const input = json(await readInput(path, manifestLimit));
-  const { COURSE_RESULTS_LIMITS, isCourseLineage, isCourseLearnerId, reportCourseProgress } =
-    await import('@0disoft/banora/course');
+  const {
+    COURSE_RESULTS_LIMITS,
+    COURSE_ASSIGNMENT_LIMITS,
+    COURSE_PACKAGE_LIMITS,
+    isCourseLineage,
+    isCourseLearnerId,
+    reportCourseProgress,
+    reportAssignmentProgress,
+  } = await import('@0disoft/banora/course');
   if (
     !record(input) ||
-    (input.schemaVersion !== 'banora.course-submissions/v1' &&
-      input.schemaVersion !== 'banora.course-submissions/v2') ||
-    (input.assignmentId !== undefined &&
-      (input.schemaVersion !== 'banora.course-submissions/v2' ||
-        !isCourseLineage(input.assignmentId))) ||
-    !filePath(input.course) ||
     !Array.isArray(input.learners) ||
     input.learners.length > COURSE_RESULTS_LIMITS.learners
   )
-    throw new CliError('input', 'Expected a bounded banora.course-submissions/v1 manifest.');
+    throw new CliError(
+      'input',
+      kind === 'course-results'
+        ? 'Expected a bounded banora.course-submissions/v1 manifest.'
+        : 'Expected a bounded learner list.',
+    );
+  const courses: { path: string; assignmentId?: string }[] = [];
+  if (kind === 'assignment-results') {
+    if (
+      input.schemaVersion !== 'banora.assignment-submissions/v1' ||
+      !Array.isArray(input.assignments) ||
+      input.assignments.length < 2 ||
+      input.assignments.length > COURSE_ASSIGNMENT_LIMITS.assignments
+    )
+      throw new CliError(
+        'input',
+        'Expected banora.assignment-submissions/v1 with two to eight assignments.',
+      );
+    for (const entry of input.assignments) {
+      if (
+        !record(entry) ||
+        !filePath(entry.course) ||
+        (entry.assignmentId !== undefined && !isCourseLineage(entry.assignmentId))
+      )
+        throw new CliError('input', 'Invalid course or assignment ID.');
+      courses.push({ path: resolve(base, entry.course), assignmentId: entry.assignmentId });
+    }
+  } else {
+    if (
+      (input.schemaVersion !== 'banora.course-submissions/v1' &&
+        input.schemaVersion !== 'banora.course-submissions/v2') ||
+      (input.assignmentId !== undefined &&
+        (input.schemaVersion !== 'banora.course-submissions/v2' ||
+          !isCourseLineage(input.assignmentId))) ||
+      !filePath(input.course)
+    )
+      throw new CliError('input', 'Expected a bounded banora.course-submissions/v1 manifest.');
+    courses.push({
+      path: resolve(base, input.course),
+      assignmentId: input.assignmentId as string | undefined,
+    });
+  }
   const ids = new Set<string>();
   const learners = input.learners.map((learner, index) => {
     if (
@@ -301,11 +405,13 @@ export async function courseResultsCommand(flags: Readonly<Record<string, string
       files: (learner.files as string[]).map((file) => resolve(base, file)),
     };
   });
-  const course = resolve(base, input.course);
-  const checked = await inspectFile(course, input.assignmentId as string | undefined);
-  if (!checked.ok) {
+  const checked =
+    kind === 'course-results'
+      ? await inspectFile(courses[0]!.path, courses[0]!.assignmentId)
+      : undefined;
+  if (checked && !checked.ok) {
     process.exitCode = 2;
-    return { ...response, kind: 'course-results', ...checked };
+    return { ...response, kind, ...checked };
   }
   const submissions = [];
   for (const { id, files } of learners) {
@@ -321,22 +427,44 @@ export async function courseResultsCommand(flags: Readonly<Record<string, string
   }
   let report;
   try {
-    report = await reportCourseProgress(checked.lesson, submissions);
+    if (checked) report = await reportCourseProgress(checked.lesson, submissions);
+    else {
+      const files = new Map<string, Blob>();
+      const assignments = [];
+      for (const { path, assignmentId } of courses) {
+        const course =
+          files.get(path) ?? (await boundedCourseFile(path, COURSE_PACKAGE_LIMITS.fileBytes));
+        files.set(path, course);
+        assignments.push({ course, assignmentId });
+      }
+      report = await reportAssignmentProgress(assignments, submissions);
+    }
   } catch (error) {
+    if (error instanceof CliError) throw error;
     if (error instanceof RangeError)
-      throw new CliError('limit', 'Course submissions are too large.');
+      throw new CliError(
+        'limit',
+        kind === 'course-results'
+          ? 'Course submissions are too large.'
+          : 'Course inputs or submissions exceed their limits.',
+      );
+    if (kind === 'assignment-results')
+      throw new CliError('input', 'Could not verify the assigned course publications.');
     throw error;
   }
   const ok = report.learners.every(({ submissions }) =>
-    submissions.every((status) => status === 'accepted' || status === 'historical'),
+    submissions.every((entry) => {
+      const status = typeof entry === 'string' ? entry : entry.status;
+      return status === 'accepted' || status === 'historical';
+    }),
   );
-  const reply = { ...response, kind: 'course-results', ok };
+  const reply = { ...response, kind, ok };
   if (!ok) process.exitCode = 3;
   if (typeof output === 'string' && output !== '-') {
     const saved = await saveOutput(
       output,
       JSON.stringify(report) + '\n',
-      [path, course, ...learners.flatMap(({ files }) => files)],
+      [path, ...courses.map(({ path }) => path), ...learners.flatMap(({ files }) => files)],
       flags.force === true,
     );
     return { ...reply, output: saved };

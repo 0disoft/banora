@@ -596,6 +596,15 @@ The CLI can publish one lesson, extract a chapter, check publication readiness,
 or publish a manifest with a separate result for each course. See the
 [course formats](../sdk/course.md).
 
+**Course updates and assignment comparison.** Studio and the CLI can package
+the exact target manifest and only the missing sources for an archived base.
+Applying an update verifies both versions and creates an independent portable
+course. The original package remains available for rollback, and learners
+continue to use standalone lesson HTML. Teachers can group uploaded progress
+under their own learner labels and compare across archived assignments.
+Each attempt remains scoped to its publication. Only matching puzzle grading
+shares a comparison group, and historical files appear separately.
+
 Studio's playback dock includes a localized placement-sound toggle. It defaults
 off and persists through the existing validated, per-field preferences. Enabling
 it permits a short locally synthesized Web Audio wood impact for a forward stone

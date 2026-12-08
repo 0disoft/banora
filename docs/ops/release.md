@@ -1,5 +1,15 @@
 # Release
 
+## 1.2.0 Local Candidate
+
+All five packages advance to `1.2.0`, with SDK peers `>=1.2.0 <1.3.0`.
+The upgrade gate installs the previous packages, creates a course and a learner
+submission, then upgrades the existing consumer. It checks course delta
+reconstruction, preservation of the exact base, and results across two
+editions. Rollback reinstalls the previous packages and opens the reconstructed
+course with the prior SDK and CLI. See the
+[upgrade contract](../sdk/compatibility.md#upgrade-from-110-to-120).
+
 ## 0.4.0 Local Candidate
 
 The release candidate includes teaching diagram books, selected-position batch

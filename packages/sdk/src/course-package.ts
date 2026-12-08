@@ -2,7 +2,7 @@ import { isCourseLineage } from './course-lineage.js';
 
 const magic = new TextEncoder().encode('BANORA2\n');
 const headerBytes = magic.length + 4;
-const manifestLimit = 256 * 1024;
+export const courseManifestLimit = 256 * 1024;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const digest = /^[0-9a-f]{64}$/;
@@ -10,7 +10,7 @@ const id = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 export const coursePackageSchema = 'banora.course/v2';
 export const COURSE_PACKAGE_LIMITS = Object.freeze({
-  fileBytes: headerBytes + manifestLimit + 64 * 1024 * 1024,
+  fileBytes: headerBytes + courseManifestLimit + 64 * 1024 * 1024,
   sourceBytes: 32 * 1024 * 1024,
   sources: 12,
 });
@@ -42,6 +42,11 @@ export interface CoursePackageManifest {
 export interface CoursePackage {
   readonly manifest: CoursePackageManifest;
   readonly sources: ReadonlyMap<string, Blob>;
+}
+
+export interface CoursePackageParts {
+  readonly bundle: CoursePackage;
+  readonly manifestBytes: Uint8Array<ArrayBuffer>;
 }
 
 function invalid(): never {
@@ -136,16 +141,24 @@ export async function isCoursePackageFile(input: Blob): Promise<boolean> {
 }
 
 export async function readCoursePackageFile(input: Blob): Promise<CoursePackage> {
+  return (await readCoursePackageParts(input)).bundle;
+}
+
+export function decodeCourseManifest(bytes: Uint8Array): CoursePackageManifest {
+  if (bytes.byteLength < 2 || bytes.byteLength > courseManifestLimit) invalid();
+  return checkedManifest(JSON.parse(decoder.decode(bytes)));
+}
+
+export async function readCoursePackageParts(input: Blob): Promise<CoursePackageParts> {
   if (input.size > COURSE_PACKAGE_LIMITS.fileBytes)
     throw new RangeError('Course package is too large');
   if (input.size < headerBytes || !(await isCoursePackageFile(input))) invalid();
   const header = await input.slice(0, headerBytes).arrayBuffer();
   const length = new DataView(header).getUint32(magic.length);
-  if (length < 2 || length > manifestLimit || headerBytes + length > input.size) invalid();
+  if (length < 2 || length > courseManifestLimit || headerBytes + length > input.size) invalid();
   let offset = headerBytes + length;
-  const manifest = checkedManifest(
-    JSON.parse(decoder.decode(await input.slice(headerBytes, offset).arrayBuffer())),
-  );
+  const manifestBytes = new Uint8Array(await input.slice(headerBytes, offset).arrayBuffer());
+  const manifest = decodeCourseManifest(manifestBytes);
   const sources = new Map<string, Blob>();
   for (const { sha256, bytes } of manifest.sources) {
     if (offset + bytes > input.size) invalid();
@@ -153,13 +166,17 @@ export async function readCoursePackageFile(input: Blob): Promise<CoursePackage>
     offset += bytes;
   }
   if (offset !== input.size) invalid();
-  return { manifest, sources };
+  return { bundle: { manifest, sources }, manifestBytes };
 }
 
-export function writeCoursePackageFile({ manifest, sources }: CoursePackage): Blob {
+export function writeCoursePackageFile(
+  { manifest, sources }: CoursePackage,
+  exactManifest?: Uint8Array<ArrayBuffer>,
+): Blob {
   checkedManifest(manifest);
-  const json = encoder.encode(JSON.stringify(manifest));
-  if (json.byteLength > manifestLimit) throw new RangeError('Course package manifest is too large');
+  const json = exactManifest ?? encoder.encode(JSON.stringify(manifest));
+  if (json.byteLength > courseManifestLimit)
+    throw new RangeError('Course package manifest is too large');
   const header = new Uint8Array(headerBytes);
   header.set(magic);
   new DataView(header.buffer).setUint32(magic.length, json.byteLength);

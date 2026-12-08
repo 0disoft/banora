@@ -1,12 +1,17 @@
 import {
   COURSE_LIMITS,
+  CourseDeltaError,
   CourseLessonCompiler,
   coursePublicationRecord,
   isCourseLineage,
+  isCourseDeltaFile,
+  reportAssignmentProgress,
   reportCourseProgress,
 } from '@0disoft/banora/course';
 import type {
   CourseChapterDetails,
+  CourseAssignmentInput,
+  CourseAssignmentReport,
   CourseResultLearner,
   CourseResultsReport,
   CourseRevisionComparison,
@@ -53,9 +58,15 @@ export type CourseJobInputs = {
   };
   'course-save': CourseDraft;
   'course-save-legacy': CourseDraft;
+  'course-create-delta': { base: File; draft: CourseDraft };
+  'course-apply-delta': readonly [File, File];
   'course-publish': LessonInput;
   'course-preview': LessonInput;
   'course-results': { draft: CourseDraft; learners: readonly CourseResultLearner[] };
+  'course-assignment-results': {
+    assignments: readonly CourseAssignmentInput[];
+    learners: readonly CourseResultLearner[];
+  };
 };
 export type CourseJobOutputs = {
   'course-open': CourseDraft;
@@ -65,9 +76,12 @@ export type CourseJobOutputs = {
   'course-compare': { comparison: CourseRevisionComparison; impact?: CourseRevisionImpact };
   'course-save': Blob;
   'course-save-legacy': Blob;
+  'course-create-delta': Blob;
+  'course-apply-delta': Blob;
   'course-publish': { html: Blob; record?: CoursePublicationRecord };
   'course-preview': Blob;
   'course-results': CourseResultsReport;
+  'course-assignment-results': CourseAssignmentReport;
 };
 export type CourseJob = {
   [Kind in keyof CourseJobInputs]: { kind: Kind; input: CourseJobInputs[Kind] };
@@ -221,6 +235,20 @@ export function createCourseJobs() {
       );
     }
     if (job.kind === 'course-save') return compiler.savePackage(sourceDraft(job.input));
+    if (job.kind === 'course-create-delta') {
+      const target = await compiler.savePackage(sourceDraft(job.input.draft));
+      return compiler.createDelta(job.input.base, target);
+    }
+    if (job.kind === 'course-apply-delta') {
+      const [first, second] = job.input;
+      const [firstUpdate, secondUpdate] = await Promise.all([
+        isCourseDeltaFile(first),
+        isCourseDeltaFile(second),
+      ]);
+      if (firstUpdate === secondUpdate)
+        throw new CourseDeltaError('invalid-delta', 'Choose one base package and one update');
+      return firstUpdate ? compiler.applyDelta(second, first) : compiler.applyDelta(first, second);
+    }
     if (job.kind === 'course-save-legacy') {
       const text = await compiler.saveLegacy(sourceDraft(job.input));
       return new Blob([text], { type: 'application/json' });
@@ -229,6 +257,8 @@ export function createCourseJobs() {
       const prepared = await compiler.prepare(sourceDraft(job.input.draft));
       return reportCourseProgress(prepared, job.input.learners);
     }
+    if (job.kind === 'course-assignment-results')
+      return reportAssignmentProgress(job.input.assignments, job.input.learners);
     const { exportCourseLesson, exportCoursePreview } =
       await import('@0disoft/banora/course-lesson');
     const draft = sourceDraft(job.input.draft);

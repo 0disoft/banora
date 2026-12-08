@@ -1,6 +1,6 @@
 {
   "name": "@0disoft/banora-cli",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Machine-readable terminal commands for the Banora Go SDK",
   "type": "module",
   "license": "MIT",
@@ -13,7 +13,7 @@
     "banora": "./dist/main.js"
   },
   "peerDependencies": {
-    "@0disoft/banora": ">=1.1.0 <1.2.0"
+    "@0disoft/banora": ">=1.2.0 <1.3.0"
   },
   "engines": {
     "node": ">=24 <25"

@@ -10,8 +10,8 @@ import {
 } from './release-artifacts.js';
 import type { ReleaseManifest } from './release-artifacts.js';
 
-// First upgrade gate baseline. A retained earlier release can be provided instead.
-const baseline = '85a26beb03c0cb379875e940dbcbc2e69faf7665';
+// Previous package family. A retained earlier release can be provided instead.
+const baseline = 'db09554429ef86e74c1a02836550f652419a624a';
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const bun = process.execPath;
 

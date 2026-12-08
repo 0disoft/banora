@@ -331,6 +331,97 @@ try {
         ]).impact;
         assert.deepEqual(impact.chapters[0].items[0].changes, ['caption']);
         assert.deepEqual(impact.publications[0].publication, baselineReport.course.publication);
+        if (course.createCourseDelta) {
+          const delta = ['course-diff', '--base', dir + 'baseline.banora-course'];
+          assert(
+            cli([
+              ...delta,
+              '--input',
+              dir + 'revised.banora-course',
+              '--output',
+              dir + 'update.banora-delta',
+            ]).ok,
+          );
+          const apply = ['course-apply', '--input', dir + 'update.banora-delta', '--base'];
+          assert(
+            cli([
+              ...apply,
+              dir + 'baseline.banora-course',
+              '--output',
+              dir + 'applied.banora-course',
+            ]).ok,
+          );
+          assert.deepEqual(
+            await readFile(dir + 'applied.banora-course'),
+            await readFile(dir + 'revised.banora-course'),
+          );
+          cli(
+            [...apply, dir + 'revised.banora-course', '--output', dir + 'wrong-base.banora-course'],
+            2,
+          );
+          await assert.rejects(readFile(dir + 'wrong-base.banora-course'), { code: 'ENOENT' });
+          const tampered = await readFile(dir + 'update.banora-delta');
+          tampered[tampered.length - 1] ^= 1;
+          await write('tampered.banora-delta', tampered);
+          cli(
+            [
+              'course-apply',
+              '--base',
+              dir + 'baseline.banora-course',
+              '--input',
+              dir + 'tampered.banora-delta',
+              '--output',
+              dir + 'tampered.banora-course',
+            ],
+            2,
+          );
+          await assert.rejects(readFile(dir + 'tampered.banora-course'), { code: 'ENOENT' });
+          cli(
+            [
+              ...apply,
+              dir + 'baseline.banora-course',
+              '--output',
+              dir + 'baseline.banora-course',
+              '--force',
+            ],
+            4,
+          );
+          assert.deepEqual(await readFile(dir + 'baseline.banora-course'), baselineBytes);
+          const edition = data(await exportCourseLesson(changed), 'lesson-learning');
+          const originalItems = JSON.parse(await read('baseline-progress.json')).items;
+          await write(
+            'revised-progress.json',
+            course.serializeCourseProgress(
+              course.courseProgressFile(edition.publication, originalItems),
+            ),
+          );
+          await write(
+            'multi-submissions.json',
+            JSON.stringify({
+              schemaVersion: 'banora.assignment-submissions/v1',
+              assignments: [
+                { course: 'baseline.banora-course' },
+                { course: 'applied.banora-course' },
+              ],
+              learners: [
+                { id: 'Student A', files: ['baseline-progress.json', 'revised-progress.json'] },
+              ],
+            }),
+          );
+          const multi = cli([
+            'assignment-results',
+            '--manifest',
+            dir + 'multi-submissions.json',
+          ]).report;
+          assert.deepEqual(multi.learners[0].submissions, [
+            { status: 'accepted', assignment: 0 },
+            { status: 'accepted', assignment: 1 },
+          ]);
+          assert.deepEqual(
+            multi.learners[0].results.map(([cell]) => cell.correct),
+            [1, 1],
+          );
+        }
       }
     }
   }
@@ -348,6 +439,19 @@ try {
     if (revised) {
       assert((await course.checkCourse(new Blob([revised]))).ok);
       assert(cli(['course-check', '--input', dir + 'revised.banora-course']).ok);
+    }
+    const applied = await readFile(dir + 'applied.banora-course').catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (applied) {
+      assert.deepEqual(applied, revised);
+      assert(cli(['course-check', '--input', dir + 'applied.banora-course']).ok);
+      const lesson = await exportCourseLesson(new Blob([applied]));
+      assert.equal(
+        data(lesson, 'lesson-learning').publication.editionId,
+        data(await exportCourseLesson(new Blob([revised])), 'lesson-learning').publication
+          .editionId,
+      );
     }
   }
 } finally {

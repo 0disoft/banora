@@ -12,6 +12,7 @@ import {
   checkCourseCommand,
   courseCommand,
   courseImpactCommand,
+  courseDeltaCommand,
   courseResultsCommand,
   publishCourseBatch,
 } from './course.js';
@@ -36,6 +37,9 @@ const commands = {
   'course-downgrade': ['input', 'output', 'force'],
   'course-publication': ['input', 'output', 'assignment', 'force'],
   'course-impact': ['previous', 'input', 'history', 'output', 'force'],
+  'course-diff': ['base', 'input', 'output', 'force'],
+  'course-apply': ['base', 'input', 'output', 'force'],
+  'assignment-results': ['manifest', 'output', 'force'],
   'course-check': ['input', 'assignment'],
   'course-publish-batch': ['manifest', 'force'],
   'course-results': ['manifest', 'output', 'force'],
@@ -65,6 +69,10 @@ const help = {
     'course-results --manifest FILE [--output FILE] compares teacher-grouped submissions against a course. Exit 3 includes a report with rejected submissions.',
   courseImpact:
     'course-publication records source references for one edition. course-impact compares --previous COURSE with --input DRAFT and optionally reads --history FILE.',
+  courseDelta:
+    'course-diff creates an update from --base COURSE to --input COURSE. course-apply reconstructs the complete course from --base COURSE and --input UPDATE. Both require --output FILE.',
+  assignmentResults:
+    'assignment-results --manifest FILE compares teacher-grouped submissions across issued assignments and editions.',
   review:
     'review-batch runs local KataGo from a banora.review-batch/v1 manifest, saves resumable progress and writes Studio review archives. Exit 3 means at least one review did not complete.',
   coordinates: 'Zero-based x,y from top left. Discover operation fields with banora schema.',
@@ -118,6 +126,10 @@ async function main(): Promise<string> {
   if (command === 'course-publish-batch')
     return stringifyResponse(await publishCourseBatch(flags.manifest, flags.force === true));
   if (command === 'course-results') return stringifyResponse(await courseResultsCommand(flags));
+  if (command === 'assignment-results')
+    return stringifyResponse(await courseResultsCommand(flags, command));
+  if (command === 'course-diff' || command === 'course-apply')
+    return stringifyResponse(await courseDeltaCommand(command, flags));
   if (command === 'course-impact') return stringifyResponse(await courseImpactCommand(flags));
   if (command === 'review-batch') {
     const { reviewBatchCommand } = await import('./review-batch.js');

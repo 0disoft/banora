@@ -83,10 +83,12 @@
     "course",
     "course-lineage",
     "course-package",
+    "course-delta",
     "course-publication",
     "course-revision",
     "course-progress",
     "course-results",
+    "course-assignment-results",
     "course-puzzle-identity"
   ],
   "browser": [

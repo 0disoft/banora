@@ -33,6 +33,18 @@ published assignment overrode the package's ID. Compare a new draft with
 The optional history identifies recorded assignments that used changed
 sources. Use `--output FILE` to write the impact report atomically.
 
+Create an exact-base update with
+`banora course-diff --base old.banora-course --input revised.banora-course --output course.banora-delta`.
+Apply it to a separate portable course with
+`banora course-apply --base old.banora-course --input course.banora-delta --output updated.banora-course`.
+Keep the old course and HTML for rollback.
+
+`banora assignment-results --manifest submissions.json --output comparison.json`
+uses `banora.assignment-submissions/v1` with `assignments` entries
+(`course`, optional `assignmentId`) and `learners` entries (`id`, `files`).
+File paths are relative to the manifest. Exit 3 accompanies a report containing
+one or more unreadable, oversized, or unmatched publications.
+
 ## Batch game reviews with local KataGo
 
 Run `banora review-batch --manifest reviews.json` with a local KataGo

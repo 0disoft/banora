@@ -1,5 +1,38 @@
 # Validation
 
+## 1.2.0 Exact-base course updates and assignment comparison
+
+The SDK tests reconstruct exact target bytes, including noncanonical manifest
+whitespace, and reject the wrong base, altered sources, truncated or extended
+updates, and a different course ID. The tests also cover a removed base source
+with invalid bytes. Assignment tests verify exact publication matching, separate
+grading fingerprints, replayed progress files, distinct learner labels and
+historical progress.
+
+The original 32 MiB study fixture
+(`5dc3750680339dd250b3be1543fa3529f74760d9ee1279491c9195011a74dc9e`)
+was used for a title-only change. The full target was 33,556,544 bytes and the
+delta was 2,176 bytes. Applying it returned the full target byte for byte.
+
+The strict installed-consumer gate on WSL with Node 24.23.0 upgraded all
+five packages from 1.1.0 to 1.2.0, checked exact reconstruction and results
+across two editions, and reopened the reconstructed package on rollback to
+1.1.0. The CLI rejected wrong-base, tampered and in-place applications before
+publishing output. The Windows full suite passed 688 tests. The SDK package
+consumer and classic bundle passed, and the packed Windows CLI passed 520
+checks. Windows Node 24.21.0 also passed the installed v1.1.0 → v1.2.0 →
+v1.1.0 round trip using the retained dependency lock.
+
+The new production Studio scenario checks that the wrong base yields no
+download, the correct base yields the exact saved course, and applying the
+update leaves the current draft open. It also checks that two assignments
+with matching grading share a comparison group, changed grading stays
+separate, and a replayed submission keeps the same counts. The scenario and
+all eight existing course scenarios passed on Chrome 158.
+Firefox 156 passed the eight existing scenarios across retries. The new
+scenario timed out in Firefox while uploading the source or waiting for a
+lesson download, so its full end-to-end result is unverified there.
+
 ## 1.1.0 Course revision impact and material reuse
 
 The revision fixtures distinguish changed source bytes, chapter order,

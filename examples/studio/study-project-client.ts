@@ -1,6 +1,6 @@
 import { createStudyJobRunner } from './study-project-jobs.js';
-import type { CourseCheckIssue } from '@0disoft/banora/course';
 import type {
+  StudyCourseIssue,
   StudyJob,
   StudyJobInputs,
   StudyJobOutputs,
@@ -8,7 +8,7 @@ import type {
 } from './study-project-jobs.js';
 
 export class StudyCourseInputError extends Error {
-  constructor(readonly issue: CourseCheckIssue) {
+  constructor(readonly issue: StudyCourseIssue) {
     super('Invalid course input');
   }
 }

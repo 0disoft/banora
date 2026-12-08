@@ -78,6 +78,48 @@ not certify delivery or replace the editable package or HTML. Open the archived
 package and use its assignment ID to reissue the old edition. Advancing the
 draft leaves earlier publication identities and their v3 submissions intact.
 
+## Publish course updates and compare assignments
+
+Archive each issued `.banora-course` and offline lesson. In Studio, open the
+revised draft and use **Course updates** to select the archived base and save
+a `.banora-delta`. Select that base and the update together to download a
+verified, standalone `.banora-course`. The editor keeps its open draft.
+Share the update with people who already have the exact base. Continue to ship
+the full package for new users and HTML for offline learners.
+
+`createCourseDelta(base, target)` and `applyCourseDelta(base, delta)` accept
+Blobs. The delta starts with `BANORD1\n`, the 32-byte SHA-256 digests of the
+base and target manifests, and the target manifest length as a big-endian
+uint32. The exact target manifest follows, followed by the sources absent
+from the base in target manifest order. Apply verifies the manifests and all
+base and target sources before returning a full portable file. SHA-256 checks
+file consistency. Distribute files through your existing trusted channel.
+
+In **Learner submissions**, add two to eight archived course files. Enter
+an assignment ID override if it was supplied at publication. Group each
+learner's submissions under a teacher-assigned label. Studio and
+`reportAssignmentProgress([{ course, assignmentId? }, ...], learners)` use
+the exact course, edition and assignment for each progress file. Within a
+course and chapter, entries for the same puzzle and grading fingerprint share
+a comparison group. Each assignment retains its original counts. Changed
+grading is shown in a separate group, and legacy progress stays historical.
+
+The `banora.assignment-results/v1` report uses zero-based indexes into
+`assignments` and its respective `puzzles` arrays. Learner rows contain
+submission statuses in input order and sparse results in assignment order.
+An absent result cell means there are no matching attempts or hints.
+
+```sh
+banora course-diff --base base.banora-course --input revised.banora-course --output class.banora-delta
+banora course-apply --base base.banora-course --input class.banora-delta --output updated.banora-course
+banora assignment-results --manifest assignment-submissions.json --output comparison.json
+```
+
+The CLI expects `banora.assignment-submissions/v1` with two to eight
+`assignments` entries containing `course` and optional `assignmentId`, and
+`learners` entries containing `id` and `files`. Relative paths resolve from
+the manifest's directory. Existing learner and progress file limits apply.
+
 ## SDK
 
 ```ts

@@ -54,6 +54,16 @@
   display: none;
 }
 
+#course-results-assignment-publications,
+#course-results-assignment-comparisons {
+  overflow-wrap: anywhere;
+}
+
+#course-results-assignment-comparisons li {
+  white-space: pre-line;
+  margin-block-end: 0.5rem;
+}
+
 #course-preview-panel {
   border-top: 1px solid var(--line, #ddd);
   margin-block-start: 1rem;

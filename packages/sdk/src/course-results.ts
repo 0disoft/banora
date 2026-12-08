@@ -88,7 +88,7 @@ const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const editionScope = /^edition:[a-f0-9]{64}$/;
 const puzzleId = ({ chapter, puzzle }: LessonPuzzle) => chapter + '/' + puzzle;
 
-function checkLearners(learners: readonly CourseResultLearner[]) {
+export function checkLearners(learners: readonly CourseResultLearner[]) {
   if (!Array.isArray(learners) || learners.length > COURSE_RESULTS_LIMITS.learners)
     throw new RangeError('Too many course learners');
   const ids = new Set<string>();
@@ -118,7 +118,7 @@ function checkLearners(learners: readonly CourseResultLearner[]) {
   }
 }
 
-async function readSubmission(submission: string | Blob) {
+export async function readSubmission(submission: string | Blob) {
   if (
     (typeof submission === 'string' ? submission.length : submission.size) >
     COURSE_ARCHIVE_LIMITS.bytes
@@ -134,6 +134,21 @@ const totals = (item?: PuzzleProgress) => {
   return { correct, incorrect, hints };
 };
 
+export function courseResultPuzzles(
+  lesson: CourseLesson,
+  learning: CourseLearning,
+): CourseResultsReport['puzzles'] {
+  return lesson.chapters.flatMap((chapter, index) =>
+    chapter.puzzles.map((puzzle, at) => ({
+      chapter: chapter.id,
+      chapterTitle: chapter.title,
+      puzzle: puzzle.id,
+      title: puzzle.title,
+      fingerprint: learning.fingerprints[index]![at]!,
+    })),
+  );
+}
+
 export async function collectCourseResults(
   lesson: CourseLesson,
   learning: CourseLearning,
@@ -145,15 +160,7 @@ export async function collectCourseResults(
   const scope = publication
     ? coursePublicationScope(publication)
     : (learning.lineage ?? legacyEdition);
-  const puzzles = lesson.chapters.flatMap((chapter, index) =>
-    chapter.puzzles.map((puzzle, at) => ({
-      chapter: chapter.id,
-      chapterTitle: chapter.title,
-      puzzle: puzzle.id,
-      title: puzzle.title,
-      fingerprint: learning.fingerprints[index]![at]!,
-    })),
-  );
+  const puzzles = courseResultPuzzles(lesson, learning);
   const selected = new Set(puzzles.map(puzzleId));
   const selectedKeys = new Set(puzzles.map(progressKey));
   const rows = [];
