@@ -61,6 +61,7 @@ async (page) => {
     return Buffer.concat(parts).toString('utf8');
   };
   let learner;
+  let progressCheck;
   const errors = [];
   const remote = [];
   try {
@@ -158,11 +159,13 @@ async (page) => {
     await learner.setViewportSize({ width: 360, height: 760 });
     await learner.goto(fileUrl);
     const lesson = (id) => learner.locator('#lesson-' + id);
-    const assertProgress = (value) =>
-      learner.waitForFunction(
+    const assertProgress = (step, value) => {
+      progressCheck = { step, expected: value };
+      return learner.waitForFunction(
         (expected) => document.getElementById('lesson-score')?.textContent.includes(expected),
         value,
       );
+    };
     await lesson('display').locator('.banora-viewer').waitFor();
     verify(
       (await lesson('comment').textContent()) === escaped &&
@@ -170,15 +173,15 @@ async (page) => {
       'Offline diagram lost the comment text or created markup',
     );
     await lesson('item').selectOption({ index: 1 });
-    await assertProgress('Solved 0');
+    await assertProgress('Open the first chapter puzzle', 'Solved 0');
     await learner.locator('[data-puzzle-pass]').click();
-    await assertProgress('Solved 1');
+    await assertProgress('Solve the first chapter puzzle by passing', 'Solved 1');
     await lesson('chapter').selectOption({ index: 1 });
     await lesson('item').selectOption({ index: 1 });
-    await assertProgress('Solved 0');
+    await assertProgress('Open the separate puzzle in the second chapter', 'Solved 0');
     await learner.reload();
     await lesson('item').selectOption({ index: 1 });
-    await assertProgress('Solved 1');
+    await assertProgress('Reopen the downloaded lesson', 'Solved 1');
     await loc('course-name').fill('Offline class revised');
     const revised = await downloaded('course-publish');
     await revised.saveAs(output);
@@ -186,6 +189,7 @@ async (page) => {
     await learner.getByRole('heading', { name: 'Offline class revised' }).waitFor();
     await lesson('item').selectOption({ index: 1 });
     await assertProgress(
+      'Open the revised lesson',
       !currentFormat && (await lesson('progress-export').count()) ? 'Solved 1' : 'Solved 0',
     );
     verify(!remote.length && !errors.length, JSON.stringify({ remote, errors }));
@@ -201,6 +205,7 @@ async (page) => {
             .textContent()
             .catch(() => ''),
           chapters: await loc('course-chapter').locator('option').allTextContents(),
+          progressCheck,
           learner: learner
             ? await learner
                 .locator('body')

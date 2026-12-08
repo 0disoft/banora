@@ -47,6 +47,26 @@ loading Studio. The underlying Firefox or host condition that causes the
 intermittent delay was unconfirmed. The passing gate used the standard file
 inputs and smoke timeout.
 
+### Firefox 159 smoke configuration
+
+The workspace pins `@playwright/cli` to 0.1.25. The locked browser installer
+selects Firefox 159.0, Playwright build 1578. The Windows smoke runner confirmed
+the actual Firefox 159.0 user agent.
+
+The second run of the initial series timed out while waiting for a score in
+the existing downloaded-lesson scenario. The focused scenario passed five
+runs with event tracing. Its assertions now report the check step and expected
+score on failure.
+
+After that diagnostic change, the standard
+`bun scripts/browser-smoke.ts --browser=firefox --course-only` gate passed
+three consecutive runs in fresh Windows browser sessions. Each run passed all
+nine scenarios, including course updates and assignment comparison. The runs
+took 119.5, 133.2, and 153.3 seconds with the standard deadlines. The example
+build, TypeScript, lint, formatting, boundaries, documentation links, and
+14 runner and package-policy tests passed. The frozen install passed, and the
+dependency audit reported zero vulnerabilities at the high threshold.
+
 ## 1.1.0 Course revision impact and material reuse
 
 The revision fixtures distinguish changed source bytes, chapter order,

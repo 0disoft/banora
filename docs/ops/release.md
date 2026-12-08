@@ -250,6 +250,18 @@ with either full or focused runs, with the existing release usage, provenance an
 hash verification applied before resources start. Native zoom still requires
 Chrome; memory/performance measurements still require a Chromium engine.
 
+For the Firefox course gate, install the browser selected by the workspace's
+locked Playwright CLI, then use the normal course scope.
+
+```sh
+bun install --frozen-lockfile
+bun run browser:install firefox
+bun run smoke:browser --browser=firefox --course-only
+```
+
+The current lock selects Firefox 159.0, Playwright build 1578. The runner logs
+the browser engine and user agent before executing the course scenarios.
+
 ## Inspect a Publication Handoff
 
 Run `bun run release publication-plan --bundle DIR --workflow publish.yml` on a
