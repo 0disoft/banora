@@ -1,14 +1,16 @@
 import type { CourseLearning, CourseLesson } from './course.js';
 import { isCourseLineage } from './course-lineage.js';
+import { coursePublicationScope, isCoursePublication } from './course-publication.js';
 import {
   archiveSchema,
   COURSE_ARCHIVE_LIMITS,
   legacyProgress,
+  mergeCourseProgress,
+  parseCourseProgress,
   progressKey,
   progressSummary,
-  readCourseProgress,
 } from './course-progress.js';
-import type { ProgressEvent, PuzzleProgressKey } from './course-progress.js';
+import type { ProgressEvent, PuzzleProgress, PuzzleProgressKey } from './course-progress.js';
 import { CourseProgressStore } from './course-progress-store.js';
 import { mountPuzzle } from './puzzle-view.js';
 import { mountViewer } from './viewer.js';
@@ -88,7 +90,10 @@ async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
     throw new TypeError('Invalid lesson');
   if (
     learning &&
-    (learning.schemaVersion !== 'banora.course-learning/v1' ||
+    ((learning.schemaVersion !== 'banora.course-learning/v1' &&
+      learning.schemaVersion !== 'banora.course-learning/v2') ||
+      (learning.schemaVersion === 'banora.course-learning/v2' &&
+        !isCoursePublication(learning.publication)) ||
       (learning.lineage !== undefined && !isCourseLineage(learning.lineage)) ||
       learning.fingerprints.length !== lesson.chapters.length ||
       lesson.chapters.some(({ puzzles }, index) => {
@@ -114,8 +119,12 @@ async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
   );
   const all = lessonPuzzles.flat();
   const keys = new Set(all.map(progressKey));
-  const scope = learning?.lineage ?? 'edition:' + lesson.version;
-  const learner = new CourseProgressStore(scope, preview);
+  const publication = learning?.publication;
+  const legacyEdition = 'edition:' + lesson.version;
+  const scope = publication
+    ? coursePublicationScope(publication)
+    : (learning?.lineage ?? legacyEdition);
+  const learner = new CourseProgressStore(scope, preview, publication);
   function previousEdition(key: PuzzleProgressKey) {
     try {
       return legacyProgress(
@@ -128,13 +137,14 @@ async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
       return;
     }
   }
-  const historical = preview
-    ? []
-    : all.flatMap((key) => {
-        const old = previousEdition(key);
-        const { chapter, puzzle, fingerprint } = key;
-        return old ? [{ chapter, puzzle, fingerprint, replicas: [old] }] : [];
-      });
+  const historical =
+    preview || publication
+      ? []
+      : all.flatMap((key) => {
+          const old = previousEdition(key);
+          const { chapter, puzzle, fingerprint } = key;
+          return old ? [{ chapter, puzzle, fingerprint, replicas: [old] }] : [];
+        });
   if (all.length && !preview) await learner.refresh(historical);
 
   const style = element(
@@ -201,9 +211,35 @@ async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
   const notice = element('p');
   notice.id = 'lesson-transfer';
   notice.setAttribute('role', 'status');
-  actions.append(exportButton, archiveButton, importButton, upload);
-  progressPanel.append(review, ...(preview ? [] : [actions]), storage, notice);
-  main.replaceChildren(heading, nav, name, display, comment, score, progressPanel);
+  const history = element('details');
+  history.hidden = true;
+  history.id = 'lesson-progress-history';
+  const historySummary = element('p');
+  history.append(element('summary', text.historical), historySummary);
+  let historicalItems: readonly PuzzleProgress[] = [];
+  actions.append(exportButton, ...(publication ? [] : [archiveButton]), importButton, upload);
+  progressPanel.append(review, ...(preview ? [] : [actions, history]), storage, notice);
+  const identity =
+    publication &&
+    element(
+      'p',
+      publication.assignmentId
+        ? `${ko ? '과제 ID' : 'Assignment ID'} ${publication.assignmentId}`
+        : ko
+          ? '개인 연습'
+          : 'Private practice',
+    );
+  if (identity) identity.style.overflowWrap = 'anywhere';
+  main.replaceChildren(
+    heading,
+    ...(identity ? [identity] : []),
+    nav,
+    name,
+    display,
+    comment,
+    score,
+    progressPanel,
+  );
   progressPanel.hidden = !all.length;
   let view: { dispose(): void } | undefined;
   let active: PuzzleProgressKey | undefined;
@@ -378,7 +414,35 @@ async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
     try {
       if (file.size > COURSE_ARCHIVE_LIMITS.bytes) throw new RangeError();
       const input = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
-      const payload = readCourseProgress(input, scope);
+      const payload = parseCourseProgress(input);
+      if (publication) {
+        if (
+          !payload.publication &&
+          (payload.course === learning?.lineage || payload.course === legacyEdition)
+        ) {
+          historicalItems = mergeCourseProgress(historicalItems, payload.items);
+          const totals = historicalItems.reduce(
+            (sum, item) => {
+              const result = progressSummary(item);
+              return {
+                correct: sum.correct + result.correct,
+                incorrect: sum.incorrect + result.incorrect,
+                hints: sum.hints + result.hints,
+              };
+            },
+            { correct: 0, incorrect: 0, hints: 0 },
+          );
+          historySummary.textContent = `${text.solved} ${totals.correct} · ${text.incorrect} ${totals.incorrect} · ${text.hints} ${totals.hints}`;
+          history.hidden = false;
+          history.open = true;
+          notice.textContent = ko
+            ? '이전 기록을 따로 표시했습니다. 이 과제의 집계에는 포함되지 않습니다.'
+            : 'Previous progress is shown separately from this assignment.';
+          return;
+        }
+      }
+      if (payload.course !== scope || Boolean(payload.publication) !== Boolean(publication))
+        throw new TypeError('Progress belongs to a different publication');
       const compatible = payload.items.filter((item) => keys.has(progressKey(item)));
       const archived = payload.schemaVersion === archiveSchema;
       const incoming = archived ? payload.items : compatible;

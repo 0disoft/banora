@@ -1,4 +1,6 @@
 import { isCourseLineage } from './course-lineage.js';
+import { coursePublicationScope } from './course-publication.js';
+import type { CoursePublication } from './course-publication.js';
 import {
   COURSE_ARCHIVE_LIMITS,
   mergeCourseProgress,
@@ -23,7 +25,14 @@ export interface CourseResultLearner {
   readonly submissions: readonly (string | Blob)[];
 }
 
-export type CourseSubmissionStatus = 'accepted' | 'other-course' | 'invalid' | 'limit';
+export type CourseSubmissionStatus =
+  | 'accepted'
+  | 'historical'
+  | 'other-assignment'
+  | 'other-edition'
+  | 'other-course'
+  | 'invalid'
+  | 'limit';
 export type CoursePuzzleResultStatus = 'matched' | 'changed' | 'unattempted';
 
 interface LessonPuzzle {
@@ -33,8 +42,13 @@ interface LessonPuzzle {
 }
 
 export interface CourseResultsReport {
-  readonly schemaVersion: 'banora.course-results/v1';
-  readonly course: { readonly title: string; readonly scope: string; readonly edition: string };
+  readonly schemaVersion: 'banora.course-results/v1' | 'banora.course-results/v2';
+  readonly course: {
+    readonly title: string;
+    readonly scope: string;
+    readonly edition: string;
+    readonly publication?: CoursePublication;
+  };
   readonly puzzles: readonly (LessonPuzzle & {
     readonly chapterTitle: string;
     readonly title: string;
@@ -43,6 +57,12 @@ export interface CourseResultsReport {
     readonly id: string;
     readonly submissions: readonly CourseSubmissionStatus[];
     readonly removed: number;
+    readonly historical?: {
+      readonly items: number;
+      readonly correct: number;
+      readonly incorrect: number;
+      readonly hints: number;
+    };
     readonly results: readonly {
       readonly status: CoursePuzzleResultStatus;
       readonly correct: number;
@@ -120,7 +140,11 @@ export async function collectCourseResults(
   learners: readonly CourseResultLearner[],
 ): Promise<CourseResultsReport> {
   checkLearners(learners);
-  const scope = learning.lineage ?? 'edition:' + lesson.version;
+  const publication = learning.publication;
+  const legacyEdition = 'edition:' + lesson.version;
+  const scope = publication
+    ? coursePublicationScope(publication)
+    : (learning.lineage ?? legacyEdition);
   const puzzles = lesson.chapters.flatMap((chapter, index) =>
     chapter.puzzles.map((puzzle, at) => ({
       chapter: chapter.id,
@@ -131,19 +155,36 @@ export async function collectCourseResults(
     })),
   );
   const selected = new Set(puzzles.map(puzzleId));
+  const selectedKeys = new Set(puzzles.map(progressKey));
   const rows = [];
   for (const learner of learners) {
     let items: readonly PuzzleProgress[] = [];
+    let historical: readonly PuzzleProgress[] = [];
     const submissions: CourseSubmissionStatus[] = [];
     for (const submission of learner.submissions) {
       try {
         const incoming = await readSubmission(submission);
-        if (incoming.course === scope) {
-          items = mergeCourseProgress(items, incoming.items);
+        const submitted = incoming.publication;
+        if (incoming.course === scope && Boolean(submitted) === Boolean(publication)) {
+          const selectedItems = publication
+            ? incoming.items.filter((item) => selectedKeys.has(progressKey(item)))
+            : incoming.items;
+          items = mergeCourseProgress(items, selectedItems);
           submissions.push('accepted');
+        } else if (
+          publication &&
+          !submitted &&
+          (incoming.course === learning.lineage || incoming.course === legacyEdition)
+        ) {
+          historical = mergeCourseProgress(historical, incoming.items);
+          submissions.push('historical');
+        } else if (publication && submitted?.courseId === publication.courseId) {
+          submissions.push(
+            submitted.editionId !== publication.editionId ? 'other-edition' : 'other-assignment',
+          );
         } else {
           submissions.push(
-            isCourseLineage(incoming.course) || editionScope.test(incoming.course)
+            submitted || isCourseLineage(incoming.course) || editionScope.test(incoming.course)
               ? 'other-course'
               : 'invalid',
           );
@@ -170,11 +211,34 @@ export async function collectCourseResults(
       return { status, ...(attempts ?? totals()) };
     });
     const removed = [...history].filter((id) => !selected.has(id)).length;
-    rows.push({ id: learner.id, submissions, removed, results });
+    const historicalTotals = historical.reduce(
+      (sum, item) => {
+        const attempts = totals(item);
+        return {
+          items: sum.items + 1,
+          correct: sum.correct + attempts.correct,
+          incorrect: sum.incorrect + attempts.incorrect,
+          hints: sum.hints + attempts.hints,
+        };
+      },
+      { items: 0, correct: 0, incorrect: 0, hints: 0 },
+    );
+    rows.push({
+      id: learner.id,
+      submissions,
+      removed,
+      results,
+      ...(publication && { historical: historicalTotals }),
+    });
   }
   return {
-    schemaVersion: 'banora.course-results/v1',
-    course: { title: lesson.title, scope, edition: lesson.version },
+    schemaVersion: publication ? 'banora.course-results/v2' : 'banora.course-results/v1',
+    course: {
+      title: lesson.title,
+      scope,
+      edition: publication?.editionId ?? lesson.version,
+      ...(publication && { publication }),
+    },
     puzzles,
     learners: rows,
   };

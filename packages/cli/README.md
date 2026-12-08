@@ -6,17 +6,25 @@ Puzzle View data. The output file uses the same bundle schema as Studio. Omit
 `--output` to receive the bundle in the CLI JSON response's `materials` field.
 Use `--input -` to read the project from stdin.
 
-Use `banora course-export --input class.banora-course.json --output class.html`
-to publish one standalone offline lesson. Use
-`banora course-chapter --input class.banora-course.json --chapter opening --output opening.banora-study.json`
+Use `banora course-export --input class.banora-course --output class.html`
+to publish one standalone offline lesson. Add `--assignment UUID` to issue
+the lesson under a specific assignment ID. Use
+`banora course-chapter --input class.banora-course --chapter opening --output opening.banora-study.json`
 to extract an original study project by chapter ID.
 
-Use `banora course-check --input class.banora-course.json` for publication
+Use `banora course-check --input class.banora-course` for publication
 readiness and chapter-specific failures. To publish multiple standalone HTML
 files, use `banora course-publish-batch --manifest publish.json` with a
-`banora.course-publish/v1` manifest. Each entry specifies `input`, `output`,
-and an optional `locale` (`en` or `ko`). The JSON response reports every entry.
+`banora.course-publish/v2` manifest. Each entry specifies `input`, `output`,
+and optional `assignmentId` and `locale` (`en` or `ko`). The JSON response reports every entry.
 Exit 3 means at least one entry failed. Successful entries keep their outputs.
+
+Use `banora course-migrate --input old.json --output class.banora-course` to
+save a separate portable copy. Use `course-downgrade` to export v0.20 authoring
+JSON when the sources fit its inline size limit. Keep the original file and
+HTML for rollback. `course-results` accepts `banora.course-submissions/v2`
+manifests with a course and an optional `assignmentId` to collect exact-scope
+v3 submissions. Legacy progress is shown separately.
 
 ## Batch game reviews with local KataGo
 

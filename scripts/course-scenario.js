@@ -108,7 +108,12 @@ async (page) => {
     await loc('course-positions').getByText(escaped, { exact: true }).click();
     await loc('course-puzzles').getByText('Solved by pass').click();
     await loc('course-up').click();
-    const saved = await readDownload(await downloaded('course-save'));
+    const currentFormat = (await loc('course-legacy-save').count()) > 0;
+    if (currentFormat)
+      await loc('course-legacy-save').locator('xpath=ancestor::details').locator('summary').click();
+    const saved = await readDownload(
+      await downloaded(currentFormat ? 'course-legacy-save' : 'course-save'),
+    );
     const course = JSON.parse(saved);
     verify(
       course.chapters[0].title === 'Replacement source' &&
@@ -119,6 +124,7 @@ async (page) => {
     );
     const extracted = await readDownload(await downloaded('course-source'));
     verify(extracted === sourceC, 'Chapter study export changed the source');
+    if (currentFormat) page.once('dialog', (prompt) => prompt.accept());
     await loc('course-file').setInputFiles(file('course.banora-course.json', saved));
     await status('Course opened');
     verify(
@@ -179,7 +185,9 @@ async (page) => {
     await learner.reload();
     await learner.getByRole('heading', { name: 'Offline class revised' }).waitFor();
     await lesson('item').selectOption({ index: 1 });
-    await assertProgress((await lesson('progress-export').count()) ? 'Solved 1' : 'Solved 0');
+    await assertProgress(
+      !currentFormat && (await lesson('progress-export').count()) ? 'Solved 1' : 'Solved 0',
+    );
     verify(!remote.length && !errors.length, JSON.stringify({ remote, errors }));
     await learner.close();
     await loc('course-close').click();

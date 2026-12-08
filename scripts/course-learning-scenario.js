@@ -93,10 +93,18 @@ async (studio) => {
     await locator(studio, 'app-menu').click();
     await studio.locator('[data-board-menu-section="course"]').click();
     const revisions = (await locator(studio, 'course-compare').count()) > 0;
+    const currentFormat = (await locator(studio, 'course-legacy-publish').count()) > 0;
+    if (currentFormat)
+      await locator(studio, 'course-legacy-publish')
+        .locator('xpath=ancestor::details')
+        .locator('summary')
+        .click();
+    const publish = currentFormat ? 'course-legacy-publish' : 'course-publish';
+    const save = currentFormat ? 'course-legacy-save' : 'course-save';
     await locator(studio, 'course-name').fill('First edition');
     await locator(studio, 'course-studies').setInputFiles(file('first.json', study(false)));
     await locator(studio, 'course-select').click();
-    const initial = await download(studio, 'course-publish');
+    const initial = await download(studio, publish);
     const initialHtml = await read(initial);
     const original = htmlData(initialHtml, 'lesson-data');
     const learning = htmlData(initialHtml, 'lesson-learning');
@@ -104,7 +112,7 @@ async (studio) => {
       learning.lineage && learning.fingerprints[0].length === 2,
       'Lesson identity is incomplete',
     );
-    const native = JSON.parse(await read(await download(studio, 'course-save')));
+    const native = JSON.parse(await read(await download(studio, save)));
     assert(native.lineage === learning.lineage, 'The teacher download lost the course identity');
     await expectText(studio, 'course-storage-status', 'Course draft saved');
     await studio.reload();
@@ -112,7 +120,12 @@ async (studio) => {
     await studio.locator('[data-board-menu-section="course"]').click();
     await locator(studio, 'course-recover').click();
     await expectText(studio, 'course-storage-status', 'Local course restored.');
-    const recovered = JSON.parse(await read(await download(studio, 'course-save')));
+    if (currentFormat)
+      await locator(studio, 'course-legacy-save')
+        .locator('xpath=ancestor::details')
+        .locator('summary')
+        .click();
+    const recovered = JSON.parse(await read(await download(studio, save)));
     assert(recovered.lineage === native.lineage, 'Recovery lost the course identity');
     const path = (await initial.path()).replace(/[/\\][^/\\]+$/, '/banora-learning-course.html');
     await initial.saveAs(path);
@@ -253,7 +266,7 @@ async (studio) => {
         'Closing changed the draft',
       );
     }
-    const revised = await download(studio, 'course-publish');
+    const revised = await download(studio, publish);
     const revisedLearning = htmlData(await read(revised), 'lesson-learning');
     assert(
       revisedLearning.lineage === learning.lineage &&

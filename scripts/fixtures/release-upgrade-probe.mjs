@@ -8,6 +8,7 @@ import { exportCourseLesson, exportCoursePreview } from '@0disoft/banora/course-
 import { createStudyProject, serializeStudyProject } from '@0disoft/banora/study-project';
 
 const previous = process.argv[2] === 'previous';
+const rollback = process.argv[2] === 'rollback';
 const dir = 'saved/';
 const write = (name, text) => writeFile(dir + name, text, { flag: 'wx' });
 const read = (name) => readFile(dir + name, 'utf8');
@@ -138,7 +139,7 @@ try {
     cli(['course-check', '--input', dir + 'course.json']).version,
     checked.lesson.version,
   );
-  const chapterOutput = dir + (previous ? 'old-chapter.json' : 'new-chapter.json');
+  const chapterOutput = dir + process.argv[2] + '-chapter.json';
   assert(
     cli([
       'course-chapter',
@@ -152,7 +153,7 @@ try {
   );
   assert.equal(await readFile(chapterOutput, 'utf8'), original);
   assert(cli(['--help']).commands.some(({ name }) => name === 'review-batch'));
-  if (!previous) {
+  if (!previous && !rollback) {
     const learners = [
       {
         id: 'Student A',
@@ -211,6 +212,79 @@ try {
     );
     const partial = cli(['course-results', '--manifest', dir + 'partial.json'], 3);
     assert.deepEqual(partial.report.learners[0].submissions, ['accepted', 'invalid']);
+    if (course.migrateCourseBundle) {
+      const packageFile = 'portable.banora-course';
+      const args = (command, input, output, ...flags) => [
+        command,
+        '--input',
+        dir + input,
+        '--output',
+        dir + output,
+        ...flags,
+      ];
+      assert(cli(args('course-migrate', 'course.json', packageFile)).ok);
+      const binary = new Blob([await readFile(dir + packageFile)]);
+      const portable = await course.openCourseBundle(binary);
+      assert.equal(portable.manifest.courseId, lineage);
+      assert.equal(
+        new TextDecoder('utf-8', { ignoreBOM: true }).decode(
+          await portable.sources.values().next().value.arrayBuffer(),
+        ),
+        original,
+      );
+      assert(
+        cli(args('course-chapter', packageFile, 'portable-source.json', '--chapter', 'opening')).ok,
+      );
+      assert.equal(await read('portable-source.json'), original);
+      const assignment = '1f2720a1-38a7-4231-928c-10751f638ea3';
+      assert(
+        cli(args('course-export', packageFile, 'portable-lesson.html', '--assignment', assignment))
+          .ok,
+      );
+      const learning = data(await read('portable-lesson.html'), 'lesson-learning');
+      assert.equal(learning.publication.assignmentId, assignment);
+      const items = JSON.parse(await read('progress-v1.json')).items;
+      await write(
+        'progress-v3.json',
+        course.serializeCourseProgress(course.courseProgressFile(learning.publication, items)),
+      );
+      await write(
+        'assignment-submissions.json',
+        JSON.stringify({
+          schemaVersion: 'banora.course-submissions/v2',
+          course: packageFile,
+          assignmentId: assignment,
+          learners: [
+            {
+              id: 'Student A',
+              files: ['progress-v1.json', 'progress-v2.json', 'progress-v3.json'],
+            },
+          ],
+        }),
+      );
+      const assignmentReport = cli([
+        'course-results',
+        '--manifest',
+        dir + 'assignment-submissions.json',
+      ]).report;
+      assert.deepEqual(assignmentReport.learners[0].submissions, [
+        'historical',
+        'historical',
+        'accepted',
+      ]);
+      assert.equal(assignmentReport.learners[0].results[0].correct, 1);
+      assert(cli(args('course-downgrade', packageFile, 'rollback-course.json')).ok);
+      assert.equal(await read('course.json'), teacher);
+    }
+  }
+  if (rollback) {
+    const restored = await read('rollback-course.json');
+    assert.equal((await course.openCourseBundle(restored)).chapters[0].source, original);
+    assert.equal(
+      JSON.stringify(data(await exportCourseLesson(restored), 'lesson-data')),
+      await read('lesson.json'),
+    );
+    assert(cli(['course-check', '--input', dir + 'rollback-course.json']).ok);
   }
 } finally {
   controller.dispose();

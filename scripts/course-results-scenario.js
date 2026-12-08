@@ -48,14 +48,20 @@ async (page) => {
   await loc('name').fill('Teacher class');
   await loc('studies').setInputFiles(file('study.json', study));
   await loc('select').click();
+  const publicationMode = (await loc('assignment').count()) > 0;
+  if (publicationMode) await loc('issue-assignment').click();
   const html = await download(loc('publish'));
   const learning = JSON.parse(html.match(/id="lesson-learning">([^<]*)</)[1]);
   const lesson = JSON.parse(html.match(/id="lesson-data">([^<]*)</)[1]);
   const chapter = lesson.chapters[0].id;
-  const backup = (version, correct, scope = learning.lineage) =>
+  const publication = learning.publication;
+  const scopeOf = ({ courseId, editionId, assignmentId }) =>
+    `publication:${courseId}:${editionId}:${assignmentId ?? 'practice'}`;
+  const backup = (version, correct, scope = learning.lineage, identity = publication) =>
     JSON.stringify({
       schemaVersion: 'banora.lesson-progress/v' + version,
-      course: scope,
+      course: version === 3 ? scopeOf(identity) : scope,
+      ...(version === 3 && { publication: identity }),
       items: [
         ['Pass', learning.fingerprints[0][0]],
         ['Revised', 'a'.repeat(64)],
@@ -77,6 +83,18 @@ async (page) => {
     file('v2.json', backup(2, 2)),
     file('duplicate.json', backup(2, 2)),
     file('another.json', backup(2, 5, '9360a4cb-99ec-4f10-aafb-74e1b1b2f4ad')),
+    ...(publicationMode
+      ? [
+          file('assignment.json', backup(3, 7)),
+          file(
+            'sibling.json',
+            backup(3, 99, undefined, {
+              ...publication,
+              assignmentId: '9360a4cb-99ec-4f10-aafb-74e1b1b2f4ad',
+            }),
+          ),
+        ]
+      : []),
   ]);
   await enrollment('Student two');
   await results('files').setInputFiles(file('v1.json', backup(1, 1)));
@@ -87,20 +105,37 @@ async (page) => {
     .waitFor();
   await results('learners').selectOption('Student one');
   await results('puzzles')
-    .getByText(/Pass.*Matched.*Correct 2/)
+    .getByText(publicationMode ? /Pass.*Matched.*Correct 7/ : /Pass.*Matched.*Correct 2/)
     .waitFor();
   await results('puzzles')
-    .getByText(/Revised.*Different grading.*Correct 0/)
+    .getByText(
+      publicationMode
+        ? /Revised.*No matching attempts.*Correct 0/
+        : /Revised.*Different grading.*Correct 0/,
+    )
     .waitFor();
   await results('submissions').getByText('Other course or edition').waitFor();
   const report = JSON.parse(await download(results('download')));
   assert(
     report.learners.length === 3 &&
-      report.learners[1].results[0].correct === 1 &&
+      report.learners[1].results[0].correct === (publicationMode ? 0 : 1) &&
       report.learners[2].results.every(({ status }) => status === 'unattempted'),
     'Results mixed learners or dropped an empty learner',
   );
-  const portable = JSON.parse(await download(loc('save')));
+  if (publicationMode) {
+    assert(
+      report.schemaVersion === 'banora.course-results/v2',
+      'The assignment report used the legacy schema',
+    );
+    assert(
+      report.learners[0].historical.correct === 4,
+      'Historical work was lost or counted twice',
+    );
+    await results('submissions').getByText('Other assignment').waitFor();
+    await loc('legacy-save').locator('xpath=ancestor::details').locator('summary').click();
+  }
+  const save = publicationMode ? 'legacy-save' : 'save';
+  const portable = JSON.parse(await download(loc(save)));
   await loc('name').fill('Edited class');
   assert(await results('download').isDisabled(), 'The previous report survived an edit');
   await page.evaluate(() => {
@@ -135,7 +170,7 @@ async (page) => {
   await loc('file').setInputFiles(file('legacy-course.json', JSON.stringify(portable)));
   await loc('status').filter({ hasText: 'Course opened.' }).waitFor();
   assert(
-    !JSON.parse(await download(loc('save'))).lineage,
+    !JSON.parse(await download(loc(save))).lineage,
     'Opening an edition-only course changed its scope',
   );
   return 'banora-course-results-complete';

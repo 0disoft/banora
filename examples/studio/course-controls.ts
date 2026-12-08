@@ -1,4 +1,4 @@
-import { COURSE_LIMITS } from '@0disoft/banora/course';
+import { COURSE_LIMITS, isCourseLineage } from '@0disoft/banora/course';
 import type { CourseCheckIssue, CourseRevisionComparison } from '@0disoft/banora/course';
 import type { StudyProject } from '@0disoft/banora/study-project';
 import { getUiLocale, setUiText, subscribeUiLanguage } from '../ui-language.js';
@@ -36,7 +36,16 @@ const text = {
   add: ['Add study files', '학습 파일 추가'],
   current: ['Add current study', '현재 학습 프로젝트 추가'],
   save: ['Download course', '수업 파일 다운로드'],
+  legacySave: ['Download v0.20 copy', 'v0.20용 사본 다운로드'],
+  assignment: ['Assignment ID (blank for practice)', '과제 ID (비우면 연습용)'],
+  issueAssignment: ['Generate assignment ID', '과제 ID 생성'],
+  invalidAssignment: [
+    'Enter a valid assignment ID or generate one.',
+    '올바른 과제 ID를 입력하거나 새 ID를 생성하세요.',
+  ],
   publish: ['Download offline lesson', '오프라인 수업 다운로드'],
+  legacyPublish: ['Download v0.20 lesson', 'v0.20용 오프라인 수업 다운로드'],
+  legacyOptions: ['v0.20 compatibility', 'v0.20 호환 내보내기'],
   preview: ['Preview as learner', '학습자 화면 미리보기'],
   closePreview: ['Close learner preview', '학습자 미리보기 닫기'],
   close: ['Close', '닫기'],
@@ -45,9 +54,9 @@ const text = {
   replace: ['Replace source and reselect', '출처 교체 후 다시 선택'],
   matches: ['Select matching puzzles', '일치하는 퍼즐 선택'],
   compare: ['Compare previous edition', '이전 개정판과 비교'],
-  comparison: ['Puzzle progress in this edition', '이 개정판의 퍼즐 진도'],
-  retained: ['Progress retained', '기록 유지'],
-  reset: ['New progress', '새 풀이 시작'],
+  comparison: ['Puzzle changes between editions', '개정판 사이의 퍼즐 변경'],
+  retained: ['Same grading', '동일한 채점'],
+  reset: ['Grading changed', '채점 변경'],
   'edition-only': ['Depends on exact edition', '동일한 판본에서만 이어짐'],
   addedPuzzle: ['Added', '추가'],
   removedPuzzle: ['Removed', '제거'],
@@ -155,15 +164,17 @@ export function mountCourseControls(
     '<button type="button" class="button" id="course-new" data-course="new"></button>' +
     '<button type="button" class="button" id="course-add" data-course="add"></button>' +
     '<button type="button" class="button" id="course-current" data-course="current"></button>' +
-    '<input type="file" id="course-file" accept=".json,application/json" hidden>' +
+    '<input type="file" id="course-file" accept=".banora-course,.json,application/json,application/vnd.banora.course" hidden>' +
     '<input type="file" id="course-studies" accept=".json,application/json" multiple hidden>' +
     '<input type="file" id="course-replacement" accept=".json,application/json" hidden>' +
-    '<input type="file" id="course-compare-file" accept=".json,application/json" hidden>' +
+    '<input type="file" id="course-compare-file" accept=".banora-course,.json,application/json,application/vnd.banora.course" hidden>' +
     '</div>' +
     '<div class="course-actions"><label class="course-field"><span data-course="library"></span><select id="course-library"></select></label>' +
     '<button type="button" class="button" id="course-recover" data-course="recover"></button>' +
     '<button type="button" class="button" id="course-delete-local" data-course="deleteLocal"></button></div>' +
     '<label class="course-field"><span data-course="name"></span><input id="course-name"></label>' +
+    '<div class="course-actions"><label class="course-field"><span data-course="assignment"></span><input id="course-assignment" maxlength="36" autocomplete="off" spellcheck="false"></label>' +
+    '<button type="button" class="button" id="course-issue-assignment" data-course="issueAssignment"></button></div>' +
     '<label class="course-field" id="course-chapter-row"><span data-course="chapter"></span><select id="course-chapter"></select></label>' +
     '<div class="course-actions" id="course-source-actions">' +
     '<button type="button" class="button" id="course-source" data-course="source"></button>' +
@@ -192,7 +203,10 @@ export function mountCourseControls(
     '<button type="button" class="button" id="course-preview" data-course="preview"></button>' +
     '<button type="button" class="button primary" id="course-publish" data-course="publish"></button>' +
     '<button type="button" class="button" id="course-close" data-course="close"></button>' +
-    '</div><section id="course-preview-panel" hidden>' +
+    '</div><details><summary data-course="legacyOptions"></summary><div class="course-actions">' +
+    '<button type="button" class="button" id="course-legacy-save" data-course="legacySave"></button>' +
+    '<button type="button" class="button" id="course-legacy-publish" data-course="legacyPublish"></button>' +
+    '</div></details><section id="course-preview-panel" hidden>' +
     '<button type="button" class="button" id="course-close-preview" data-course="closePreview"></button>' +
     '<iframe id="course-preview-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe></section>' +
     '<details id="course-results"></details>';
@@ -202,6 +216,7 @@ export function mountCourseControls(
   name.maxLength = COURSE_LIMITS.title;
   const select = find<HTMLSelectElement>('chapter');
   const file = find<HTMLInputElement>('file');
+  const assignment = find<HTMLInputElement>('assignment');
   const studies = find<HTMLInputElement>('studies');
   const replacement = find<HTMLInputElement>('replacement');
   const compareFile = find<HTMLInputElement>('compare-file');
@@ -210,7 +225,9 @@ export function mountCourseControls(
   const previewFrame = find<HTMLIFrameElement>('preview-frame');
   const urls = new Map<string, ReturnType<typeof setTimeout>>();
   let chapters: CourseDraftChapter[] = [];
-  let lineage: string | undefined = crypto.randomUUID();
+  let courseId: string = crypto.randomUUID();
+  let lineage: string | undefined = courseId;
+  let assignmentId: string | undefined;
   let index = 0;
   let next = 0;
   let dirty = false;
@@ -303,6 +320,8 @@ export function mountCourseControls(
       title: name.value,
       chapters: [...chapters],
       lineage,
+      courseId,
+      assignmentId,
     };
   }
 
@@ -385,7 +404,9 @@ export function mountCourseControls(
     const current = chapters[index];
     const material = !!name.value.trim() && !!chapters.length;
     const publishable =
-      material && chapters.every(({ positions, puzzles }) => positions.length || puzzles.length);
+      material &&
+      assignment.validity.valid &&
+      chapters.every(({ positions, puzzles }) => positions.length || puzzles.length);
     const full = chapters.length >= COURSE_LIMITS.chapters;
     for (const id of [
       'add',
@@ -403,6 +424,9 @@ export function mountCourseControls(
       'select',
       'clear',
       'save',
+      'legacy-save',
+      'legacy-publish',
+      'issue-assignment',
       'compare',
       'preview',
       'publish',
@@ -412,14 +436,23 @@ export function mountCourseControls(
       let disabled = !!work && !(switching && work === previewTask);
       if (id === 'add' || id === 'current') disabled ||= full;
       else if (id === 'delete-local') disabled ||= !library.value;
-      else if (id === 'save' || id === 'compare' || id === 'publish' || id === 'preview')
-        disabled ||= id === 'publish' || id === 'preview' ? !publishable : !material;
-      else if (id !== 'read' && id !== 'new' && id !== 'recover' && id !== 'overwrite')
+      else if (id === 'publish' || id === 'preview' || id === 'legacy-publish')
+        disabled ||= !publishable;
+      else if (id === 'save' || id === 'legacy-save' || id === 'compare')
+        disabled ||= !material || !assignment.validity.valid;
+      else if (
+        id !== 'issue-assignment' &&
+        id !== 'read' &&
+        id !== 'new' &&
+        id !== 'recover' &&
+        id !== 'overwrite'
+      )
         disabled ||=
           !current || (id === 'up' && !index) || (id === 'down' && index === chapters.length - 1);
       button.disabled = disabled;
     }
     name.disabled = !!work;
+    assignment.disabled = !!work;
     select.disabled = !!work;
     library.disabled = !!work && work !== previewTask;
     const matches = find<HTMLButtonElement>('matches');
@@ -541,8 +574,9 @@ export function mountCourseControls(
     return 'chapter-' + ++next;
   }
 
-  function size(values: readonly Blob[]) {
-    const total = values.reduce((sum, value) => sum + value.size, 0);
+  function size(values: readonly CourseDraftChapter[]) {
+    const unique = new Map(values.map(({ sourceSha256, source }) => [sourceSha256, source.size]));
+    const total = [...unique.values()].reduce((sum, value) => sum + value, 0);
     if (total > COURSE_LIMITS.bytes) throw new RangeError('Course sources are too large');
   }
 
@@ -550,14 +584,10 @@ export function mountCourseControls(
     void run(async (signal) => {
       if (chapters.length + sources.length > COURSE_LIMITS.chapters)
         throw new RangeError('Too many course chapters');
-      size([
-        ...chapters.map(({ source }) => source),
-        ...sources.filter((source) => source instanceof Blob),
-      ]);
       const input = sources.map((source) => ({ source, id: allocate() }));
       const added = await worker.run({ kind: 'course-add', input }, signal);
       signal.throwIfAborted();
-      size([...chapters, ...added].map(({ source }) => source));
+      size([...chapters, ...added]);
       index = chapters.length;
       chapters = [...chapters, ...added];
       changed();
@@ -621,7 +651,8 @@ export function mountCourseControls(
       autosave.accept();
       library.value = '';
       storageConflict = false;
-      load({ title: '', chapters: [], lineage: crypto.randomUUID() });
+      const identity = crypto.randomUUID();
+      load({ title: '', chapters: [], courseId: identity, lineage: identity });
       storageMessage();
       message();
     });
@@ -722,6 +753,10 @@ export function mountCourseControls(
     suggestion = undefined;
     name.value = loaded.title;
     lineage = loaded.lineage;
+    courseId = loaded.courseId ?? loaded.lineage ?? crypto.randomUUID();
+    assignmentId = loaded.assignmentId;
+    assignment.value = assignmentId ?? '';
+    assignment.setCustomValidity('');
     chapters = [...loaded.chapters];
     index = 0;
     next = 0;
@@ -768,13 +803,13 @@ export function mountCourseControls(
       if (!source || !previous) return;
       void run(async (signal) => {
         const selected = index;
-        size(chapters.map((chapter) => (chapter === previous ? source : chapter.source)));
         const result = await worker.run(
           { kind: 'course-replace', input: { previous, source } },
           signal,
         );
         signal.throwIfAborted();
         if (chapters[selected] !== previous) return;
+        size(chapters.map((chapter) => (chapter === previous ? result.chapter : chapter)));
         chapters[selected] = result.chapter;
         suggestion = { chapter: result.chapter, puzzles: result.matching };
         changed();
@@ -866,22 +901,58 @@ export function mountCourseControls(
     download(chapter.id + '.banora-study.json', chapter.source);
     message('saved');
   });
-  for (const id of ['save', 'publish'] as const)
+  assignment.addEventListener(
+    'input',
+    () => {
+      const value = assignment.value.trim();
+      assignment.setCustomValidity(
+        !value || isCourseLineage(value) ? '' : label('invalidAssignment'),
+      );
+      if (assignment.validity.valid) {
+        assignmentId = value || undefined;
+        changed();
+      }
+      availability();
+    },
+    event,
+  );
+  on('issue-assignment', () => {
+    assignmentId = crypto.randomUUID();
+    assignment.value = assignmentId;
+    assignment.setCustomValidity('');
+    changed();
+    availability();
+  });
+  for (const id of ['save', 'legacy-save', 'publish', 'legacy-publish'] as const)
     on(id, () => {
       void run(async (signal) => {
         const snapshot = { ...draft(), title: name.value.trim() };
         const content =
-          id === 'save'
-            ? await worker.run({ kind: 'course-save', input: snapshot }, signal)
+          id === 'save' || id === 'legacy-save'
+            ? await worker.run(
+                { kind: id === 'save' ? 'course-save' : 'course-save-legacy', input: snapshot },
+                signal,
+              )
             : await worker.run(
                 {
                   kind: 'course-publish',
-                  input: { draft: snapshot, locale: getUiLocale() === 'ko' ? 'ko' : 'en' },
+                  input: {
+                    draft: snapshot,
+                    locale: getUiLocale() === 'ko' ? 'ko' : 'en',
+                    legacy: id === 'legacy-publish',
+                  },
                 },
                 signal,
               );
         signal.throwIfAborted();
-        download(id === 'save' ? 'course.banora-course.json' : 'course.html', content);
+        download(
+          id === 'save'
+            ? 'course.banora-course'
+            : id === 'legacy-save'
+              ? 'course.banora-course.json'
+              : 'course.html',
+          content,
+        );
         if (id === 'save') dirty = false;
         message('saved');
       });

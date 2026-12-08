@@ -82,6 +82,8 @@
     "position-record",
     "course",
     "course-lineage",
+    "course-package",
+    "course-publication",
     "course-progress",
     "course-results",
     "course-puzzle-identity"

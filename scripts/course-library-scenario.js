@@ -31,6 +31,11 @@ async (page) => {
     await choice(tab, label).waitFor({ state: 'detached' });
   };
   const download = async (tab, action) => {
+    if (action === 'save' && (await button(tab, 'legacy-save').count())) {
+      action = 'legacy-save';
+      const menu = button(tab, action).locator('xpath=ancestor::details');
+      if (!((await menu.getAttribute('open')) === '')) await menu.locator('summary').click();
+    }
     const ready = tab.waitForEvent('download');
     await button(tab, action).click();
     const file = await ready;
@@ -43,15 +48,18 @@ async (page) => {
   await context.addInitScript(() => {
     window.courseReads = 0;
     window.courseWrites = 0;
+    window.courseKey = (suffix) =>
+      (document.querySelector('#course-legacy-save') ? 'course-library-v2-' : 'course-library-') +
+      suffix;
     const get = IDBObjectStore.prototype.get;
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.get = function (key) {
-      if (Array.isArray(key) && key[0] === 'course-library-source') window.courseReads++;
+      if (Array.isArray(key) && key[0] === window.courseKey('source')) window.courseReads++;
       return get.call(this, key);
     };
     IDBObjectStore.prototype.put = function (value, key) {
-      if (value?.id?.[0] === 'course-library-source') window.courseWrites++;
-      if (window.failCourseSave && value?.id?.[0] === 'course-library-catalog')
+      if (value?.id?.[0] === window.courseKey('source')) window.courseWrites++;
+      if (window.failCourseSave && value?.id?.[0] === window.courseKey('catalog'))
         throw new DOMException('Fixture course quota', 'QuotaExceededError');
       return put.call(this, value, key);
     };
@@ -152,6 +160,7 @@ async (page) => {
       JSON.parse(await download(peer, 'save')).title === 'Stale draft',
       'A storage conflict blocked portable backup',
     );
+    if (await button(peer, 'legacy-save').count()) peer.once('dialog', (dialog) => dialog.accept());
     await button(peer, 'recover').click();
     await status(peer, 'Local course restored.');
     verify(
@@ -181,7 +190,7 @@ async (page) => {
       async (digest) =>
         (
           await window.courseRows('readonly', (store) => [
-            store.get(['course-library-source', digest]),
+            store.get([window.courseKey('source'), digest]),
           ])
         )[0] !== undefined,
       replacementHash,
@@ -197,8 +206,8 @@ async (page) => {
     const inspect = (tab) =>
       tab.evaluate(async (digest) => {
         const rows = await window.courseRows('readonly', (store) => [
-          store.get(['course-library-source', digest]),
-          store.get(['course-library-reference', digest]),
+          store.get([window.courseKey('source'), digest]),
+          store.get([window.courseKey('reference'), digest]),
           store.get(['local-course-draft']),
           store.get(['local-course-source', digest]),
         ]);
@@ -213,7 +222,7 @@ async (page) => {
       async ({ digest, source }) => {
         await window.courseRows('readwrite', (store) => {
           store.put({
-            id: ['course-library-source', digest],
+            id: [window.courseKey('source'), digest],
             source: new Blob([source.replace('Opening diagram', 'Corrupt diagram')]),
           });
         });
@@ -253,6 +262,7 @@ async (page) => {
       JSON.parse(await download(peer, 'save')).title === 'Updated at capacity',
       'An existing draft could not update at capacity',
     );
+    if (await button(peer, 'legacy-save').count()) peer.once('dialog', (dialog) => dialog.accept());
     await openPortable('Unsaved at capacity');
     await status(peer, 'The local course library is full.');
     verify(

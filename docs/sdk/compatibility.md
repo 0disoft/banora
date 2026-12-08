@@ -1,5 +1,27 @@
 # SDK Compatibility
 
+## Upgrade from 0.20.0 to 1.0.0
+
+Upgrade SDK, CLI, React, Vue and Svelte to the 1.x family together. Studio's
+course download is a `.banora-course` file with a `banora.course/v2` manifest.
+Course, edition and assignment are separate identities. A v3 progress file
+may contribute to an assignment only when all three match the publication.
+Matching v1/v2 progress can be viewed as history. Existing standalone HTML
+contains its own player and continues to open with its original scope.
+
+Keep the original v0.20 JSON and HTML and save each migration to a new path.
+Use `course-migrate` or `migrateCourseBundle` to convert an inline course.
+`course-downgrade` exports representable v0.20 authoring data. The browser
+copies v0.20 drafts in a transaction and retains the original IndexedDB rows.
+The current storage and v3 submissions remain available if you later reopen
+v1.0. Code that exchanges inline JSON can explicitly use
+`openLegacyCourseBundle` and `serializeLegacyCourseBundle`.
+
+The existing record, SGF, checkpoint, study and analysis review formats remain
+compatible. See [course lessons](course.md) for the file and assignment contracts.
+
+## Status
+
 - Status: Initial ESM/headless, browser and framework consumer evidence; broader matrix pending
 - Decision: [ADR 0005](../adr/0005-initial-api-record-and-package-contracts.md)
 

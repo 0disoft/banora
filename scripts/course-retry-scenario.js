@@ -69,9 +69,15 @@ async (page) => {
   const chunks = [];
   for await (const chunk of await portable.createReadStream()) chunks.push(chunk);
   await portable.delete();
-  const course = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  course.chapters[0].sourceSha256 = '0'.repeat(64);
-  await loc('compare-file').setInputFiles(file('broken.json', JSON.stringify(course)));
+  const payload = Buffer.concat(chunks);
+  if (payload.subarray(0, 8).toString() === 'BANORA2\n') {
+    payload[payload.length - 1] = 32;
+    await loc('compare-file').setInputFiles(file('broken.banora-course', payload));
+  } else {
+    const course = JSON.parse(payload.toString('utf8'));
+    course.chapters[0].sourceSha256 = '0'.repeat(64);
+    await loc('compare-file').setInputFiles(file('broken.json', JSON.stringify(course)));
+  }
   await status('Large chapter · The source differs from the saved chapter.');
   if ((await page.evaluate(() => window.courseWorkerCounts().join(','))) !== '1,0')
     throw Error('Correcting a course input error spun up a different worker');

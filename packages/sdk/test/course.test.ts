@@ -5,14 +5,21 @@ import {
   compareCourseRevisions,
   COURSE_LIMITS,
   CourseLessonCompiler,
+  courseProgressFile,
+  createCoursePackage,
   createCourseChapter,
   getCourseChapterDetails,
   getCourseIssue,
   matchingCoursePuzzles,
+  migrateCourseBundle,
   openCourseBundle,
+  openLegacyCourseBundle,
+  exportLegacyCourseBundle,
   prepareCourseLesson,
   renderCourseLessonHtml,
+  reportCourseProgress,
   serializeCourseBundle,
+  serializeCourseProgress,
 } from '../src/course.js';
 import type { CourseBundle } from '../src/course.js';
 import { createStudyProject, serializeStudyProject } from '../src/study-project.js';
@@ -52,6 +59,116 @@ async function study(title: string) {
     controller.dispose();
   }
 }
+
+test('portable migration preserves exact bytes, shares sources and keeps position IDs across a reorder', async () => {
+  const raw = await study('Shared study');
+  const source = new Blob([raw]);
+  const lineage = crypto.randomUUID();
+  const initial = await createCourseChapter(raw, {
+    id: 'one',
+    positions: [1, 0],
+    puzzles: ['shared'],
+  });
+  const legacy = serializeCourseBundle({
+    schemaVersion: 'banora.course/v1',
+    title: 'Class',
+    lineage,
+    chapters: [initial, { ...initial, id: 'two' }],
+  });
+  const file = await migrateCourseBundle(legacy);
+  const { manifest, sources } = await openCourseBundle(file);
+  expect(manifest.courseId).toBe(lineage);
+  expect(manifest.sources).toHaveLength(1);
+  const digest = initial.sourceSha256;
+  expect(new Uint8Array(await sources.get(digest)!.arrayBuffer())).toEqual(
+    new Uint8Array(await source.arrayBuffer()),
+  );
+  expect(manifest.chapters[0]!.positions).toEqual([...manifest.sources[0]!.positionIds].reverse());
+  expect((await openLegacyCourseBundle(await exportLegacyCourseBundle(file))).chapters[0]).toEqual(
+    initial,
+  );
+  const data = JSON.parse(raw.slice(1));
+  data.positions.reverse();
+  const compiler = new CourseLessonCompiler();
+  const reordered = await compiler.createChapter(new Blob([JSON.stringify(data)]), {
+    id: 'one',
+    positions: [0, 1],
+    puzzles: ['shared'],
+  });
+  const next = await openCourseBundle(
+    await createCoursePackage({ title: 'Class', courseId: lineage, chapters: [reordered] }),
+  );
+  expect(next.manifest.chapters[0]!.positions).toEqual(manifest.chapters[0]!.positions);
+  await expect(openCourseBundle(new Blob([file, 'extra']))).rejects.toThrow(
+    'Invalid course package',
+  );
+  await expect(openCourseBundle(new Blob([file.slice(0, file.size - 1), 'X']))).rejects.toThrow();
+});
+
+test('portable chapters share a maximum-size source even when a downgrade cannot inline it', async () => {
+  const raw = await study('Large study');
+  const source = new Blob([raw, ' '.repeat(COURSE_LIMITS.sourceBytes - new Blob([raw]).size)]);
+  const compiler = new CourseLessonCompiler();
+  const first = await compiler.createChapter(source, { id: 'one', positions: [0], puzzles: [] });
+  const file = await compiler.savePackage({
+    title: 'Class',
+    chapters: [first, { ...first, id: 'two' }, { ...first, id: 'three' }],
+  });
+  expect(file.size - source.size).toBeLessThan(2048);
+  const checked = await checkCourse(file);
+  expect(checked.ok).toBe(true);
+  if (checked.ok) expect(checked.chapters).toHaveLength(3);
+  await expect(exportLegacyCourseBundle(file)).rejects.toThrow('size limit');
+}, 20_000);
+
+test('assignment results isolate editions, sibling assignments, practice and historical progress', async () => {
+  const compiler = new CourseLessonCompiler();
+  const courseId = crypto.randomUUID();
+  const assignmentId = crypto.randomUUID();
+  const chapter = await compiler.createChapter(new Blob([await study('Study')]), {
+    id: 'unit',
+    positions: [],
+    puzzles: ['shared'],
+  });
+  const draft = { title: 'Class', courseId, lineage: courseId, assignmentId, chapters: [chapter] };
+  const prepared = await compiler.prepare(draft);
+  const html = await renderCourseLessonHtml(prepared, 'void 0;');
+  const learning = JSON.parse(html.match(/id="lesson-learning">([^<]*)</)![1]!);
+  const publication = prepared.publication!;
+  expect(learning.publication).toEqual(publication);
+  const key = { chapter: 'unit', puzzle: 'shared', fingerprint: learning.fingerprints[0][0] };
+  const progress = (correct: number) => [
+    { ...key, replicas: [{ id: 'f'.repeat(32), correct, incorrect: 0, hints: 0 }] },
+  ];
+  const current = serializeCourseProgress(courseProgressFile(publication, progress(2)));
+  const sibling = serializeCourseProgress(
+    courseProgressFile({ ...publication, assignmentId: crypto.randomUUID() }, progress(18)),
+  );
+  const practice = serializeCourseProgress(
+    courseProgressFile({ ...publication, assignmentId: null }, progress(20)),
+  );
+  const history = serializeCourseProgress(courseProgressFile(courseId, progress(3), true));
+  const changed = await compiler.prepare({ ...draft, title: 'Revised' });
+  const otherEdition = serializeCourseProgress(
+    courseProgressFile(changed.publication!, progress(10)),
+  );
+  const result = await reportCourseProgress(prepared, [
+    { id: 'Learner', submissions: [current, sibling, practice, history, current, otherEdition] },
+  ]);
+  expect(result.schemaVersion).toBe('banora.course-results/v2');
+  expect(result.learners[0]).toMatchObject({
+    submissions: [
+      'accepted',
+      'other-assignment',
+      'other-assignment',
+      'historical',
+      'accepted',
+      'other-edition',
+    ],
+    historical: { correct: 3 },
+    results: [{ correct: 2 }],
+  });
+});
 
 test('courses preserve native sources and publish ordered selected chapters without the teacher record', async () => {
   const first = await study('First');
@@ -231,7 +348,9 @@ test('opening and comparing keep the current source proof for changed material s
   try {
     const compiler = new CourseLessonCompiler();
     const opened = await compiler.open(file);
-    expect(reads).toHaveBeenCalledTimes(1);
+    const fullReads = () =>
+      reads.mock.contexts.filter((blob) => blob instanceof Blob && blob.size > 8).length;
+    expect(fullReads()).toBe(1);
     const draft = { ...opened, chapters: [{ ...opened.chapters[0]!, positions: [1] }] };
     await compiler.prepare(opened);
     expect(await compiler.compare(file, draft)).toEqual(
@@ -246,19 +365,19 @@ test('opening and comparing keep the current source proof for changed material s
     expect(await renderCourseLessonHtml(prepared, 'void 0;')).toBe(
       await renderCourseLessonHtml(changed, 'void 0;'),
     );
-    expect(reads).toHaveBeenCalledTimes(2);
+    expect(fullReads()).toBe(2);
     await compiler.prepare({
       ...draft,
       chapters: [{ ...draft.chapters[0]!, source: new Blob([source]) }],
     });
-    expect(reads).toHaveBeenCalledTimes(3);
+    expect(fullReads()).toBe(3);
     await expect(
       compiler.prepare({
         ...draft,
         chapters: [{ ...draft.chapters[0]!, source: new Blob([source + ' ']) }],
       }),
     ).rejects.toThrow(TypeError);
-    expect(reads).toHaveBeenCalledTimes(4);
+    expect(fullReads()).toBe(4);
     const original = await opened.chapters[0]!.source.arrayBuffer();
     expect(new TextDecoder('utf-8', { ignoreBOM: true }).decode(original)).toBe(source);
   } finally {

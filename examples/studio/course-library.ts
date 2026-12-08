@@ -11,22 +11,25 @@ export interface CourseLibraryEntry {
 }
 
 type Chapter = Omit<CourseRecoveryDraft['chapters'][number], 'source'>;
-type Draft = { title: string; lineage?: string; chapters: readonly Chapter[] };
+type Draft = Omit<CourseRecoveryDraft, 'chapters'> & { chapters: readonly Chapter[] };
 type Catalog = { entries: readonly CourseLibraryEntry[]; unreadableLegacy?: boolean };
 type Source = { source: Blob };
 type Reference = { references: number; bytes: number };
 export type CourseLibraryListing = Catalog;
 export const COURSE_LIBRARY_LIMIT = 20;
 
-const catalogKey = ['course-library-catalog'];
-const draftKey = (id: string) => ['course-library-draft', id];
-const sourceKey = (hash: string) => ['course-library-source', hash];
-const referenceKey = (hash: string) => ['course-library-reference', hash];
+const oldCatalogKey = ['course-library-catalog'];
+const oldDraftKey = (id: string) => ['course-library-draft', id];
+const oldSourceKey = (hash: string) => ['course-library-source', hash];
+const catalogKey = ['course-library-v2-catalog'];
+const draftKey = (id: string) => ['course-library-v2-draft', id];
+const sourceKey = (hash: string) => ['course-library-v2-source', hash];
+const referenceKey = (hash: string) => ['course-library-v2-reference', hash];
 const legacyKey = ['local-course-draft'];
 const legacySource = (hash: string) => ['local-course-source', hash];
 const legacyId = 'legacy';
-const catalogSchema = 'banora.studio-course-library/v1';
-const draftSchema = 'banora.studio-course-library-draft/v1';
+const catalogSchema = 'banora.studio-course-library/v2';
+const draftSchema = 'banora.studio-course-library-draft/v2';
 const sha256 = /^[a-f0-9]{64}$/;
 const identifier = /^[A-Za-z0-9_-]{1,80}$/;
 const invalid = () => new DraftError('invalid');
@@ -45,6 +48,8 @@ function storedDraft(input: unknown): input is Draft {
     typeof value?.title === 'string' &&
     value.title.length <= COURSE_LIMITS.title &&
     (value.lineage === undefined || isCourseLineage(value.lineage)) &&
+    (value.courseId === undefined || isCourseLineage(value.courseId)) &&
+    (value.assignmentId === undefined || isCourseLineage(value.assignmentId)) &&
     Array.isArray(value.chapters) &&
     value.chapters.length <= COURSE_LIMITS.chapters &&
     value.chapters.every(
@@ -80,73 +85,131 @@ function readSources<T>(
   }
 }
 
+type StoredCatalog = Catalog & { schemaVersion: string };
+
+function checkedCatalog(saved: StoredCatalog, schema: string): Catalog {
+  if (
+    saved?.schemaVersion !== schema ||
+    !Array.isArray(saved.entries) ||
+    saved.entries.length > COURSE_LIBRARY_LIMIT ||
+    saved.entries.some(
+      (item) =>
+        !item ||
+        typeof item.id !== 'string' ||
+        !identifier.test(item.id) ||
+        typeof item.revision !== 'string' ||
+        typeof item.title !== 'string' ||
+        item.title.length > COURSE_LIMITS.title ||
+        !Number.isSafeInteger(item.updatedAt) ||
+        !Number.isSafeInteger(item.chapters) ||
+        item.chapters < 0 ||
+        item.chapters > COURSE_LIMITS.chapters,
+    ) ||
+    new Set(saved.entries.map(({ id }) => id)).size !== saved.entries.length
+  )
+    throw invalid();
+  return { entries: saved.entries, unreadableLegacy: saved.unreadableLegacy === true };
+}
+
 function withCatalog(store: IDBObjectStore, fail: Fail, receive: Receive<Catalog>) {
-  read<(Catalog & { schemaVersion: string }) | undefined>(store, catalogKey, fail, (saved) => {
-    if (saved !== undefined) {
+  read<StoredCatalog | undefined>(store, catalogKey, fail, (saved) => {
+    if (saved !== undefined) return receive(checkedCatalog(saved, catalogSchema));
+    read<StoredCatalog | undefined>(store, oldCatalogKey, fail, (old) => {
+      if (old !== undefined) {
+        const catalog = checkedCatalog(old, 'banora.studio-course-library/v1');
+        return copyCatalog(store, catalog, fail, receive);
+      }
+      importSingleDraft(store, fail, receive);
+    });
+  });
+}
+
+function copyCatalog(
+  store: IDBObjectStore,
+  catalog: Catalog,
+  fail: Fail,
+  receive: Receive<Catalog>,
+) {
+  readSources<Draft & { schemaVersion: string }>(
+    store,
+    catalog.entries.map(({ id }) => id),
+    oldDraftKey,
+    fail,
+    (drafts) => {
+      const counts = new Map<string, number>();
+      for (const [id, draft] of drafts) {
+        if (draft?.schemaVersion !== 'banora.studio-course-library-draft/v1' || !storedDraft(draft))
+          throw invalid();
+        for (const hash of new Set(draft.chapters.map(({ sourceSha256 }) => sourceSha256)))
+          counts.set(hash, (counts.get(hash) ?? 0) + 1);
+        const { title, lineage, chapters } = draft;
+        putDraft(store, id, { title, lineage, courseId: lineage ?? crypto.randomUUID(), chapters });
+      }
+      readSources<Source>(store, counts.keys(), oldSourceKey, fail, (sources) => {
+        for (const [hash, row] of sources) {
+          const source = row?.source;
+          if (!(source instanceof Blob) || source.size > COURSE_LIMITS.sourceBytes) throw invalid();
+          store.put({ id: sourceKey(hash), source });
+          store.put({ id: referenceKey(hash), references: counts.get(hash)!, bytes: source.size });
+        }
+        putCatalog(store, catalog);
+        receive(catalog);
+      });
+    },
+  );
+}
+
+function importSingleDraft(store: IDBObjectStore, fail: Fail, receive: Receive<Catalog>) {
+  read<(Draft & { schemaVersion: string; revision: string }) | undefined>(
+    store,
+    legacyKey,
+    fail,
+    (legacy) => {
+      if (legacy === undefined) {
+        const catalog = { entries: [] };
+        putCatalog(store, catalog);
+        return receive(catalog);
+      }
+      const unreadable = () => {
+        const catalog = { entries: [], unreadableLegacy: true };
+        putCatalog(store, catalog);
+        receive(catalog);
+      };
       if (
-        saved?.schemaVersion !== catalogSchema ||
-        !Array.isArray(saved.entries) ||
-        saved.entries.length > COURSE_LIBRARY_LIMIT ||
-        saved.entries.some(
-          (item) =>
-            !item ||
-            typeof item.id !== 'string' ||
-            !identifier.test(item.id) ||
-            typeof item.revision !== 'string' ||
-            typeof item.title !== 'string' ||
-            item.title.length > COURSE_LIMITS.title ||
-            !Number.isSafeInteger(item.updatedAt) ||
-            !Number.isSafeInteger(item.chapters) ||
-            item.chapters < 0 ||
-            item.chapters > COURSE_LIMITS.chapters,
-        ) ||
-        new Set(saved.entries.map(({ id }) => id)).size !== saved.entries.length
+        legacy?.schemaVersion !== 'banora.studio-course-draft/v1' ||
+        typeof legacy.revision !== 'string' ||
+        !storedDraft(legacy)
       )
-        throw invalid();
-      return receive({ entries: saved.entries, unreadableLegacy: saved.unreadableLegacy === true });
-    }
-    read<(Draft & { schemaVersion: string; revision: string }) | undefined>(
-      store,
-      legacyKey,
-      fail,
-      (legacy) => {
-        if (legacy === undefined) return receive({ entries: [] });
-        const unreadable = () => {
-          const catalog = { entries: [], unreadableLegacy: true };
+        return unreadable();
+      readSources<{ source?: Blob }>(
+        store,
+        legacy.chapters.map(({ sourceSha256 }) => sourceSha256),
+        legacySource,
+        fail,
+        (sources) => {
+          if ([...sources.values()].some((row) => !(row?.source instanceof Blob)))
+            return unreadable();
+          for (const [hash, row] of sources) {
+            const source = row!.source!;
+            store.put({ id: sourceKey(hash), source });
+            store.put({ id: referenceKey(hash), references: 1, bytes: source.size });
+          }
+          const { title, lineage, chapters, revision } = legacy;
+          putDraft(store, legacyId, {
+            title,
+            lineage,
+            courseId: lineage ?? crypto.randomUUID(),
+            chapters,
+          });
+          const catalog = {
+            entries: [{ id: legacyId, revision, title, updatedAt: 0, chapters: chapters.length }],
+          };
           putCatalog(store, catalog);
           receive(catalog);
-        };
-        if (
-          legacy?.schemaVersion !== 'banora.studio-course-draft/v1' ||
-          typeof legacy.revision !== 'string' ||
-          !storedDraft(legacy)
-        )
-          return unreadable();
-        readSources<{ source?: Blob }>(
-          store,
-          legacy.chapters.map(({ sourceSha256 }) => sourceSha256),
-          legacySource,
-          fail,
-          (sources) => {
-            if ([...sources.values()].some((row) => !(row?.source instanceof Blob)))
-              return unreadable();
-            for (const [hash, row] of sources) {
-              const source = row!.source!;
-              store.put({ id: sourceKey(hash), source });
-              store.put({ id: referenceKey(hash), references: 1, bytes: source.size });
-            }
-            const { title, lineage, chapters, revision } = legacy;
-            putDraft(store, legacyId, { title, lineage, chapters });
-            const catalog = {
-              entries: [{ id: legacyId, revision, title, updatedAt: 0, chapters: chapters.length }],
-            };
-            putCatalog(store, catalog);
-            receive(catalog);
-          },
-        );
-      },
-    );
-  });
+        },
+      );
+    },
+  );
 }
 
 function getDraft(store: IDBObjectStore, id: string, fail: Fail, receive: Receive<Draft>) {
@@ -185,7 +248,8 @@ export function readCourse(
             if (!(source instanceof Blob)) throw invalid();
             return { ...chapter, source };
           });
-          result({ entry, draft: { title: draft.title, lineage: draft.lineage, chapters } });
+          const { title, lineage, courseId, assignmentId } = draft;
+          result({ entry, draft: { title, lineage, courseId, assignmentId, chapters } });
         },
       );
     });
@@ -240,12 +304,14 @@ export function saveCourse(
   if (!identifier.test(id) || !storedDraft(draft)) throw invalid();
   const blobs = new Map<string, Blob>();
   let bytes = 0;
-  const chapters = draft.chapters.map(({ source, sourceSha256, id, title, positions, puzzles }) => {
-    if (!(source instanceof Blob) || source.size > COURSE_LIMITS.sourceBytes) throw invalid();
-    bytes += source.size;
-    blobs.set(sourceSha256, source);
-    return { sourceSha256, id, title, positions, puzzles };
-  });
+  const chapters = draft.chapters.map(
+    ({ source, sourceSha256, id, title, positions, puzzles, positionIds }) => {
+      if (!(source instanceof Blob) || source.size > COURSE_LIMITS.sourceBytes) throw invalid();
+      if (!blobs.has(sourceSha256)) bytes += source.size;
+      blobs.set(sourceSha256, source);
+      return { sourceSha256, id, title, positions, puzzles, positionIds };
+    },
+  );
   if (bytes > COURSE_LIMITS.bytes) throw invalid();
   withCatalog(store, fail, (catalog) => {
     const current = catalog.entries.find((item) => item.id === id);
@@ -260,7 +326,8 @@ export function saveCourse(
           updatedAt: Date.now(),
           chapters: chapters.length,
         };
-        putDraft(store, id, { title: draft.title, lineage: draft.lineage, chapters });
+        const { title, lineage, courseId, assignmentId } = draft;
+        putDraft(store, id, { title, lineage, courseId, assignmentId, chapters });
         putCatalog(store, {
           ...catalog,
           entries: [entry, ...catalog.entries.filter((item) => item.id !== id)],

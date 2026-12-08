@@ -10,6 +10,7 @@ import {
   serializeCourseProgress,
 } from './course-progress.js';
 import type { ProgressEvent, PuzzleProgress, PuzzleProgressKey } from './course-progress.js';
+import type { CoursePublication } from './course-publication.js';
 
 const database = 'banora.lesson.progress.puzzles';
 const storeName = 'puzzles';
@@ -149,6 +150,7 @@ export class CourseProgressStore {
   constructor(
     readonly course: string,
     private readonly preview = false,
+    private readonly publication?: CoursePublication,
   ) {
     this.#persistent = !preview;
   }
@@ -164,7 +166,7 @@ export class CourseProgressStore {
   refresh(historical: readonly PuzzleProgress[] = []) {
     if (this.preview) return this.#queue(async () => {});
     return this.#queue(async () => {
-      const legacy = await readLegacyCourse(this.course);
+      const legacy = this.publication ? [] : await readLegacyCourse(this.course);
       try {
         await this.#merge(mergeCourseProgress(legacy, historical));
       } catch (error) {
@@ -234,6 +236,10 @@ export class CourseProgressStore {
   async export(keys?: ReadonlySet<string>) {
     await this.refresh();
     const all = [...this.#items.values()];
+    if (this.publication) {
+      const items = keys ? all.filter((item) => keys.has(progressKey(item))) : all;
+      return serializeCourseProgress(courseProgressFile(this.publication, items));
+    }
     if (!keys) return serializeCourseProgress(courseProgressFile(this.course, all, true));
     const visible = all.filter((item) => keys.has(progressKey(item)));
     try {

@@ -14,6 +14,9 @@ const text = {
   label: ['Provide a unique learner label.', '중복되지 않는 학습자 이름표를 입력하세요.'],
   limit: ['The submission limits have been reached.', '제출 한도에 도달했습니다.'],
   accepted: ['Accepted', '가져옴'],
+  historical: ['Previous progress', '이전 진도'],
+  'other-assignment': ['Other assignment', '다른 과제'],
+  'other-edition': ['Other edition', '다른 판본'],
   'other-course': ['Other course or edition', '다른 교재 또는 판본'],
   invalid: ['Unreadable progress file', '읽을 수 없는 진도 파일'],
   matched: ['Matched', '일치한 기록'],
@@ -83,7 +86,16 @@ export function attachCourseResults(
       : row
         ? translate('removed') + ' · ' + row.removed
         : '';
-    find('status').textContent = status;
+    const history = row?.historical;
+    find('status').textContent = history?.items
+      ? [
+          status,
+          translate('historical'),
+          `${translate('correct')} ${history.correct}`,
+          `${translate('incorrect')} ${history.incorrect}`,
+          `${translate('hints')} ${history.hints}`,
+        ].join(' · ')
+      : status;
     list('submissions', row?.submissions.map(translate) ?? []);
     list(
       'puzzles',

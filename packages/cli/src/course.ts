@@ -4,27 +4,47 @@ import { canonicalPath, CliError, json, pathKey, readInput, saveOutput } from '.
 import type { CourseCheckIssue } from '@0disoft/banora/course';
 
 export async function courseCommand(
-  command: 'course-export' | 'course-chapter',
+  command: 'course-export' | 'course-chapter' | 'course-migrate' | 'course-downgrade',
   flags: Readonly<Record<string, string | boolean>>,
-  read: (path: string, maximumBytes: number) => Promise<Buffer>,
-): Promise<{ output: string; content: string }> {
+  read: (path: string, maximumBytes: number) => Promise<Buffer<ArrayBuffer>>,
+): Promise<{ output: string; content: string | Uint8Array }> {
   const { input, output, chapter } = flags;
   if (typeof input !== 'string' || typeof output !== 'string')
     throw new CliError('usage', 'Course commands require --input COURSE and --output FILE.');
   if (command === 'course-chapter' && typeof chapter !== 'string')
     throw new CliError('usage', 'course-chapter requires --chapter ID.');
-  const { COURSE_LIMITS, openCourseBundle } = await import('@0disoft/banora/course');
-  const bytes = await read(input, COURSE_LIMITS.fileBytes);
+  const {
+    COURSE_PACKAGE_LIMITS,
+    checkCourse,
+    CourseLessonCompiler,
+    migrateCourseBundle,
+    exportLegacyCourseBundle,
+    isCourseLineage,
+  } = await import('@0disoft/banora/course');
+  if (flags.assignment !== undefined && !isCourseLineage(flags.assignment))
+    throw new CliError('usage', '--assignment requires a UUID v4.');
+  const bytes = await read(input, COURSE_PACKAGE_LIMITS.fileBytes);
   try {
-    const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    const source = new Blob([bytes]);
+    if (command === 'course-migrate')
+      return {
+        output,
+        content: new Uint8Array(await (await migrateCourseBundle(source)).arrayBuffer()),
+      };
+    if (command === 'course-downgrade')
+      return { output, content: await exportLegacyCourseBundle(source) };
     if (command === 'course-export') {
       const { exportCourseLesson } = await import('@0disoft/banora/course-lesson');
-      return { output, content: await exportCourseLesson(source) };
+      const checked = await checkCourse(source, {
+        assignmentId: flags.assignment as string | undefined,
+      });
+      if (!checked.ok) throw new TypeError('Invalid course lesson');
+      return { output, content: await exportCourseLesson(checked.lesson) };
     }
-    const course = await openCourseBundle(source);
+    const course = await new CourseLessonCompiler().open(source);
     const found = course.chapters.find(({ id }) => id === chapter);
     if (!found) throw new TypeError('Unknown course chapter ID');
-    return { output, content: found.source };
+    return { output, content: new Uint8Array(await found.source.arrayBuffer()) };
   } catch {
     throw new CliError('input', 'Invalid course, unknown chapter or missing lesson material.');
   }
@@ -35,22 +55,28 @@ const manifestSchema = 'banora.course-publish/v1';
 const manifestLimit = 64 * 1024;
 const batchLimit = 32;
 
-async function inspectFile(input: string) {
-  const { COURSE_LIMITS, checkCourse } = await import('@0disoft/banora/course');
+async function inspectFile(input: string, assignmentId?: string) {
+  const { COURSE_PACKAGE_LIMITS, checkCourse } = await import('@0disoft/banora/course');
   let bytes: Buffer<ArrayBuffer>;
   try {
-    bytes = await readInput(input, COURSE_LIMITS.fileBytes);
+    bytes = await readInput(input, COURSE_PACKAGE_LIMITS.fileBytes);
   } catch (error) {
     const code = error instanceof CliError && error.code === 'limit' ? 'course-limit' : 'input';
     return { ok: false, issue: { code } } as const;
   }
-  return checkCourse(new Blob([bytes]));
+  return checkCourse(new Blob([bytes]), { assignmentId });
 }
 
-export async function checkCourseCommand(input: string | boolean | undefined) {
+export async function checkCourseCommand(
+  input: string | boolean | undefined,
+  assignment?: string | boolean,
+) {
   if (typeof input !== 'string')
     throw new CliError('usage', 'course-check requires --input COURSE.');
-  const result = await inspectFile(input);
+  const { isCourseLineage } = await import('@0disoft/banora/course');
+  if (assignment !== undefined && !isCourseLineage(assignment))
+    throw new CliError('usage', '--assignment requires a UUID v4.');
+  const result = await inspectFile(input, assignment);
   const report = { ...response, kind: 'course-check' };
   if (!result.ok) {
     process.exitCode = 2;
@@ -62,6 +88,7 @@ export async function checkCourseCommand(input: string | boolean | undefined) {
     title: result.title,
     version: result.lesson.version,
     chapters: result.chapters,
+    ...(result.lesson.publication && { publication: result.lesson.publication }),
   };
 }
 
@@ -84,12 +111,15 @@ type BatchEntry = {
   input: string;
   output: string;
   locale: 'en' | 'ko';
+  assignmentId?: string;
 };
 
-function batchEntries(manifest: unknown, base: string): BatchEntry[] {
+async function batchEntries(manifest: unknown, base: string): Promise<BatchEntry[]> {
+  const { isCourseLineage } = await import('@0disoft/banora/course');
   if (
     !record(manifest) ||
-    manifest.schemaVersion !== manifestSchema ||
+    (manifest.schemaVersion !== manifestSchema &&
+      manifest.schemaVersion !== 'banora.course-publish/v2') ||
     !Array.isArray(manifest.courses) ||
     manifest.courses.length < 1 ||
     manifest.courses.length > batchLimit
@@ -100,6 +130,9 @@ function batchEntries(manifest: unknown, base: string): BatchEntry[] {
       !record(row) ||
       !filePath(row.input) ||
       !filePath(row.output) ||
+      (row.assignmentId !== undefined &&
+        (manifest.schemaVersion !== 'banora.course-publish/v2' ||
+          !isCourseLineage(row.assignmentId))) ||
       (row.locale !== undefined && row.locale !== 'en' && row.locale !== 'ko')
     )
       throw new CliError('input', `Invalid input, output or locale at manifest index ${index}.`);
@@ -108,13 +141,21 @@ function batchEntries(manifest: unknown, base: string): BatchEntry[] {
       input: resolve(base, row.input),
       output: resolve(base, row.output),
       locale: row.locale === 'ko' ? 'ko' : 'en',
+      assignmentId: row.assignmentId,
     };
   });
 }
 
 type BatchFailure = CourseCheckIssue | { code: 'input' | 'output' };
-type BatchRow = Omit<BatchEntry, 'locale'> &
-  ({ ok: true; version: string } | { ok: false; issue: BatchFailure });
+type BatchRow = Omit<BatchEntry, 'locale' | 'assignmentId'> &
+  (
+    | {
+        ok: true;
+        version: string;
+        publication?: import('@0disoft/banora/course').CoursePublication;
+      }
+    | { ok: false; issue: BatchFailure }
+  );
 
 export async function publishCourseBatch(
   manifestPath: string | boolean | undefined,
@@ -123,7 +164,7 @@ export async function publishCourseBatch(
   if (typeof manifestPath !== 'string')
     throw new CliError('usage', 'course-publish-batch requires --manifest FILE.');
   const base = manifestPath === '-' ? process.cwd() : dirname(resolve(manifestPath));
-  const entries = batchEntries(json(await readInput(manifestPath, manifestLimit)), base);
+  const entries = await batchEntries(json(await readInput(manifestPath, manifestLimit)), base);
   const outputs = new Set<string>();
   for (const { output } of entries) {
     const key = pathKey(await canonicalPath(output));
@@ -135,8 +176,8 @@ export async function publishCourseBatch(
   const protectedPaths = [manifestPath, ...entries.map(({ input }) => input)];
   const { exportCourseLesson } = await import('@0disoft/banora/course-lesson');
   const courses: BatchRow[] = [];
-  for (const { locale, ...entry } of entries) {
-    const result = await inspectFile(entry.input);
+  for (const { locale, assignmentId, ...entry } of entries) {
+    const result = await inspectFile(entry.input, assignmentId);
     if (!result.ok) {
       courses.push({ ...entry, ...result });
       continue;
@@ -144,7 +185,12 @@ export async function publishCourseBatch(
     const html = await exportCourseLesson(result.lesson, locale);
     try {
       await saveOutput(entry.output, html, protectedPaths, force);
-      courses.push({ ...entry, ok: true, version: result.lesson.version });
+      courses.push({
+        ...entry,
+        ok: true,
+        version: result.lesson.version,
+        ...(result.lesson.publication && { publication: result.lesson.publication }),
+      });
     } catch (error) {
       if (!(error instanceof CliError) || error.code !== 'output') throw error;
       courses.push({ ...entry, ok: false, issue: { code: 'output' } });
@@ -163,16 +209,15 @@ export async function courseResultsCommand(flags: Readonly<Record<string, string
     throw new CliError('usage', '--force requires a report output file.');
   const base = path === '-' ? process.cwd() : dirname(resolve(path));
   const input = json(await readInput(path, manifestLimit));
-  const {
-    COURSE_LIMITS,
-    COURSE_RESULTS_LIMITS,
-    checkCourse,
-    isCourseLearnerId,
-    reportCourseProgress,
-  } = await import('@0disoft/banora/course');
+  const { COURSE_RESULTS_LIMITS, isCourseLineage, isCourseLearnerId, reportCourseProgress } =
+    await import('@0disoft/banora/course');
   if (
     !record(input) ||
-    input.schemaVersion !== 'banora.course-submissions/v1' ||
+    (input.schemaVersion !== 'banora.course-submissions/v1' &&
+      input.schemaVersion !== 'banora.course-submissions/v2') ||
+    (input.assignmentId !== undefined &&
+      (input.schemaVersion !== 'banora.course-submissions/v2' ||
+        !isCourseLineage(input.assignmentId))) ||
     !filePath(input.course) ||
     !Array.isArray(input.learners) ||
     input.learners.length > COURSE_RESULTS_LIMITS.learners
@@ -199,7 +244,7 @@ export async function courseResultsCommand(flags: Readonly<Record<string, string
     };
   });
   const course = resolve(base, input.course);
-  const checked = await checkCourse(new Blob([await readInput(course, COURSE_LIMITS.fileBytes)]));
+  const checked = await inspectFile(course, input.assignmentId as string | undefined);
   if (!checked.ok) {
     process.exitCode = 2;
     return { ...response, kind: 'course-results', ...checked };
@@ -225,7 +270,7 @@ export async function courseResultsCommand(flags: Readonly<Record<string, string
     throw error;
   }
   const ok = report.learners.every(({ submissions }) =>
-    submissions.every((status) => status === 'accepted'),
+    submissions.every((status) => status === 'accepted' || status === 'historical'),
   );
   const reply = { ...response, kind: 'course-results', ok };
   if (!ok) process.exitCode = 3;

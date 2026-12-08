@@ -3,11 +3,8 @@ import {
   CourseLessonCompiler,
   isCourseLineage,
   reportCourseProgress,
-  serializeCourseBundle,
 } from '@0disoft/banora/course';
 import type {
-  CourseBundle,
-  CourseChapter,
   CourseChapterDetails,
   CourseResultLearner,
   CourseResultsReport,
@@ -18,8 +15,7 @@ import type {
 import { serializeStudyProject } from '@0disoft/banora/study-project';
 import type { StudyProject } from '@0disoft/banora/study-project';
 
-export interface CourseDraftChapter extends Omit<CourseChapter, 'source'> {
-  readonly source: Blob;
+export interface CourseDraftChapter extends CourseSourceChapter {
   readonly details: CourseChapterDetails;
   readonly sourceKey: string;
 }
@@ -28,15 +24,19 @@ export interface CourseDraft {
   readonly title: string;
   readonly chapters: readonly CourseDraftChapter[];
   readonly lineage?: string;
+  readonly courseId?: string;
+  readonly assignmentId?: string;
 }
 
 export interface CourseRecoveryDraft {
   readonly title: string;
   readonly chapters: readonly CourseSourceChapter[];
   readonly lineage?: string;
+  readonly courseId?: string;
+  readonly assignmentId?: string;
 }
 
-type LessonInput = { draft: CourseDraft; locale: 'en' | 'ko' };
+type LessonInput = { draft: CourseDraft; locale: 'en' | 'ko'; legacy?: boolean };
 
 export type CourseJobInputs = {
   'course-open': File;
@@ -45,6 +45,7 @@ export type CourseJobInputs = {
   'course-replace': { previous: CourseDraftChapter; source: File };
   'course-compare': { previous: File; draft: CourseDraft };
   'course-save': CourseDraft;
+  'course-save-legacy': CourseDraft;
   'course-publish': LessonInput;
   'course-preview': LessonInput;
   'course-results': { draft: CourseDraft; learners: readonly CourseResultLearner[] };
@@ -56,6 +57,7 @@ export type CourseJobOutputs = {
   'course-replace': { chapter: CourseDraftChapter; matching: readonly string[] };
   'course-compare': CourseRevisionComparison;
   'course-save': Blob;
+  'course-save-legacy': Blob;
   'course-publish': Blob;
   'course-preview': Blob;
   'course-results': CourseResultsReport;
@@ -63,26 +65,6 @@ export type CourseJobOutputs = {
 export type CourseJob = {
   [Kind in keyof CourseJobInputs]: { kind: Kind; input: CourseJobInputs[Kind] };
 }[keyof CourseJobInputs];
-
-async function decode(value: Blob, max: number): Promise<string> {
-  if (value.size > max) throw new RangeError('Course file too large');
-  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
-    await value.arrayBuffer(),
-  );
-}
-
-async function serialize(draft: CourseDraft): Promise<string> {
-  const chapters: CourseChapter[] = [];
-  for (const { source, details: _details, sourceKey: _sourceKey, ...chapter } of draft.chapters)
-    chapters.push({ ...chapter, source: await decode(source, COURSE_LIMITS.sourceBytes) });
-  const bundle: CourseBundle = {
-    schemaVersion: 'banora.course/v1',
-    title: draft.title,
-    chapters,
-    lineage: draft.lineage,
-  };
-  return serializeCourseBundle(bundle);
-}
 
 export function createCourseJobs() {
   const compiler = new CourseLessonCompiler();
@@ -129,19 +111,24 @@ export function createCourseJobs() {
     if (job.kind === 'course-open') {
       const course = await compiler.open(job.input);
       return {
-        title: course.title,
+        ...course,
         chapters: course.chapters.map((chapter) => forEditor(chapter)),
-        lineage: course.lineage,
+        courseId: course.courseId ?? course.lineage ?? crypto.randomUUID(),
       };
     }
     if (job.kind === 'course-restore') {
       const ids = new Set(job.input.chapters.map(({ id }) => id.toLowerCase()));
-      const bytes = job.input.chapters.reduce((sum, { source }) => sum + source.size, 0);
+      const sizes = new Map(
+        job.input.chapters.map(({ sourceSha256, source }) => [sourceSha256, source.size]),
+      );
+      const bytes = [...sizes.values()].reduce((sum, size) => sum + size, 0);
       if (
         ids.size !== job.input.chapters.length ||
         ids.size > COURSE_LIMITS.chapters ||
         job.input.title.length > COURSE_LIMITS.title ||
         (job.input.lineage !== undefined && !isCourseLineage(job.input.lineage)) ||
+        (job.input.courseId !== undefined && !isCourseLineage(job.input.courseId)) ||
+        (job.input.assignmentId !== undefined && !isCourseLineage(job.input.assignmentId)) ||
         bytes > COURSE_LIMITS.bytes
       )
         throw new RangeError('Invalid course recovery copy');
@@ -168,10 +155,25 @@ export function createCourseJobs() {
               source = cached.source;
           }
         }
-        chapters.push(forEditor(await compiler.createChapter(source, options, sourceSha256)));
+        const chapter = await compiler.createChapter(source, options, sourceSha256);
+        const { positionIds } = options;
+        if (
+          positionIds &&
+          (positionIds.length !== chapter.details.positions.length ||
+            new Set(positionIds).size !== positionIds.length ||
+            positionIds.some(
+              (id) => typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id),
+            ))
+        )
+          throw new TypeError('Invalid saved course position IDs');
+        chapters.push(forEditor({ ...chapter, positionIds }));
         verified.set(stored, { source, sha256: sourceSha256 });
       }
-      return { title: job.input.title, chapters, lineage: job.input.lineage };
+      return {
+        ...job.input,
+        chapters,
+        courseId: job.input.courseId ?? job.input.lineage ?? crypto.randomUUID(),
+      };
     }
     if (job.kind === 'course-add') {
       const chapters: CourseDraftChapter[] = [];
@@ -207,8 +209,9 @@ export function createCourseJobs() {
     if (job.kind === 'course-compare') {
       return compiler.compare(job.input.previous, sourceDraft(job.input.draft));
     }
-    if (job.kind === 'course-save') {
-      const text = await serialize(job.input);
+    if (job.kind === 'course-save') return compiler.savePackage(sourceDraft(job.input));
+    if (job.kind === 'course-save-legacy') {
+      const text = await compiler.saveLegacy(sourceDraft(job.input));
       return new Blob([text], { type: 'application/json' });
     }
     if (job.kind === 'course-results') {
@@ -217,7 +220,10 @@ export function createCourseJobs() {
     }
     const { exportCourseLesson, exportCoursePreview } =
       await import('@0disoft/banora/course-lesson');
-    const prepared = await compiler.prepare(sourceDraft(job.input.draft));
+    const draft = sourceDraft(job.input.draft);
+    const prepared = await compiler.prepare(
+      job.input.legacy ? { ...draft, courseId: undefined, assignmentId: undefined } : draft,
+    );
     const exportHtml = job.kind === 'course-preview' ? exportCoursePreview : exportCourseLesson;
     const html = await exportHtml(prepared, job.input.locale);
     return new Blob([html], { type: 'text/html;charset=utf-8' });

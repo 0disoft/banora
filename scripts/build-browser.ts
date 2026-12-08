@@ -55,6 +55,6 @@ await writeFile(
 await writeFile(
   resolve(output, 'course-lesson.d.ts'),
   "import type { PreparedCourseLesson } from './course.js';\n" +
-    "export declare function exportCourseLesson(input: string | PreparedCourseLesson, locale?: 'en' | 'ko'): Promise<string>;\n" +
-    "export declare function exportCoursePreview(input: string | PreparedCourseLesson, locale?: 'en' | 'ko'): Promise<string>;\n",
+    "export declare function exportCourseLesson(input: string | Blob | PreparedCourseLesson, locale?: 'en' | 'ko'): Promise<string>;\n" +
+    "export declare function exportCoursePreview(input: string | Blob | PreparedCourseLesson, locale?: 'en' | 'ko'): Promise<string>;\n",
 );

@@ -1,6 +1,14 @@
 import { positionRecord } from './position-record.js';
 import type { ControllerState } from './controller.js';
 import { isCourseLineage } from './course-lineage.js';
+import {
+  coursePackageSchema,
+  isCoursePackageFile,
+  readCoursePackageFile,
+  writeCoursePackageFile,
+} from './course-package.js';
+import type { CoursePackage, CoursePackageChapter, CoursePackageSource } from './course-package.js';
+import type { CoursePublication } from './course-publication.js';
 import { coursePuzzleFingerprint } from './course-puzzle-identity.js';
 import { collectCourseResults } from './course-results.js';
 import type { CourseResultLearner, CourseResultsReport } from './course-results.js';
@@ -14,6 +22,16 @@ const courseSchema = 'banora.course/v1';
 const chapterId = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const digestPattern = /^[0-9a-f]{64}$/;
 export { isCourseLineage } from './course-lineage.js';
+export { COURSE_PACKAGE_LIMITS, isCoursePackageFile } from './course-package.js';
+export type { CoursePackage, CoursePackageManifest } from './course-package.js';
+export { coursePublicationScope, isCoursePublication } from './course-publication.js';
+export type { CoursePublication } from './course-publication.js';
+export {
+  parseCourseProgress,
+  courseProgressFile,
+  serializeCourseProgress,
+} from './course-progress.js';
+export type { CourseProgressFile } from './course-progress.js';
 export { COURSE_RESULTS_LIMITS, isCourseLearnerId } from './course-results.js';
 export type {
   CourseResultLearner,
@@ -100,11 +118,13 @@ export interface CourseLesson {
   readonly chapters: readonly LessonChapter[];
 }
 
-export interface CourseLearning {
-  readonly schemaVersion: 'banora.course-learning/v1';
+export type CourseLearning = {
   readonly lineage?: string;
   readonly fingerprints: readonly (readonly string[])[];
-}
+} & (
+  | { readonly schemaVersion: 'banora.course-learning/v1'; readonly publication?: never }
+  | { readonly schemaVersion: 'banora.course-learning/v2'; readonly publication: CoursePublication }
+);
 
 interface CourseOutput {
   readonly lesson: CourseLesson;
@@ -113,10 +133,14 @@ interface CourseOutput {
 
 export interface CourseSourceChapter extends Omit<CourseChapter, 'source'> {
   readonly source: Blob;
+  /** Stable position IDs for this verified source, in source order. */
+  readonly positionIds?: readonly string[];
 }
 
 export interface CourseSourceDraft extends Pick<CourseBundle, 'title' | 'lineage'> {
   readonly chapters: readonly CourseSourceChapter[];
+  readonly courseId?: string;
+  readonly assignmentId?: string;
 }
 
 export interface InspectedCourseChapter extends CourseSourceChapter {
@@ -165,6 +189,7 @@ export function getCourseIssue(error: unknown): CourseCheckIssue | undefined {
 /** A lesson issued by a compiler in this runtime. */
 export interface PreparedCourseLesson {
   readonly version: string;
+  readonly publication?: CoursePublication;
 }
 
 const details = new WeakMap<CourseChapter, CourseChapterDetails>();
@@ -396,8 +421,8 @@ export function getCourseChapterDetails(chapter: CourseChapter): CourseChapterDe
   return value;
 }
 
-/** Serialize without modifying source files or acknowledging their record exports. */
-export function serializeCourseBundle(bundle: CourseBundle): string {
+/** Serialize the legacy inline format without modifying its study text. */
+export function serializeLegacyCourseBundle(bundle: CourseBundle): string {
   if (bundle.lineage !== undefined && !isCourseLineage(bundle.lineage))
     throw reportIssue({ code: 'invalid-course' }, new TypeError('Invalid course lineage'));
   const text = JSON.stringify(bundle);
@@ -411,11 +436,50 @@ export function serializeCourseBundle(bundle: CourseBundle): string {
 }
 
 /** Validate every source digest, project and exact selection before returning. */
-export async function openCourseBundle(text: string): Promise<CourseBundle> {
+export async function openLegacyCourseBundle(text: string): Promise<CourseBundle> {
   const course = parseCourse(text);
   for (const chapter of course.chapters)
     await compileChapter(chapter.source, chapter, 'details', chapter);
   return course;
+}
+
+export function serializeCourseBundle(bundle: CoursePackage): Promise<Blob>;
+/** @deprecated Use serializeLegacyCourseBundle to write inline JSON explicitly. */
+export function serializeCourseBundle(bundle: CourseBundle): string;
+export function serializeCourseBundle(
+  bundle: CoursePackage | CourseBundle,
+): Promise<Blob> | string {
+  if ('schemaVersion' in bundle) return serializeLegacyCourseBundle(bundle);
+  const file = writeCoursePackageFile(bundle);
+  return new CourseLessonCompiler().readPackage(file).then(() => file);
+}
+
+export function openCourseBundle(input: Blob): Promise<CoursePackage>;
+/** @deprecated Use openLegacyCourseBundle to read inline JSON explicitly. */
+export function openCourseBundle(input: string): Promise<CourseBundle>;
+export function openCourseBundle(input: Blob | string): Promise<CoursePackage | CourseBundle> {
+  return typeof input === 'string'
+    ? openLegacyCourseBundle(input)
+    : new CourseLessonCompiler().readPackage(input);
+}
+
+/** Build the portable format from a verified draft, retaining each original source byte. */
+export function createCoursePackage(input: CourseSourceDraft): Promise<Blob> {
+  return new CourseLessonCompiler().savePackage(input);
+}
+
+/** Migrate an inline course as a separate file. Retain the original for rollback. */
+export async function migrateCourseBundle(input: Blob | string): Promise<Blob> {
+  if (input instanceof Blob && (await isCoursePackageFile(input)))
+    throw new TypeError('Expected an inline v1 course');
+  const compiler = new CourseLessonCompiler();
+  return compiler.savePackage(await compiler.open(input));
+}
+
+/** Export only the authoring data representable in v0.20. Publication identity is v1.0-only. */
+export async function exportLegacyCourseBundle(input: Blob): Promise<string> {
+  const compiler = new CourseLessonCompiler();
+  return compiler.saveLegacy(await compiler.open(input));
 }
 
 async function getChapterIdentities(
@@ -522,7 +586,7 @@ async function prepareCourseOutput(text: string): Promise<CourseOutput> {
 }
 
 async function finishLesson(
-  course: Pick<CourseBundle, 'title' | 'lineage'>,
+  course: Pick<CourseSourceDraft, 'title' | 'lineage' | 'courseId' | 'assignmentId'>,
   chapters: readonly LessonChapter[],
   fingerprints: readonly (readonly string[])[],
 ): Promise<CourseOutput> {
@@ -531,10 +595,27 @@ async function finishLesson(
     title: course.title,
     chapters,
   };
-  const version = hex(await digest(bounded(JSON.stringify(lesson), COURSE_LIMITS.lessonBytes)));
+  const lessonBytes = bounded(JSON.stringify(lesson), COURSE_LIMITS.lessonBytes);
+  const version = hex(await digest(lessonBytes));
+  const learning = { lineage: course.lineage, fingerprints };
+  if (course.courseId) {
+    const editionId = hex(await digest(encoder.encode(JSON.stringify({ version, fingerprints }))));
+    return {
+      lesson: { ...lesson, version },
+      learning: {
+        schemaVersion: 'banora.course-learning/v2',
+        ...learning,
+        publication: {
+          courseId: course.courseId,
+          editionId,
+          assignmentId: course.assignmentId ?? null,
+        },
+      },
+    };
+  }
   return {
     lesson: { ...lesson, version },
-    learning: { schemaVersion: 'banora.course-learning/v1', lineage: course.lineage, fingerprints },
+    learning: { schemaVersion: 'banora.course-learning/v1', ...learning },
   };
 }
 
@@ -543,6 +624,7 @@ interface SourceProof {
   readonly sha256: string;
   readonly sourceJsonBytes: number;
   readonly details: CourseChapterDetails;
+  readonly positionIds: readonly string[];
   readonly puzzles: ReadonlyMap<string, { definition: PuzzleDefinition; fingerprint: string }>;
 }
 
@@ -723,7 +805,12 @@ export class CourseLessonCompiler {
       sourceSha256: proof.sha256,
       source: '',
     });
-    const validated = Object.freeze({ ...chapter, source, details: proof.details });
+    const validated = Object.freeze({
+      ...chapter,
+      source,
+      details: proof.details,
+      positionIds: proof.positionIds,
+    });
     requireSelection(validated, proof.details.positions.length, proof.puzzles);
     return validated;
   }
@@ -732,13 +819,129 @@ export class CourseLessonCompiler {
     return this.#open(input, true);
   }
 
+  async #packageDraft(
+    { manifest, sources }: CoursePackage,
+    warm: boolean,
+  ): Promise<InspectedCourseDraft> {
+    const positionLists = new Map(
+      manifest.sources.map(({ sha256, positionIds }) => [sha256, positionIds]),
+    );
+    const indexes = new Map(
+      manifest.sources.map(({ sha256, positionIds }) => [
+        sha256,
+        new Map(positionIds.map((id, at) => [id, at])),
+      ]),
+    );
+    const draft = this.#manifest({
+      title: manifest.title,
+      lineage: manifest.legacyLineage,
+      courseId: manifest.courseId,
+      assignmentId: manifest.assignmentId,
+      chapters: manifest.chapters.map(({ positions, ...chapter }) => ({
+        ...chapter,
+        source: sources.get(chapter.sourceSha256)!,
+        positionIds: positionLists.get(chapter.sourceSha256)!,
+        positions: positions.map((id) => indexes.get(chapter.sourceSha256)!.get(id)!),
+      })),
+    });
+    const chapters: InspectedCourseChapter[] = [];
+    for await (const { chapter, proof } of this.#checkedSources(draft, warm))
+      chapters.push(Object.freeze({ ...chapter, details: proof.details }));
+    return Object.freeze({ ...draft, chapters: Object.freeze(chapters) });
+  }
+
+  async readPackage(input: Blob): Promise<CoursePackage> {
+    const course = await readCoursePackageFile(input);
+    await this.#packageDraft(course, false);
+    return course;
+  }
+
+  async savePackage(input: CourseSourceDraft): Promise<Blob> {
+    const course = this.#manifest({
+      ...input,
+      courseId: input.courseId ?? input.lineage ?? crypto.randomUUID(),
+    });
+    const sources = new Map<string, Blob>();
+    const descriptions = new Map<string, CoursePackageSource>();
+    const chapters: CoursePackageChapter[] = [];
+    for await (const { chapter, proof } of this.#checkedSources(course)) {
+      const { id, title, source, sourceSha256, positions, puzzles } = chapter;
+      const positionIds = chapter.positionIds ?? proof.positionIds;
+      const existing = descriptions.get(sourceSha256);
+      if (existing && existing.positionIds.some((value, index) => value !== positionIds[index]))
+        throw new TypeError('Conflicting position IDs for one course source');
+      if (!existing) {
+        sources.set(sourceSha256, source);
+        descriptions.set(sourceSha256, { sha256: sourceSha256, bytes: source.size, positionIds });
+      }
+      chapters.push({
+        id,
+        title,
+        sourceSha256,
+        positions: positions.map((index) => positionIds[index]!),
+        puzzles,
+      });
+    }
+    return writeCoursePackageFile({
+      manifest: {
+        schemaVersion: coursePackageSchema,
+        courseId: course.courseId!,
+        title: course.title,
+        legacyLineage: course.lineage,
+        assignmentId: course.assignmentId,
+        sources: [...descriptions.values()],
+        chapters,
+      },
+      sources,
+    });
+  }
+
+  async saveLegacy(input: CourseSourceDraft): Promise<string> {
+    const course = this.#manifest({ ...input, courseId: undefined, assignmentId: undefined });
+    for await (const _source of this.#checkedSources(course)) {
+      // Check the legacy inline byte budget before materializing the JSON.
+    }
+    const chapters: CourseChapter[] = [];
+    for (const { id, title, source, sourceSha256, positions, puzzles } of course.chapters)
+      chapters.push({
+        id,
+        title,
+        source: decoder.decode(await source.arrayBuffer()),
+        sourceSha256,
+        positions,
+        puzzles,
+      });
+    return serializeCourseBundle({
+      schemaVersion: courseSchema,
+      title: course.title,
+      lineage: course.lineage,
+      chapters,
+    });
+  }
+
   async #open(input: string | Blob, warm: boolean): Promise<InspectedCourseDraft> {
+    if (typeof input !== 'string' && (await isCoursePackageFile(input))) {
+      try {
+        return await this.#packageDraft(await readCoursePackageFile(input), warm);
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        throw reportIssue(
+          { code: error instanceof RangeError ? 'course-limit' : 'invalid-course' },
+          error,
+        );
+      }
+    }
     const course = typeof input === 'string' ? parseCourse(input) : await this.#readCourse(input);
     const chapters: InspectedCourseChapter[] = [];
     for (const { source: text, ...chapter } of course.chapters) {
       const source = new Blob([text], { type: 'application/json' });
       const proof = await this.#inspect(source, chapter, chapter.sourceSha256, text, warm);
-      const inspected = Object.freeze({ ...chapter, source, details: proof.details });
+      const inspected = Object.freeze({
+        ...chapter,
+        source,
+        details: proof.details,
+        positionIds: proof.positionIds,
+      });
       requireSelection(inspected, proof.details.positions.length, proof.puzzles);
       chapters.push(inspected);
     }
@@ -787,14 +990,22 @@ export class CourseLessonCompiler {
       /* Validate every chapter. */
     }
     const olderChapters = new Set<CourseSourceChapter>(before.chapters);
-    return compareIdentities<CourseSourceChapter>(before, after, (chapter) =>
-      (olderChapters.has(chapter) ? older : this).#identities(chapter),
+    return compareIdentities<CourseSourceChapter>(
+      { ...before, lineage: before.courseId ?? before.lineage },
+      { ...after, lineage: after.courseId ?? after.lineage },
+      (chapter) => (olderChapters.has(chapter) ? older : this).#identities(chapter),
     );
   }
 
   #manifest(input: CourseSourceDraft): CourseSourceDraft {
     if (!Array.isArray(input.chapters) || input.chapters.length > COURSE_LIMITS.chapters)
       throw reportIssue({ code: 'invalid-course' }, new TypeError('Invalid course bundle'));
+    if (
+      (input.courseId !== undefined && !isCourseLineage(input.courseId)) ||
+      (input.assignmentId !== undefined &&
+        (!input.courseId || !isCourseLineage(input.assignmentId)))
+    )
+      throw new TypeError('Invalid course or assignment ID');
     const sources = input.chapters.map(({ source }) => source);
     const course = readCourse({
       title: input.title,
@@ -811,19 +1022,27 @@ export class CourseLessonCompiler {
     });
     return {
       ...course,
+      courseId: input.courseId,
+      assignmentId: input.assignmentId,
       chapters: course.chapters.map((chapter, index) => ({
         ...chapter,
         source: sources[index]!,
+        positionIds: input.chapters[index]!.positionIds,
       })),
     };
   }
 
   async *#checkedSources(course: CourseSourceDraft, warm = false) {
+    const unique = new Map<string, number>();
+    let rawBytes = 0;
     let encodedCourseBytes = encoder.encode(
       JSON.stringify({
         schemaVersion: courseSchema,
         title: course.title,
-        chapters: course.chapters.map((chapter) => ({ ...chapter, source: '' })),
+        chapters: course.chapters.map(({ positionIds: _positionIds, ...chapter }) => ({
+          ...chapter,
+          source: '',
+        })),
         ...(course.lineage && { lineage: course.lineage }),
       }),
     ).byteLength;
@@ -837,8 +1056,24 @@ export class CourseLessonCompiler {
         warm,
       );
       requireSelection(chapter, proof.details.positions.length, proof.puzzles);
+      const ids = chapter.positionIds;
+      if (
+        ids &&
+        (ids.length !== proof.details.positions.length ||
+          new Set(ids).size !== ids.length ||
+          ids.some((id) => typeof id !== 'string' || !chapterId.test(id)))
+      )
+        throw reportIssue(
+          { code: 'invalid-selection', chapter: chapter.id },
+          new TypeError('Invalid course position IDs'),
+        );
       encodedCourseBytes += proof.sourceJsonBytes - 2;
-      if (encodedCourseBytes > maximum)
+      if (course.courseId && !unique.has(chapter.sourceSha256)) {
+        const bytes = blobSize.call(chapter.source);
+        unique.set(chapter.sourceSha256, bytes);
+        rawBytes += bytes;
+      }
+      if (course.courseId ? rawBytes > COURSE_LIMITS.bytes : encodedCourseBytes > maximum)
         throw reportIssue(
           { code: 'course-limit' },
           new RangeError('Course data exceeds its file size limit'),
@@ -878,7 +1113,11 @@ export class CourseLessonCompiler {
       if (!(error instanceof RangeError)) throw error;
       throw reportIssue({ code: 'lesson-limit' }, error);
     }
-    const prepared = Object.freeze({ version: output.lesson.version });
+    const publication = output.learning.publication;
+    const prepared = Object.freeze({
+      version: output.lesson.version,
+      ...(publication && { publication: Object.freeze(publication) }),
+    });
     preparedLessons.set(prepared, output);
     return prepared;
   }
@@ -948,11 +1187,28 @@ export class CourseLessonCompiler {
             return [definition.id, { definition, fingerprint }] as const;
           }),
         );
+        // A reordered study with the same record and rules keeps the original
+        // position IDs. Distinct SGF snapshots require explicit ID assignment.
+        const record = project.positions.length
+          ? hex(await digest(encoder.encode(project.checkpoint.sgf)))
+          : '';
+        const occurrences = new Map<string, number>();
+        const positionIds = await Promise.all(
+          project.positions.map(({ target, caption }) => {
+            const identity = JSON.stringify([record, project.checkpoint.rules, target, caption]);
+            const copy = (occurrences.get(identity) ?? 0) + 1;
+            occurrences.set(identity, copy);
+            return digest(encoder.encode(JSON.stringify([identity, copy]))).then(
+              (hash) => 'p-' + hex(hash).slice(0, 48),
+            );
+          }),
+        );
         const proof: SourceProof = {
           sha256,
           sourceJsonBytes,
           title: project.title,
           puzzles: new Map(definitions),
+          positionIds: Object.freeze(positionIds),
           details: Object.freeze({
             positions: Object.freeze(positions),
             puzzles: Object.freeze(
@@ -1050,11 +1306,18 @@ export class CourseLessonCompiler {
   }
 }
 /** Report whether a teacher bundle can be published and hand its lesson to the exporter. */
-export async function checkCourse(input: string | Blob): Promise<CourseCheck> {
+export async function checkCourse(
+  input: string | Blob,
+  options: { assignmentId?: string } = {},
+): Promise<CourseCheck> {
   const compiler = new CourseLessonCompiler();
   try {
     const course = await compiler.open(input);
-    const lesson = await compiler.prepare(course);
+    const lesson = await compiler.prepare(
+      options.assignmentId === undefined
+        ? course
+        : { ...course, assignmentId: options.assignmentId },
+    );
     try {
       lessonPayload(preparedLessons.get(lesson)!.lesson);
     } catch {
@@ -1093,25 +1356,32 @@ function lessonPayload(lesson: CourseLesson): string {
 
 /** Compare teacher-grouped submissions with the same identities used by the offline lesson. */
 export async function reportCourseProgress(
-  input: string | PreparedCourseLesson,
+  input: string | Blob | PreparedCourseLesson,
   learners: readonly CourseResultLearner[],
 ): Promise<CourseResultsReport> {
-  const output =
-    typeof input === 'string' ? await prepareCourseOutput(input) : preparedLessons.get(input);
+  const output = await courseOutput(input);
   if (!output) throw new TypeError('Invalid prepared course lesson');
   return collectCourseResults(output.lesson, output.learning, learners);
 }
 
+async function courseOutput(
+  input: string | Blob | PreparedCourseLesson,
+): Promise<CourseOutput | undefined> {
+  if (typeof input === 'string') return prepareCourseOutput(input);
+  if (!(input instanceof Blob)) return preparedLessons.get(input);
+  const compiler = new CourseLessonCompiler();
+  return preparedLessons.get(await compiler.prepare(await compiler.open(input)));
+}
+
 /** Build a standalone document. The runtime is trusted code from the Banora build. */
 export async function renderCourseLessonHtml(
-  input: string | PreparedCourseLesson,
+  input: string | Blob | PreparedCourseLesson,
   runtime: string,
   locale: 'en' | 'ko' = 'en',
   { preview = false }: { preview?: boolean } = {},
 ): Promise<string> {
   if (locale !== 'en' && locale !== 'ko') throw new TypeError('Unsupported course lesson language');
-  const output =
-    typeof input === 'string' ? await prepareCourseOutput(input) : preparedLessons.get(input);
+  const output = await courseOutput(input);
   if (!output) throw new TypeError('Invalid prepared course lesson');
   const { lesson, learning } = output;
   const payload = lessonPayload(lesson);

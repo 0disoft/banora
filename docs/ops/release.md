@@ -187,7 +187,8 @@ and runs the isolated recovery drill. Starting with v0.20.0, preparation also
 runs `consumer-upgrade` against the exact candidate archives. It first installs
 all five earlier packages, then upgrades the same consumer in place, builds
 its unchanged Studio and framework examples, and checks its saved files. The
-default builds the pinned v0.19.0 source from Git history. Use
+default builds the pinned v0.20.0 source from Git history. The v1.0 gate also
+reinstalls v0.20 and opens the exported rollback copy. Use
 `bun run release prepare --previous-bundle DIR` to supply a verified retained
 v0.19.0 or newer release, with a version below the candidate. A full Git clone
 contains the pinned consumer source. To rerun only the upgrade check, run

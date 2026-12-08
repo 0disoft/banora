@@ -72,7 +72,7 @@ export const pathKey = (path: string) => (process.platform === 'win32' ? path.to
 
 export async function saveOutput(
   path: string,
-  text: string,
+  text: string | Uint8Array,
   inputs: readonly string[],
   force: boolean,
   overrides: Partial<OutputIO> = {},

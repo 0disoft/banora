@@ -29,9 +29,11 @@ const commands = {
   diagram: ['input', 'state', 'game', 'path', 'options', 'output', 'force'],
   'diagram-book': ['input', 'request', 'puzzle', 'output', 'force'],
   'study-export': ['input', 'output', 'force'],
-  'course-export': ['input', 'output', 'force'],
+  'course-export': ['input', 'output', 'force', 'assignment'],
   'course-chapter': ['input', 'chapter', 'output', 'force'],
-  'course-check': ['input'],
+  'course-migrate': ['input', 'output', 'force'],
+  'course-downgrade': ['input', 'output', 'force'],
+  'course-check': ['input', 'assignment'],
   'course-publish-batch': ['manifest', 'force'],
   'course-results': ['manifest', 'output', 'force'],
   'review-batch': ['manifest', 'force'],
@@ -55,7 +57,7 @@ const help = {
   studyExport:
     'Read a Banora study project and publish an ordered bundle of printable SVGs and read-only embed data. --output saves the same bundle Studio downloads.',
   course:
-    'course-export writes offline HTML. course-chapter extracts an original study project. course-check reports publication readiness. course-publish-batch reads a banora.course-publish/v1 manifest and reports each course. Exit 3 means at least one course failed.',
+    'course-migrate converts v0.20 course JSON into a portable package. course-downgrade writes v0.20 authoring JSON. course-export writes offline HTML and accepts --assignment UUID with a portable package. course-chapter extracts an original study project. course-check reports publication readiness. course-publish-batch reads a banora.course-publish/v1 or /v2 manifest.',
   courseResults:
     'course-results --manifest FILE [--output FILE] compares teacher-grouped submissions against a course. Exit 3 includes a report with rejected submissions.',
   review:
@@ -106,7 +108,8 @@ async function main(): Promise<string> {
     if (!request) throw new CliError('usage', 'Unknown recipe. Run banora recipe.');
     return stringifyResponse(request);
   }
-  if (command === 'course-check') return stringifyResponse(await checkCourseCommand(flags.input));
+  if (command === 'course-check')
+    return stringifyResponse(await checkCourseCommand(flags.input, flags.assignment));
   if (command === 'course-publish-batch')
     return stringifyResponse(await publishCourseBatch(flags.manifest, flags.force === true));
   if (command === 'course-results') return stringifyResponse(await courseResultsCommand(flags));
@@ -157,7 +160,12 @@ async function main(): Promise<string> {
         )
       : stringifyResponse({ ...result, materials });
   }
-  if (command === 'course-export' || command === 'course-chapter') {
+  if (
+    command === 'course-export' ||
+    command === 'course-chapter' ||
+    command === 'course-migrate' ||
+    command === 'course-downgrade'
+  ) {
     const { output, content } = await courseCommand(command, flags, read);
     return saveResponse(
       output,

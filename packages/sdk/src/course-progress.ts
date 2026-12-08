@@ -12,6 +12,7 @@ export const COURSE_ARCHIVE_LIMITS = Object.freeze({
 
 const editionSchema = 'banora.lesson-progress/v1';
 export const archiveSchema = 'banora.lesson-progress/v2';
+export const publicationSchema = 'banora.lesson-progress/v3';
 const identifier = /^[A-Za-z0-9_-]{1,64}$/;
 const sha256 = /^[a-f0-9]{64}$/;
 const replicaId = /^(?:[a-f0-9]{32}|legacy:[a-f0-9]{64})$/;
@@ -51,11 +52,16 @@ export interface ProgressReplica {
 export interface PuzzleProgress extends PuzzleProgressKey {
   readonly replicas: readonly ProgressReplica[];
 }
-export interface CourseProgressFile {
-  readonly schemaVersion: typeof editionSchema | typeof archiveSchema;
+export type CourseProgressFile = {
   readonly course: string;
   readonly items: readonly PuzzleProgress[];
-}
+} & (
+  | {
+      readonly schemaVersion: typeof editionSchema | typeof archiveSchema;
+      readonly publication?: never;
+    }
+  | { readonly schemaVersion: typeof publicationSchema; readonly publication: CoursePublication }
+);
 
 export const progressKey = ({ chapter, puzzle, fingerprint }: PuzzleProgressKey) =>
   chapter + '/' + puzzle + '/' + fingerprint;
@@ -141,37 +147,65 @@ export function parseCourseProgress(text: string, course?: string): CourseProgre
   checkBytes(text, COURSE_ARCHIVE_LIMITS.bytes);
   const value: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
   if (
-    !fields(value, ['schemaVersion', 'course', 'items']) ||
-    (value.schemaVersion !== editionSchema && value.schemaVersion !== archiveSchema) ||
+    !fields(value, ['schemaVersion', 'course', 'items', 'publication']) ||
+    (value.schemaVersion !== editionSchema &&
+      value.schemaVersion !== archiveSchema &&
+      value.schemaVersion !== publicationSchema) ||
+    (value.schemaVersion === publicationSchema
+      ? !isCoursePublication(value.publication) ||
+        coursePublicationScope(value.publication) !== value.course
+      : value.publication !== undefined) ||
     typeof value.course !== 'string' ||
     (course !== undefined && value.course !== course) ||
     !Array.isArray(value.items)
   )
     badProgress();
   const { schemaVersion } = value;
-  const limits = schemaVersion === archiveSchema ? COURSE_ARCHIVE_LIMITS : COURSE_PROGRESS_LIMITS;
+  const limits = schemaVersion === editionSchema ? COURSE_PROGRESS_LIMITS : COURSE_ARCHIVE_LIMITS;
   if (schemaVersion === editionSchema) checkBytes(text, limits.bytes);
   if (value.items.length > limits.items) throw new RangeError('Too many lesson progress entries');
   const items = value.items.map((item) => readProgressItem(item, limits.replicas));
   if (new Set(items.map(progressKey)).size !== items.length) badProgress();
-  return { schemaVersion, course: value.course, items };
+  return schemaVersion === publicationSchema
+    ? {
+        schemaVersion,
+        course: value.course,
+        items,
+        publication: value.publication as CoursePublication,
+      }
+    : { schemaVersion, course: value.course, items };
 }
 
 export function readCourseProgress(text: string, course: string): CourseProgressFile {
-  return parseCourseProgress(text, course);
+  const progress = parseCourseProgress(text, course);
+  if ((progress.schemaVersion === publicationSchema) !== course.startsWith('publication:'))
+    badProgress();
+  return progress;
 }
 
 export function courseProgressFile(
-  course: string,
+  course: string | CoursePublication,
   items: readonly PuzzleProgress[],
   archive = false,
 ): CourseProgressFile {
+  if (typeof course !== 'string')
+    return {
+      schemaVersion: publicationSchema,
+      publication: course,
+      course: coursePublicationScope(course),
+      items,
+    };
   return { schemaVersion: archive ? archiveSchema : editionSchema, course, items };
 }
 
 export function serializeCourseProgress(state: CourseProgressFile): string {
   const limits =
-    state.schemaVersion === archiveSchema ? COURSE_ARCHIVE_LIMITS : COURSE_PROGRESS_LIMITS;
+    state.schemaVersion === editionSchema ? COURSE_PROGRESS_LIMITS : COURSE_ARCHIVE_LIMITS;
+  if (
+    state.schemaVersion === publicationSchema &&
+    state.course !== coursePublicationScope(state.publication)
+  )
+    badProgress();
   if (
     state.items.length > limits.items ||
     state.items.some(({ replicas }) => replicas.length > limits.replicas)
@@ -294,3 +328,5 @@ export function progressSummary(item: PuzzleProgress | undefined) {
         : undefined;
   return { correct, incorrect, hints, last, hintAt, due };
 }
+import { coursePublicationScope, isCoursePublication } from './course-publication.js';
+import type { CoursePublication } from './course-publication.js';

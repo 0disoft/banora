@@ -75,7 +75,7 @@ export function stringifyResponse(input: unknown): string {
 /** Prepare the exact final response before any output can be published or replaced. */
 export async function saveResponse(
   path: string,
-  content: string,
+  content: string | Uint8Array,
   result: object,
   inputs: readonly string[],
   force: boolean,

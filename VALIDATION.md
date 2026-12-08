@@ -1,5 +1,29 @@
 # Validation
 
+## 1.0.0 Portable courses and assignment progress
+
+The SDK fixtures validate manifest framing, reject changed source bytes, and
+preserve a BOM-prefixed study through migration and downgrade. Position IDs
+survive reordering the same study entries. Three chapters sharing one 32 MiB
+source can publish from the portable package, and the v0.20 downgrade rejects
+that package when its inline representation exceeds the old limit.
+
+The seven production Studio course scenarios passed in Chrome 158 and Firefox 156. The assignment scenario restores a v0.20 library, shares one original
+source across two chapters, publishes two assignments with the same material,
+and reopens the portable download. The offline player keeps assignment scores
+separate, rejects a sibling assignment's backup and displays v2 history
+outside the active score. The original IndexedDB draft remains readable after
+editing the migrated copy.
+
+The installed upgrade gate on WSL with Node 24.23.0 installed the five v0.20.0
+packages, upgraded the same typed consumer and examples to 1.0.0, and
+reinstalled v0.20.0. The CLI tested an original study, checkpoint and analysis
+review saved by the previous consumer, assigned progress alongside v1/v2
+history, and opened the downgraded course after rolling back. On Windows with
+Node 24.21.0, the same strict-peer upgrade and rollback passed using the
+retained consumer dependency lock. Windows verification also ran 685 tests.
+See the [v1.0 compatibility contract](docs/sdk/compatibility.md#upgrade-from-0200-to-100).
+
 ## 0.20.0 Learner Submissions and Installed Upgrade Gate
 
 The SDK report tests preserve each learner's grouping, merge repeated v1/v2
