@@ -1,5 +1,20 @@
 # SDK Compatibility
 
+## Upgrade from 1.0.0 to 1.1.0
+
+Upgrade SDK, CLI and framework adapters together under the tested-minor peer
+policy. The portable course remains `banora.course/v2`, the embedded learner
+identity remains `banora.course-learning/v2`, and assignment backups remain
+`banora.lesson-progress/v3`. The same edition and assignment keep their
+original scope. Existing packages, standalone lessons and submissions need
+no conversion or migration to use the v1.1 tooling.
+
+Publication history is an optional `banora.course-history/v1` sidecar. The
+Studio database uses a separate history key and keeps course draft records in
+their existing namespace. Keep the original package and HTML when preserving
+an edition. v1.0 can reopen the portable course on rollback. A v1.1 host can
+read the sidecar for revision impact. See [course lessons](course.md).
+
 ## Upgrade from 0.20.0 to 1.0.0
 
 Upgrade SDK, CLI, React, Vue and Svelte to the 1.x family together. Studio's

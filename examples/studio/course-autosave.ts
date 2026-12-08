@@ -1,6 +1,8 @@
 import { DraftError, DraftStore } from './draft-store.js';
 import type { CourseRecoveryDraft } from './course-jobs.js';
 import type { CourseLibraryEntry } from './course-library.js';
+import { mergeCourseHistory } from '@0disoft/banora/course';
+import type { CoursePublicationRecord } from '@0disoft/banora/course';
 
 type Target = { id: string; revision?: string; conflict: boolean };
 type Status = 'saving' | 'saved' | 'conflict' | 'full' | 'failed';
@@ -12,6 +14,7 @@ export class CourseAutosave {
   #writing?: Promise<void>;
   #timer?: ReturnType<typeof setTimeout>;
   #closed = false;
+  #volatileHistory: readonly CoursePublicationRecord[] = [];
 
   constructor(
     private readonly enabled: () => boolean,
@@ -60,6 +63,18 @@ export class CourseAutosave {
   async list() {
     await this.flush();
     return this.#store.listCourses();
+  }
+
+  async history(incoming: readonly CoursePublicationRecord[] = []) {
+    const pending = (this.#volatileHistory = mergeCourseHistory(this.#volatileHistory, incoming));
+    if (!this.enabled()) return { entries: pending, temporary: true };
+    try {
+      const entries = await this.#store.courseHistory(pending);
+      if (this.#volatileHistory === pending) this.#volatileHistory = [];
+      return { entries, temporary: false };
+    } catch {
+      return { entries: this.#volatileHistory, temporary: true };
+    }
   }
 
   async read(id: string) {

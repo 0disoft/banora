@@ -546,8 +546,11 @@ reorder chapters, recover each original project, and download a course bundle.
 References bind to the exact validated study source. After replacing a source,
 the teacher can reselect previously chosen puzzles with unchanged grading.
 The teacher chooses diagrams and changed puzzles again. The read-only edition
-comparison shows retained, reset, added and removed puzzle records. Draft edits
-or closing the editor clear the comparison. Course files have chapter and aggregate size limits.
+comparison shows changed chapter references, affected published assignments,
+and position, caption, comment and grading differences. Unresolved mappings
+require reselection. Studio saves publication references separately from drafts
+and can import or export a publication history sidecar. Draft edits or closing
+the editor clear the comparison. Course files have chapter and aggregate size limits.
 
 With autosave enabled, Studio keeps up to 20 named course drafts per browser
 origin. The selector reads metadata alone after migration. Each draft has its
@@ -562,18 +565,16 @@ The offline lesson download contains selected position diagrams, captions,
 comments and playable puzzles. It opens directly in a browser using the same
 Viewer and Puzzle widgets. Studio's learner preview uses the same compiled lesson,
 in a sandboxed frame. Practice there starts empty and clears on closing the
-preview, editing or switching the draft. Learner results use the course identity, chapter and
-puzzle IDs, and the playable puzzle fingerprint. Text edits preserve totals.
-Changes to the initial position, rules or graded tree start a separate record
-for that problem. The player reads earlier totals when the original publication
-is re-exported and opened at the same location. Each attempt updates one puzzle
-in a transaction. Learners can download progress for the current edition or
-archive all editions of the course. With storage disabled, the player holds
-attempts in memory and still supports file transfer.
+preview, editing or switching the draft. Current learner results use the course,
+edition and assignment identities together with the chapter, puzzle and grading
+fingerprint. A different edition or assignment has its own records. Earlier
+v1/v2 backups can be viewed as history. Each attempt updates one puzzle in a
+transaction. Learners can download progress for the active publication. With
+storage disabled, the player holds attempts in memory and still supports transfer.
 
 Teachers can restore a draft from the course library and compare learner
 submissions against its selected puzzles. The teacher assigns a label to each
-learner and groups that learner's v1 and v2 progress files. Matching attempts
+learner and groups that learner's progress files. Matching v3 attempts
 merge by replica within a learner. The report identifies changed grading,
 missing attempts, removed puzzles with progress and files from another course
 or edition. Only current matching records contribute to current puzzle counts.
@@ -589,7 +590,8 @@ publishing. Current selections are checked on each operation. Replacement
 sources are verified before use, and closing the editor releases the worker.
 Course input errors show their reason and chapter when available. After a
 correction, publication can reuse the current worker and its verified sources.
-The worker retains a separate, bounded cache of lesson diagrams.
+The worker shares bounded verified source proofs and diagram projections across
+courses in the same runtime. Reuse requires checking the exact source bytes.
 The CLI can publish one lesson, extract a chapter, check publication readiness,
 or publish a manifest with a separate result for each course. See the
 [course formats](../sdk/course.md).

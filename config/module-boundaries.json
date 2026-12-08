@@ -84,6 +84,7 @@
     "course-lineage",
     "course-package",
     "course-publication",
+    "course-revision",
     "course-progress",
     "course-results",
     "course-puzzle-identity"

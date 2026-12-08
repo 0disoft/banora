@@ -9,6 +9,12 @@ import {
 } from './course-package.js';
 import type { CoursePackage, CoursePackageChapter, CoursePackageSource } from './course-package.js';
 import type { CoursePublication } from './course-publication.js';
+import { compareCourseEvidence } from './course-revision.js';
+import type {
+  CourseEditionEvidence,
+  CoursePublicationRecord,
+  CourseRevisionImpact,
+} from './course-revision.js';
 import { coursePuzzleFingerprint } from './course-puzzle-identity.js';
 import { collectCourseResults } from './course-results.js';
 import type { CourseResultLearner, CourseResultsReport } from './course-results.js';
@@ -26,6 +32,14 @@ export { COURSE_PACKAGE_LIMITS, isCoursePackageFile } from './course-package.js'
 export type { CoursePackage, CoursePackageManifest } from './course-package.js';
 export { coursePublicationScope, isCoursePublication } from './course-publication.js';
 export type { CoursePublication } from './course-publication.js';
+export {
+  COURSE_HISTORY_LIMITS,
+  isCoursePublicationRecord,
+  mergeCourseHistory,
+  readCourseHistory,
+  serializeCourseHistory,
+} from './course-revision.js';
+export type { CoursePublicationRecord, CourseRevisionImpact } from './course-revision.js';
 export {
   parseCourseProgress,
   courseProgressFile,
@@ -194,6 +208,14 @@ export interface PreparedCourseLesson {
 
 const details = new WeakMap<CourseChapter, CourseChapterDetails>();
 const preparedLessons = new WeakMap<PreparedCourseLesson, CourseOutput>();
+const publicationRecords = new WeakMap<PreparedCourseLesson, CoursePublicationRecord>();
+
+/** Return the exact study references used to prepare this publication. */
+export function coursePublicationRecord(
+  lesson: PreparedCourseLesson,
+): CoursePublicationRecord | undefined {
+  return publicationRecords.get(lesson);
+}
 
 function fields(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
   return (
@@ -622,10 +644,15 @@ async function finishLesson(
 interface SourceProof {
   readonly title: string;
   readonly sha256: string;
+  readonly projectionKey: string;
   readonly sourceJsonBytes: number;
   readonly details: CourseChapterDetails;
   readonly positionIds: readonly string[];
-  readonly puzzles: ReadonlyMap<string, { definition: PuzzleDefinition; fingerprint: string }>;
+  readonly positionEvidence: readonly { anchor: string; board: string; comment: string }[];
+  readonly puzzles: ReadonlyMap<
+    string,
+    { definition: PuzzleDefinition; fingerprint: string; material: string }
+  >;
 }
 
 interface DiagramCache {
@@ -638,6 +665,49 @@ const blobSize = Object.getOwnPropertyDescriptor(Blob.prototype, 'size')!.get!;
 const sourceCacheEntries = COURSE_LIMITS.chapters * 2;
 const sourceCacheBytes = COURSE_LIMITS.fileBytes * 2;
 const warmDiagramCharacters = 64 * 1024;
+const hashText = async (value: string) => hex(await digest(encoder.encode(value)));
+
+class CourseCache<T> {
+  readonly #entries = new Map<string, { readonly value: T; readonly bytes: number }>();
+  #bytes = 0;
+
+  constructor(private readonly limit: number) {}
+
+  get(key: string): T | undefined {
+    const entry = this.#entries.get(key);
+    if (!entry) return;
+    this.#entries.delete(key);
+    this.#entries.set(key, entry);
+    return entry.value;
+  }
+
+  set(key: string, value: T, bytes: number): void {
+    if (bytes > this.limit) return;
+    this.#bytes -= this.#entries.get(key)?.bytes ?? 0;
+    this.#entries.delete(key);
+    this.#entries.set(key, { value, bytes });
+    this.#bytes += bytes;
+    while (this.#entries.size > sourceCacheEntries || this.#bytes > this.limit) {
+      const [oldest, entry] = this.#entries.entries().next().value!;
+      this.#entries.delete(oldest);
+      this.#bytes -= entry.bytes;
+    }
+  }
+
+  clear(): void {
+    this.#entries.clear();
+    this.#bytes = 0;
+  }
+}
+
+const reusableSources = new CourseCache<SourceProof>(COURSE_LIMITS.bytes);
+const reusableDiagrams = new CourseCache<DiagramCache>(COURSE_LIMITS.lessonBytes);
+
+/** Clear verified derivations shared across compilers in this runtime. */
+export function clearCourseMaterialCache(): void {
+  reusableSources.clear();
+  reusableDiagrams.clear();
+}
 
 function jsonStringBytes(text: string, utf8: Uint8Array) {
   // Count JSON's extra escaping on the bytes already used for hashing.
@@ -696,13 +766,14 @@ function releaseBytes(bytes: Uint8Array<ArrayBuffer>) {
   if ('transfer' in buffer && typeof buffer.transfer === 'function') buffer.transfer(0);
 }
 
-async function courseSourceText(
+async function courseSourceText<T>(
   input: string | Blob,
   chapter: string,
   expected: string | undefined,
   countJson: boolean,
   verified?: SourceProof,
-): Promise<SourceText> {
+  reuse?: (sha256: string) => T | undefined,
+): Promise<SourceText | { cached: T }> {
   let bytes: Uint8Array<ArrayBuffer>;
   try {
     bytes =
@@ -719,6 +790,8 @@ async function courseSourceText(
   try {
     const sha256 = verified?.sha256 ?? hex(await digest(bytes));
     confirmDigest(chapter, sha256, expected);
+    const cached = reuse?.(sha256);
+    if (cached !== undefined) return { cached };
     let text: string;
     try {
       text = typeof input === 'string' ? input : decoder.decode(bytes);
@@ -745,18 +818,21 @@ async function withCourseSource<T>(
     countJson = false,
     capturePuzzle,
     verified,
+    reuse,
   }: {
     countJson?: boolean;
     capturePuzzle?: (id: string) => boolean;
     verified?: SourceProof;
+    reuse?: (sha256: string) => T | undefined;
   },
   read: (
     source: SourceText,
     compiled: ReadonlyMap<string, CompiledPuzzle>,
     ...study: StudySourceArgs
-  ) => T,
+  ) => T | Promise<T>,
 ): Promise<T> {
-  const source = await courseSourceText(input, chapter, expected, countJson, verified);
+  const source = await courseSourceText(input, chapter, expected, countJson, verified, reuse);
+  if ('cached' in source) return source.cached;
   const compiled = new Map<string, CompiledPuzzle>();
   let inspecting = true;
   try {
@@ -781,14 +857,21 @@ async function withCourseSource<T>(
 /** Validate immutable sources once per compiler. Cache only bounded editor and learner data. */
 export class CourseLessonCompiler {
   readonly #sources = new Map<Blob, SourceProof>();
-  readonly #projections = new Map<Blob, DiagramCache>();
-  #projectedBytes = 0;
+  readonly #projections: CourseCache<DiagramCache>;
+  readonly #reuse: boolean;
   #rawBytes = 0;
+
+  constructor({ reuseMaterials = true }: { reuseMaterials?: boolean } = {}) {
+    this.#reuse = reuseMaterials;
+    this.#projections = reuseMaterials
+      ? reusableDiagrams
+      : new CourseCache(COURSE_LIMITS.lessonBytes);
+  }
 
   clear(): void {
     this.#sources.clear();
-    this.#projections.clear();
-    this.#projectedBytes = this.#rawBytes = 0;
+    if (!this.#reuse) this.#projections.clear();
+    this.#rawBytes = 0;
   }
 
   async createChapter(
@@ -983,8 +1066,33 @@ export class CourseLessonCompiler {
   async compare(previous: Blob, current: CourseSourceDraft): Promise<CourseRevisionComparison> {
     // Keep the current draft's source proofs hot. A previous edition has its
     // own file bytes and validation even if it claims hashes from this draft.
-    const older = new CourseLessonCompiler();
+    const older = new CourseLessonCompiler({ reuseMaterials: this.#reuse });
     const before = await older.#open(previous, false);
+    return this.#comparePuzzles(older, before, current);
+  }
+
+  async reviewRevision(
+    previous: Blob,
+    current: CourseSourceDraft,
+    history: readonly CoursePublicationRecord[] = [],
+  ): Promise<{ comparison: CourseRevisionComparison; impact?: CourseRevisionImpact }> {
+    const older = new CourseLessonCompiler({ reuseMaterials: this.#reuse });
+    const before = await older.#open(previous, false);
+    const comparison = await this.#comparePuzzles(older, before, current);
+    if (comparison.continuity === 'different-course') return { comparison };
+    const impact = compareCourseEvidence(
+      await older.#editionEvidence(before),
+      await this.#editionEvidence(current),
+      history,
+    );
+    return { comparison, impact };
+  }
+
+  async #comparePuzzles(
+    older: CourseLessonCompiler,
+    before: InspectedCourseDraft,
+    current: CourseSourceDraft,
+  ) {
     const after = this.#manifest(current);
     for await (const _source of this.#checkedSources(after)) {
       /* Validate every chapter. */
@@ -995,6 +1103,52 @@ export class CourseLessonCompiler {
       { ...after, lineage: after.courseId ?? after.lineage },
       (chapter) => (olderChapters.has(chapter) ? older : this).#identities(chapter),
     );
+  }
+
+  /** Audit changed references against verified source bytes and supplied publication records. */
+  async compareImpact(
+    previous: Blob,
+    current: CourseSourceDraft,
+    history: readonly CoursePublicationRecord[] = [],
+  ): Promise<CourseRevisionImpact> {
+    const older = new CourseLessonCompiler({ reuseMaterials: this.#reuse });
+    const before = await older.#open(previous, false);
+    return compareCourseEvidence(
+      await older.#editionEvidence(before),
+      await this.#editionEvidence(current),
+      history,
+    );
+  }
+
+  async #editionEvidence(input: CourseSourceDraft): Promise<CourseEditionEvidence> {
+    const course = this.#manifest(input);
+    const chapters: CourseEditionEvidence['chapters'][number][] = [];
+    for await (const { chapter, proof } of this.#checkedSources(course)) {
+      const ids = chapter.positionIds ?? proof.positionIds;
+      const selectedPositions = new Set(chapter.positions);
+      const selectedPuzzles = new Set(chapter.puzzles);
+      chapters.push({
+        id: chapter.id,
+        title: chapter.title,
+        sourceSha256: chapter.sourceSha256,
+        selection: [chapter.positions.map((index) => ids[index]!), chapter.puzzles],
+        positions: proof.details.positions.map(({ moveNumber, caption }, index) => ({
+          ...proof.positionEvidence[index]!,
+          id: ids[index]!,
+          move: moveNumber,
+          caption,
+          selected: selectedPositions.has(index),
+        })),
+        puzzles: [...proof.puzzles].map(([id, { definition, fingerprint, material }]) => ({
+          id,
+          title: definition.title,
+          grading: fingerprint,
+          material,
+          selected: selectedPuzzles.has(id),
+        })),
+      });
+    }
+    return { courseId: course.courseId ?? course.lineage, title: course.title, chapters };
   }
 
   #manifest(input: CourseSourceDraft): CourseSourceDraft {
@@ -1087,6 +1241,7 @@ export class CourseLessonCompiler {
     let lessonBytes = 0;
     const chapters: LessonChapter[] = [];
     const fingerprints: (readonly string[])[] = [];
+    const references: CoursePublicationRecord['chapters'][number][] = [];
     for await (const { chapter, proof } of this.#checkedSources(course, true)) {
       requireMaterial(chapter);
       try {
@@ -1101,6 +1256,17 @@ export class CourseLessonCompiler {
           throw new RangeError('Course lesson is too large');
         chapters.push(lesson);
         fingerprints.push(chapter.puzzles.map((id) => proof.puzzles.get(id)!.fingerprint));
+        if (course.courseId) {
+          const ids = chapter.positionIds ?? proof.positionIds;
+          references.push(
+            Object.freeze({
+              id: chapter.id,
+              sourceSha256: chapter.sourceSha256,
+              positions: Object.freeze(chapter.positions.map((index) => ids[index]!)),
+              puzzles: chapter.puzzles,
+            }),
+          );
+        }
       } catch (error) {
         if (!(error instanceof RangeError)) throw error;
         throw reportIssue({ code: 'lesson-limit', chapter: chapter.id }, error);
@@ -1119,6 +1285,11 @@ export class CourseLessonCompiler {
       ...(publication && { publication: Object.freeze(publication) }),
     });
     preparedLessons.set(prepared, output);
+    if (publication)
+      publicationRecords.set(
+        prepared,
+        Object.freeze({ publication, title: course.title, chapters: Object.freeze(references) }),
+      );
     return prepared;
   }
 
@@ -1151,11 +1322,24 @@ export class CourseLessonCompiler {
       this.#sources.set(source, hit);
       return hit;
     }
-    const { proof, projection } = await withCourseSource(
+    const { proof, projection } = await withCourseSource<{
+      proof: SourceProof;
+      projection?: DiagramCache;
+    }>(
       rawText ?? source,
       chapter.id,
       expected,
-      { countJson: true, capturePuzzle: () => true },
+      {
+        countJson: true,
+        capturePuzzle: () => true,
+        reuse:
+          this.#reuse && rawText === undefined
+            ? (sha256) => {
+                const proof = reusableSources.get(sha256);
+                return proof && { proof };
+              }
+            : undefined,
+      },
       async ({ sha256, sourceJsonBytes }, compiled, project, controller, puzzles, nodeIds) => {
         const states = nodeIds.map((id) => controller.inspectNode(id)!);
         const positions = states.map(({ position }, index) =>
@@ -1183,8 +1367,11 @@ export class CourseLessonCompiler {
         }
         const definitions = await Promise.all(
           puzzles.map(async ({ definition }) => {
-            const fingerprint = await coursePuzzleFingerprint(compiled.get(definition.id)!);
-            return [definition.id, { definition, fingerprint }] as const;
+            const [fingerprint, material] = await Promise.all([
+              coursePuzzleFingerprint(compiled.get(definition.id)!),
+              hashText(JSON.stringify(definition)),
+            ]);
+            return [definition.id, { definition, fingerprint, material }] as const;
           }),
         );
         // A reordered study with the same record and rules keeps the original
@@ -1193,22 +1380,33 @@ export class CourseLessonCompiler {
           ? hex(await digest(encoder.encode(project.checkpoint.sgf)))
           : '';
         const occurrences = new Map<string, number>();
-        const positionIds = await Promise.all(
-          project.positions.map(({ target, caption }) => {
+        const positionsWithEvidence = await Promise.all(
+          project.positions.map(async ({ target, caption }, index) => {
             const identity = JSON.stringify([record, project.checkpoint.rules, target, caption]);
             const copy = (occurrences.get(identity) ?? 0) + 1;
             occurrences.set(identity, copy);
-            return digest(encoder.encode(JSON.stringify([identity, copy]))).then(
-              (hash) => 'p-' + hex(hash).slice(0, 48),
-            );
+            const state = states[index]!;
+            const diagram = projection.diagrams.get(index)?.diagram;
+            const [id, anchor, board, comment] = await Promise.all([
+              hashText(JSON.stringify([identity, copy])),
+              hashText(JSON.stringify([record, project.checkpoint.rules, target])),
+              hashText(diagram?.sgf ?? serializeSgf(positionRecord(state, false))),
+              hashText(diagram?.comment ?? state.node.properties.C?.join('\n') ?? ''),
+            ]);
+            return { id: 'p-' + id.slice(0, 48), anchor, board, comment };
           }),
         );
         const proof: SourceProof = {
           sha256,
+          projectionKey:
+            rawText !== undefined && /[\uD800-\uDFFF]/u.test(rawText)
+              ? sha256 + ':' + (await hashText(JSON.stringify(rawText)))
+              : sha256,
           sourceJsonBytes,
           title: project.title,
           puzzles: new Map(definitions),
-          positionIds: Object.freeze(positionIds),
+          positionIds: Object.freeze(positionsWithEvidence.map(({ id }) => id)),
+          positionEvidence: positionsWithEvidence,
           details: Object.freeze({
             positions: Object.freeze(positions),
             puzzles: Object.freeze(
@@ -1229,24 +1427,19 @@ export class CourseLessonCompiler {
       const oldest = this.#sources.keys().next().value!;
       this.#rawBytes -= blobSize.call(oldest);
       this.#sources.delete(oldest);
-      this.#dropProjection(oldest);
     }
-    this.#retainProjection(source, projection);
+    if (projection) {
+      if (this.#reuse && rawText === undefined)
+        reusableSources.set(proof.sha256, proof, blobSize.call(source));
+      this.#retainProjection(proof.projectionKey, projection);
+    }
     return proof;
   }
 
-  #dropProjection(source: Blob) {
-    this.#projectedBytes -= this.#projections.get(source)?.bytes ?? 0;
-    this.#projections.delete(source);
-  }
-
-  #retainProjection(source: Blob, projection: DiagramCache) {
-    if (!projection.diagrams.size || !this.#sources.has(source)) return;
-    this.#dropProjection(source);
-    this.#projections.set(source, projection);
-    this.#projectedBytes += projection.bytes;
-    while (this.#projectedBytes > COURSE_LIMITS.lessonBytes)
-      this.#dropProjection(this.#projections.keys().next().value!);
+  #retainProjection(sha256: string, projection: DiagramCache) {
+    // The per-source map uses the position slot in the verified snapshot. The
+    // declared item ID is not evidence that two slots render the same position.
+    if (projection.diagrams.size) this.#projections.set(sha256, projection, projection.bytes);
   }
 
   async #selectedDiagrams(
@@ -1254,10 +1447,9 @@ export class CourseLessonCompiler {
     proof: SourceProof,
   ): Promise<LessonDiagram[]> {
     if (!chapter.positions.length) return [];
-    const cached = this.#projections.get(chapter.source);
+    const cached = this.#projections.get(proof.projectionKey);
     const materials = chapter.positions.map((index) => cached?.diagrams.get(index));
     if (cached && materials.every((value) => value !== undefined)) {
-      this.#retainProjection(chapter.source, cached);
       return materials.map(({ diagram }) => diagram);
     }
     // An evicted or unusually large diagram only needs the validated record projection.
@@ -1299,7 +1491,7 @@ export class CourseLessonCompiler {
             projection.bytes += entry.bytes;
           }
         }
-        this.#retainProjection(chapter.source, projection);
+        this.#retainProjection(proof.projectionKey, projection);
         return positions;
       },
     );

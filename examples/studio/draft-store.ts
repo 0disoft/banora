@@ -3,6 +3,12 @@ import type { StudyProject } from '@0disoft/banora/study-project';
 import { ANALYSIS_REVIEW_LIMITS } from '@0disoft/banora/analysis';
 import type { AnalysisReviewProgressUpdate, AnalysisSettings } from '@0disoft/banora/analysis';
 import type { CourseRecoveryDraft } from './course-jobs.js';
+import {
+  mergeCourseHistory,
+  readCourseHistory,
+  serializeCourseHistory,
+} from '@0disoft/banora/course';
+import type { CoursePublicationRecord } from '@0disoft/banora/course';
 
 import { DraftError, guarded, storageError } from './draft-errors.js';
 import { deleteCourse, listCourses, readCourse, saveCourse } from './course-library.js';
@@ -334,6 +340,26 @@ export class DraftStore {
   deleteCourseDraft(entry: CourseLibraryEntry): Promise<void> {
     return this.#transaction('readwrite', (transaction, result, fail) =>
       deleteCourse(transaction.objectStore('drafts'), entry, result, fail),
+    );
+  }
+
+  courseHistory(
+    incoming: readonly CoursePublicationRecord[] = [],
+  ): Promise<readonly CoursePublicationRecord[]> {
+    return this.#transaction(
+      incoming.length ? 'readwrite' : 'readonly',
+      (transaction, result, fail) => {
+        const store = transaction.objectStore('drafts');
+        const id = ['course-publication-history'];
+        const request = store.get(id);
+        request.onsuccess = guarded(fail, () => {
+          const previous =
+            request.result === undefined ? [] : readCourseHistory(request.result.text);
+          const history = mergeCourseHistory(previous, incoming);
+          if (incoming.length) store.put({ id, text: serializeCourseHistory(history) });
+          result(history);
+        });
+      },
     );
   }
 

@@ -4,7 +4,12 @@ import { canonicalPath, CliError, json, pathKey, readInput, saveOutput } from '.
 import type { CourseCheckIssue } from '@0disoft/banora/course';
 
 export async function courseCommand(
-  command: 'course-export' | 'course-chapter' | 'course-migrate' | 'course-downgrade',
+  command:
+    | 'course-export'
+    | 'course-chapter'
+    | 'course-migrate'
+    | 'course-downgrade'
+    | 'course-publication',
   flags: Readonly<Record<string, string | boolean>>,
   read: (path: string, maximumBytes: number) => Promise<Buffer<ArrayBuffer>>,
 ): Promise<{ output: string; content: string | Uint8Array }> {
@@ -17,6 +22,8 @@ export async function courseCommand(
     COURSE_PACKAGE_LIMITS,
     checkCourse,
     CourseLessonCompiler,
+    coursePublicationRecord,
+    serializeCourseHistory,
     migrateCourseBundle,
     exportLegacyCourseBundle,
     isCourseLineage,
@@ -33,12 +40,17 @@ export async function courseCommand(
       };
     if (command === 'course-downgrade')
       return { output, content: await exportLegacyCourseBundle(source) };
-    if (command === 'course-export') {
-      const { exportCourseLesson } = await import('@0disoft/banora/course-lesson');
+    if (command === 'course-export' || command === 'course-publication') {
       const checked = await checkCourse(source, {
         assignmentId: flags.assignment as string | undefined,
       });
       if (!checked.ok) throw new TypeError('Invalid course lesson');
+      if (command === 'course-publication') {
+        const record = coursePublicationRecord(checked.lesson);
+        if (!record) throw new TypeError('Expected a portable course package');
+        return { output, content: serializeCourseHistory([record]) + '\n' };
+      }
+      const { exportCourseLesson } = await import('@0disoft/banora/course-lesson');
       return { output, content: await exportCourseLesson(checked.lesson) };
     }
     const course = await new CourseLessonCompiler().open(source);
@@ -51,6 +63,52 @@ export async function courseCommand(
 }
 
 const response = { schemaVersion: 'banora.cli/v1' } as const;
+
+export async function courseImpactCommand(flags: Readonly<Record<string, string | boolean>>) {
+  const { previous, input, history, output } = flags;
+  if (
+    typeof previous !== 'string' ||
+    typeof input !== 'string' ||
+    [previous, input, history].filter((path) => path === '-').length > 1
+  )
+    throw new CliError(
+      'usage',
+      'course-impact requires --previous COURSE and --input COURSE. Only one input may use stdin.',
+    );
+  if (flags.force && (typeof output !== 'string' || output === '-'))
+    throw new CliError('usage', '--force requires a report output file.');
+  const { CourseLessonCompiler, COURSE_PACKAGE_LIMITS, COURSE_HISTORY_LIMITS, readCourseHistory } =
+    await import('@0disoft/banora/course');
+  const compiler = new CourseLessonCompiler();
+  const before = new Blob([await readInput(previous, COURSE_PACKAGE_LIMITS.fileBytes)]);
+  const after = new Blob([await readInput(input, COURSE_PACKAGE_LIMITS.fileBytes)]);
+  const historyText =
+    typeof history === 'string' ? await readInput(history, COURSE_HISTORY_LIMITS.bytes) : undefined;
+  let impact;
+  try {
+    const known = historyText
+      ? readCourseHistory(new TextDecoder('utf-8', { fatal: true }).decode(historyText))
+      : [];
+    impact = await compiler.compareImpact(before, await compiler.open(after), known);
+  } catch {
+    throw new CliError(
+      'input',
+      'Could not compare the course revisions or read the publication history.',
+    );
+  }
+  const result = { ...response, ok: true, kind: 'course-impact' };
+  return typeof output === 'string' && output !== '-'
+    ? {
+        ...result,
+        output: await saveOutput(
+          output,
+          JSON.stringify(impact) + '\n',
+          [previous, input, ...(typeof history === 'string' ? [history] : [])],
+          flags.force === true,
+        ),
+      }
+    : { ...result, impact };
+}
 const manifestSchema = 'banora.course-publish/v1';
 const manifestLimit = 64 * 1024;
 const batchLimit = 32;

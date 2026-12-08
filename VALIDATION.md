@@ -1,5 +1,50 @@
 # Validation
 
+## 1.1.0 Course revision impact and material reuse
+
+The revision fixtures distinguish changed source bytes, chapter order,
+caption-only edits, explicit item mappings, unresolved positions and changed
+puzzle grading. They find other chapters and recorded publications that still
+refer to the old source, including publications from a different course. A
+cache regression verifies that two different Blob wrappers reuse only a
+verified parse and projection, that a forged digest is rejected and that a
+cold rebuild produces identical HTML and publication records.
+
+The production Studio scenario publishes two assignments, revises one of two
+chapters sharing the same study, reloads the saved draft and checks both
+recorded assignments and the unchanged chapter in the impact report. Reimporting
+the exported history keeps one record per publication and reference set.
+The revision, library, learner, publication and retry scenarios passed on
+Chrome 158 and Firefox 156.
+
+The installed consumer gate upgraded v1.0.0 to v1.1.0 and rolled back to
+v1.0.0 with all five packages and strict peer dependencies. It reopened the
+portable course and matched a v3 submission produced by v1.0, exercised
+`course-publication` and `course-impact`, and opened a revised package with
+the prior SDK and CLI. The gate passed on WSL with Node 24.23.0. Windows
+Node 24.21.0 also passed the installed round trip with a retained dependency
+lock. The full unit suite passed 687 tests. The packed SDK consumer and
+classic bundle passed, and the packed Windows CLI passed 520 checks. See the
+[compatibility contract](docs/sdk/compatibility.md#upgrade-from-100-to-110).
+
+Paired Windows Node 24.21.0 measurements used the existing 32 MiB
+[study fixture](scripts/study-performance-fixture.ts). The second case shared
+a 64 MiB source budget across two distinct 32 MiB Blobs. Each of 20 pairs per
+case used the same portable package and changed only the course title, with a
+fresh compiler on each side and alternating execution order. The v1.1 side
+primed its runtime cache first. All 40 HTML pairs matched byte for byte, as
+did a cache-disabled rebuild of each warmup. Time includes opening, preparing
+and rendering the course using the same inline runtime.
+
+| Unique study sources        | v1.0 median / p95 | v1.1 median / p95 |
+| --------------------------- | ----------------- | ----------------- |
+| 32 MiB plus a small chapter | 2.89 s / 3.36 s   | 0.10 s / 0.15 s   |
+| Two 32 MiB sources          | 6.77 s / 8.02 s   | 0.18 s / 0.23 s   |
+
+These are repeated compiler timings on one Windows host. Browser main-thread
+occupancy, browser worker heap and cold-start speed were outside this paired
+measurement.
+
 ## 1.0.0 Portable courses and assignment progress
 
 The SDK fixtures validate manifest framing, reject changed source bytes, and

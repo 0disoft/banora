@@ -462,6 +462,8 @@ async function courseSmoke(): Promise<void> {
     await scenario('course-results', 'banora-course-results-complete', { isolated: true });
   if (supports('>=1.0.0'))
     await scenario('course-publication', 'banora-course-publication-complete', { isolated: true });
+  if (supports('>=1.1.0'))
+    await scenario('course-impact', 'banora-course-impact-complete', { isolated: true });
 }
 async function menuSmoke(): Promise<void> {
   await scenario('menu', 'banora-menu-complete', {

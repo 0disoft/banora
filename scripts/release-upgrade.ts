@@ -11,7 +11,7 @@ import {
 import type { ReleaseManifest } from './release-artifacts.js';
 
 // First upgrade gate baseline. A retained earlier release can be provided instead.
-const baseline = 'ad256e23d3c767ca8099634cc450b1a06a657865';
+const baseline = '85a26beb03c0cb379875e940dbcbc2e69faf7665';
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const bun = process.execPath;
 
@@ -220,10 +220,7 @@ export async function checkReleaseUpgrade(
   };
   await install(previous, 'previous');
   await install(candidate, 'candidate');
-  if (
-    Bun.semver.order(previous.version, '1.0.0') < 0 &&
-    Bun.semver.order(candidate.version, '1.0.0') >= 0
-  ) {
+  if (Bun.semver.order(candidate.version, '1.0.0') >= 0) {
     await install(previous, 'rollback');
   }
   return { previous: previous.version, candidate: candidate.version, platform: process.platform };

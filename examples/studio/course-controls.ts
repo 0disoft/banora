@@ -1,8 +1,19 @@
-import { COURSE_LIMITS, isCourseLineage } from '@0disoft/banora/course';
-import type { CourseCheckIssue, CourseRevisionComparison } from '@0disoft/banora/course';
+import {
+  COURSE_HISTORY_LIMITS,
+  COURSE_LIMITS,
+  isCourseLineage,
+  readCourseHistory,
+  serializeCourseHistory,
+} from '@0disoft/banora/course';
+import type {
+  CourseCheckIssue,
+  CourseRevisionComparison,
+  CourseRevisionImpact,
+} from '@0disoft/banora/course';
 import type { StudyProject } from '@0disoft/banora/study-project';
 import { getUiLocale, setUiText, subscribeUiLanguage } from '../ui-language.js';
 import { CourseAutosave } from './course-autosave.js';
+import { renderCourseImpact } from './course-impact-view.js';
 import type { CourseDraft, CourseDraftChapter } from './course-jobs.js';
 import type { CourseLibraryEntry } from './course-library.js';
 import { attachCourseResults } from './course-results-controls.js';
@@ -54,6 +65,14 @@ const text = {
   replace: ['Replace source and reselect', '출처 교체 후 다시 선택'],
   matches: ['Select matching puzzles', '일치하는 퍼즐 선택'],
   compare: ['Compare previous edition', '이전 개정판과 비교'],
+  importHistory: ['Import publication history', '발행 이력 가져오기'],
+  exportHistory: ['Download publication history', '발행 이력 다운로드'],
+  historyImported: ['Publication history imported.', '발행 이력을 가져왔습니다.'],
+  historyTemporary: [
+    'Publication history is available for this session. Download a copy to keep it.',
+    '이번 세션에서 발행 이력을 사용할 수 있습니다. 보관하려면 사본을 다운로드하세요.',
+  ],
+  historyInvalid: ['Could not read the publication history.', '발행 이력을 읽을 수 없습니다.'],
   comparison: ['Puzzle changes between editions', '개정판 사이의 퍼즐 변경'],
   retained: ['Same grading', '동일한 채점'],
   reset: ['Grading changed', '채점 변경'],
@@ -195,7 +214,11 @@ export function mountCourseControls(
     '<p id="course-status" role="status"></p>' +
     '<p id="course-storage-status" role="status" hidden></p>' +
     '<details id="course-comparison" hidden><summary data-course="comparison"></summary>' +
-    '<p id="course-compare-summary" role="status"></p><ul id="course-compare-rows"></ul></details>' +
+    '<p id="course-compare-summary" role="status"></p><ul id="course-compare-rows"></ul><div id="course-impact" hidden></div></details>' +
+    '<div class="course-actions"><button type="button" class="button" id="course-import-history" data-course="importHistory"></button>' +
+    '<button type="button" class="button" id="course-export-history" data-course="exportHistory"></button>' +
+    '<input type="file" id="course-history-file" accept=".json,application/json" hidden></div>' +
+    '<p id="course-history-status" role="status" hidden></p>' +
     '<div class="course-actions">' +
     '<button type="button" class="button" id="course-overwrite" data-course="overwrite" hidden></button>' +
     '<button type="button" class="button" id="course-save" data-course="save"></button>' +
@@ -241,6 +264,7 @@ export function mountCourseControls(
   let storageConflict = false;
   let revision = 0;
   let report: CourseRevisionComparison | undefined;
+  let impact: CourseRevisionImpact | undefined;
   let suggestion: { chapter: CourseDraftChapter; puzzles: readonly string[] } | undefined;
   const worker = new StudyJobClient();
   const results = attachCourseResults(
@@ -336,10 +360,12 @@ export function mountCourseControls(
   function invalidateComparison() {
     revision++;
     report = undefined;
+    impact = undefined;
     renderComparison();
   }
 
   function renderComparison() {
+    renderCourseImpact(find('impact'), impact);
     const panel = find<HTMLDetailsElement>('comparison');
     panel.hidden = !report;
     const status = find('compare-summary');
@@ -381,6 +407,12 @@ export function mountCourseControls(
         return item;
       }),
     );
+  }
+
+  function historyNotice(value?: Label) {
+    const status = find('history-status');
+    status.textContent = value ? label(value) : '';
+    status.hidden = !value;
   }
 
   function storageMessage(value?: Label) {
@@ -428,6 +460,8 @@ export function mountCourseControls(
       'legacy-publish',
       'issue-assignment',
       'compare',
+      'import-history',
+      'export-history',
       'preview',
       'publish',
     ]) {
@@ -441,6 +475,8 @@ export function mountCourseControls(
       else if (id === 'save' || id === 'legacy-save' || id === 'compare')
         disabled ||= !material || !assignment.validity.valid;
       else if (
+        id !== 'import-history' &&
+        id !== 'export-history' &&
         id !== 'issue-assignment' &&
         id !== 'read' &&
         id !== 'new' &&
@@ -828,13 +864,19 @@ export function mountCourseControls(
         invalidateComparison();
         const captured = revision;
         const snapshot = { ...draft(), title: name.value.trim() };
+        const history = await autosave.history();
+        signal.throwIfAborted();
         const comparison = await worker.run(
-          { kind: 'course-compare', input: { previous, draft: snapshot } },
+          {
+            kind: 'course-compare',
+            input: { previous, draft: snapshot, history: history.entries },
+          },
           signal,
         );
         signal.throwIfAborted();
         if (captured !== revision) return;
-        report = comparison;
+        report = comparison.comparison;
+        impact = comparison.impact;
         renderComparison();
         find<HTMLDetailsElement>('comparison').open = true;
         message();
@@ -842,6 +884,52 @@ export function mountCourseControls(
     },
     event,
   );
+  const historyFile = find<HTMLInputElement>('history-file');
+  on('import-history', () => {
+    if (!work) historyFile.click();
+  });
+  historyFile.addEventListener(
+    'change',
+    () => {
+      const selected = historyFile.files?.[0];
+      historyFile.value = '';
+      if (!selected) return;
+      void run(async (signal) => {
+        let entries;
+        try {
+          if (selected.size > COURSE_HISTORY_LIMITS.bytes) throw new RangeError();
+          entries = readCourseHistory(
+            new TextDecoder('utf-8', { fatal: true }).decode(await selected.arrayBuffer()),
+          );
+        } catch {
+          if (!signal.aborted) {
+            message();
+            historyNotice('historyInvalid');
+          }
+          return;
+        }
+        signal.throwIfAborted();
+        const history = await autosave.history(entries);
+        signal.throwIfAborted();
+        invalidateComparison();
+        historyNotice(history.temporary ? 'historyTemporary' : 'historyImported');
+        message();
+      });
+    },
+    event,
+  );
+  on('export-history', () => {
+    void run(async (signal) => {
+      const history = await autosave.history();
+      signal.throwIfAborted();
+      download(
+        'course.banora-history.json',
+        new Blob([serializeCourseHistory(history.entries) + '\n'], { type: 'application/json' }),
+      );
+      if (history.temporary) historyNotice('historyTemporary');
+      message('saved');
+    });
+  });
   select.addEventListener(
     'change',
     () => {
@@ -927,32 +1015,33 @@ export function mountCourseControls(
     on(id, () => {
       void run(async (signal) => {
         const snapshot = { ...draft(), title: name.value.trim() };
-        const content =
-          id === 'save' || id === 'legacy-save'
-            ? await worker.run(
-                { kind: id === 'save' ? 'course-save' : 'course-save-legacy', input: snapshot },
-                signal,
-              )
-            : await worker.run(
-                {
-                  kind: 'course-publish',
-                  input: {
-                    draft: snapshot,
-                    locale: getUiLocale() === 'ko' ? 'ko' : 'en',
-                    legacy: id === 'legacy-publish',
-                  },
-                },
-                signal,
-              );
-        signal.throwIfAborted();
-        download(
-          id === 'save'
-            ? 'course.banora-course'
-            : id === 'legacy-save'
-              ? 'course.banora-course.json'
-              : 'course.html',
-          content,
-        );
+        if (id === 'save' || id === 'legacy-save') {
+          const content = await worker.run(
+            { kind: id === 'save' ? 'course-save' : 'course-save-legacy', input: snapshot },
+            signal,
+          );
+          signal.throwIfAborted();
+          download(id === 'save' ? 'course.banora-course' : 'course.banora-course.json', content);
+        } else {
+          const { html, record } = await worker.run(
+            {
+              kind: 'course-publish',
+              input: {
+                draft: snapshot,
+                locale: getUiLocale() === 'ko' ? 'ko' : 'en',
+                legacy: id === 'legacy-publish',
+              },
+            },
+            signal,
+          );
+          signal.throwIfAborted();
+          download('course.html', html);
+          if (record) {
+            const history = await autosave.history([record]);
+            signal.throwIfAborted();
+            historyNotice(history.temporary ? 'historyTemporary' : undefined);
+          }
+        }
         if (id === 'save') dirty = false;
         message('saved');
       });

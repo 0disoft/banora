@@ -14,6 +14,7 @@ const write = (name, text) => writeFile(dir + name, text, { flag: 'wx' });
 const read = (name) => readFile(dir + name, 'utf8');
 const settings = { profile: 'japanese-territory' };
 const lineage = '9360a4cb-99ec-4f10-aafb-74e1b1b2f4ad';
+const assignment = '1f2720a1-38a7-4231-928c-10751f638ea3';
 const sgf = '(;FF[4]SZ[5]KM[6.5]XX[retain];B[aa]C[opening];W[bb])';
 const controller = new RecordController({ sgf });
 const data = (html, id) => JSON.parse(html.match(new RegExp('id="' + id + '">([^<]*)<'))[1]);
@@ -105,6 +106,29 @@ try {
       'progress-v2.json',
       JSON.stringify({ ...progress, schemaVersion: 'banora.lesson-progress/v2' }),
     );
+    if (course.migrateCourseBundle) {
+      const compiler = new course.CourseLessonCompiler();
+      const draft = {
+        ...(await compiler.open(teacher)),
+        courseId: lineage,
+        assignmentId: assignment,
+      };
+      const prepared = await compiler.prepare(draft);
+      await write(
+        'baseline.banora-course',
+        new Uint8Array(await (await compiler.savePackage(draft)).arrayBuffer()),
+      );
+      await write(
+        'baseline-learning.json',
+        JSON.stringify(data(await exportCourseLesson(prepared), 'lesson-learning')),
+      );
+      await write(
+        'baseline-progress.json',
+        course.serializeCourseProgress(
+          course.courseProgressFile(prepared.publication, progress.items),
+        ),
+      );
+    }
   }
 
   const teacher = await read('course.json');
@@ -236,7 +260,6 @@ try {
         cli(args('course-chapter', packageFile, 'portable-source.json', '--chapter', 'opening')).ok,
       );
       assert.equal(await read('portable-source.json'), original);
-      const assignment = '1f2720a1-38a7-4231-928c-10751f638ea3';
       assert(
         cli(args('course-export', packageFile, 'portable-lesson.html', '--assignment', assignment))
           .ok,
@@ -275,6 +298,40 @@ try {
       assert.equal(assignmentReport.learners[0].results[0].correct, 1);
       assert(cli(args('course-downgrade', packageFile, 'rollback-course.json')).ok);
       assert.equal(await read('course.json'), teacher);
+      const baselineBytes = await readFile(dir + 'baseline.banora-course').catch((error) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (baselineBytes && course.coursePublicationRecord) {
+        const baseline = new Blob([baselineBytes]);
+        assert.equal(
+          JSON.stringify(data(await exportCourseLesson(baseline), 'lesson-learning')),
+          await read('baseline-learning.json'),
+        );
+        const baselineReport = await course.reportCourseProgress(baseline, [
+          { id: 'Student A', submissions: [await read('baseline-progress.json')] },
+        ]);
+        assert.deepEqual(baselineReport.learners[0].submissions, ['accepted']);
+        assert(cli(args('course-publication', 'baseline.banora-course', 'history.json')).ok);
+        const compiler = new course.CourseLessonCompiler();
+        const draft = await compiler.open(baseline);
+        const revised = await compiler.createChapter(
+          new Blob([original.replace('Opening diagram', 'Revised caption')]),
+          draft.chapters[0],
+        );
+        const changed = await compiler.savePackage({ ...draft, chapters: [revised] });
+        await write('revised.banora-course', new Uint8Array(await changed.arrayBuffer()));
+        const impact = cli([
+          'course-impact',
+          '--previous',
+          dir + 'baseline.banora-course',
+          '--input',
+          dir + 'revised.banora-course',
+          '--history',
+          dir + 'history.json',
+        ]).impact;
+        assert.deepEqual(impact.chapters[0].items[0].changes, ['caption']);
+        assert.deepEqual(impact.publications[0].publication, baselineReport.course.publication);
+      }
     }
   }
   if (rollback) {
@@ -285,6 +342,13 @@ try {
       await read('lesson.json'),
     );
     assert(cli(['course-check', '--input', dir + 'rollback-course.json']).ok);
+    const revised = await readFile(dir + 'revised.banora-course').catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (revised) {
+      assert((await course.checkCourse(new Blob([revised]))).ok);
+      assert(cli(['course-check', '--input', dir + 'revised.banora-course']).ok);
+    }
   }
 } finally {
   controller.dispose();

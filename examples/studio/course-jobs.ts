@@ -1,6 +1,7 @@
 import {
   COURSE_LIMITS,
   CourseLessonCompiler,
+  coursePublicationRecord,
   isCourseLineage,
   reportCourseProgress,
 } from '@0disoft/banora/course';
@@ -9,6 +10,8 @@ import type {
   CourseResultLearner,
   CourseResultsReport,
   CourseRevisionComparison,
+  CourseRevisionImpact,
+  CoursePublicationRecord,
   CourseSourceChapter,
   InspectedCourseChapter,
 } from '@0disoft/banora/course';
@@ -43,7 +46,11 @@ export type CourseJobInputs = {
   'course-restore': CourseRecoveryDraft;
   'course-add': readonly { id: string; source: File | StudyProject }[];
   'course-replace': { previous: CourseDraftChapter; source: File };
-  'course-compare': { previous: File; draft: CourseDraft };
+  'course-compare': {
+    previous: File;
+    draft: CourseDraft;
+    history: readonly CoursePublicationRecord[];
+  };
   'course-save': CourseDraft;
   'course-save-legacy': CourseDraft;
   'course-publish': LessonInput;
@@ -55,10 +62,10 @@ export type CourseJobOutputs = {
   'course-restore': CourseDraft;
   'course-add': readonly CourseDraftChapter[];
   'course-replace': { chapter: CourseDraftChapter; matching: readonly string[] };
-  'course-compare': CourseRevisionComparison;
+  'course-compare': { comparison: CourseRevisionComparison; impact?: CourseRevisionImpact };
   'course-save': Blob;
   'course-save-legacy': Blob;
-  'course-publish': Blob;
+  'course-publish': { html: Blob; record?: CoursePublicationRecord };
   'course-preview': Blob;
   'course-results': CourseResultsReport;
 };
@@ -207,7 +214,11 @@ export function createCourseJobs() {
       return { chapter: draft, matching };
     }
     if (job.kind === 'course-compare') {
-      return compiler.compare(job.input.previous, sourceDraft(job.input.draft));
+      return compiler.reviewRevision(
+        job.input.previous,
+        sourceDraft(job.input.draft),
+        job.input.history,
+      );
     }
     if (job.kind === 'course-save') return compiler.savePackage(sourceDraft(job.input));
     if (job.kind === 'course-save-legacy') {
@@ -225,7 +236,11 @@ export function createCourseJobs() {
       job.input.legacy ? { ...draft, courseId: undefined, assignmentId: undefined } : draft,
     );
     const exportHtml = job.kind === 'course-preview' ? exportCoursePreview : exportCourseLesson;
-    const html = await exportHtml(prepared, job.input.locale);
-    return new Blob([html], { type: 'text/html;charset=utf-8' });
+    const html = new Blob([await exportHtml(prepared, job.input.locale)], {
+      type: 'text/html;charset=utf-8',
+    });
+    return job.kind === 'course-preview'
+      ? html
+      : { html, record: coursePublicationRecord(prepared) };
   };
 }

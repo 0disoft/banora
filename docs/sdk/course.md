@@ -10,7 +10,10 @@ and grading.
 original study files by SHA-256. **Download source study** recovers the exact
 UTF-8 bytes, including any byte order mark. Chapter order, selections, course ID
 and the optional assignment ID travel with the package. **Compare previous
-edition** shows puzzle changes between two course files.
+edition** compares an earlier course file with the current draft. It lists
+changed chapter references, other chapters still using the previous source,
+changed diagrams, captions, comments, puzzle grading and items that require
+reselection. The comparison leaves the draft available for editing.
 
 With autosave enabled, the browser origin can keep up to 20 drafts. Each draft
 has a conflict-checked revision. Study bytes are shared across drafts, and the
@@ -52,6 +55,29 @@ their progress files. Compare submissions and download the report as needed.
 Changing the draft clears the report. Changing the course or closing the
 course editor clears the selected submissions.
 
+## Review the impact of a revision
+
+Studio records the exact source digests and selected item IDs when you download
+an offline publication. The local publication history is shared across drafts
+on the same browser origin. **Download publication history** saves those
+references, and **Import publication history** combines them with the local
+records. When autosave is disabled or unavailable, the current session can
+still export its records. Keep exports for records beyond the 64-entry local
+window.
+
+Compare with the previous `.banora-course` to find recorded editions and
+assignments that reference the changed sources. This also finds references
+from other courses included in the history. Matching item IDs can show edits
+to a position, its caption or its comment. For a caption-only change that
+reissued a position ID, a unique locator in the same record and rules can
+still establish the relationship. A changed record without a confirmed
+mapping requires explicit reselection.
+
+History is metadata supplied by the teacher or recorded at download. It does
+not certify delivery or replace the editable package or HTML. Open the archived
+package and use its assignment ID to reissue the old edition. Advancing the
+draft leaves earlier publication identities and their v3 submissions intact.
+
 ## SDK
 
 ```ts
@@ -81,6 +107,23 @@ source Blob across edits to reuse source proofs and bounded diagram caches.
 `checkCourse(blob, { assignmentId })` returns publication identity, selection
 counts and a prepared lesson, or an issue with a chapter ID when applicable.
 `exportCoursePreview(input, locale?)` accepts the same inputs as the exporter.
+
+Use `coursePublicationRecord(prepared)` to capture verified dependencies of a
+portable publication. `serializeCourseHistory(records)` and `readCourseHistory`
+exchange a `banora.course-history/v1` sidecar, bounded to 64 entries and 2 MiB.
+`compiler.compareImpact(previousBlob, draft, records)` returns
+`banora.course-impact/v1`, including source references and item changes.
+`compiler.reviewRevision` also returns the existing puzzle comparison for the
+same inputs.
+
+Compilers in one JavaScript runtime share verified proof and diagram caches.
+Each new Blob is hashed before a proof or projection can be reused. Diagrams
+use the position slot in that exact source and the renderer's fixed projection
+format. Changed source bytes are validated and projected separately. The proof
+cache is bounded to 24 entries and 64 MiB of referenced source size. The
+diagram cache is bounded to 24 sources and 12 MiB of serialized diagrams. A
+host can set `new CourseLessonCompiler({ reuseMaterials: false })` for a cold
+comparison or call `clearCourseMaterialCache()` to discard shared derivations.
 
 `reportCourseProgress(input, learners)` takes a course Blob or prepared lesson
 and an ordered list of `{ id, submissions }` with UTF-8 strings or Blobs. Its
@@ -115,6 +158,8 @@ banora course-check --input class.banora-course
 banora course-export --input class.banora-course --assignment 1f2720a1-38a7-4231-928c-10751f638ea3 --output class.html
 banora course-chapter --input class.banora-course --chapter opening --output opening.banora-study.json
 banora course-downgrade --input class.banora-course --output rollback.banora-course.json
+banora course-publication --input class.banora-course --output history.json
+banora course-impact --previous class.banora-course --input revised.banora-course --history history.json
 banora course-publish-batch --manifest publish.json
 banora course-results --manifest submissions.json --output results.json
 ```

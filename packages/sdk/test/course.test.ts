@@ -2,23 +2,28 @@ import { expect, spyOn, test } from 'bun:test';
 import { RecordController } from '../src/controller.js';
 import {
   checkCourse,
+  clearCourseMaterialCache,
   compareCourseRevisions,
   COURSE_LIMITS,
   CourseLessonCompiler,
+  coursePublicationRecord,
   courseProgressFile,
   createCoursePackage,
   createCourseChapter,
   getCourseChapterDetails,
   getCourseIssue,
   matchingCoursePuzzles,
+  mergeCourseHistory,
   migrateCourseBundle,
   openCourseBundle,
   openLegacyCourseBundle,
   exportLegacyCourseBundle,
   prepareCourseLesson,
   renderCourseLessonHtml,
+  readCourseHistory,
   reportCourseProgress,
   serializeCourseBundle,
+  serializeCourseHistory,
   serializeCourseProgress,
 } from '../src/course.js';
 import type { CourseBundle } from '../src/course.js';
@@ -59,6 +64,109 @@ async function study(title: string) {
     controller.dispose();
   }
 }
+
+test('revision impact reports shared sources, author-confirmed diagrams, grading and exact published assignments', async () => {
+  const compiler = new CourseLessonCompiler();
+  const raw = await study('Base');
+  const courseId = crypto.randomUUID();
+  const assignmentId = crypto.randomUUID();
+  const one = await compiler.createChapter(new Blob([raw]), {
+    id: 'one',
+    positions: [0, 1],
+    puzzles: ['shared'],
+  });
+  const two = { ...one, id: 'two' };
+  const original = { title: 'Edition', courseId, assignmentId, chapters: [one, two] };
+  const baseline = await compiler.savePackage(original);
+  const first = coursePublicationRecord(await compiler.prepare(original))!;
+  const otherCourse = coursePublicationRecord(
+    await compiler.prepare({ ...original, courseId: crypto.randomUUID() }),
+  )!;
+  expect(mergeCourseHistory([first], [first])).toEqual([first]);
+  const history = readCourseHistory(serializeCourseHistory([first, otherCourse]));
+  const update = JSON.parse(raw.slice(1));
+  update.checkpoint.sgf = update.checkpoint.sgf.replace('Unselected note', 'Revised note');
+  update.positions[0].caption = 'Revised caption';
+  update.puzzles = update.puzzles.map((text: string) => {
+    const puzzle = JSON.parse(text);
+    puzzle.tree.children[0].move = { x: 0, y: 0 };
+    return JSON.stringify(puzzle);
+  });
+  const revised = await compiler.createChapter(new Blob([JSON.stringify(update)]), {
+    id: 'one',
+    positions: [0],
+    puzzles: ['shared'],
+  });
+  const mapped = { ...revised, positionIds: [one.positionIds![0]!, revised.positionIds![1]!] };
+  const after = { ...original, chapters: [two, mapped] };
+  const impact = await compiler.compareImpact(baseline, after, history);
+  expect(impact.sources).toEqual([
+    { sha256: one.sourceSha256, previousChapters: ['one', 'two'], remainingChapters: ['two'] },
+  ]);
+  expect(impact.chapters).toMatchObject([
+    { id: 'two', changes: ['order'], items: [] },
+    {
+      id: 'one',
+      changes: ['order', 'source', 'selection'],
+      items: [{ changes: ['caption'] }, { changes: ['reselect'] }, { changes: ['grading'] }],
+    },
+  ]);
+  expect(impact.publications).toEqual(
+    history.map(({ publication, title }) => ({ publication, title, chapters: ['one', 'two'] })),
+  );
+  const sameSgf = JSON.parse(raw.slice(1));
+  sameSgf.positions[0].caption = 'Only a caption';
+  const caption = await compiler.createChapter(new Blob([JSON.stringify(sameSgf)]), {
+    id: 'one',
+    positions: [0, 1],
+    puzzles: ['shared'],
+  });
+  expect(
+    (await compiler.compareImpact(baseline, { ...original, chapters: [caption, two] })).chapters[0]!
+      .items[0],
+  ).toMatchObject({ label: 'Only a caption', changes: ['caption'] });
+  await expect(
+    compiler.compareImpact(baseline, { ...after, courseId: crypto.randomUUID() }),
+  ).rejects.toThrow('different courses');
+});
+
+test('verified material is reused across distinct package Blobs and cold output stays identical', async () => {
+  clearCourseMaterialCache();
+  const setup = new CourseLessonCompiler({ reuseMaterials: false });
+  const raw = await study('Reusable');
+  const chapter = await setup.createChapter(new Blob([raw]), {
+    id: 'chapter',
+    positions: [0],
+    puzzles: ['shared'],
+  });
+  const file = await setup.savePackage({
+    title: 'Course',
+    courseId: crypto.randomUUID(),
+    chapters: [chapter],
+  });
+  const cold = new CourseLessonCompiler({ reuseMaterials: false });
+  const warm = new CourseLessonCompiler();
+  const inspections = spyOn(RecordController.prototype, 'inspectNode');
+  try {
+    await warm.prepare(await warm.open(file));
+    inspections.mockClear();
+    const second = new CourseLessonCompiler();
+    const cached = await second.prepare(await second.open(new Blob([file])));
+    expect(inspections).toHaveBeenCalledTimes(0);
+    const rebuilt = await cold.prepare(await cold.open(new Blob([file])));
+    expect(inspections.mock.calls.length).toBeGreaterThan(0);
+    expect(coursePublicationRecord(cached)).toEqual(coursePublicationRecord(rebuilt));
+    expect(await renderCourseLessonHtml(cached, 'void 0;')).toBe(
+      await renderCourseLessonHtml(rebuilt, 'void 0;'),
+    );
+    await expect(second.open(new Blob([file.slice(0, file.size - 1), ' ']))).rejects.toThrow(
+      'source has changed',
+    );
+  } finally {
+    inspections.mockRestore();
+    clearCourseMaterialCache();
+  }
+});
 
 test('portable migration preserves exact bytes, shares sources and keeps position IDs across a reorder', async () => {
   const raw = await study('Shared study');

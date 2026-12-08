@@ -26,6 +26,13 @@ HTML for rollback. `course-results` accepts `banora.course-submissions/v2`
 manifests with a course and an optional `assignmentId` to collect exact-scope
 v3 submissions. Legacy progress is shown separately.
 
+Use `banora course-publication --input class.banora-course --output history.json`
+to record an edition's source references. Add `--assignment UUID` when the
+published assignment overrode the package's ID. Compare a new draft with
+`banora course-impact --previous class.banora-course --input revised.banora-course --history history.json`.
+The optional history identifies recorded assignments that used changed
+sources. Use `--output FILE` to write the impact report atomically.
+
 ## Batch game reviews with local KataGo
 
 Run `banora review-batch --manifest reviews.json` with a local KataGo
