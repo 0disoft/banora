@@ -1,4 +1,5 @@
 import type { Color, Point, Position } from './core.js';
+import { play } from './core.js';
 import { AnalysisError } from './analysis-types.js';
 import type { AnalysisMetrics, AnalysisRequest, AnalysisResultInput } from './analysis-types.js';
 import {
@@ -34,6 +35,11 @@ export interface KataGoQuery {
   readonly boardYSize: number;
   readonly analyzeTurns: readonly number[];
   readonly maxVisits: number;
+  readonly allowMoves?: readonly {
+    readonly player: 'B' | 'W';
+    readonly moves: readonly [string];
+    readonly untilDepth: 1;
+  }[];
   readonly analysisPVLen: number;
   readonly includeOwnership: boolean;
   readonly overrideSettings: { readonly ignorePreRootHistory: false };
@@ -128,7 +134,11 @@ function validRequest(request: AnalysisRequest): AnalysisRequest {
   return snapshot;
 }
 /** Encode actual setup/history. Throws instead of silently changing unsupported rules. */
-export function createKataGoQuery(request: AnalysisRequest, options: KataGoOptions): KataGoQuery {
+export function createKataGoQuery(
+  request: AnalysisRequest,
+  options: KataGoOptions,
+  onlyMove?: Point | null,
+): KataGoQuery {
   request = validRequest(request);
   const capability = kataGoOptions(options),
     context = request.context,
@@ -153,6 +163,9 @@ export function createKataGoQuery(request: AnalysisRequest, options: KataGoOptio
     unsupported('KataGo area analysis does not represent this custom seki exclusion.');
   if (request.limits.maxPvLength === 0)
     unsupported('KataGo requires at least one PV continuation move.');
+  const rootMove = onlyMove == null ? onlyMove : { x: onlyMove.x, y: onlyMove.y };
+  if (rootMove !== undefined && rootMove !== null && !play(position, rootMove).ok)
+    throw new AnalysisError('invalid-request', 'The requested KataGo root move is illegal.');
   // validRequest accepts only SDK-issued immutable contexts, whose complete epoch
   // already passed legal core transitions. Check the engine-specific phase bound
   // without repeating board/group/ko calculations or retaining replay positions.
@@ -230,6 +243,15 @@ export function createKataGoQuery(request: AnalysisRequest, options: KataGoOptio
     boardYSize: position.height,
     analyzeTurns: Object.freeze([context.moves.length]),
     maxVisits: request.limits.maxVisits,
+    ...(rootMove !== undefined && {
+      allowMoves: Object.freeze([
+        Object.freeze({
+          player: color(position.toPlay),
+          moves: Object.freeze([location(rootMove, initial.height)] as const),
+          untilDepth: 1 as const,
+        }),
+      ]),
+    }),
     analysisPVLen: request.limits.maxPvLength,
     includeOwnership: request.limits.includeOwnership,
     overrideSettings: Object.freeze({ ignorePreRootHistory: false }),

@@ -589,6 +589,19 @@ v0.13 lesson by importing a compatible current-edition v1 backup. Other
 locations and profiles can exchange matching v1 results or use the v0.14
 all-edition v2 archive. The v0.14 player supports both formats.
 
+## Upgrade from 0.14.0 to 0.15.0
+
+Upgrade the SDK, CLI and any React, Vue or Svelte adapters together.
+Existing v1 SGF companion files, study projects, course bundles and learner
+progress files continue to use their established readers. Review exports
+keep the same `banora.analysis-review/v1` structure.
+
+The review adds an optional reason to move summaries and the KataGo adapter
+exposes a restricted-move operation. Existing `AnalysisProvider.analyze`
+consumers can continue calling that API. Restricted estimates use an
+optional sidecar. Restore the source review with the same game and settings
+before importing it. See [practice and remeasurement](analysis.md#practice-drafts-and-remeasurement).
+
 Record actual tested runtime versions in the [implementation status](../engineering/08-implementation-status.md).
 The [maintenance release record](../engineering/36-maintenance-release.md)
 documents the published 0.1.3 package family. The 0.2.0 and 0.3.0 evidence above

@@ -958,7 +958,7 @@ const disposeSearch = mountSearchControls(find('search-host'), workspace, localK
 const gameReview = mountGameReview(find('review-panel'), workspace, localKataGo, studyProject, {
   autosave: () => preferences.get('autosave'),
   replace: openCheckpoint,
-  author: (pv) => puzzleAuthor.open(pv),
+  author: (pv, queued) => puzzleAuthor.open(pv, queued),
 });
 const disposeGameInfo = mountGameInfoControls(document.querySelector('.metadata')!, controller);
 const puzzleAuthor = mountPuzzleAuthorControls(

@@ -218,6 +218,39 @@ existing analysis view and checks context and budget again. Unproven providers
 can retry and replay within the same review session. Portable export requires
 verified host identity and at least one completed result.
 
+### Practice drafts and remeasurement
+
+In Studio, check the mistakes you want to turn into puzzles. Open **Review
+draft** and confirm the answer and any scripted reply, then choose **Approve
+draft**. **Add approved drafts to study** validates and adds the selected
+approved puzzles together. The queue marks puzzles already present in the
+study. It belongs to the current review, tab and record revision. Switch to
+**Course lessons** and choose **Add current study** to publish these puzzles
+without transferring a file between panels. **Create practice draft** still
+opens a single ungraded exercise.
+
+`AnalysisReview.moves` exposes an optional `unavailable` reason for a loss
+that could not be computed. For a missing candidate with a usable reference,
+**Remeasure selected move** submits two sequential KataGo queries at the
+position before the played move. Each query allows one root move and uses
+at most 64 visits. The comparison uses the recorded move and the best
+score-lead candidate from the existing review. Both searches use its rules,
+komi, history and engine/configuration identity. The result is an estimate
+for that particular reference. [KataGo analysis protocol](https://github.com/lightvector/KataGo/blob/master/docs/Analysis_Engine.md)
+
+`AnalysisReview.measureMove(index, provider, identity, signal)` accepts
+a provider with the optional workflow's `analyzeMove` capability.
+`KataGoProvider` implements it. The index refers to the position preceding
+the recorded move. Studio cancels pending estimates on tab change, closing
+or explicit cancellation. It checks the engine identity before accepting the result.
+
+Use **Download estimates** to keep up to 32 estimates in a separate
+`banora.analysis-review-measurements/v1` file (16 KiB max). Open the matching
+review before **Open estimates**. The file binds the evaluation to the
+positions, reference move, provider and engine hashes. As with a review file,
+this binding verifies compatibility. The person transferring the file
+controls its score values.
+
 `saveProgress()` captures the proven job and any completed results in
 `banora.analysis-review-progress/v1`. It can capture a job while every request
 is still unfinished. `openProgress(controller, settings, text)` verifies the

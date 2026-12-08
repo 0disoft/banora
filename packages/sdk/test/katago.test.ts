@@ -62,6 +62,19 @@ function token() {
     listeners,
   };
 }
+test('a restricted query allows one legal root move or pass and leaves the normal request unchanged', () => {
+  const controller = new RecordController({ sgf: '(;SZ[9]AB[aa])' });
+  const ordinary = request(controller);
+  expect(createKataGoQuery(ordinary, options).allowMoves).toBeUndefined();
+  expect(createKataGoQuery(ordinary, options, null).allowMoves).toEqual([
+    { player: 'B', moves: ['pass'], untilDepth: 1 },
+  ]);
+  expect(createKataGoQuery(ordinary, options, { x: 1, y: 2 }).allowMoves?.[0]?.moves).toEqual([
+    'B7',
+  ]);
+  expect(() => createKataGoQuery(ordinary, options, { x: 0, y: 0 })).toThrow('illegal');
+});
+
 test('queries transmit real colored history/setup, selected epoch turn and exact rules without record metadata', () => {
   const controller = new RecordController({
     sgf: '(;SZ[9:7]KM[6.5]PB[Private name]C[Private note]AB[aa]AW[hc];B[bc]MN[80];W[];B[cd])',

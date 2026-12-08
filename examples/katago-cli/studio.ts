@@ -15,7 +15,7 @@ const MAX_LINE = 1_048_576;
 const MAX_PENDING = 2;
 const MAX_VISITS = 256;
 const REQUEST_DEADLINE_MS = 120_000;
-const QUERY_ID = /^(?:batch|review|probe)-[0-9]+-[0-9]+$/;
+const QUERY_ID = /^(?:batch|review|probe|measure)-[0-9]+-[0-9]+$/;
 const QUERY_FIELDS = new Set([
   'id',
   'boardXSize',
@@ -28,10 +28,26 @@ const QUERY_FIELDS = new Set([
   'analyzeTurns',
   'maxVisits',
   'analysisPVLen',
+  'allowMoves',
   'includeOwnership',
   'overrideSettings',
   'whiteHandicapBonus',
 ]);
+
+function validMoveRestriction(value: unknown): boolean {
+  if (!Array.isArray(value) || value.length !== 1) return false;
+  const rule = value[0];
+  return (
+    !!rule &&
+    Object.keys(rule).length === 3 &&
+    (rule.player === 'B' || rule.player === 'W') &&
+    rule.untilDepth === 1 &&
+    Array.isArray(rule.moves) &&
+    rule.moves.length === 1 &&
+    typeof rule.moves[0] === 'string' &&
+    /^(?:[A-HJ-Z]{1,2}[1-9][0-9]?|pass)$/.test(rule.moves[0])
+  );
+}
 
 type LaunchOptions = Pick<KataGoProcessOptions, 'binary' | 'model' | 'config' | 'cwd'>;
 type Client = ServerWebSocket<undefined>;
@@ -157,7 +173,15 @@ export function serveLocalStudio(
             request.analyzeTurns[0] !== request.moves.length ||
             !Number.isInteger(request.maxVisits) ||
             request.maxVisits < 1 ||
-            request.maxVisits > (request.id.startsWith('probe-') ? 4 : MAX_VISITS)
+            request.maxVisits >
+              (request.id.startsWith('probe-')
+                ? 4
+                : request.id.startsWith('measure-')
+                  ? 64
+                  : MAX_VISITS) ||
+            (request.id.startsWith('measure-')
+              ? request.includeOwnership !== false || !validMoveRestriction(request.allowMoves)
+              : request.allowMoves !== undefined)
           )
             throw Error('Unsupported query');
           if (!engine) {

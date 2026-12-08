@@ -6,6 +6,7 @@ let commands = 0;
 let reviewPaused = true;
 let reviewFailure = true;
 let recovering;
+let measurements = 0;
 function reply(query) {
   const last = query.moves.at(-1)?.[0];
   const currentPlayer = last ? (last === 'B' ? 'W' : 'B') : query.initialPlayer;
@@ -20,14 +21,42 @@ function reply(query) {
         winrate: 0.6,
         scoreLead: query.komi + (query.id.startsWith('review-') ? query.moves.length / 10 : 0),
       },
-      moveInfos: query.id.startsWith('review-')
-        ? [
-            { move: 'pass', order: 0, visits: 16, winrate: 0.6, scoreLead: 0, pv: ['pass'] },
-            ...(query.komi === 7.5 && !last
-              ? [{ move: 'A9', order: 1, visits: 8, winrate: 0.4, scoreLead: -4, pv: ['A9'] }]
-              : []),
-          ]
-        : [],
+      moveInfos: query.id.startsWith('measure-')
+        ? query.allowMoves[0].moves.map((move, order) => ({
+            move,
+            order,
+            visits: 32,
+            winrate: 0.6,
+            scoreLead: move === 'pass' ? -3 : 2,
+            pv: [move],
+          }))
+        : query.komi === 10.5 && query.id.startsWith('review-')
+          ? [
+              {
+                move: 'C7',
+                order: 0,
+                visits: 30,
+                winrate: 0.7,
+                scoreLead: 0,
+                pv: ['C7', 'pass', 'D6'],
+              },
+              ...['A9', 'B8'].slice(query.moves.length, query.moves.length + 1).map((move) => ({
+                move,
+                order: 1,
+                visits: 2,
+                winrate: 0.3,
+                scoreLead: currentPlayer === 'B' ? -4 : 4,
+                pv: [move],
+              })),
+            ]
+          : query.id.startsWith('review-')
+            ? [
+                { move: 'pass', order: 0, visits: 16, winrate: 0.6, scoreLead: 0, pv: ['pass'] },
+                ...(query.komi === 7.5 && !last
+                  ? [{ move: 'A9', order: 1, visits: 8, winrate: 0.4, scoreLead: -4, pv: ['A9'] }]
+                  : []),
+              ]
+            : [],
     }),
   );
 }
@@ -42,6 +71,11 @@ for await (const line of createInterface({ input: process.stdin })) {
       reply(late);
     }
   } else if (query.id.startsWith('probe-')) {
+    reply(query);
+  } else if (query.id.startsWith('measure-')) {
+    if (++measurements > 2) held.set(query.id, query);
+    else reply(query);
+  } else if (query.id.startsWith('review-') && query.komi === 10.5) {
     reply(query);
   } else if (query.id.startsWith('review-') && query.komi === 7.5) {
     if (recovering === undefined) {

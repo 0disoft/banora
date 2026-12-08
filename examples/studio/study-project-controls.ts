@@ -341,35 +341,74 @@ export function mountStudyProject(
     announce('added');
   }
 
-  function addPuzzle(board: StudioBoard, text: string): boolean {
-    if (workspace.active !== board) return false;
-    setVisible(true, false);
+  function addPuzzles(
+    board: StudioBoard,
+    texts: readonly string[],
+  ): 'added' | 'full' | 'duplicate' | 'invalid' {
+    if (workspace.active !== board || !texts.length) return 'invalid';
     const draft = draftFor(board);
     const encoder = new TextEncoder();
     const bytes = draft.puzzles.reduce((sum, entry) => sum + encoder.encode(entry.text).length, 0);
     if (
-      draft.puzzles.length === STUDY_PROJECT_LIMITS.puzzles ||
-      text.length > STUDY_PROJECT_LIMITS.puzzleBytes - bytes ||
-      encoder.encode(text).length > STUDY_PROJECT_LIMITS.puzzleBytes - bytes
-    ) {
-      announce('full');
-      return false;
-    }
+      draft.puzzles.length + texts.length > STUDY_PROJECT_LIMITS.puzzles ||
+      texts.reduce((sum, text) => sum + encoder.encode(text).length, bytes) >
+        STUDY_PROJECT_LIMITS.puzzleBytes
+    )
+      return 'full';
     try {
-      const puzzle = attachablePuzzle(text);
-      if (draft.puzzles.some(({ id }) => id.toLowerCase() === puzzle.id.toLowerCase())) {
-        announce('duplicate');
-        return false;
+      const puzzles = texts.map(attachablePuzzle);
+      const ids = new Set(draft.puzzles.map(({ id }) => id.toLowerCase()));
+      for (const { id } of puzzles) {
+        const key = id.toLowerCase();
+        if (ids.has(key)) return 'duplicate';
+        ids.add(key);
       }
-      draft.puzzles.push(puzzle);
+      draft.puzzles.push(...puzzles);
       edited();
       render();
       announce('puzzleAdded');
-      return true;
+      return 'added';
     } catch {
-      announce('invalid');
-      return false;
+      return 'invalid';
     }
+  }
+
+  async function addReviewPuzzles(task: StudioTabTask, texts: readonly string[]) {
+    if (work || !task.current()) return 'invalid';
+    const { board } = task.target;
+    const draft = draftFor(board);
+    if (draft.puzzles.length + texts.length > STUDY_PROJECT_LIMITS.puzzles) return 'full';
+    try {
+      const project = snapshot(board);
+      if (!project) return 'invalid';
+      const positions = JSON.stringify(project.positions);
+      await runStudyJob(
+        { kind: 'save', input: { ...project, puzzles: [...project.puzzles, ...texts] } },
+        task.signal,
+      );
+      if (
+        !task.current() ||
+        work ||
+        draftFor(board) !== draft ||
+        draft.title !== project.title ||
+        draft.review !== project.review ||
+        draft.puzzles.length !== project.puzzles.length ||
+        draft.puzzles.some(({ text }, index) => text !== project.puzzles[index]) ||
+        JSON.stringify(locatePositions(board, draft)) !== positions
+      )
+        return 'invalid';
+      return addPuzzles(board, texts);
+    } catch {
+      return 'invalid';
+    }
+  }
+
+  function addPuzzle(board: StudioBoard, text: string): boolean {
+    if (workspace.active !== board) return false;
+    setVisible(true, false);
+    const result = addPuzzles(board, [text]);
+    if (result !== 'added') announce(result);
+    return result === 'added';
   }
 
   async function run(kind: 'study-io' | 'replace', action: (task: StudioTabTask) => Promise<void>) {
@@ -650,6 +689,9 @@ export function mountStudyProject(
     restoreStudy,
     captureDraft,
     snapshot,
+    addReviewPuzzles,
+    hasPuzzle: (board: StudioBoard, id: string) =>
+      draftFor(board).puzzles.some((puzzle) => puzzle.id.toLowerCase() === id.toLowerCase()),
     addPuzzle: (text: string) => !work && addPuzzle(workspace.active, text),
     dispose() {
       work?.cancel();

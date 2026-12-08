@@ -6,6 +6,7 @@ import { analysisRequestLimits } from './analysis-request.js';
 import { normalizeAnalysisResult } from './analysis-result.js';
 import { AnalysisWork, completeAnalysis } from './analysis-work.js';
 import type {
+  AnalysisCancellation,
   AnalysisContext,
   AnalysisProvider,
   AnalysisRequest,
@@ -63,8 +64,34 @@ export interface AnalysisReviewMove {
   readonly moveNumber: number;
   readonly color: Color;
   readonly scoreLoss: number | null;
+  readonly unavailable?: 'candidate-missing' | 'incomplete' | 'unsupported';
   readonly alternative?: readonly (Point | null)[];
 }
+
+export const ANALYSIS_REVIEW_MEASUREMENT_LIMITS = Object.freeze({
+  maxVisits: 64,
+  entries: 32,
+  bytes: 16384,
+});
+const measurementSchema = 'banora.analysis-review-measurements/v1';
+export interface AnalysisReviewMoveProvider extends AnalysisProvider {
+  analyzeMove(
+    request: AnalysisRequest,
+    cancellation: AnalysisCancellation,
+    move: Point | null,
+  ): Promise<unknown>;
+}
+export interface AnalysisReviewMeasurement {
+  readonly positionIndex: number;
+  readonly fingerprint: string;
+  readonly playedScore: number;
+  readonly referenceScore: number;
+  readonly scoreLoss: number;
+  readonly maxVisits: number;
+}
+
+const sameMove = (a: Point | null, b: Point | null) =>
+  a === null || b === null ? a === b : a.x === b.x && a.y === b.y;
 
 export interface AnalysisReviewProgressUpdate {
   readonly index: number;
@@ -223,18 +250,17 @@ export class AnalysisReview {
       const point = played?.move;
       const color = this.#played[i];
       if (!color) continue;
-      const candidates =
+      const valid =
         !row.breakBefore &&
         before &&
         after &&
         after.moves.length === before.moves.length + 1 &&
         played?.color === color &&
-        color === before.position.toPlay
-          ? this.#rows[i - 1]!.result?.candidates
-          : undefined;
-      const actual = candidates?.find(({ move }) =>
-        move === null || !point ? move === point : move.x === point.x && move.y === point.y,
-      );
+        color === before.position.toPlay;
+      const prior = this.#rows[i - 1];
+      const candidates = valid ? prior?.result?.candidates : undefined;
+      const actual =
+        point === undefined ? undefined : candidates?.find(({ move }) => sameMove(move, point));
       const alternative = actual && candidates?.find((candidate) => candidate.scoreLoss === 0);
       moves.push(
         Object.freeze({
@@ -242,11 +268,198 @@ export class AnalysisReview {
           moveNumber: row.moveNumber,
           color,
           scoreLoss: actual?.scoreLoss ?? null,
+          ...(!actual && {
+            unavailable:
+              !valid || prior?.status === 'gap' || row.status === 'gap'
+                ? ('unsupported' as const)
+                : candidates
+                  ? ('candidate-missing' as const)
+                  : ('incomplete' as const),
+          }),
           ...(alternative && { alternative: alternative.principalVariation }),
         }),
       );
     }
     return Object.freeze(moves);
+  }
+
+  /** Identify a playable review position without display text or engine results. */
+  async practiceId(index: number): Promise<string> {
+    this.#assertSource();
+    const context = this.#contexts[index];
+    if (!context) throw Error('Review position is unavailable');
+    const digest = await fingerprint(context, String(this.branch.gameIndex));
+    this.#assertSource();
+    return 'review-' + digest!.slice(0, 48);
+  }
+
+  #measurementInputs(index: number) {
+    const move = this.moves.find(({ positionIndex }) => positionIndex === index);
+    const context = this.#contexts[index];
+    const after = this.#contexts[index + 1];
+    const played = after?.moves.at(-1);
+    const reference = this.#rows[index]?.result?.candidates.find(
+      ({ scoreLoss }) => scoreLoss === 0,
+    );
+    if (
+      !this.#engine ||
+      !move ||
+      move.unavailable !== 'candidate-missing' ||
+      !context ||
+      !after ||
+      !played ||
+      !reference
+    )
+      throw Error('This review move cannot be measured');
+    return { context, after, played, reference, engine: this.#engine, move };
+  }
+
+  async #measurementFingerprint(index: number) {
+    const { context, after, reference, engine } = this.#measurementInputs(index);
+    return (await fingerprint(
+      context,
+      JSON.stringify([
+        measurementSchema,
+        engine,
+        this.#providerId,
+        this.branch.gameIndex,
+        index,
+        contextSignature(after),
+        reference.move,
+      ]),
+    ))!;
+  }
+
+  canMeasure(index: number): boolean {
+    try {
+      this.#measurementInputs(index);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Evaluate the recorded and reference move with equivalent, restricted searches. */
+  async measureMove(
+    index: number,
+    provider: AnalysisReviewMoveProvider,
+    identity: AnalysisEngineIdentity,
+    signal: AbortSignal,
+  ): Promise<AnalysisReviewMeasurement> {
+    this.#assertSource();
+    signal.throwIfAborted();
+    const { context, played, reference, engine, move } = this.#measurementInputs(index);
+    if (
+      this.running ||
+      provider.id !== this.#providerId ||
+      JSON.stringify(parseAnalysisEngineIdentity(identity)) !== JSON.stringify(engine)
+    )
+      throw Error('The analysis engine or its settings do not match this review');
+    const maxVisits = ANALYSIS_REVIEW_MEASUREMENT_LIMITS.maxVisits;
+    const limits = analysisRequestLimits({ maxVisits, maxPvLength: 2, includeOwnership: false });
+    const search = async (at: Point | null) => {
+      this.#assertSource();
+      signal.throwIfAborted();
+      const request = Object.freeze({
+        id: `measure-${this.#id}-${++this.#nextRequest}`,
+        providerId: provider.id,
+        context,
+        limits,
+      });
+      const work = new AnalysisWork();
+      return new Promise<number>((resolve, reject) => {
+        const cancel = () => {
+          work.cancel();
+          reject(signal.reason);
+        };
+        signal.addEventListener('abort', cancel, { once: true });
+        work.start(
+          { id: provider.id, analyze: (query, token) => provider.analyzeMove(query, token, at) },
+          request,
+          (outcome) => {
+            signal.removeEventListener('abort', cancel);
+            work.finish();
+            const response = completeAnalysis(request, outcome);
+            const candidate =
+              response.ok && response.result.candidates.find(({ move }) => sameMove(move, at));
+            if (!candidate || !candidate.visits)
+              reject(Error('The restricted move was not evaluated'));
+            else resolve(candidate.scoreLeadBlack);
+          },
+        );
+      });
+    };
+    const playedScore = await search(played.move);
+    const referenceScore = await search(reference.move);
+    const hash = await this.#measurementFingerprint(index);
+    signal.throwIfAborted();
+    this.#assertSource();
+    const scoreLoss = Math.max(
+      0,
+      (referenceScore - playedScore) * (move.color === 'black' ? 1 : -1),
+    );
+    return Object.freeze({
+      positionIndex: index,
+      fingerprint: hash,
+      playedScore,
+      referenceScore,
+      scoreLoss,
+      maxVisits,
+    });
+  }
+
+  /** Optional sidecar, scoped to the validated v1 review and its engine. */
+  async openMeasurements(text: string): Promise<readonly AnalysisReviewMeasurement[]> {
+    this.#assertSource();
+    if (
+      text.length > ANALYSIS_REVIEW_MEASUREMENT_LIMITS.bytes ||
+      new TextEncoder().encode(text).length > ANALYSIS_REVIEW_MEASUREMENT_LIMITS.bytes
+    )
+      throw Error('Review measurements exceed their size limit');
+    const data = JSON.parse(text.replace(/^\uFEFF/, ''));
+    if (
+      data?.schemaVersion !== measurementSchema ||
+      !Array.isArray(data.entries) ||
+      data.entries.length > ANALYSIS_REVIEW_MEASUREMENT_LIMITS.entries
+    )
+      throw Error('Invalid review measurements');
+    const indices = new Set<number>();
+    const values = [];
+    for (const entry of data.entries) {
+      const { positionIndex, fingerprint: hash, playedScore, referenceScore, maxVisits } = entry;
+      if (
+        !Number.isInteger(positionIndex) ||
+        indices.has(positionIndex) ||
+        ![playedScore, referenceScore].every(
+          (score) => Number.isFinite(score) && Math.abs(score) <= 1e9,
+        ) ||
+        maxVisits !== ANALYSIS_REVIEW_MEASUREMENT_LIMITS.maxVisits ||
+        hash !== (await this.#measurementFingerprint(positionIndex))
+      )
+        throw Error('Measurements do not match the current review');
+      const color = this.#played[positionIndex + 1];
+      const scoreLoss = Math.max(0, (referenceScore - playedScore) * (color === 'black' ? 1 : -1));
+      indices.add(positionIndex);
+      values.push(
+        Object.freeze({
+          positionIndex,
+          fingerprint: hash,
+          playedScore,
+          referenceScore,
+          scoreLoss,
+          maxVisits,
+        }),
+      );
+    }
+    this.#assertSource();
+    return Object.freeze(values);
+  }
+
+  async saveMeasurements(entries: readonly AnalysisReviewMeasurement[]): Promise<string> {
+    const checked = await this.openMeasurements(
+      JSON.stringify({ schemaVersion: measurementSchema, entries }),
+    );
+    return JSON.stringify({ schemaVersion: measurementSchema, entries: checked });
   }
 
   get readyCount(): number {

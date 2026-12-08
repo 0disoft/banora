@@ -46,6 +46,34 @@ test('local Studio serves only its build and admits one same-origin analysis soc
     socket.send(JSON.stringify({ id: 'unscoped', action: 'terminateAll' }));
     expect(await closed.promise).toBe(1008);
     expect((await fetch(endpoint, { headers: { Origin: origin } })).status).toBe(426);
+    for (const invalid of [
+      { maxVisits: 65 },
+      { allowMoves: [{ player: 'B', moves: ['pass'], untilDepth: 2 }] },
+      { allowMoves: [{ player: 'B', moves: ['pass', 'A1'], untilDepth: 1 }] },
+      { id: 'review-1-1' },
+    ]) {
+      socket = new BunWebSocket(endpoint.replace(/^http/, 'ws'), { headers: { Origin: origin } });
+      const ready = Promise.withResolvers<void>();
+      socket.addEventListener('open', () => ready.resolve(), { once: true });
+      socket.addEventListener('error', () => ready.reject(Error('Socket did not open')), {
+        once: true,
+      });
+      await ready.promise;
+      const refused = Promise.withResolvers<number>();
+      socket.addEventListener('close', (event) => refused.resolve(event.code), { once: true });
+      socket.send(
+        JSON.stringify({
+          id: 'measure-1-1',
+          moves: [],
+          analyzeTurns: [0],
+          maxVisits: 64,
+          includeOwnership: false,
+          allowMoves: [{ player: 'B', moves: ['pass'], untilDepth: 1 }],
+          ...invalid,
+        }),
+      );
+      expect(await refused.promise).toBe(1008);
+    }
   } finally {
     socket?.close();
     await launch.stop();

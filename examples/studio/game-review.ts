@@ -1,5 +1,13 @@
-import { AnalysisReview, ANALYSIS_REVIEW_LIMITS } from '@0disoft/banora/analysis';
-import type { AnalysisReviewPosition, AnalysisSettings } from '@0disoft/banora/analysis';
+import {
+  AnalysisReview,
+  ANALYSIS_REVIEW_LIMITS,
+  ANALYSIS_REVIEW_MEASUREMENT_LIMITS,
+} from '@0disoft/banora/analysis';
+import type {
+  AnalysisReviewMeasurement,
+  AnalysisReviewPosition,
+  AnalysisSettings,
+} from '@0disoft/banora/analysis';
 import { mountAnalysis } from '@0disoft/banora/analysis-view';
 import type { AnalysisView } from '@0disoft/banora/analysis-view';
 import { RecordController } from '@0disoft/banora/controller';
@@ -14,6 +22,8 @@ import { ReviewJournal } from './review-journal.js';
 import type { ReviewLease } from './review-journal.js';
 import { DraftError } from './draft-store.js';
 import type { ReviewJobEntry } from './draft-store.js';
+import { mountReviewPractice } from './review-practice.js';
+import type { ReviewPuzzleAuthoring } from './puzzle-author-controls.js';
 import './game-review.css';
 
 const text = {
@@ -73,6 +83,24 @@ const text = {
   white: ['White', '백'],
   loss: ['Minimum score loss', '최소 집 손실'],
   unscored: ['Loss unavailable', '손실 미산출'],
+  'candidate-missing': ['Recorded move absent from candidates', '실제 착수가 후보에 없음'],
+  unsupported: ['Unsupported position', '지원하지 않는 국면'],
+  pendingLoss: ['Analysis incomplete', '분석 미완료'],
+  measure: ['Remeasure selected move', '선택한 수 다시 측정'],
+  measureVisits: ['visits per move', '착수당 탐색 횟수'],
+  measured: ['Restricted KataGo estimate', '착수를 제한한 KataGo 추정치'],
+  measuring: ['Evaluating the actual and reference moves…', '실제 착수와 기준 후보를 평가하는 중…'],
+  measureFailed: [
+    'Could not verify the restricted estimate with the original engine.',
+    '원래 엔진으로 제한 탐색 추정치를 검증하지 못했습니다.',
+  ],
+  saveMeasures: ['Download estimates', '재측정 파일 다운로드'],
+  openMeasures: ['Open estimates', '재측정 파일 열기'],
+  estimatesOpened: ['Matching estimates loaded.', '이 복기와 일치하는 재측정 결과를 열었습니다.'],
+  invalidMeasures: [
+    'The estimates do not match this review.',
+    '재측정 파일이 이 복기와 일치하지 않습니다.',
+  ],
   author: ['Create practice draft', '연습 퍼즐 초안 만들기'],
   connecting: ['Connecting to local KataGo…', '로컬 KataGo에 연결 중…'],
   analyzing: ['Waiting for an engine result…', '엔진의 첫 결과를 기다리는 중…'],
@@ -183,6 +211,11 @@ export function mountGameReview(
   study: {
     addPosition(board: StudioBoard, nodeId: string): void;
     attachReview(board: StudioBoard, settings: AnalysisSettings, save: () => Promise<string>): void;
+    hasPuzzle(board: StudioBoard, id: string): boolean;
+    addReviewPuzzles(
+      task: StudioTabTask,
+      texts: readonly string[],
+    ): Promise<'added' | 'duplicate' | 'full' | 'invalid'>;
   },
   options: {
     autosave(): boolean;
@@ -192,7 +225,7 @@ export function mountGameReview(
       task: StudioTabTask,
       restored: () => void,
     ): Promise<void>;
-    author(pv: readonly (Point | null)[]): void;
+    author(pv: readonly (Point | null)[], queued?: ReviewPuzzleAuthoring): void;
   },
 ) {
   panel.innerHTML = `<div class="review-heading"><h2 id="review-title" tabindex="-1" data-review="title"></h2>
@@ -236,6 +269,14 @@ export function mountGameReview(
       <ol id="review-changes"></ol>
       <p id="review-unscored"></p>
       <button id="review-author" class="button" type="button" data-review="author"></button>
+      <div id="review-practice" hidden></div>
+      <p id="review-selected-loss" role="status"></p>
+      <div id="review-measurements" class="review-actions" hidden>
+        <button id="review-measure" class="button" type="button" data-review="measure"></button>
+        <button id="review-measures-save" class="button" type="button" data-review="saveMeasures"></button>
+        <button id="review-measures-open" class="button" type="button" data-review="openMeasures"></button>
+        <input id="review-measures-file" type="file" accept="application/json,.json" hidden>
+      </div>
     </div>
     <div id="review-detail" hidden></div>`;
   const find = <T extends Element = HTMLElement>(id: string) => panel.querySelector<T>(`#${id}`)!;
@@ -262,6 +303,17 @@ export function mountGameReview(
   let lease: ReviewLease | undefined;
   let storageNotice: Label | undefined;
   let jobs: readonly ReviewJobEntry[] = [];
+  let measuredReview: AnalysisReview | undefined;
+  const measurements = new Map<number, AnalysisReviewMeasurement>();
+  const practice = mountReviewPractice(
+    find('review-practice'),
+    workspace,
+    study,
+    options.author,
+    select,
+    render,
+    abort.signal,
+  );
   const journal = new ReviewJournal((saved, message) => {
     if (lease === saved && owner?.current() && options.autosave()) {
       announceStorage(message);
@@ -318,7 +370,16 @@ export function mountGameReview(
     connectNotice.textContent = message ? label(message) : '';
   }
   function render() {
+    practice.update(review, owner);
+    if (measuredReview !== review) {
+      measuredReview = review;
+      measurements.clear();
+    }
     const rows = review?.rows ?? [];
+    const moves = review?.moves ?? [];
+    const byIndex = new Map(moves.map((move) => [move.positionIndex, move]));
+    const reasonLabel = (reason: 'incomplete' | 'candidate-missing' | 'unsupported') =>
+      label(reason === 'incomplete' ? 'pendingLoss' : reason);
     const ready = rows.filter((row) => row.status === 'ready').length;
     const failed = rows.filter((row) => row.status === 'error' || row.status === 'gap').length;
     find<HTMLButtonElement>('review-run').disabled =
@@ -355,7 +416,8 @@ export function mountGameReview(
     else choices.options[0]!.textContent = label('position');
     for (const [index, row] of rows.entries()) {
       const state = row.status === 'running' ? 'working' : row.status;
-      const caption = `#${index + 1} · ${format.format(row.moveNumber)} · ${label(state)}`;
+      const reason = byIndex.get(index)?.unavailable;
+      const caption = `#${index + 1} · ${format.format(row.moveNumber)} · ${label(state)}${reason ? ' · ' + reasonLabel(reason) : ''}`;
       const option = choices.options[index + 1];
       if (!option) choices.add(new Option(caption, String(index)));
       else if (option.textContent !== caption) option.textContent = caption;
@@ -367,7 +429,6 @@ export function mountGameReview(
     find('review-metrics').textContent = result
       ? `${label('win')} ${format.format(100 * result.winProbabilityBlack)}% · ${label('lead')} ${format.format(result.scoreLeadBlack)}`
       : '';
-    const moves = review?.moves ?? [];
     const filtered = moves.filter(
       ({ color }) => colorFilter.value === 'both' || colorFilter.value === color,
     );
@@ -384,14 +445,42 @@ export function mountGameReview(
           move.scoreLoss >= minimum,
       )
       .sort((a, b) => b.scoreLoss - a.scoreLoss || a.positionIndex - b.positionIndex);
-    const currentMistake = moves.find(({ positionIndex }) => positionIndex === previous);
+    const currentMistake = byIndex.get(previous);
+    const reasons = (['candidate-missing', 'incomplete', 'unsupported'] as const).flatMap(
+      (reason) => {
+        const count = filtered.filter(({ unavailable }) => unavailable === reason).length;
+        return count ? [reasonLabel(reason) + ' ' + format.format(count)] : [];
+      },
+    );
     find('review-unscored').textContent = unavailable
-      ? `${label('unscored')} · ${format.format(unavailable)}`
+      ? `${label('unscored')} · ${reasons.join(' · ')}`
       : '';
+    const estimate = measurements.get(previous);
+    find('review-selected-loss').textContent = estimate
+      ? `${label('measured')} · ${format.format(estimate.scoreLoss ? -estimate.scoreLoss : 0)} · ${estimate.maxVisits} ${label('measureVisits')}`
+      : currentMistake?.unavailable
+        ? reasonLabel(currentMistake.unavailable)
+        : '';
+    find('review-measurements').hidden = !review?.engine;
+    find<HTMLButtonElement>('review-measure').disabled =
+      !!work ||
+      !!fileWork ||
+      !review?.canMeasure(previous) ||
+      (measurements.size >= ANALYSIS_REVIEW_MEASUREMENT_LIMITS.entries && !estimate);
+    find<HTMLButtonElement>('review-measures-save').disabled =
+      !measurements.size || !!work || !!fileWork;
+    find<HTMLButtonElement>('review-measures-open').disabled = !!work || !!fileWork;
     find<HTMLButtonElement>('review-author').disabled =
       !currentMistake?.alternative?.length || !currentMistake.scoreLoss;
-    find('review-changes').replaceChildren(
-      ...changes.map(({ positionIndex, color, scoreLoss, moveNumber }) => {
+    const changeList = find('review-changes');
+    const active = document.activeElement;
+    const checkedIndex =
+      active instanceof HTMLInputElement && changeList.contains(active)
+        ? active.dataset.practiceIndex
+        : undefined;
+    changeList.replaceChildren(
+      ...changes.map((move) => {
+        const { positionIndex, color, scoreLoss, moveNumber } = move;
         const item = document.createElement('li');
         const button = document.createElement('button');
         button.type = 'button';
@@ -399,9 +488,14 @@ export function mountGameReview(
         button.dataset.index = String(positionIndex);
         button.textContent = `${label(color)} · ${format.format(moveNumber)} · −${format.format(scoreLoss)}`;
         item.append(button);
+        if (move.alternative?.length) item.append(' ', practice.checkbox(move));
         return item;
       }),
     );
+    if (checkedIndex !== undefined)
+      changeList
+        .querySelector<HTMLInputElement>(`[data-practice-index="${checkedIndex}"]`)
+        ?.focus();
   }
   function schedule() {
     if (!frame)
@@ -507,6 +601,7 @@ export function mountGameReview(
     () => {
       work?.cancel();
       fileWork?.cancel();
+      practice.reset();
       panel.hidden = true;
       opener.setAttribute('aria-expanded', 'false');
       document.getElementById('app-menu')?.focus();
@@ -769,15 +864,121 @@ export function mountGameReview(
       void withFile(async (task) => {
         const payload = await source.save();
         if (!task.current()) return;
-        const name = task.target.board.filename.replace(/\.sgf$/i, '');
-        const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `${name}.banora-review.json`;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 0);
+        download(task, 'review', payload);
         announce('filesaved');
       }, 'saveError');
+    },
+    listener,
+  );
+  function download(task: StudioTabTask, kind: string, payload: string) {
+    const name = task.target.board.filename.replace(/\.sgf$/i, '');
+    const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${name}.banora-${kind}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+  find('review-measure').addEventListener(
+    'click',
+    async () => {
+      const source = review;
+      const index = selected;
+      if (
+        !owner?.current() ||
+        !source?.canMeasure(index) ||
+        work ||
+        fileWork ||
+        (measurements.size >= ANALYSIS_REVIEW_MEASUREMENT_LIMITS.entries &&
+          !measurements.has(index))
+      )
+        return;
+      const task = workspace.beginTask('analysis');
+      work = task;
+      task.signal.addEventListener(
+        'abort',
+        () => {
+          if (work === task) {
+            work = undefined;
+            if (owner?.current()) {
+              announce('cancelled');
+              render();
+            }
+          }
+        },
+        { once: true },
+      );
+      announce('measuring');
+      render();
+      try {
+        const provider = await local.connect();
+        const engine = await local.identify();
+        if (!task.current() || review !== source) return;
+        if (!engine || JSON.stringify(engine) !== JSON.stringify(source.engine)) {
+          announce('mismatch');
+          return;
+        }
+        const estimate = await source.measureMove(index, provider, engine, task.signal);
+        if (!task.current()) return;
+        const verified = await local.identify();
+        if (!task.current() || review !== source) return;
+        if (
+          (await local.connect()) !== provider ||
+          JSON.stringify(verified) !== JSON.stringify(engine)
+        ) {
+          if (task.current()) announce('mismatch');
+          return;
+        }
+        if (task.current() && review === source) {
+          measurements.set(index, estimate);
+          announce();
+        }
+      } catch {
+        if (task.current()) announce('measureFailed');
+      } finally {
+        task.finish();
+        if (work === task) {
+          work = undefined;
+          render();
+        }
+      }
+    },
+    listener,
+  );
+  find('review-measures-save').addEventListener(
+    'click',
+    () => {
+      const source = review;
+      if (!source || !measurements.size || work || fileWork) return;
+      void withFile(async (task) => {
+        const payload = await source.saveMeasurements([...measurements.values()]);
+        if (task.current() && review === source) {
+          download(task, 'review-measurements', payload);
+          announce('filesaved');
+        }
+      }, 'saveError');
+    },
+    listener,
+  );
+  const measurementFile = find<HTMLInputElement>('review-measures-file');
+  find('review-measures-open').addEventListener('click', () => measurementFile.click(), listener);
+  measurementFile.addEventListener(
+    'change',
+    () => {
+      const source = review;
+      const file = measurementFile.files?.[0];
+      measurementFile.value = '';
+      if (!owner?.current() || !file || !source?.engine || work || fileWork) return;
+      void withFile(async (task) => {
+        if (file.size > ANALYSIS_REVIEW_MEASUREMENT_LIMITS.bytes) throw RangeError();
+        const loaded = await source.openMeasurements(await file.text());
+        if (!task.current() || review !== source) return;
+        const next = new Map(measurements);
+        for (const entry of loaded) next.set(entry.positionIndex, entry);
+        if (next.size > ANALYSIS_REVIEW_MEASUREMENT_LIMITS.entries) throw RangeError();
+        for (const entry of loaded) measurements.set(entry.positionIndex, entry);
+        announce('estimatesOpened');
+      }, 'invalidMeasures');
     },
     listener,
   );

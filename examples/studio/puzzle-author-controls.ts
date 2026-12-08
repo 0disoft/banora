@@ -20,6 +20,16 @@ import type { Point } from '@0disoft/banora/core';
 import type { PuzzleDraft, PuzzleDraftNode, PuzzleNodeEdit } from './puzzle-draft.js';
 import './puzzle-author-controls.css';
 
+export interface ReviewPuzzleAuthoring {
+  readonly id: string;
+  readonly title: string;
+  readonly prompt: string;
+  readonly current: () => boolean;
+  readonly approve: (json: string) => boolean;
+  readonly signal: AbortSignal;
+  readonly finish: () => void;
+}
+
 /** A dialog-owned draft and preview. The borrowed Studio controller is never edited. */
 export function mountPuzzleAuthorControls(
   host: HTMLElement,
@@ -87,6 +97,7 @@ export function mountPuzzleAuthorControls(
   let board: ControlledBoardView | undefined, preview: PuzzleView | undefined;
   const text = () => authorMessages[getUiLocale()];
   const studyButton = find<HTMLButtonElement>('study');
+  let review: ReviewPuzzleAuthoring | undefined;
   function announce(key?: keyof AuthorMessages) {
     message = key;
     status.textContent = key ? text()[key] : '';
@@ -100,6 +111,12 @@ export function mountPuzzleAuthorControls(
     editButton.hidden = true;
   }
   function clear() {
+    review?.signal.removeEventListener('abort', close);
+    review?.finish();
+    review = undefined;
+    id.readOnly = false;
+    download.hidden = false;
+    localizeStudyButton();
     disposeViews();
     source = undefined;
     draft = undefined;
@@ -208,7 +225,12 @@ export function mountPuzzleAuthorControls(
     if (preview) showBoard();
   }
   function live() {
-    if (!source || !dialog.open || controller.getState() !== source) {
+    if (
+      !source ||
+      !dialog.open ||
+      controller.getState() !== source ||
+      (review && !review.current())
+    ) {
       if (dialog.open) close();
       return false;
     }
@@ -247,12 +269,18 @@ export function mountPuzzleAuthorControls(
     board?.update({ labels: createBoardLabels({ locale: getUiLocale() }) });
     preview?.update({ locale: getUiLocale() });
   }
-  function open(suggested?: readonly (Point | null)[]) {
+  function open(suggested?: readonly (Point | null)[], queued?: ReviewPuzzleAuthoring) {
     clear();
+    if (queued && (queued.signal.aborted || !queued.current())) return;
+    review = queued;
+    review?.signal.addEventListener('abort', close, { once: true });
     source = controller.getState();
-    id.value = 'studio-puzzle';
-    title.value = source.record.games[source.gameIndex]!.properties.GN?.[0] ?? '';
-    question.value = source.node.properties.C?.join('\n') ?? '';
+    id.value = queued?.id ?? 'studio-puzzle';
+    id.readOnly = !!queued;
+    title.value = queued?.title ?? source.record.games[source.gameIndex]!.properties.GN?.[0] ?? '';
+    question.value = queued?.prompt ?? source.node.properties.C?.join('\n') ?? '';
+    download.hidden = !!queued;
+    localizeStudyButton();
     find('player').textContent = text()[source.position.toPlay];
     try {
       draft = createPuzzleDraft(source, suggested);
@@ -358,7 +386,7 @@ export function mountPuzzleAuthorControls(
     () => {
       const value = artifact();
       if (!value) return;
-      if (addToStudy(value.json)) close();
+      if ((review?.approve ?? addToStudy)(value.json)) close();
     },
     { signal },
   );
@@ -366,6 +394,7 @@ export function mountPuzzleAuthorControls(
     'submit',
     (event) => {
       event.preventDefault();
+      if (review) return;
       const value = artifact();
       if (!value) return;
       const link = document.createElement('a');
@@ -415,10 +444,19 @@ export function mountPuzzleAuthorControls(
   const unsubscribe = controller.subscribe((state) => {
     if (source && state !== source) close();
   });
+  function localizeStudyButton() {
+    studyButton.textContent =
+      getUiLocale() === 'ko'
+        ? review
+          ? '초안 승인'
+          : '학습 프로젝트에 추가'
+        : review
+          ? 'Approve draft'
+          : 'Add to study project';
+  }
   const localize = () => {
     language();
-    studyButton.textContent =
-      getUiLocale() === 'ko' ? '학습 프로젝트에 추가' : 'Add to study project';
+    localizeStudyButton();
   };
   const stopLanguage = subscribeUiLanguage(localize);
   localize();

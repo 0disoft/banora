@@ -440,6 +440,8 @@ async function reviewSmoke(): Promise<void> {
     await localStudioScenario('review-recovery', 'banora-review-recovery-complete');
   if (supports('>=0.12.0'))
     await localStudioScenario('review-library', 'banora-review-library-complete');
+  if (supports('>=0.15.0'))
+    await localStudioScenario('review-practice', 'banora-review-practice-complete');
 }
 async function studySmoke(): Promise<void> {
   if (supports('>=0.7.0'))

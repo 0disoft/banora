@@ -1,5 +1,40 @@
 # Validation
 
+## 0.15.0 Review Practice and Restricted KataGo Estimates
+
+The focused SDK checks cover unavailable-loss classification, a separate
+same-context estimate for a recorded pass and its reference, identical search
+budgets, sidecar reopening, a changed configuration, a mismatched move,
+cancellation, and byte-identical v1 export before and after measurement.
+The launcher rejects excess visits, additional permitted moves, a restriction
+below the root, and restrictions on legacy review requests.
+
+Windows Chrome 158 and Firefox 156 selected two practice drafts, required
+explicit grading and a scripted reply, and published both through the
+current study without reimporting a file. Reopening the review recognized
+the recorded positions as already added. Switching tabs while a study
+worker was pending discarded the old batch before it could commit. The
+scenario also reopens the measurement sidecar and terminates a held search.
+
+Windows Chrome 158 and KataGo 1.18.1 Eigen evaluated a recorded pass missing
+from the normal candidates and reference E5 at the same 9×9 position with
+7.5 komi. Both restricted queries reached the real engine with a 64-visit
+limit. Cancelling a subsequent search sent scoped termination and preserved
+the verified estimate. Changing the locally tested configuration hash
+blocked the next attempt before an analysis query was sent.
+
+An isolated Node 24.21.0 consumer upgraded the five v0.14.0 tarballs to the
+five v0.15.0 tarballs with strict peers. Existing Studio and framework examples
+built. The teacher bundle, full lesson HTML, review archive, and extracted
+32 MiB and BOM-prefixed study sources matched byte for byte.
+Chrome reopened progress from the installed v0.14.0 lesson at the same path
+and merged its v1 and v2 backups into a fresh v0.15.0 lesson without doubling
+the attempt count.
+
+The 671-test suite passed with `--timeout 45000`, along with the production
+examples build, TypeScript and Svelte checks, lint, format, module boundaries,
+documentation, the packed SDK consumer and 491 Windows packed CLI checks.
+
 ## 0.14.0 Puzzle-Scoped Progress and Edition Preview
 
 The SDK checks edition continuity using the course identity, chapter ID,

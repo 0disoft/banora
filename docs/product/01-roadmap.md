@@ -149,6 +149,16 @@ See the [lesson workflow](../sdk/course.md),
 [upgrade contract](../sdk/compatibility.md#upgrade-from-0130-to-0140) and
 [validation](../../VALIDATION.md#0140-puzzle-scoped-progress-and-edition-preview).
 
+## 0.15.0 Local Development
+
+| Priority | Work                       | Delivered behavior                                                                                                                                            |
+| -------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0       | Practice from game reviews | Select multiple mistakes, approve each solution in the existing author, and add the approved puzzles together to the current study.                           |
+| P1       | Bounded move remeasurement | Explain missing losses and let users compare an absent recorded move with a reference move using two restricted KataGo searches. Export estimates separately. |
+
+See the [review workflow](../sdk/analysis.md#practice-drafts-and-remeasurement) and
+[upgrade contract](../sdk/compatibility.md#upgrade-from-0140-to-0150).
+
 ## M1: Banora Studio and Read-Only Embedding
 
 The active post-release usability work is tracked separately in the

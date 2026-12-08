@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { RecordController } from '../src/controller.js';
 import { AnalysisError, AnalysisReview, AnalysisSession } from '../src/analysis.js';
 import type { AnalysisProvider, AnalysisRequest, AnalysisSettings } from '../src/analysis.js';
+import type { AnalysisReviewMoveProvider } from '../src/analysis.js';
 
 const settings: AnalysisSettings = { profile: 'japanese-territory' };
 const engine = {
@@ -32,6 +33,90 @@ const until = async (condition: () => boolean) => {
   }
   throw Error('Expected analysis requests were not made');
 };
+
+test('a missing move is measured as a separate, position-bound estimate with cancellation', async () => {
+  const controller = new RecordController({ sgf: '(;SZ[9]KM[6.5];B[];W[bb];AB[cc]PL[B];B[dd])' });
+  const review = new AnalysisReview(controller, settings);
+  const calls: { request: AnalysisRequest; move: { x: number; y: number } | null }[] = [];
+  const candidate = (
+    request: AnalysisRequest,
+    move: { x: number; y: number } | null,
+    lead: number,
+  ) => ({
+    ...answer(request, lead),
+    candidates: [{ ...answer(request, lead).candidates[0]!, move, principalVariation: [move] }],
+  });
+  const reference = { x: 0, y: 0 };
+  const provider: AnalysisReviewMoveProvider = {
+    id: 'estimate-fixture',
+    async analyze(request) {
+      return candidate(request, reference, 2);
+    },
+    async analyzeMove(request, _signal, move) {
+      calls.push({ request, move });
+      return candidate(request, move, move === null ? -3 : 2);
+    },
+  };
+  expect(review.moves[0]?.unavailable).toBe('incomplete');
+  await review.run(provider, engine);
+  expect(review.moves[0]).toMatchObject({ scoreLoss: null, unavailable: 'candidate-missing' });
+  const before = await review.save();
+  const signal = new AbortController();
+  const estimate = await review.measureMove(0, provider, engine, signal.signal);
+  expect(estimate).toMatchObject({
+    scoreLoss: 5,
+    playedScore: -3,
+    referenceScore: 2,
+    maxVisits: 64,
+  });
+  expect(calls.map(({ move }) => move)).toEqual([null, reference]);
+  expect(calls[0]?.request.context).toBe(calls[1]?.request.context);
+  expect(calls[0]?.request.limits).toEqual(calls[1]?.request.limits);
+  expect(await review.save()).toBe(before);
+  const portable = await review.saveMeasurements([estimate]);
+  const restored = await AnalysisReview.open(controller, settings, before);
+  expect(await restored.practiceId(0)).toBe(await review.practiceId(0));
+  expect(await restored.practiceId(1)).not.toBe(await review.practiceId(0));
+  expect(await restored.openMeasurements(portable)).toEqual([estimate]);
+  const damaged = JSON.parse(portable);
+  damaged.entries[0].positionIndex = 1;
+  await expect(restored.openMeasurements(JSON.stringify(damaged))).rejects.toThrow();
+  await expect(
+    restored.measureMove(0, provider, { ...engine, configSha256: 'd'.repeat(64) }, signal.signal),
+  ).rejects.toThrow();
+  expect(calls).toHaveLength(2);
+  let terminated = false;
+  const work = restored.measureMove(
+    0,
+    {
+      ...provider,
+      analyzeMove(_request, cancel) {
+        cancel.onCancel(() => {
+          terminated = true;
+        });
+        return new Promise(() => {});
+      },
+    },
+    engine,
+    signal.signal,
+  );
+  signal.abort();
+  await expect(work).rejects.toThrow();
+  expect(terminated).toBe(true);
+  await expect(
+    restored.measureMove(
+      0,
+      {
+        ...provider,
+        async analyzeMove(request) {
+          return candidate(request, reference, 5);
+        },
+      },
+      engine,
+      new AbortController().signal,
+    ),
+  ).rejects.toThrow('not evaluated');
+});
 
 test('a 200-move review cancels, reopens after annotation, and retries only missing or failed positions', async () => {
   const sgf = `(;SZ[9]KM[6.5]RU[Japanese]${';B[];W[]'.repeat(100)})`;
@@ -269,6 +354,12 @@ test('mistakes use the recorded move and the preceding player perspective across
   ]);
   const rootMove = new RecordController({ sgf: '(;SZ[9]B[aa])' });
   expect(new AnalysisReview(rootMove, settings).moves).toEqual([
-    { color: 'black', moveNumber: 1, positionIndex: null, scoreLoss: null },
+    {
+      color: 'black',
+      moveNumber: 1,
+      positionIndex: null,
+      scoreLoss: null,
+      unavailable: 'unsupported',
+    },
   ]);
 });

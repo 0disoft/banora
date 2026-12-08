@@ -476,6 +476,18 @@ played move's loss from the preceding position. Filter it by player and
 minimum points lost. Missing candidates report unavailable loss. Selecting a
 mistake opens the preceding SGF position and its candidates. A recommended
 principal variation can seed an ungraded draft in the puzzle author.
+Select several scored mistakes to queue practice drafts. Each proposed answer
+and scripted reply needs approval in the existing editor. Add the approved
+drafts together to the current study, within its puzzle and file limits.
+The queue shows positions already added and belongs to the live review and
+its tab. Approved puzzles use the ordinary study and offline course formats.
+
+For unavailable losses, show whether the recorded move is absent from the
+candidates, the analysis is incomplete, or the position is unsupported.
+With the original local KataGo engine, remeasure a selected missing move
+and its reference candidate at the preceding position. Each search uses a
+maximum of 64 visits. Show their difference as a separate estimate and
+offer a separate file tied to the source review and engine settings.
 
 Cancel keeps completed results. Retry requests unfinished or failed positions.
 Users can download a separate review JSON file when the launcher can identify

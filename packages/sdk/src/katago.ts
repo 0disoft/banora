@@ -12,6 +12,7 @@ import {
   snapshotKataGoRequest,
 } from './katago-protocol.js';
 import type { KataGoOptions } from './katago-protocol.js';
+import type { Point } from './core.js';
 export { createKataGoQuery, decodeKataGoResult } from './katago-protocol.js';
 export type { KataGoOptions, KataGoPerspective, KataGoQuery } from './katago-protocol.js';
 
@@ -71,13 +72,30 @@ export class KataGoProvider implements AnalysisProvider {
     this.#transport = { sendLine: transport.sendLine.bind(transport) };
   }
   analyze(request: AnalysisRequest, cancellation: AnalysisCancellation): Promise<unknown> {
+    return this.#analyze(request, cancellation);
+  }
+
+  /** Analyze a single legal root move while leaving later replies unrestricted. */
+  analyzeMove(
+    request: AnalysisRequest,
+    cancellation: AnalysisCancellation,
+    move: Point | null,
+  ): Promise<unknown> {
+    return this.#analyze(request, cancellation, move);
+  }
+
+  #analyze(
+    request: AnalysisRequest,
+    cancellation: AnalysisCancellation,
+    move?: Point | null,
+  ): Promise<unknown> {
     try {
       if (!this.#transport || this.#disposing)
         throw new AnalysisError('disposed', 'KataGo provider is disposed.');
       if (cancellation.cancelled)
         throw new AnalysisError('cancelled', 'KataGo request was cancelled.');
       request = snapshotKataGoRequest(request);
-      const query = createKataGoQuery(request, this.#options),
+      const query = createKataGoQuery(request, this.#options, move),
         line = JSON.stringify(query);
       if (line.length > MAX_LINE)
         throw new AnalysisError('limit', 'KataGo query exceeds the JSON line limit.');
