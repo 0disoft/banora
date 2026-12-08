@@ -41,7 +41,7 @@ const focused: readonly [RegExp, string][] = [
     '--recovery-only',
   ],
   [
-    /^(packages\/sdk\/(src\/analysis-review\.ts|test\/analysis-review\.test\.ts)|examples\/studio\/(game-review|review-journal|review-practice|katago-connection|katago-diagnostics)\.ts|examples\/katago-cli\/studio(?:-profiles|-preflight)?\.ts|scripts\/(game-review|review-recovery|review-library|review-practice)-scenario\.js)$/,
+    /^(packages\/sdk\/(src\/analysis-review\.ts|test\/analysis-review\.test\.ts)|packages\/cli\/src\/katago-host\/[\w-]+\.ts|examples\/studio\/(game-review|review-journal|review-practice|katago-connection|katago-diagnostics)\.ts|examples\/katago-cli\/studio(?:-profiles|-preflight)?\.ts|scripts\/(game-review|review-recovery|review-library|review-practice)-scenario\.js)$/,
     '--review-only',
   ],
   [

@@ -1,5 +1,43 @@
 # Validation
 
+## 0.18.0 Shared KataGo Host and Resumable CLI Reviews
+
+The shared host tests verify executable/model/configuration hashes, a changed
+configuration, an unavailable asset, a preflight timeout and a fixed error
+for malformed engine replies. The process tests cover bounded writes,
+scoped cancellations, EOF, failure and confirmed shutdown. The CLI fixtures
+stop a live batch after two positions of a variation have been checkpointed.
+The rerun sends only the two missing positions, reuses the earlier successful
+archive and refuses changed SGF bytes or engine configuration. A failed
+position preserves its checkpoint and allows the next job to publish. Paths
+aliased to inputs or other destinations are rejected before engine startup.
+The Studio journal test holds the initial transaction while a newer batch of
+results is queued. The saved notice follows the newer transaction's commit.
+
+On Windows, KataGo 1.18.1 Eigen passed the four-visit Studio check with the
+existing `classroom` launcher profile. The Node 24.21.0 CLI published an
+ordinary review for each of two 9×9 SGFs, one with an explicitly selected
+variation. The installed v0.18.0 CLI then reused all seven completed
+positions. The v0.17.0 production Studio build opened both CLI archives in
+Chrome and displayed the saved positions without connecting to an engine.
+In a separate 21-position KataGo run, a handled SIGINT stopped the current
+review. The rerun reused two positions and published all 21. Changing the
+configuration then returned `resume-mismatch`, even with `--force`, and
+preserved the published archive byte for byte.
+
+The isolated Node 24.21.0 consumer upgraded all five v0.17.0 packages with
+strict peers. The existing typed consumer, Studio and framework examples
+built. The portable review, lesson payloads, course identities, and extracted
+32 MiB and BOM-prefixed studies matched. The installed learner reopened old
+progress and merged v1 and v2 backups without duplicate attempts.
+
+The 680-test suite passed on Windows with `--timeout 60000`. The examples
+and CLI builds, root and Svelte typechecks, lint, formatting, module
+boundaries, documentation, repository file signals, SDK tarball checks,
+and 520 existing installed CLI checks passed. Firefox's initial recovery
+run exposed a stale saved notice. The focused game-review scenarios passed
+in Chrome 158 and Firefox 156 after the journal change.
+
 ## 0.17.0 Course Recovery and Worker Memory
 
 The SDK checks that a corrected selection reuses its source proof, recreates

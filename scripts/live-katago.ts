@@ -12,7 +12,7 @@ import type { Point, Position } from '@0disoft/banora/core';
 import type { KataGoPerspective } from '@0disoft/banora/katago';
 import { getRuleProfile } from '@0disoft/banora/rules';
 import type { RuleProfileId } from '@0disoft/banora/rules';
-import { startLocalKataGo } from '../examples/katago-cli/process.js';
+import { startLocalKataGo } from '../packages/cli/src/katago-host/process.js';
 
 const [binaryInput, modelInput] = process.argv.slice(2);
 if (!binaryInput || !modelInput)

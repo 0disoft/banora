@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { RecordController } from '@0disoft/banora/controller';
 import { AnalysisSession } from '@0disoft/banora/analysis';
-import { startLocalKataGo } from './process.js';
+import { startLocalKataGo } from '../../packages/cli/src/katago-host/process.js';
 
 const [binary, model] = process.argv.slice(2);
 if (!binary || !model) throw Error('Usage: bun run example:katago <engine-path> <model-path>');

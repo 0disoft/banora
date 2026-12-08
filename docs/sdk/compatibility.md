@@ -624,6 +624,14 @@ schemas retain their formats. `getCourseIssue(error)` is an additive accessor
 on the course entry point. Existing exception types and lesson payloads
 remain compatible. See [Course Lessons](course.md).
 
+## Upgrade from 0.17.0 to 0.18.0
+
+Upgrade the SDK, CLI and React, Vue or Svelte adapters together. Studio KataGo
+profiles, SDK analysis providers, review archives and progress snapshots retain
+their existing contracts. `review-batch` and its manifest/checkpoint formats
+are additive CLI surfaces. The batch emits the existing portable review format
+for Studio. See [resumable terminal batches](analysis.md#resumable-terminal-batches).
+
 Record actual tested runtime versions in the [implementation status](../engineering/08-implementation-status.md).
 The [maintenance release record](../engineering/36-maintenance-release.md)
 documents the published 0.1.3 package family. The 0.2.0 and 0.3.0 evidence above

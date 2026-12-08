@@ -5,6 +5,7 @@ import { KataGoProvider } from '@0disoft/banora/katago';
 import type { KataGoPerspective } from '@0disoft/banora/katago';
 import { stopEngineProcess } from './shutdown.js';
 import { EngineWriter } from './writer.js';
+import { checkKataGo, KataGoPreflightError } from './preflight.js';
 
 export interface KataGoProcessOptions {
   readonly binary: string;
@@ -17,7 +18,7 @@ export interface KataGoProcessOptions {
   readonly onDisconnect?: () => void;
 }
 
-export interface LocalKataGoOptions extends Omit<KataGoProcessOptions, 'onDisconnect'> {
+export interface LocalKataGoOptions extends KataGoProcessOptions {
   readonly perspective: KataGoPerspective;
 }
 
@@ -165,18 +166,34 @@ export function startKataGoProcess(options: KataGoProcessOptions, runtime: Proce
   return Object.freeze({ sendLine, exited, stop });
 }
 
-/** In-process example host bridge for headless SDK consumers. */
+/** In-process host bridge for headless SDK consumers. */
 export function startLocalKataGo(options: LocalKataGoOptions, runtime: ProcessRuntime = {}) {
   if (!['black', 'white', 'to-play'].includes(options.perspective))
     throw TypeError('Supply a reporting perspective');
+  let probe: { reply(line: string): void; disconnect(): void } | undefined;
+  let checking = false;
   const engine = startKataGoProcess(
     {
       ...options,
       onStdoutLine(line) {
         options.onStdoutLine?.(line);
+        if (probe) {
+          let during = false;
+          try {
+            during = JSON.parse(line)?.isDuringSearch === true;
+          } catch {
+            // Let the shared preflight report a malformed response.
+          }
+          if (!during) probe.reply(line);
+          return;
+        }
         provider.receiveLine(line);
       },
-      onDisconnect: () => provider.fail(),
+      onDisconnect() {
+        probe?.disconnect();
+        provider.fail();
+        options.onDisconnect?.();
+      },
     },
     runtime,
   );
@@ -184,6 +201,28 @@ export function startLocalKataGo(options: LocalKataGoOptions, runtime: ProcessRu
   return Object.freeze({
     provider,
     exited: engine.exited,
+    async check(signal?: AbortSignal, timeoutMs?: number) {
+      if (checking) throw new KataGoPreflightError('KataGo preflight is already running.');
+      checking = true;
+      try {
+        await checkKataGo(
+          (line) =>
+            new Promise<string>((reply, reject) => {
+              probe = {
+                reply,
+                disconnect: () =>
+                  reject(new KataGoPreflightError('KataGo preflight disconnected.')),
+              };
+              void engine.sendLine(line).catch(reject);
+            }),
+          signal,
+          timeoutMs,
+        );
+      } finally {
+        probe = undefined;
+        checking = false;
+      }
+    },
     stop() {
       provider.dispose();
       return engine.stop();

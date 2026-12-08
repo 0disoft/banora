@@ -504,6 +504,14 @@ closing, and changing the source record revoke the active Studio tasks. Use
 **Test local KataGo** to check the current position with a small live request.
 See [game review](../sdk/analysis.md#game-review).
 
+The terminal can review an ordered manifest of SGF files using local KataGo.
+It uses the same readiness query and engine file identity checks as the
+Studio launcher. Each job selects its record branch and analysis budget,
+owns an atomic checkpoint and produces a Studio-readable review archive on
+success. Resume reuses completed positions for the same source bytes and
+engine settings. A failed or interrupted job preserves earlier successful
+archives. See [resumable terminal batches](../sdk/analysis.md#resumable-terminal-batches).
+
 **Study project** in the Studio menu organizes the active board's selected
 positions, authored puzzles and an optional saved review. Add the current
 position in Study project or add the selected position from Review game.

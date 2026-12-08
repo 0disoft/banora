@@ -179,6 +179,16 @@ See the [course workflow](../sdk/course.md) and
 See the [course workflow](../sdk/course.md) and
 [upgrade contract](../sdk/compatibility.md#upgrade-from-0160-to-0170).
 
+## 0.18.0 Local Development
+
+| Priority | Work                     | Delivered behavior                                                                                                                |
+| -------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| P0       | Shared KataGo host       | Studio and the installed CLI share local file identity, readiness checks and process shutdown.                                    |
+| P1       | Resumable review batches | The CLI processes ordered SGFs with two analysis lanes, resumes verified positions and publishes Studio-readable review archives. |
+
+See [resumable terminal batches](../sdk/analysis.md#resumable-terminal-batches) and
+[the upgrade contract](../sdk/compatibility.md#upgrade-from-0170-to-0180).
+
 ## M1: Banora Studio and Read-Only Embedding
 
 The active post-release usability work is tracked separately in the

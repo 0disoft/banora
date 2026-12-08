@@ -28,6 +28,7 @@ const commands = {
   'course-chapter': ['input', 'chapter', 'output', 'force'],
   'course-check': ['input'],
   'course-publish-batch': ['manifest', 'force'],
+  'review-batch': ['manifest', 'force'],
 } as const;
 const help = {
   schemaVersion: 'banora.cli/v1',
@@ -37,7 +38,7 @@ const help = {
     flags: flags.map((flag) => `--${flag}`),
   })),
   usage:
-    'banora schema | recipe [--name NAME] | run --request FILE | diagnose --request FILE | inspect --input SGF | search --input SGF --query TEXT | edit --input SGF --operations JSON | create --size N | snapshot --input JSON | diagram --input SGF [--output SVG] | diagram-book --input SGF --request JSON [--output JSON] | study-export --input PROJECT [--output JSON] | course-export --input COURSE --output HTML | course-chapter --input COURSE --chapter ID --output PROJECT | course-check --input COURSE | course-publish-batch --manifest FILE [--force]',
+    'banora schema | recipe [--name NAME] | run --request FILE | diagnose --request FILE | inspect --input SGF | search --input SGF --query TEXT | edit --input SGF --operations JSON | create --size N | snapshot --input JSON | diagram --input SGF [--output SVG] | diagram-book --input SGF --request JSON [--output JSON] | study-export --input PROJECT [--output JSON] | course-export --input COURSE --output HTML | course-chapter --input COURSE --chapter ID --output PROJECT | course-check --input COURSE | course-publish-batch --manifest FILE [--force] | review-batch --manifest FILE [--force]',
   stdin: 'Use - instead of a filename. run and diagnose default to stdin.',
   output:
     'One JSON response on stdout. --output saves successful SGF, normalized snapshot JSON or SVG; existing files require --force. Inputs are never overwritten.',
@@ -49,6 +50,8 @@ const help = {
     'Read a Banora study project and publish an ordered bundle of printable SVGs and read-only embed data. --output saves the same bundle Studio downloads.',
   course:
     'course-export writes offline HTML. course-chapter extracts an original study project. course-check reports publication readiness. course-publish-batch reads a banora.course-publish/v1 manifest and reports each course. Exit 3 means at least one course failed.',
+  review:
+    'review-batch runs local KataGo from a banora.review-batch/v1 manifest, saves resumable progress and writes Studio review archives. Exit 3 means at least one review did not complete.',
   coordinates: 'Zero-based x,y from top left. Discover operation fields with banora schema.',
   diagnostics:
     'diagnose executes a request once on isolated state and returns banora.cli-diagnostics/v1 without authored data. --output saves this report even on SDK failure; no SGF is saved.',
@@ -98,6 +101,10 @@ async function main(): Promise<string> {
   if (command === 'course-check') return stringifyResponse(await checkCourseCommand(flags.input));
   if (command === 'course-publish-batch')
     return stringifyResponse(await publishCourseBatch(flags.manifest, flags.force === true));
+  if (command === 'review-batch') {
+    const { reviewBatchCommand } = await import('./review-batch.js');
+    return stringifyResponse(await reviewBatchCommand(flags.manifest, flags.force === true));
+  }
   if (flags.force && !flags.output) throw new CliError('usage', '--force requires --output.');
   const inputPaths: string[] = [];
   const read = async (path: string, maximumBytes?: number) => {

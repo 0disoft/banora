@@ -3,8 +3,8 @@ import { EventEmitter } from 'node:events';
 import type { spawn } from 'node:child_process';
 import { RecordController } from '@0disoft/banora/controller';
 import { AnalysisSession } from '@0disoft/banora/analysis';
-import { startLocalKataGo } from '../examples/katago-cli/process.js';
-import { EngineWriter, ENGINE_WRITE_LIMITS } from '../examples/katago-cli/writer.js';
+import { startLocalKataGo } from '../packages/cli/src/katago-host/process.js';
+import { EngineWriter, ENGINE_WRITE_LIMITS } from '../packages/cli/src/katago-host/writer.js';
 
 const query = (id: string, padding = '') => JSON.stringify({ id, padding });
 const terminate = (id: string) =>

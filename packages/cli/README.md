@@ -18,6 +18,58 @@ files, use `banora course-publish-batch --manifest publish.json` with a
 and an optional `locale` (`en` or `ko`). The JSON response reports every entry.
 Exit 3 means at least one entry failed. Successful entries keep their outputs.
 
+## Batch game reviews with local KataGo
+
+Run `banora review-batch --manifest reviews.json` with a local KataGo
+executable, model and analysis configuration. The declared perspective
+matches the configuration's reporting perspective (`black`, `white` or
+`to-play`). Paths are absolute or relative to the manifest's directory.
+
+```json
+{
+  "schemaVersion": "banora.review-batch/v1",
+  "engine": {
+    "binary": "katago/katago.exe",
+    "model": "katago/model.bin.gz",
+    "config": "katago/analysis.cfg",
+    "perspective": "black"
+  },
+  "jobs": [
+    {
+      "id": "opening",
+      "input": "opening.sgf",
+      "branch": { "gameIndex": 0, "path": [0, 1] },
+      "limits": { "maxVisits": 128, "maxPvLength": 16, "includeOwnership": false },
+      "output": "opening.review.json",
+      "progress": "opening.progress.json"
+    }
+  ]
+}
+```
+
+Use 1–32 jobs with distinct IDs, output files and progress files. The engine
+runs with the manifest directory as its working directory unless `engine.cwd`
+selects another directory. Branch indices are zero-based. The default is
+game 0's main line. A path can select a variation, which then continues down
+its first children. The default budget is 256 visits and 16 PV moves with
+ownership off. Supported budgets are 1–256 visits and 1–256 PV moves. Each
+record uses the SDK's regular SGF and game-review limits.
+
+The command checks engine readiness and processes one record at a time with
+up to two active positions. It saves progress periodically and flushes it
+on a handled interruption. After an abrupt stop, the last completed write
+is available. Run the same manifest again to resume. The checkpoint binds
+the exact input bytes, branch, settings, engine files and launch options.
+Use a new progress path to start a changed job. `--force` permits replacement
+of archive outputs and leaves checkpoint matching in effect.
+
+Completed jobs publish ordinary `banora.analysis-review/v1` archives. Open
+the source SGF and use **Review game → Open review** in Studio. The response
+lists each job in manifest order, including the number of reused results on
+success. An already published matching archive reports `reused`. Job failures
+or interruption give exit 3 and preserve successful archives. Manifest errors
+give exit 2. Both results use `banora.cli/v1` on stdout.
+
 An optional Node 24.x terminal consumer of the Banora SDK. Agents operate on
 logical board state and SGF with JSON requests/responses, without vision, a
 browser, an LLM service or a framework. Initial 0.1 release.

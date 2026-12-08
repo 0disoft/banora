@@ -1,13 +1,16 @@
 import { mkdir, realpath } from 'node:fs/promises';
-import { createReadStream, statSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { resolve, sep } from 'node:path';
 import type { ServerWebSocket } from 'bun';
 import type { AnalysisEngineIdentity } from '@0disoft/banora/analysis';
-import { startKataGoProcess } from './process.js';
-import type { KataGoProcessOptions } from './process.js';
+import { startKataGoProcess } from '../../packages/cli/src/katago-host/process.js';
+import type { KataGoProcessOptions } from '../../packages/cli/src/katago-host/process.js';
 import { checkStudioKataGo } from './studio-preflight.js';
+import {
+  EngineFileError,
+  inspectKataGoFiles,
+} from '../../packages/cli/src/katago-host/identity.js';
+import { KATAGO_PROBE_VISITS } from '../../packages/cli/src/katago-host/preflight.js';
 import { readStudioArguments, saveStudioProfile } from './studio-profiles.js';
 
 const ENDPOINT = '/__banora/katago';
@@ -51,13 +54,6 @@ function validMoveRestriction(value: unknown): boolean {
 
 type LaunchOptions = Pick<KataGoProcessOptions, 'binary' | 'model' | 'config' | 'cwd'>;
 type Client = ServerWebSocket<undefined>;
-type EngineFile = 'executable' | 'model' | 'configuration';
-class EngineFileError extends Error {
-  constructor(readonly reason: string) {
-    super(reason);
-  }
-}
-
 export function serveLocalStudio(
   directory: string,
   options: LaunchOptions,
@@ -175,7 +171,7 @@ export function serveLocalStudio(
             request.maxVisits < 1 ||
             request.maxVisits >
               (request.id.startsWith('probe-')
-                ? 4
+                ? KATAGO_PROBE_VISITS
                 : request.id.startsWith('measure-')
                   ? 64
                   : MAX_VISITS) ||
@@ -260,31 +256,6 @@ export function serveLocalStudio(
   };
 }
 
-async function fileIdentity(path: string, label: EngineFile) {
-  const revision = () => {
-    const file = statSync(path, { bigint: true });
-    if (!file.isFile()) throw Error();
-    return [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs].join(':');
-  };
-  try {
-    const initial = revision();
-    const hash = createHash('sha256');
-    for await (const chunk of createReadStream(path)) hash.update(chunk);
-    const verify = () => {
-      try {
-        if (revision() === initial) return;
-      } catch {
-        // A file removed after startup also invalidates its engine identity.
-      }
-      throw new EngineFileError('Engine files changed');
-    };
-    verify();
-    return { digest: hash.digest('hex'), verify };
-  } catch {
-    throw new EngineFileError(`Engine ${label} unavailable`);
-  }
-}
-
 if (import.meta.main) {
   try {
     const root = resolve(import.meta.dirname, '../..');
@@ -303,32 +274,15 @@ if (import.meta.main) {
     const { binary, model, config } = paths;
     await mkdir(cwd, { recursive: true });
     const directory = await realpath(resolve(root, 'dist/examples'));
-    const files = await Promise.allSettled([
-      fileIdentity(binary, 'executable'),
-      fileIdentity(model, 'model'),
-      fileIdentity(config, 'configuration'),
-    ]);
-    const unavailable = files.find((file) => file.status === 'rejected');
-    if (unavailable && (save || check)) throw unavailable.reason;
-    if (unavailable) console.error(unavailable.reason.message);
+    const files = await inspectKataGoFiles(paths);
+    if (files.failure && (save || check)) throw files.failure;
+    if (files.failure) console.error(files.failure.reason);
     if (save && !check) await saveStudioProfile(profiles, save, paths);
     const launch = serveLocalStudio(
       directory,
       { binary, model, cwd, config },
       startKataGoProcess,
-      () => {
-        const [binaryFile, modelFile, configFile] = files.map((file) => {
-          if (file.status === 'rejected') throw file.reason;
-          file.value.verify();
-          return file.value.digest;
-        });
-        return {
-          engine: 'KataGo',
-          executableSha256: binaryFile!,
-          modelSha256: modelFile!,
-          configSha256: configFile!,
-        };
-      },
+      files.identity,
       check ? 0 : port,
       profile,
     );
@@ -336,7 +290,9 @@ if (import.meta.main) {
       try {
         await checkStudioKataGo(launch.url);
         if (save) await saveStudioProfile(profiles, save, paths);
-        console.log(JSON.stringify({ ok: true, profile: profile ?? null, maxVisits: 4 }));
+        console.log(
+          JSON.stringify({ ok: true, profile: profile ?? null, maxVisits: KATAGO_PROBE_VISITS }),
+        );
       } finally {
         await launch.stop();
       }

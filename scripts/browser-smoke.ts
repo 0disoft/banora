@@ -6,7 +6,7 @@ import { requireScenarioResult, scenarioExpression } from './scenario-result.js'
 import { releaseInput } from './release-artifacts.js';
 import type { ReleaseManifest } from './release-artifacts.js';
 import { serveLocalStudio } from '../examples/katago-cli/studio.js';
-import { startKataGoProcess } from '../examples/katago-cli/process.js';
+import { startKataGoProcess } from '../packages/cli/src/katago-host/process.js';
 import { syntheticReview } from './performance.js';
 import { browserMemory } from './browser-memory.js';
 import { browserZoom } from './browser-zoom.js';

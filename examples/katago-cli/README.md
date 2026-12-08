@@ -90,7 +90,7 @@ See the [game review guide](../../docs/sdk/analysis.md#game-review).
 
 ## Ownership and failure handling
 
-[process.ts](process.ts) is host code, not part of the published SDK API. The SDK
+[process.ts](../../packages/cli/src/katago-host/process.ts) is shared host code for this example, Studio and the installed CLI. The SDK
 still imports without process/DOM/network globals and owns neither executable nor
 model. The host invokes an argument array with shell execution disabled and hides
 the Windows child window. It appends one LF, preserves write order and splits only

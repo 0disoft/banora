@@ -62,16 +62,18 @@ export class ReviewJournal {
       if (lease.blocked) continue;
       try {
         const update = await review.progressUpdate(lease.committed);
-        if (update.base === undefined && !update.rows.length) continue;
-        lease.revision = await this.#store.saveReviewJob(
-          lease.source,
-          review.branch.gameIndex + 1,
-          update,
-          lease.revision,
-        );
-        lease.committed ??= new Set();
-        for (const { index } of update.rows) lease.committed.add(index);
-        if (!this.#closed) this.notice(lease, 'saved');
+        if (update.base !== undefined || update.rows.length) {
+          lease.revision = await this.#store.saveReviewJob(
+            lease.source,
+            review.branch.gameIndex + 1,
+            update,
+            lease.revision,
+          );
+          lease.committed ??= new Set();
+          for (const { index } of update.rows) lease.committed.add(index);
+        }
+        // An earlier write can finish after more results have been scheduled.
+        if (!this.#closed && !this.#pending.has(lease)) this.notice(lease, 'saved');
       } catch (error) {
         const code = error instanceof DraftError ? error.code : 'failed';
         lease.blocked = code === 'conflict';

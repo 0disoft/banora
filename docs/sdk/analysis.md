@@ -281,4 +281,21 @@ atomic transaction guarded by the job's revision. Restore defaults to the
 latest entry and can open any listed entry paused. The previous single slot
 appears in the list and converts when its next progress write succeeds.
 Choose and delete an existing recovery copy to free space. A browser or OS
-exit may discard writes that were still in progress.
+exit may discard writes that were still in progress. Studio reports that
+progress was saved after the latest queued results for a review have committed.
+
+### Resumable terminal batches
+
+Run `banora review-batch --manifest reviews.json` for 1–32 SGFs. The CLI uses
+the Studio launcher's shared Node KataGo host for executable/model/config
+verification, a bounded readiness query and confirmed shutdown. Each job
+uses the SDK's two analysis lanes, and jobs run in manifest order. Completed
+archives open through `AnalysisReview.open` and Studio's **Open review** action.
+
+The CLI atomically writes a `banora.review-batch-checkpoint/v1` JSON object
+with a `key` and an ordinary `banora.analysis-review-progress/v1` object in
+`progress`. The key covers exact SGF bytes, resolved branch, analysis settings,
+limits and local engine identity/options. A rerun validates this key, the
+embedded progress and each context before reusing completed positions.
+`--force` controls final archives. Checkpoints have dedicated paths. See the
+[CLI manifest example](../../packages/cli/README.md#batch-game-reviews-with-local-katago).

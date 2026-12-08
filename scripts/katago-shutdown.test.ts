@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { stopEngineProcess } from '../examples/katago-cli/shutdown.js';
+import { stopEngineProcess } from '../packages/cli/src/katago-host/shutdown.js';
 
 function fixture(onKill?: () => void) {
   const calls: string[] = [];
