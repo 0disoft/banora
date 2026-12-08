@@ -21,6 +21,7 @@ async (rootPage, studioControl) => {
   };
   const close = async () => page.locator('#support-close').click();
   const report = async () => JSON.parse(await page.locator('#diagnostic-json').textContent());
+  const waitForStatus = (text) => page.locator('#status').filter({ hasText: text }).waitFor();
   const upload = (sgf) =>
     page.locator('#file').setInputFiles({
       name: 'PrivateFilename.sgf',
@@ -30,6 +31,7 @@ async (rootPage, studioControl) => {
   try {
     await page.goto(`${origin}/studio/`);
     await upload('(;SZ[5]GN[Success]PB[PrivateIdentity]C[PrivateComment];B[aa]C[PrivateComment])');
+    await waitForStatus('Opened PrivateFilename.sgf.');
     await open();
     await page.locator('#diagnostic-panel summary').first().click();
     check(!(await page.locator('#diagnostic-enabled').isChecked()), 'Diagnostics defaulted on');
@@ -51,6 +53,8 @@ async (rootPage, studioControl) => {
     await close();
     await page.locator('#next').click();
     await upload('(;SZ[5];B[PrivateInvalidPoint])');
+    // Editing the board while the file is still being read can cancel its import task.
+    await waitForStatus('The SGF file contains invalid properties.');
     await page.locator('#comment').fill('PrivateEditedComment');
     await page.locator('#comment').blur();
     await studioControl(page, '#search-open', 'search', () => page.locator('#search-open').click());
