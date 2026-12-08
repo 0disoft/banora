@@ -3,6 +3,7 @@ import { compilePuzzle } from '../src/puzzle-authoring.js';
 import type { PuzzleDefinition } from '../src/puzzle-types.js';
 import { coursePuzzleFingerprint } from '../src/course-puzzle-identity.js';
 import {
+  COURSE_ARCHIVE_LIMITS,
   COURSE_PROGRESS_LIMITS,
   courseProgressFile,
   legacyProgress,
@@ -76,6 +77,36 @@ test('only initial position, rule history and playable grading determine the puz
       initial: { gameIndex: 0, path: [] },
     }),
   );
+});
+
+test('all-edition archives extend local history without changing v1 backup limits', () => {
+  const actor = '1'.repeat(32);
+  const items = Array.from({ length: COURSE_PROGRESS_LIMITS.items + 1 }, (_, index) =>
+    progressEvent({ ...key, puzzle: 'old-' + index }, undefined, actor, { type: 'hint' }, 100),
+  );
+  expect(() => serializeCourseProgress(courseProgressFile(scope, items))).toThrow();
+  const archive = serializeCourseProgress(courseProgressFile(scope, items, true));
+  const reopened = readCourseProgress(archive, scope);
+  expect(reopened.schemaVersion).toBe('banora.lesson-progress/v2');
+  expect(reopened.items).toHaveLength(193);
+  expect(mergeCourseProgress(reopened.items, reopened.items)).toEqual(reopened.items);
+  expect(() => readCourseProgress(archive, 'different-course')).toThrow();
+
+  const replicas = Array.from({ length: COURSE_ARCHIVE_LIMITS.replicas + 1 }, (_, index) => ({
+    id: (index + 1).toString(16).padStart(32, '0'),
+    correct: 1,
+    incorrect: 0,
+    hints: 0,
+  }));
+  const atLimit = [{ ...key, replicas: replicas.slice(0, COURSE_ARCHIVE_LIMITS.replicas) }];
+  expect(() => serializeCourseProgress(courseProgressFile(scope, atLimit))).toThrow();
+  expect(
+    readCourseProgress(serializeCourseProgress(courseProgressFile(scope, atLimit, true)), scope)
+      .items[0]?.replicas,
+  ).toHaveLength(COURSE_ARCHIVE_LIMITS.replicas);
+  expect(() =>
+    serializeCourseProgress(courseProgressFile(scope, [{ ...key, replicas }], true)),
+  ).toThrow();
 });
 
 test('lesson progress merges independent replicas, deduplicates transfers and schedules by the last attempt', () => {

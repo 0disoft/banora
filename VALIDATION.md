@@ -1,5 +1,41 @@
 # Validation
 
+## 0.14.0 Puzzle-Scoped Progress and Edition Preview
+
+The SDK checks edition continuity using the course identity, chapter ID,
+puzzle ID and grading fingerprint. The regression fixtures cover chapter
+reordering, changed instructions, a different answer, a separate course,
+legacy edition scope, empty draft selections and a damaged source digest.
+The archive fixtures distinguish v1 transfer limits from v2 archive limits
+and check duplicate and unrelated imports.
+
+Windows Chrome 158 and Firefox 156 passed the read-only preview, safe reselection
+after a study replacement and cancellation when the course dialog closes.
+For one graded attempt, IndexedDB issued one `put` and zero course-wide
+`getAll` calls. After importing 220 older puzzle identities, the learner
+saved a new attempt, downloaded all 221 records and transferred the one
+current result in a v1 backup. The scenario also covers two concurrent
+pages, duplicate backups and offline memory fallback.
+
+Both browsers also opened HTML produced by the actual installed v0.13.0
+and v0.14.0 packages at the same file path in one profile. The new player
+read the old attempt, saved its own attempt and absorbed a later write by
+the still-open v0.13.0 player on focus. Reimporting the original v1 backup
+left the total at three, and exporting a new v1 backup carried the new
+attempt back to the old player.
+
+An isolated Node 24.21.0 consumer installed the five published v0.13.0
+tarballs and upgraded to the five v0.14.0 tarballs with strict peer checking.
+The original Studio and framework examples and the typed consumer built.
+The teacher bundle, embedded lesson data and learning identities, completed
+review archive, and the extracted 32 MiB and BOM-prefixed study sources
+matched byte for byte.
+
+The 669-test suite passed with `--timeout 45000` after subprocess timeouts
+under the default limit during concurrent checks. The production examples,
+TypeScript, Svelte, lint, format, module boundaries, documentation, packed
+SDK consumer and 491 Windows packed CLI checks passed.
+
 ## 0.13.0 Course Revisions and Offline Puzzle Review
 
 Windows Chrome 158 and Firefox 156 ran the course publishing and recovery

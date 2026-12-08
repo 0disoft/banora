@@ -1,15 +1,19 @@
 import {
+  archiveSchema,
+  COURSE_ARCHIVE_LIMITS,
   courseProgressFile,
   mergeCourseProgress,
   progressEvent,
   progressKey,
   readCourseProgress,
+  readProgressItem,
   serializeCourseProgress,
 } from './course-progress.js';
 import type { ProgressEvent, PuzzleProgress, PuzzleProgressKey } from './course-progress.js';
 
-const database = 'banora.lesson.progress';
-const storeName = 'courses';
+const database = 'banora.lesson.progress.puzzles';
+const storeName = 'puzzles';
+const legacyDatabase = 'banora.lesson.progress';
 const deadline = 2500;
 const actorId = /^[a-f0-9]{32}$/;
 const newActor = () =>
@@ -17,19 +21,22 @@ const newActor = () =>
     byte.toString(16).padStart(2, '0'),
   ).join('');
 
-type Change = (items: readonly PuzzleProgress[], actor: string) => readonly PuzzleProgress[];
+interface StoredPuzzle {
+  readonly actor: string;
+  readonly item: PuzzleProgress;
+}
 
-function openStorage(): Promise<IDBDatabase> {
+function openStorage(name: string, store?: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(database, 1);
+    const request = indexedDB.open(name, 1);
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
       reject(Error('Lesson storage timed out'));
     }, deadline);
     request.onupgradeneeded = () => {
-      if (timedOut) request.transaction?.abort();
-      else request.result.createObjectStore(storeName);
+      if (!store || timedOut) request.transaction?.abort();
+      else request.result.createObjectStore(store);
     };
     request.onerror = () => {
       clearTimeout(timer);
@@ -47,9 +54,91 @@ function openStorage(): Promise<IDBDatabase> {
   });
 }
 
-/** Hold one bounded course document with a transaction shared by all open lessons. */
+type ReadRequest = <T>(request: IDBRequest<T>, receive: (result: T) => void) => void;
+
+function transact<T>(
+  db: IDBDatabase,
+  name: string,
+  mode: IDBTransactionMode,
+  operation: (store: IDBObjectStore, read: ReadRequest, finish: (value: T) => void) => void,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(name, mode);
+    let result: T;
+    let error: unknown = Error('Could not persist lesson progress');
+    const abort = () => {
+      try {
+        transaction.abort();
+      } catch {
+        // The database can commit before dispatching its completion event.
+      }
+    };
+    const timer = setTimeout(abort, deadline);
+    const guard = (action: () => void) => {
+      try {
+        action();
+      } catch (cause) {
+        error = cause;
+        abort();
+      }
+    };
+    transaction.oncomplete = () => {
+      clearTimeout(timer);
+      resolve(result);
+    };
+    transaction.onabort = () => {
+      clearTimeout(timer);
+      reject(error);
+    };
+    guard(() =>
+      operation(
+        transaction.objectStore(name),
+        (request, receive) => {
+          request.onsuccess = () => guard(() => receive(request.result));
+        },
+        (value) => {
+          result = value;
+        },
+      ),
+    );
+  });
+}
+
+function readRow(value: unknown): StoredPuzzle {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !('actor' in value) ||
+    typeof value.actor !== 'string' ||
+    !actorId.test(value.actor) ||
+    !('item' in value)
+  )
+    throw new TypeError('Invalid local lesson progress');
+  return { actor: value.actor, item: readProgressItem(value.item) };
+}
+
+async function readLegacyCourse(course: string): Promise<readonly PuzzleProgress[]> {
+  let db: IDBDatabase | undefined;
+  try {
+    db = await openStorage(legacyDatabase);
+    const saved = await transact<unknown>(db, 'courses', 'readonly', (store, read, finish) =>
+      read(store.get(course), finish),
+    );
+    if (saved && typeof saved === 'object' && 'text' in saved && typeof saved.text === 'string') {
+      const payload = readCourseProgress(saved.text, course);
+      if (payload.schemaVersion !== archiveSchema) return payload.items;
+    }
+  } catch {
+    // An absent or damaged old store does not prevent saving new work.
+  } finally {
+    db?.close();
+  }
+  return [];
+}
+
+/** Write only the active puzzle. Course-wide reads are reserved for refresh and transfer. */
 export class CourseProgressStore {
-  #items: readonly PuzzleProgress[] = [];
+  #items = new Map<string, PuzzleProgress>();
   #pending = Promise.resolve();
   #storage?: Promise<IDBDatabase>;
   #closed = false;
@@ -67,32 +156,86 @@ export class CourseProgressStore {
     return this.#items;
   }
 
+  refresh(historical: readonly PuzzleProgress[] = []) {
+    return this.#queue(async () => {
+      const legacy = await readLegacyCourse(this.course);
+      try {
+        await this.#merge(mergeCourseProgress(legacy, historical));
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        // A full course can still load and add attempts to its existing puzzles.
+        await this.#merge([]);
+      }
+    });
+  }
+
   merge(items: readonly PuzzleProgress[]) {
-    return this.#queue((existing) => mergeCourseProgress(existing, items));
+    return this.#queue(() => this.#merge(items));
   }
 
   record(key: PuzzleProgressKey, event: ProgressEvent, now: number) {
-    return this.#queue((items, actor) =>
-      mergeCourseProgress(items, [
-        progressEvent(
-          key,
-          items.find((item) => progressKey(item) === progressKey(key)),
-          actor,
-          event,
-          now,
-        ),
-      ]),
-    );
+    return this.#queue(async () => {
+      const id = progressKey(key);
+      const update = (before: PuzzleProgress | undefined, actor: string) =>
+        mergeCourseProgress(before ? [before] : [], [
+          progressEvent(key, before, actor, event, now),
+        ])[0]!;
+      if (this.#persistent) {
+        try {
+          const db = await this.#open();
+          const item = await transact<PuzzleProgress>(
+            db,
+            storeName,
+            'readwrite',
+            (store, read, finish) => {
+              const rowKey = [this.course, id];
+              read(store.get(rowKey), (value) => {
+                const put = (row?: StoredPuzzle) => {
+                  const actor = row?.actor ?? this.#actor;
+                  const item = update(row?.item, actor);
+                  store.put({ actor, item }, rowKey);
+                  finish(item);
+                };
+                if (value !== undefined) {
+                  const row = readRow(value);
+                  if (progressKey(row.item) !== id)
+                    throw new TypeError('Mismatched local progress');
+                  this.#items.set(id, row.item);
+                  put(row);
+                } else {
+                  read(store.count(this.#range()), (count) => {
+                    if (count >= COURSE_ARCHIVE_LIMITS.items)
+                      throw new RangeError('Too many lesson progress entries');
+                    put();
+                  });
+                }
+              });
+            },
+          );
+          this.#items.set(id, item);
+          return;
+        } catch (error) {
+          if (error instanceof RangeError) throw error;
+          this.#persistent = false;
+        }
+      }
+      if (!this.#items.has(id) && this.#items.size >= COURSE_ARCHIVE_LIMITS.items)
+        throw new RangeError('Too many lesson progress entries');
+      this.#items.set(id, update(this.#items.get(id), this.#volatileActor));
+    });
   }
 
-  async export(keys: ReadonlySet<string>) {
-    await this.#queue((items) => items);
-    return serializeCourseProgress(
-      courseProgressFile(
-        this.course,
-        this.#items.filter((item) => keys.has(progressKey(item))),
-      ),
-    );
+  async export(keys?: ReadonlySet<string>) {
+    await this.refresh();
+    const all = [...this.#items.values()];
+    if (!keys) return serializeCourseProgress(courseProgressFile(this.course, all, true));
+    const visible = all.filter((item) => keys.has(progressKey(item)));
+    try {
+      return serializeCourseProgress(courseProgressFile(this.course, visible));
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      return serializeCourseProgress(courseProgressFile(this.course, visible, true));
+    }
   }
 
   close() {
@@ -105,87 +248,61 @@ export class CourseProgressStore {
     );
   }
 
-  #queue(change: Change) {
+  #range() {
+    return IDBKeyRange.bound([this.course], [this.course, []], false, true);
+  }
+
+  #open() {
+    return (this.#storage ??= openStorage(database, storeName));
+  }
+
+  #queue(change: () => Promise<void>) {
     if (this.#closed) return Promise.reject(Error('Lesson storage closed'));
-    const work = this.#pending.then(() => this.#apply(change));
+    const work = this.#pending.then(change);
     this.#pending = work.catch(() => {});
     return work;
   }
 
-  async #apply(change: Change) {
-    let bestKnown = this.#items;
-    let invalid: { error: unknown } | undefined;
-    const apply = (items: readonly PuzzleProgress[], actor: string) => {
-      const next = change(items, actor);
-      return { items: next, text: serializeCourseProgress(courseProgressFile(this.course, next)) };
-    };
+  #remember(items: readonly PuzzleProgress[]) {
+    this.#items = new Map(items.map((item) => [progressKey(item), item]));
+  }
+
+  async #merge(incoming: readonly PuzzleProgress[]) {
     if (this.#persistent) {
       try {
-        const db = await (this.#storage ??= openStorage());
-        this.#items = await new Promise((resolve, reject) => {
-          const transaction = db.transaction(storeName, 'readwrite');
-          const storage = transaction.objectStore(storeName);
-          const request = storage.get(this.course);
-          let updated = this.#items;
-          const timer = setTimeout(() => {
-            try {
-              transaction.abort();
-            } catch {
-              // The database can commit before dispatching its completion event.
-            }
-          }, deadline);
-          transaction.oncomplete = () => {
-            clearTimeout(timer);
-            resolve(updated);
-          };
-          transaction.onabort = () => {
-            clearTimeout(timer);
-            reject(Error('Could not persist lesson progress'));
-          };
-          request.onsuccess = () => {
-            const saved = request.result;
-            try {
-              if (saved) {
-                if (
-                  typeof saved.actor !== 'string' ||
-                  !actorId.test(saved.actor) ||
-                  typeof saved.text !== 'string'
-                )
-                  throw Error('Invalid local progress');
-                bestKnown = mergeCourseProgress(
-                  readCourseProgress(saved.text, this.course).items,
-                  this.#items,
-                );
+        const db = await this.#open();
+        const next = await transact<readonly PuzzleProgress[]>(
+          db,
+          storeName,
+          incoming.length ? 'readwrite' : 'readonly',
+          (store, read, finish) => {
+            read(store.getAll(this.#range(), COURSE_ARCHIVE_LIMITS.items + 1), (values) => {
+              const rows = values.map(readRow);
+              const existing = new Map(rows.map((row) => [progressKey(row.item), row]));
+              if (rows.length !== existing.size || rows.length > COURSE_ARCHIVE_LIMITS.items)
+                throw new TypeError('Invalid local lesson progress');
+              const persisted = rows.map(({ item }) => item);
+              this.#remember(persisted);
+              const merged = mergeCourseProgress(persisted, incoming);
+              const changed = new Set(incoming.map(progressKey));
+              for (const item of merged) {
+                const id = progressKey(item);
+                if (!changed.has(id)) continue;
+                const old = existing.get(id);
+                if (old && JSON.stringify(old.item) === JSON.stringify(item)) continue;
+                store.put({ actor: old?.actor ?? this.#actor, item }, [this.course, id]);
               }
-            } catch {
-              // A corrupt stored file must not be overwritten by a fallback session.
-              transaction.abort();
-              return;
-            }
-            const actor = saved?.actor ?? this.#actor;
-            let next;
-            try {
-              next = apply(bestKnown, actor);
-            } catch (error) {
-              invalid = { error };
-              transaction.abort();
-              return;
-            }
-            updated = next.items;
-            try {
-              if (next.text !== saved?.text && next.items.length)
-                storage.put({ actor, text: next.text }, this.course);
-            } catch {
-              transaction.abort();
-            }
-          };
-        });
+              finish(merged);
+            });
+          },
+        );
+        this.#remember(next);
         return;
-      } catch {
-        if (invalid) throw invalid.error;
+      } catch (error) {
+        if (error instanceof RangeError) throw error;
         this.#persistent = false;
       }
     }
-    this.#items = apply(bestKnown, this.#volatileActor).items;
+    this.#remember(mergeCourseProgress([...this.#items.values()], incoming));
   }
 }

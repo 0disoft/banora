@@ -4,7 +4,14 @@ export const COURSE_PROGRESS_LIMITS = Object.freeze({
   replicas: 24,
 });
 
-const schemaVersion = 'banora.lesson-progress/v1';
+export const COURSE_ARCHIVE_LIMITS = Object.freeze({
+  bytes: 16 * 1024 * 1024,
+  items: 1024,
+  replicas: 48,
+});
+
+const editionSchema = 'banora.lesson-progress/v1';
+export const archiveSchema = 'banora.lesson-progress/v2';
 const identifier = /^[A-Za-z0-9_-]{1,64}$/;
 const sha256 = /^[a-f0-9]{64}$/;
 const replicaId = /^(?:[a-f0-9]{32}|legacy:[a-f0-9]{64})$/;
@@ -45,7 +52,7 @@ export interface PuzzleProgress extends PuzzleProgressKey {
   readonly replicas: readonly ProgressReplica[];
 }
 export interface CourseProgressFile {
-  readonly schemaVersion: typeof schemaVersion;
+  readonly schemaVersion: typeof editionSchema | typeof archiveSchema;
   readonly course: string;
   readonly items: readonly PuzzleProgress[];
 }
@@ -103,7 +110,10 @@ function readReplica(value: unknown): ProgressReplica {
   };
 }
 
-function readItem(value: unknown): PuzzleProgress {
+export function readProgressItem(
+  value: unknown,
+  maximum: number = COURSE_ARCHIVE_LIMITS.replicas,
+): PuzzleProgress {
   if (
     !fields(value, ['chapter', 'puzzle', 'fingerprint', 'replicas']) ||
     typeof value.chapter !== 'string' ||
@@ -114,7 +124,7 @@ function readItem(value: unknown): PuzzleProgress {
     !sha256.test(value.fingerprint) ||
     !Array.isArray(value.replicas) ||
     !value.replicas.length ||
-    value.replicas.length > COURSE_PROGRESS_LIMITS.replicas
+    value.replicas.length > maximum
   )
     badProgress();
   const replicas = value.replicas.map(readReplica);
@@ -122,26 +132,26 @@ function readItem(value: unknown): PuzzleProgress {
   return { chapter: value.chapter, puzzle: value.puzzle, fingerprint: value.fingerprint, replicas };
 }
 
-function checkBytes(text: string) {
-  if (
-    text.length > COURSE_PROGRESS_LIMITS.bytes ||
-    utf8.encode(text).byteLength > COURSE_PROGRESS_LIMITS.bytes
-  )
+function checkBytes(text: string, maximum: number) {
+  if (text.length > maximum || utf8.encode(text).byteLength > maximum)
     throw new RangeError('Lesson progress exceeds its file size limit');
 }
 
 export function readCourseProgress(text: string, course: string): CourseProgressFile {
-  checkBytes(text);
+  checkBytes(text, COURSE_ARCHIVE_LIMITS.bytes);
   const value: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
   if (
     !fields(value, ['schemaVersion', 'course', 'items']) ||
-    value.schemaVersion !== schemaVersion ||
+    (value.schemaVersion !== editionSchema && value.schemaVersion !== archiveSchema) ||
     value.course !== course ||
-    !Array.isArray(value.items) ||
-    value.items.length > COURSE_PROGRESS_LIMITS.items
+    !Array.isArray(value.items)
   )
     badProgress();
-  const items = value.items.map(readItem);
+  const { schemaVersion } = value;
+  const limits = schemaVersion === archiveSchema ? COURSE_ARCHIVE_LIMITS : COURSE_PROGRESS_LIMITS;
+  if (schemaVersion === editionSchema) checkBytes(text, limits.bytes);
+  if (value.items.length > limits.items) throw new RangeError('Too many lesson progress entries');
+  const items = value.items.map((item) => readProgressItem(item, limits.replicas));
   if (new Set(items.map(progressKey)).size !== items.length) badProgress();
   return { schemaVersion, course, items };
 }
@@ -149,13 +159,21 @@ export function readCourseProgress(text: string, course: string): CourseProgress
 export function courseProgressFile(
   course: string,
   items: readonly PuzzleProgress[],
+  archive = false,
 ): CourseProgressFile {
-  return { schemaVersion, course, items };
+  return { schemaVersion: archive ? archiveSchema : editionSchema, course, items };
 }
 
 export function serializeCourseProgress(state: CourseProgressFile): string {
+  const limits =
+    state.schemaVersion === archiveSchema ? COURSE_ARCHIVE_LIMITS : COURSE_PROGRESS_LIMITS;
+  if (
+    state.items.length > limits.items ||
+    state.items.some(({ replicas }) => replicas.length > limits.replicas)
+  )
+    throw new RangeError('Lesson progress exceeds its file size limit');
   const text = JSON.stringify(state);
-  checkBytes(text);
+  checkBytes(text, limits.bytes);
   return text;
 }
 
@@ -197,11 +215,11 @@ export function mergeCourseProgress(
         ...(hintAt >= 0 && { hintAt }),
       });
     }
-    if (replicas.size > COURSE_PROGRESS_LIMITS.replicas)
+    if (replicas.size > COURSE_ARCHIVE_LIMITS.replicas)
       throw new RangeError('Too many lesson progress sources');
     items.set(key, { ...item, replicas: [...replicas.values()] });
   }
-  if (items.size > COURSE_PROGRESS_LIMITS.items)
+  if (items.size > COURSE_ARCHIVE_LIMITS.items)
     throw new RangeError('Too many lesson progress entries');
   return [...items.values()];
 }

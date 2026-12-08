@@ -92,6 +92,7 @@ async (studio) => {
     await locator(studio, 'language').selectOption('en');
     await locator(studio, 'app-menu').click();
     await studio.locator('[data-board-menu-section="course"]').click();
+    const revisions = (await locator(studio, 'course-compare').count()) > 0;
     await locator(studio, 'course-name').fill('First edition');
     await locator(studio, 'course-studies').setInputFiles(file('first.json', study(false)));
     await locator(studio, 'course-select').click();
@@ -117,6 +118,17 @@ async (studio) => {
     await initial.saveAs(path);
     const url = 'file:///' + path.replaceAll('\\', '/').replace(/^\/+/, '');
     const learner = await newPage();
+    if (revisions)
+      await learner.addInitScript(() => {
+        window.lessonRequests = { put: 0, getAll: 0 };
+        for (const method of ['put', 'getAll']) {
+          const original = IDBObjectStore.prototype[method];
+          IDBObjectStore.prototype[method] = function (...args) {
+            if (this.name === 'puzzles') window.lessonRequests[method]++;
+            return original.apply(this, args);
+          };
+        }
+      });
     await learner.addInitScript(
       ({ version, chapter }) => {
         localStorage.setItem(
@@ -141,8 +153,16 @@ async (studio) => {
       await learner.evaluate(() => document.activeElement?.textContent?.includes('Puzzle · Beta')),
       'Focus did not move to the selected puzzle',
     );
+    const beforeAttempt = revisions && (await learner.evaluate(() => window.lessonRequests));
     await pass(learner);
     await score(learner, 'Incorrect 1');
+    if (beforeAttempt) {
+      const afterAttempt = await learner.evaluate(() => window.lessonRequests);
+      assert(
+        afterAttempt.put === beforeAttempt.put + 1 && afterAttempt.getAll === beforeAttempt.getAll,
+        'An attempt rewrote or reread the entire course',
+      );
+    }
     await review.getByRole('button').first().filter({ hasText: 'Beta · Review mistake' }).waitFor();
     await choose(learner, 0);
     await learner.locator('[data-puzzle-hint]').click();
@@ -182,7 +202,57 @@ async (studio) => {
     await locator(studio, 'course-name').fill('Revised edition');
     await locator(studio, 'course-replacement').setInputFiles(file('revised.json', study(true)));
     await expectText(studio, 'course-status', 'Choose the material again');
+    if (revisions) {
+      await locator(studio, 'course-matches').click();
+      const selections = locator(studio, 'course-puzzles');
+      assert(
+        await selections.getByRole('checkbox', { name: /Alpha/ }).isChecked(),
+        'Alpha was not suggested',
+      );
+      assert(
+        !(await selections.getByRole('checkbox', { name: /Beta/ }).isChecked()),
+        'Changed Beta was suggested',
+      );
+    }
     await locator(studio, 'course-select').click();
+    if (revisions) {
+      const oldFile = file('previous.json', JSON.stringify(native));
+      const compare = locator(studio, 'course-compare-file');
+      await compare.setInputFiles(oldFile);
+      const rows = locator(studio, 'course-compare-rows');
+      await rows.locator('[data-status=retained]').filter({ hasText: 'Alpha' }).waitFor();
+      await rows.locator('[data-status=reset]').filter({ hasText: 'Beta' }).waitFor();
+      assert(
+        (await locator(studio, 'course-name').inputValue()) === 'Revised edition',
+        'Preview changed the draft',
+      );
+      await locator(studio, 'course-name').fill('Edited after comparison');
+      await locator(studio, 'course-comparison').waitFor({ state: 'hidden' });
+      await locator(studio, 'course-name').fill('Revised edition');
+
+      await studio.evaluate(() => {
+        const original = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function (job, ...args) {
+          if (job?.kind === 'course-compare') {
+            Worker.prototype.postMessage = original;
+            window.delayedComparison = true;
+            setTimeout(() => original.call(this, job, ...args), 600);
+            return;
+          }
+          return original.call(this, job, ...args);
+        };
+      });
+      await compare.setInputFiles(oldFile);
+      await studio.waitForFunction(() => window.delayedComparison);
+      await locator(studio, 'course-close').click();
+      await locator(studio, 'app-menu').click();
+      await studio.locator('[data-board-menu-section="course"]').click();
+      await locator(studio, 'course-comparison').waitFor({ state: 'hidden' });
+      assert(
+        (await locator(studio, 'course-name').inputValue()) === 'Revised edition',
+        'Closing changed the draft',
+      );
+    }
     const revised = await download(studio, 'course-publish');
     const revisedLearning = htmlData(await read(revised), 'lesson-learning');
     assert(
@@ -222,6 +292,45 @@ async (studio) => {
     await learner.reload();
     await score(learner, 'Solved 8 · Incorrect 2 · Hints 1');
     await parallel.close();
+
+    if (revisions) {
+      const archivePage = await newPage();
+      await archivePage.goto(url);
+      await score(archivePage, 'Solved 0');
+      const archive = {
+        ...progress,
+        schemaVersion: 'banora.lesson-progress/v2',
+        items: Array.from({ length: 220 }, (_, index) => ({
+          chapter: native.chapters[0].id,
+          puzzle: 'old-' + index,
+          fingerprint: 'a'.repeat(64),
+          replicas: [{ id: '3'.repeat(32), correct: 1, incorrect: 0, hints: 0 }],
+        })),
+      };
+      await importProgress(
+        archivePage,
+        archive,
+        '0 matching puzzles · 220 kept for other editions',
+      );
+      await score(archivePage, 'Solved 0');
+      await pass(archivePage);
+      await score(archivePage, 'Solved 1');
+      await importProgress(
+        archivePage,
+        archive,
+        '0 matching puzzles · 220 kept for other editions',
+      );
+      const all = JSON.parse(await read(await download(archivePage, 'lesson-progress-archive')));
+      const active = JSON.parse(await read(await download(archivePage, 'lesson-progress-export')));
+      assert(
+        all.schemaVersion === archive.schemaVersion && all.items.length === 221,
+        'Archive lost past editions or duplicated entries',
+      );
+      assert(
+        active.schemaVersion === progress.schemaVersion && active.items.length === 1,
+        'Current backup lost v1 compatibility',
+      );
+    }
 
     const memory = await newPage();
     await memory.addInitScript(() => {

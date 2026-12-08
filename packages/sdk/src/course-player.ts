@@ -1,7 +1,8 @@
 import type { CourseLearning, CourseLesson } from './course.js';
 import { isCourseLineage } from './course-lineage.js';
 import {
-  COURSE_PROGRESS_LIMITS,
+  archiveSchema,
+  COURSE_ARCHIVE_LIMITS,
   legacyProgress,
   progressKey,
   progressSummary,
@@ -36,6 +37,7 @@ const text = {
   historical: ko ? '이전 풀이 기록' : 'Previous progress',
   import: ko ? '풀이 기록 가져오기' : 'Import progress',
   export: ko ? '풀이 기록 다운로드' : 'Download progress',
+  archive: ko ? '모든 개정판 기록 다운로드' : 'Download all editions',
   invalid: ko
     ? '풀이 기록을 열 수 없습니다. 같은 수업의 기록 파일인지 확인하세요.'
     : 'Could not import progress. Check that the file belongs to this course.',
@@ -127,7 +129,7 @@ async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
     const { chapter, puzzle, fingerprint } = key;
     return old ? [{ chapter, puzzle, fingerprint, replicas: [old] }] : [];
   });
-  if (all.length) await learner.merge(historical).catch(() => learner.merge([]));
+  if (all.length) await learner.refresh(historical);
 
   const style = element(
     'style',
@@ -181,6 +183,8 @@ async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
   actions.id = 'lesson-actions';
   const exportButton = element('button', text.export);
   exportButton.id = 'lesson-progress-export';
+  const archiveButton = element('button', text.archive);
+  archiveButton.id = 'lesson-progress-archive';
   const importButton = element('button', text.import);
   importButton.id = 'lesson-progress-import';
   const upload = element('input');
@@ -191,7 +195,7 @@ async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
   const notice = element('p');
   notice.id = 'lesson-transfer';
   notice.setAttribute('role', 'status');
-  actions.append(exportButton, importButton, upload);
+  actions.append(exportButton, archiveButton, importButton, upload);
   progressPanel.append(review, actions, storage, notice);
   main.replaceChildren(heading, nav, name, display, comment, score, progressPanel);
   progressPanel.hidden = !all.length;
@@ -200,7 +204,7 @@ async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
   let downloadUrl: string | undefined;
 
   function renderProgress() {
-    const items = new Map(learner.items().map((item) => [progressKey(item), item]));
+    const items = learner.items();
     const now = Date.now();
     const rows = all.map((entry) => {
       const info = progressSummary(items.get(progressKey(entry)));
@@ -340,20 +344,24 @@ async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
     showItem();
   }
 
-  exportButton.addEventListener('click', async () => {
+  async function downloadProgress(archive: boolean) {
     try {
-      const json = await learner.export(keys);
+      const json = await learner.export(archive ? undefined : keys);
       if (downloadUrl) URL.revokeObjectURL(downloadUrl);
       downloadUrl = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
       const link = element('a');
       link.href = downloadUrl;
-      link.download = 'lesson.banora-lesson-progress.json';
+      link.download = archive
+        ? 'all-editions.banora-lesson-progress.json'
+        : 'lesson.banora-lesson-progress.json';
       link.click();
       notice.textContent = text.exported;
     } catch {
       notice.textContent = text.tooLarge;
     }
-  });
+  }
+  exportButton.addEventListener('click', () => void downloadProgress(false));
+  archiveButton.addEventListener('click', () => void downloadProgress(true));
   importButton.addEventListener('click', () => upload.click());
   upload.addEventListener('change', async () => {
     const file = upload.files?.[0];
@@ -362,15 +370,21 @@ async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
     importButton.disabled = true;
     notice.textContent = '';
     try {
-      if (file.size > COURSE_PROGRESS_LIMITS.bytes) throw new RangeError();
+      if (file.size > COURSE_ARCHIVE_LIMITS.bytes) throw new RangeError();
       const input = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
       const payload = readCourseProgress(input, scope);
       const compatible = payload.items.filter((item) => keys.has(progressKey(item)));
-      if (compatible.length) await learner.merge(compatible);
+      const archived = payload.schemaVersion === archiveSchema;
+      const incoming = archived ? payload.items : compatible;
+      if (incoming.length) await learner.merge(incoming);
       const skipped = payload.items.length - compatible.length;
-      notice.textContent = ko
-        ? `일치한 문제 ${compatible.length}개 · 건너뛴 문제 ${skipped}개`
-        : `${compatible.length} matching puzzles · ${skipped} skipped`;
+      notice.textContent = archived
+        ? ko
+          ? `일치한 문제 ${compatible.length}개 · 다른 개정판 문제 ${skipped}개 보관`
+          : `${compatible.length} matching puzzles · ${skipped} kept for other editions`
+        : ko
+          ? `일치한 문제 ${compatible.length}개 · 건너뛴 문제 ${skipped}개`
+          : `${compatible.length} matching puzzles · ${skipped} skipped`;
       renderProgress();
     } catch (error) {
       notice.textContent = error instanceof RangeError ? text.tooLarge : text.invalid;
@@ -382,8 +396,20 @@ async function showLesson(lesson: CourseLesson, learning?: CourseLearning) {
   chapterSelect.addEventListener('change', () => showChapter());
   itemSelect.addEventListener('change', showItem);
   const timer = setInterval(renderProgress, 60_000);
+  const lifecycle = new AbortController();
+  if (all.length)
+    window.addEventListener(
+      'focus',
+      () => {
+        void learner.refresh(historical).then(renderProgress, () => {
+          notice.textContent = text.tooLarge;
+        });
+      },
+      { signal: lifecycle.signal },
+    );
   window.addEventListener('pagehide', (event) => {
     if (event.persisted) return;
+    lifecycle.abort();
     clearInterval(timer);
     view?.dispose();
     learner.close();

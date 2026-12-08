@@ -574,6 +574,21 @@ opened at its original path, then saves progress in a separate learner
 IndexedDB database. Learner backups use `banora.lesson-progress/v1` and are
 imported by the v0.13 player. See [learner progress](course.md#learner-progress).
 
+## Upgrade from 0.13.0 to 0.14.0
+
+Upgrade the SDK, CLI and any React, Vue or Svelte adapters together. Existing
+SDK and CLI entry points, teacher `banora.course/v1` bundles, study sources and
+published lesson identities keep their formats. The `@0disoft/banora/course`
+entry point adds `compareCourseRevisions` and `matchingCoursePuzzles`.
+
+Keep the HTML at the same path in the same browser profile to carry forward
+local progress. New lessons write one IndexedDB row per puzzle identity and
+merge the v0.13 course-wide records on open, focus and export. Earlier v0.13
+lessons can keep writing their original storage. Transfer new results to a
+v0.13 lesson by importing a compatible current-edition v1 backup. Other
+locations and profiles can exchange matching v1 results or use the v0.14
+all-edition v2 archive. The v0.14 player supports both formats.
+
 Record actual tested runtime versions in the [implementation status](../engineering/08-implementation-status.md).
 The [maintenance release record](../engineering/36-maintenance-release.md)
 documents the published 0.1.3 package family. The 0.2.0 and 0.3.0 evidence above

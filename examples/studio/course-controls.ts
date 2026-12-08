@@ -1,4 +1,5 @@
 import { COURSE_LIMITS } from '@0disoft/banora/course';
+import type { CourseRevisionComparison } from '@0disoft/banora/course';
 import type { StudyProject } from '@0disoft/banora/study-project';
 import { getUiLocale, setUiText, subscribeUiLanguage } from '../ui-language.js';
 import { CourseAutosave } from './course-autosave.js';
@@ -21,6 +22,20 @@ const text = {
   chapter: ['Chapter', '장'],
   source: ['Download source study', '원본 학습 파일 다운로드'],
   replace: ['Replace source and reselect', '출처 교체 후 다시 선택'],
+  matches: ['Select matching puzzles', '일치하는 퍼즐 선택'],
+  compare: ['Compare previous edition', '이전 개정판과 비교'],
+  comparison: ['Puzzle progress in this edition', '이 개정판의 퍼즐 진도'],
+  retained: ['Progress retained', '기록 유지'],
+  reset: ['New progress', '새 풀이 시작'],
+  'edition-only': ['Depends on exact edition', '동일한 판본에서만 이어짐'],
+  addedPuzzle: ['Added', '추가'],
+  removedPuzzle: ['Removed', '제거'],
+  differentCourse: ['The files have different course IDs.', '두 파일의 수업 ID가 다릅니다.'],
+  editionOnly: [
+    'A file has no course ID. Its progress is tied to the exact published edition.',
+    '수업 ID가 없는 파일의 기록은 동일한 배포 판본에 연결됩니다.',
+  ],
+  noComparedPuzzles: ['No selected puzzles to compare.', '비교할 선택 퍼즐이 없습니다.'],
   up: ['Move chapter up', '장을 위로 이동'],
   down: ['Move chapter down', '장을 아래로 이동'],
   remove: ['Remove chapter', '장 제거'],
@@ -97,6 +112,7 @@ export function mountCourseControls(
     '<input type="file" id="course-file" accept=".json,application/json" hidden>' +
     '<input type="file" id="course-studies" accept=".json,application/json" multiple hidden>' +
     '<input type="file" id="course-replacement" accept=".json,application/json" hidden>' +
+    '<input type="file" id="course-compare-file" accept=".json,application/json" hidden>' +
     '</div>' +
     '<label class="course-field"><span data-course="name"></span><input id="course-name"></label>' +
     '<label class="course-field" id="course-chapter-row"><span data-course="chapter"></span><select id="course-chapter"></select></label>' +
@@ -111,15 +127,19 @@ export function mountCourseControls(
     '<div class="course-actions">' +
     '<button type="button" class="button" id="course-select" data-course="select"></button>' +
     '<button type="button" class="button" id="course-clear" data-course="clear"></button>' +
+    '<button type="button" class="button" id="course-matches" hidden></button>' +
     '</div>' +
     '<fieldset><legend data-course="positions"></legend><div id="course-positions"></div></fieldset>' +
     '<fieldset><legend data-course="puzzles"></legend><div id="course-puzzles"></div></fieldset>' +
     '</div>' +
     '<p id="course-status" role="status"></p>' +
     '<p id="course-storage-status" role="status" hidden></p>' +
+    '<details id="course-comparison" hidden><summary data-course="comparison"></summary>' +
+    '<p id="course-compare-summary" role="status"></p><ul id="course-compare-rows"></ul></details>' +
     '<div class="course-actions">' +
     '<button type="button" class="button" id="course-overwrite" data-course="overwrite" hidden></button>' +
     '<button type="button" class="button" id="course-save" data-course="save"></button>' +
+    '<button type="button" class="button" id="course-compare" data-course="compare"></button>' +
     '<button type="button" class="button primary" id="course-publish" data-course="publish"></button>' +
     '<button type="button" class="button" id="course-close" data-course="close"></button>' +
     '</div>';
@@ -131,6 +151,7 @@ export function mountCourseControls(
   const file = find<HTMLInputElement>('file');
   const studies = find<HTMLInputElement>('studies');
   const replacement = find<HTMLInputElement>('replacement');
+  const compareFile = find<HTMLInputElement>('compare-file');
   const urls = new Map<string, ReturnType<typeof setTimeout>>();
   let chapters: CourseDraftChapter[] = [];
   let lineage: string | undefined;
@@ -141,6 +162,9 @@ export function mountCourseControls(
   let notice: Label | undefined;
   let storageNotice: Label | undefined;
   let storageConflict = false;
+  let revision = 0;
+  let report: CourseRevisionComparison | undefined;
+  let suggestion: { chapter: CourseDraftChapter; puzzles: readonly string[] } | undefined;
   const publisher = new StudyJobClient();
   const autosave = new CourseAutosave(autosaveEnabled, (status) => {
     const labels = {
@@ -163,7 +187,58 @@ export function mountCourseControls(
 
   function changed() {
     dirty = true;
+    invalidateComparison();
     autosave.schedule(draft());
+  }
+
+  function invalidateComparison() {
+    revision++;
+    report = undefined;
+    renderComparison();
+  }
+
+  function renderComparison() {
+    const panel = find<HTMLDetailsElement>('comparison');
+    panel.hidden = !report;
+    const status = find('compare-summary');
+    const rows = find('compare-rows');
+    const labels = {
+      retained: 'retained',
+      reset: 'reset',
+      'edition-only': 'edition-only',
+      added: 'addedPuzzle',
+      removed: 'removedPuzzle',
+    } as const;
+    if (!report) {
+      status.textContent = '';
+      rows.replaceChildren();
+      panel.open = false;
+      return;
+    }
+    const totals = new Map<keyof typeof labels, number>();
+    for (const row of report.puzzles) totals.set(row.status, (totals.get(row.status) ?? 0) + 1);
+    const count = (Object.keys(labels) as (keyof typeof labels)[])
+      .filter((key) => totals.has(key))
+      .map((key) => label(labels[key]) + ' ' + totals.get(key))
+      .join(' · ');
+    const continuity =
+      report.continuity === 'different-course'
+        ? label('differentCourse')
+        : report.continuity === 'edition-only'
+          ? label('editionOnly')
+          : '';
+    status.textContent = [continuity, count || label('noComparedPuzzles')]
+      .filter(Boolean)
+      .join(' ');
+    rows.replaceChildren(
+      ...report.puzzles.map((row) => {
+        const item = document.createElement('li');
+        item.dataset.status = row.status;
+        item.textContent =
+          row.chapterTitle + ' · ' + row.puzzleTitle + ' · ' + label(labels[row.status]);
+        return item;
+      }),
+    );
   }
 
   function storageMessage(value?: Label) {
@@ -199,12 +274,13 @@ export function mountCourseControls(
       'select',
       'clear',
       'save',
+      'compare',
       'publish',
     ]) {
       const button = find<HTMLButtonElement>(id);
       let disabled = !!work;
       if (id === 'add' || id === 'current') disabled ||= full;
-      else if (id === 'save' || id === 'publish')
+      else if (id === 'save' || id === 'compare' || id === 'publish')
         disabled ||=
           !material ||
           (id === 'publish' &&
@@ -216,6 +292,11 @@ export function mountCourseControls(
     }
     name.disabled = !!work;
     select.disabled = !!work;
+    const matches = find<HTMLButtonElement>('matches');
+    const proposed = current && suggestion?.chapter === current ? suggestion.puzzles.length : 0;
+    matches.hidden = !proposed;
+    matches.disabled = !!work;
+    if (proposed) matches.textContent = label('matches') + ' · ' + proposed;
     for (const input of find('material').querySelectorAll('input')) input.disabled = !!work;
   }
 
@@ -326,29 +407,22 @@ export function mountCourseControls(
     if (total > COURSE_LIMITS.bytes) throw new RangeError('Course sources are too large');
   }
 
-  function add(sources: readonly (File | StudyProject)[], replaceIndex?: number) {
+  function add(sources: readonly (File | StudyProject)[]) {
     void run(async (signal) => {
-      const old = replaceIndex === undefined ? undefined : chapters[replaceIndex];
-      const remaining = old ? chapters.filter((entry) => entry !== old) : chapters;
-      if (remaining.length + sources.length > COURSE_LIMITS.chapters)
+      if (chapters.length + sources.length > COURSE_LIMITS.chapters)
         throw new RangeError('Too many course chapters');
       size([
-        ...remaining.map(({ source }) => source),
+        ...chapters.map(({ source }) => source),
         ...sources.filter((source) => source instanceof Blob),
       ]);
-      const input = sources.map((source) => ({ source, id: old?.id ?? allocate() }));
+      const input = sources.map((source) => ({ source, id: allocate() }));
       const added = await runStudyJob({ kind: 'course-add', input }, signal);
       signal.throwIfAborted();
-      size([...remaining, ...added].map(({ source }) => source));
-      if (replaceIndex === undefined) {
-        index = chapters.length;
-        chapters = [...chapters, ...added];
-      } else {
-        chapters[replaceIndex] = added[0]!;
-        index = replaceIndex;
-      }
+      size([...chapters, ...added].map(({ source }) => source));
+      index = chapters.length;
+      chapters = [...chapters, ...added];
       changed();
-      message(old ? 'replaced' : 'added');
+      message('added');
     });
   }
 
@@ -381,6 +455,7 @@ export function mountCourseControls(
     work?.abort();
     work = undefined;
     publisher.close();
+    invalidateComparison();
     void autosave.flush();
     message();
     availability();
@@ -392,6 +467,7 @@ export function mountCourseControls(
     dialog.close();
   });
   on('read', () => file.click());
+  on('compare', () => compareFile.click());
   on('new', () => {
     if (dirty && !window.confirm(label('discardForNew'))) return;
     load({ title: '', chapters: [] });
@@ -455,6 +531,8 @@ export function mountCourseControls(
     }
   });
   function load(loaded: CourseDraft) {
+    invalidateComparison();
+    suggestion = undefined;
     name.value = loaded.title;
     lineage = loaded.lineage;
     chapters = [...loaded.chapters];
@@ -492,7 +570,46 @@ export function mountCourseControls(
     () => {
       const source = replacement.files?.[0];
       replacement.value = '';
-      if (source && chapters[index]) add([source], index);
+      const previous = chapters[index];
+      if (!source || !previous) return;
+      void run(async (signal) => {
+        const selected = index;
+        size(chapters.map((chapter) => (chapter === previous ? source : chapter.source)));
+        const result = await runStudyJob(
+          { kind: 'course-replace', input: { previous, source } },
+          signal,
+        );
+        signal.throwIfAborted();
+        if (chapters[selected] !== previous) return;
+        chapters[selected] = result.chapter;
+        suggestion = { chapter: result.chapter, puzzles: result.matching };
+        changed();
+        message('replaced');
+      });
+    },
+    event,
+  );
+  compareFile.addEventListener(
+    'change',
+    () => {
+      const previous = compareFile.files?.[0];
+      compareFile.value = '';
+      if (!previous || find<HTMLButtonElement>('compare').disabled) return;
+      void run(async (signal) => {
+        invalidateComparison();
+        const captured = revision;
+        const snapshot = { ...draft(), title: name.value.trim() };
+        const comparison = await runStudyJob(
+          { kind: 'course-compare', input: { previous, draft: snapshot } },
+          signal,
+        );
+        signal.throwIfAborted();
+        if (captured !== revision) return;
+        report = comparison;
+        renderComparison();
+        find<HTMLDetailsElement>('comparison').open = true;
+        message();
+      });
     },
     event,
   );
@@ -528,6 +645,16 @@ export function mountCourseControls(
     chapters.splice(index, 1);
     index = Math.max(0, Math.min(index, chapters.length - 1));
     changed();
+    render();
+  });
+  on('matches', () => {
+    const current = chapters[index];
+    if (!current || suggestion?.chapter !== current) return;
+    update(
+      current,
+      current.positions,
+      Array.from(new Set([...current.puzzles, ...suggestion.puzzles])),
+    );
     render();
   });
   for (const id of ['select', 'clear'] as const)
@@ -572,6 +699,7 @@ export function mountCourseControls(
       item.textContent = label(item.dataset.course as Label);
     message(notice);
     storageMessage(storageNotice);
+    renderComparison();
     render();
   }
   document.addEventListener(

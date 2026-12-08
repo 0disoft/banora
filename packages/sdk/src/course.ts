@@ -52,6 +52,23 @@ export interface CourseChapterDetails {
   readonly puzzles: readonly { readonly id: string; readonly title: string }[];
 }
 
+interface CoursePuzzleIdentity {
+  readonly id: string;
+  readonly title: string;
+  readonly fingerprint: string;
+}
+
+export interface CourseRevisionComparison {
+  readonly continuity: 'same-course' | 'different-course' | 'edition-only';
+  readonly puzzles: readonly {
+    readonly chapterId: string;
+    readonly chapterTitle: string;
+    readonly puzzleId: string;
+    readonly puzzleTitle: string;
+    readonly status: 'retained' | 'reset' | 'edition-only' | 'added' | 'removed';
+  }[];
+}
+
 interface LessonDiagram {
   readonly moveNumber: number;
   readonly caption?: string;
@@ -195,7 +212,7 @@ type ChapterOptions = CourseSelection & { readonly id: string; readonly title?: 
 async function compileChapter(
   source: string,
   options: ChapterOptions,
-  publish: boolean,
+  output: 'details' | 'lesson' | 'identities',
   restored?: CourseChapter,
   verifiedDigest?: string,
 ) {
@@ -203,7 +220,7 @@ async function compileChapter(
     verifiedDigest ?? hex(await digest(bounded(source, COURSE_LIMITS.sourceBytes)));
   if (restored && sourceSha256 !== restored.sourceSha256)
     throw new TypeError('Course chapter source has changed');
-  const selected = publish ? new Set(options.puzzles) : undefined;
+  const selected = output === 'details' ? undefined : new Set(options.puzzles);
   const compiled = new Map<string, CompiledPuzzle>();
   return withStudySource(
     source,
@@ -226,7 +243,7 @@ async function compileChapter(
         const { caption } = project.positions[index]!;
         return { moveNumber, ...(caption !== undefined && { caption }) };
       };
-      if (!publish) {
+      if (output === 'details') {
         details.set(
           chapter,
           Object.freeze({
@@ -246,6 +263,19 @@ async function compileChapter(
         );
         return { chapter };
       }
+      const fingerprints = () =>
+        Promise.all(chapter.puzzles.map((id) => coursePuzzleFingerprint(compiled.get(id)!)));
+      if (output === 'identities') {
+        const hashes = await fingerprints();
+        return {
+          chapter,
+          identities: chapter.puzzles.map((id, index): CoursePuzzleIdentity => ({
+            id,
+            title: definitions.get(id)!.title,
+            fingerprint: hashes[index]!,
+          })),
+        };
+      }
       if (!chapter.positions.length && !chapter.puzzles.length)
         throw new RangeError('Select at least one position or puzzle in every chapter');
       const lesson: LessonChapter = {
@@ -261,10 +291,7 @@ async function compileChapter(
         }),
         puzzles: chapter.puzzles.map((id) => definitions.get(id)!),
       };
-      const fingerprints = await Promise.all(
-        chapter.puzzles.map((id) => coursePuzzleFingerprint(compiled.get(id)!)),
-      );
-      return { chapter, lesson, fingerprints };
+      return { chapter, lesson, fingerprints: await fingerprints() };
     },
     selected
       ? (puzzle) => {
@@ -279,7 +306,7 @@ export async function createCourseChapter(
   source: string,
   options: ChapterOptions,
 ): Promise<CourseChapter> {
-  return (await compileChapter(source, options, false)).chapter;
+  return (await compileChapter(source, options, 'details')).chapter;
 }
 
 export function getCourseChapterDetails(chapter: CourseChapter): CourseChapterDetails {
@@ -301,8 +328,80 @@ export function serializeCourseBundle(bundle: CourseBundle): string {
 export async function openCourseBundle(text: string): Promise<CourseBundle> {
   const course = parseCourse(text);
   for (const chapter of course.chapters)
-    await compileChapter(chapter.source, chapter, false, chapter);
+    await compileChapter(chapter.source, chapter, 'details', chapter);
   return course;
+}
+
+async function getChapterIdentities(
+  chapter: CourseChapter,
+): Promise<readonly CoursePuzzleIdentity[]> {
+  return (await compileChapter(chapter.source, chapter, 'identities', chapter)).identities!;
+}
+
+/** Suggest selected puzzle IDs whose validated grading is unchanged in a replacement chapter. */
+export async function matchingCoursePuzzles(previous: CourseChapter, replacement: CourseChapter) {
+  const before = await getChapterIdentities(previous);
+  const after = new Map(
+    (await getChapterIdentities(replacement)).map((puzzle) => [puzzle.id, puzzle]),
+  );
+  return before
+    .filter(({ id, fingerprint }) => after.get(id)?.fingerprint === fingerprint)
+    .map(({ id }) => id);
+}
+
+/** Compare published puzzle selections independently of lesson rendering. */
+export async function compareCourseRevisions(
+  previousText: string,
+  currentText: string,
+): Promise<CourseRevisionComparison> {
+  const previous = parseCourse(previousText);
+  const current = parseCourse(currentText);
+  const continuity =
+    !previous.lineage || !current.lineage
+      ? 'edition-only'
+      : previous.lineage === current.lineage
+        ? 'same-course'
+        : 'different-course';
+  async function collect(course: CourseBundle) {
+    const rows = new Map<
+      string,
+      {
+        chapterId: string;
+        chapterTitle: string;
+        puzzleId: string;
+        puzzleTitle: string;
+        fingerprint: string;
+      }
+    >();
+    for (const chapter of course.chapters) {
+      for (const puzzle of await getChapterIdentities(chapter)) {
+        rows.set(chapter.id + '/' + puzzle.id, {
+          chapterId: chapter.id,
+          chapterTitle: chapter.title,
+          puzzleId: puzzle.id,
+          puzzleTitle: puzzle.title,
+          fingerprint: puzzle.fingerprint,
+        });
+      }
+    }
+    return rows;
+  }
+  const before = await collect(previous);
+  const after = await collect(current);
+  const puzzles: CourseRevisionComparison['puzzles'][number][] = [];
+  for (const [key, { fingerprint, ...row }] of after) {
+    const old = before.get(key);
+    let status: CourseRevisionComparison['puzzles'][number]['status'] = 'added';
+    if (old) {
+      if (old.fingerprint !== fingerprint || continuity === 'different-course') status = 'reset';
+      else status = continuity === 'same-course' ? 'retained' : 'edition-only';
+    }
+    puzzles.push({ ...row, status });
+  }
+  for (const [key, { fingerprint: _fingerprint, ...row }] of before) {
+    if (!after.has(key)) puzzles.push({ ...row, status: 'removed' });
+  }
+  return { continuity, puzzles };
 }
 
 /** Produce learner data with only the selected position snapshots and puzzle definitions. */
@@ -316,7 +415,7 @@ async function prepareCourseOutput(text: string): Promise<CourseOutput> {
   const fingerprints: string[][] = [];
   let bytes = 0;
   for (const chapter of course.chapters) {
-    const row = await compileChapter(chapter.source, chapter, true, chapter);
+    const row = await compileChapter(chapter.source, chapter, 'lesson', chapter);
     const { lesson } = row;
     bytes += bounded(JSON.stringify(lesson), COURSE_LIMITS.lessonBytes).byteLength;
     if (bytes > COURSE_LIMITS.lessonBytes) throw new RangeError('Course lesson is too large');
@@ -408,7 +507,7 @@ export class CourseLessonCompiler {
     const { lesson, fingerprints } = await compileChapter(
       text,
       chapter,
-      true,
+      'lesson',
       chapter,
       verifiedDigest,
     );

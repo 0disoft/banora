@@ -138,6 +138,17 @@ See the [lesson workflow](../sdk/course.md),
 [upgrade contract](../sdk/compatibility.md#upgrade-from-0120-to-0130) and
 [validation](../../VALIDATION.md#0130-course-revisions-and-offline-puzzle-review).
 
+## 0.14.0 Local Development
+
+| Priority | Work                   | Delivered behavior                                                                                                                                 |
+| -------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0       | Puzzle-scoped progress | An attempt reads and updates one puzzle. The new player merges v0.13 records and exports all-edition archives independently of v1 transfer limits. |
+| P1       | Course edition preview | Compare a prior teacher bundle with the current draft and reselect unchanged puzzles after a source replacement.                                   |
+
+See the [lesson workflow](../sdk/course.md),
+[upgrade contract](../sdk/compatibility.md#upgrade-from-0130-to-0140) and
+[validation](../../VALIDATION.md#0140-puzzle-scoped-progress-and-edition-preview).
+
 ## M1: Banora Studio and Read-Only Embedding
 
 The active post-release usability work is tracked separately in the

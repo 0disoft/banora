@@ -523,8 +523,11 @@ and Puzzle View APIs. The CLI uses the same exporter. See the
 **Course lessons** groups existing study projects into ordered chapters. The
 teacher can add the current study or open study files, pick positions and puzzles,
 reorder chapters, recover each original project, and download a course bundle.
-References bind to the exact validated study source. Replacing a source requires
-selecting its material again. Course files have chapter and aggregate size limits.
+References bind to the exact validated study source. After replacing a source,
+the teacher can reselect previously chosen puzzles with unchanged grading.
+The teacher chooses diagrams and changed puzzles again. The read-only edition
+comparison shows retained, reset, added and removed puzzle records. Draft edits
+or closing the editor clear the comparison. Course files have chapter and aggregate size limits.
 
 With autosave enabled, Studio keeps one browser-local course recovery copy.
 The stored revision ties the course identity, title, ordered chapters and selections to the
@@ -538,9 +541,10 @@ Viewer and Puzzle widgets. Learner results use the course identity, chapter and
 puzzle IDs, and the playable puzzle fingerprint. Text edits preserve totals.
 Changes to the initial position, rules or graded tree start a separate record
 for that problem. The player reads earlier totals when the original publication
-is re-exported and opened at the same location. It stores attempts locally and
-lets learners download or merge matching progress files. With storage disabled,
-the player holds attempts in memory and still supports file transfer.
+is re-exported and opened at the same location. Each attempt updates one puzzle
+in a transaction. Learners can download progress for the current edition or
+archive all editions of the course. With storage disabled, the player holds
+attempts in memory and still supports file transfer.
 
 The offline review list prioritizes mistakes and hints before other due puzzles.
 An incorrect result or an unfinished assisted attempt is immediately due. A

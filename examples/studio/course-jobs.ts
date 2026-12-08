@@ -1,9 +1,11 @@
 import {
   COURSE_LIMITS,
+  compareCourseRevisions,
   CourseLessonCompiler,
   createCourseChapter,
   getCourseChapterDetails,
   isCourseLineage,
+  matchingCoursePuzzles,
   openCourseBundle,
   serializeCourseBundle,
 } from '@0disoft/banora/course';
@@ -11,6 +13,7 @@ import type {
   CourseBundle,
   CourseChapter,
   CourseChapterDetails,
+  CourseRevisionComparison,
   CourseSourceChapter,
 } from '@0disoft/banora/course';
 import { serializeStudyProject } from '@0disoft/banora/study-project';
@@ -37,6 +40,8 @@ export type CourseJobInputs = {
   'course-open': File;
   'course-restore': CourseRecoveryDraft;
   'course-add': readonly { id: string; source: File | StudyProject }[];
+  'course-replace': { previous: CourseDraftChapter; source: File };
+  'course-compare': { previous: File; draft: CourseDraft };
   'course-save': CourseDraft;
   'course-publish': { draft: CourseDraft; locale: 'en' | 'ko' };
 };
@@ -44,6 +49,8 @@ export type CourseJobOutputs = {
   'course-open': CourseDraft;
   'course-restore': CourseDraft;
   'course-add': readonly CourseDraftChapter[];
+  'course-replace': { chapter: CourseDraftChapter; matching: readonly string[] };
+  'course-compare': CourseRevisionComparison;
   'course-save': Blob;
   'course-publish': Blob;
 };
@@ -125,6 +132,38 @@ export async function prepareCourseJob(
       chapters.push(forEditor(chapter, source instanceof Blob ? source : undefined));
     }
     return chapters;
+  }
+  if (job.kind === 'course-replace') {
+    const { previous, source } = job.input;
+    const chapter = await createCourseChapter(await decode(source, COURSE_LIMITS.sourceBytes), {
+      id: previous.id,
+      positions: [],
+      puzzles: [],
+    });
+    const draft = forEditor(chapter, source);
+    const candidates = draft.details.puzzles.map(({ id }) => id);
+    if (!previous.puzzles.length || !candidates.length) return { chapter: draft, matching: [] };
+    const matching =
+      previous.sourceSha256 === chapter.sourceSha256
+        ? previous.puzzles
+        : await matchingCoursePuzzles(
+            {
+              id: previous.id,
+              title: previous.title,
+              positions: [],
+              puzzles: previous.puzzles,
+              source: await decode(previous.source, COURSE_LIMITS.sourceBytes),
+              sourceSha256: previous.sourceSha256,
+            },
+            { ...chapter, puzzles: candidates },
+          );
+    return { chapter: draft, matching };
+  }
+  if (job.kind === 'course-compare') {
+    return compareCourseRevisions(
+      await decode(job.input.previous, COURSE_LIMITS.fileBytes),
+      await serialize(job.input.draft),
+    );
   }
   if (job.kind === 'course-save') {
     const text = await serialize(job.input);

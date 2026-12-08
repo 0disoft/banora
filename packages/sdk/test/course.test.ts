@@ -1,10 +1,12 @@
 import { expect, test } from 'bun:test';
 import { RecordController } from '../src/controller.js';
 import {
+  compareCourseRevisions,
   COURSE_LIMITS,
   CourseLessonCompiler,
   createCourseChapter,
   getCourseChapterDetails,
+  matchingCoursePuzzles,
   openCourseBundle,
   prepareCourseLesson,
   renderCourseLessonHtml,
@@ -104,6 +106,66 @@ test('courses preserve native sources and publish ordered selected chapters with
   expect(html).not.toContain(escaped);
   expect(html).toContain('\\u003c/script>');
   await expect(renderCourseLessonHtml(serialized, '</script>')).rejects.toThrow('Unsafe inline');
+});
+
+test('edition previews and replacement suggestions share the published puzzle identity rules', async () => {
+  const source = await study('Original');
+  const changed = JSON.parse(source.slice(1));
+  changed.puzzles = changed.puzzles.map((definition: string) => {
+    const entry = JSON.parse(definition);
+    entry.prompt = 'New instructions';
+    if (entry.id === 'hidden') entry.tree.children[0].move = { x: 0, y: 0 };
+    return JSON.stringify(entry);
+  });
+  const chapter = (text: string, id: string, puzzles: string[]) =>
+    createCourseChapter(text, { id, positions: [], puzzles });
+  const [previous, replacement, same, removed, added] = await Promise.all([
+    chapter(source, 'first', ['shared', 'hidden']),
+    chapter(JSON.stringify(changed), 'first', ['shared', 'hidden']),
+    chapter(source, 'second', ['shared']),
+    chapter(source, 'third', ['shared']),
+    chapter(source, 'fourth', ['shared']),
+  ]);
+  expect(await matchingCoursePuzzles(previous, replacement)).toEqual(['shared']);
+  const lineage = '4060a4cb-99ec-4f10-aafb-74e1b1b2f5cc';
+  const pack = (title: string, chapters: CourseBundle['chapters'], identity?: string) =>
+    serializeCourseBundle({
+      schemaVersion: 'banora.course/v1',
+      title,
+      chapters,
+      lineage: identity,
+    });
+  const old = pack('Old', [previous, same, removed], lineage);
+  const next = pack('New', [same, replacement, added], lineage);
+  const comparison = await compareCourseRevisions(old, next);
+  expect(comparison.continuity).toBe('same-course');
+  expect(
+    comparison.puzzles.map(({ chapterId, puzzleId, status }) => [chapterId, puzzleId, status]),
+  ).toEqual([
+    ['second', 'shared', 'retained'],
+    ['first', 'shared', 'retained'],
+    ['first', 'hidden', 'reset'],
+    ['fourth', 'shared', 'added'],
+    ['third', 'shared', 'removed'],
+  ]);
+  const separate = pack('New', [same], '4060a4cb-99ec-4f10-aafb-74e1b1b2f5cd');
+  const different = await compareCourseRevisions(old, separate);
+  expect(different.continuity).toBe('different-course');
+  expect(different.puzzles.map(({ status }) => status)).toEqual([
+    'reset',
+    'removed',
+    'removed',
+    'removed',
+  ]);
+  expect((await compareCourseRevisions(pack('Old', [same]), next)).puzzles[0]?.status).toBe(
+    'edition-only',
+  );
+  const empty = pack('Draft', [{ ...same, puzzles: [] }], lineage);
+  expect(
+    (await compareCourseRevisions(old, empty)).puzzles.every(({ status }) => status === 'removed'),
+  ).toBe(true);
+  const damaged = pack('Damaged', [{ ...same, source: source + ' ' }], lineage);
+  await expect(compareCourseRevisions(old, damaged)).rejects.toThrow('changed');
 });
 
 test('cached course compilation preserves the portable output and verifies every supplied source', async () => {
