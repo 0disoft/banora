@@ -616,6 +616,14 @@ edits to reuse source validation. `checkCourse` and the CLI's new
 `course-check` and `course-publish-batch` commands are additive.
 See [Course Lessons](course.md).
 
+## Upgrade from 0.16.0 to 0.17.0
+
+Upgrade the SDK, CLI and React, Vue or Svelte adapters together. Existing
+course bundles, embedded studies, learner progress files, and CLI output
+schemas retain their formats. `getCourseIssue(error)` is an additive accessor
+on the course entry point. Existing exception types and lesson payloads
+remain compatible. See [Course Lessons](course.md).
+
 Record actual tested runtime versions in the [implementation status](../engineering/08-implementation-status.md).
 The [maintenance release record](../engineering/36-maintenance-release.md)
 documents the published 0.1.3 package family. The 0.2.0 and 0.3.0 evidence above

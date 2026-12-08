@@ -6,7 +6,7 @@ self.addEventListener(
   'message',
   ({ data }: MessageEvent<Parameters<typeof prepareStudyJob>[0]>) => {
     void prepareStudyJob(data).then(
-      (value) => self.postMessage({ ok: true, value }),
+      (reply) => self.postMessage(reply),
       () => self.postMessage({ ok: false }),
     );
   },

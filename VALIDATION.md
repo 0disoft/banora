@@ -1,5 +1,74 @@
 # Validation
 
+## 0.17.0 Course Recovery and Worker Memory
+
+The SDK checks that a corrected selection reuses its source proof, recreates
+an uncached diagram without rehashing the source, and keeps the same lesson
+output. Attached review validation covers the saved layout, a reordered
+layout, a damaged late row and malformed JSON. The browser scenario rejects
+an oversized lesson, publishes the corrected selection on the same worker,
+and identifies the chapter in a damaged previous edition. It injects a
+transport error and verifies that the next publish uses a fresh worker.
+
+Windows Chrome 158 compared the v0.16.0 and v0.17.0 production Studio builds
+with the same 32 MiB source study and 67,108,913-byte course used in v0.16.0.
+Each fixture had one warm-up pair and 20 measured pairs. The order alternated
+and autosave was disabled. Elapsed time runs from file change or publish
+click to the Studio status update. Sampled worker memory is V8 heap in use
+plus CDP-reported backing storage. Sampling includes the observation window
+after completion and can miss short-lived allocations. It does not measure
+browser-process memory or distinguish live objects from uncollected objects.
+
+| Fixture and operation                   | Elapsed median, ms | Elapsed p95, ms | Sampled worker peak median, MiB | Sampled worker peak p95, MiB |
+| --------------------------------------- | -----------------: | --------------: | ------------------------------: | ---------------------------: |
+| 32 MiB source course, open              |      2,596 → 2,763 |   3,119 → 4,073 |                   245.8 → 205.2 |                261.2 → 207.7 |
+| 32 MiB source course, first publish     |        19.3 → 19.5 |     27.5 → 30.3 |                   190.6 → 151.5 |                190.7 → 165.4 |
+| 32 MiB source course, changed selection |        13.4 → 13.2 |     14.4 → 15.3 |                   190.9 → 151.8 |                191.0 → 165.7 |
+| Exact 64 MiB course, open               |      3,365 → 3,469 |   6,384 → 5,597 |                   308.8 → 317.0 |                405.8 → 329.9 |
+| Exact 64 MiB course, first publish      |        17.8 → 19.5 |     27.1 → 80.1 |                   150.8 → 147.5 |                389.6 → 299.2 |
+| Exact 64 MiB course, changed selection  |        13.7 → 13.4 |     14.5 → 14.4 |                     150.6 → 4.9 |                387.3 → 284.7 |
+
+The maximum course met the 15% sampled worker peak p95 reduction target in
+all phases: 18.7% on open, 23.2% on initial publish, and 26.5% after a selection
+change. Chrome reported zero main-thread tasks of 50 ms or
+longer during the timed operations. The median open time rose for both
+fixtures, the 32 MiB source fixture's open p95 rose, and the maximum course's
+first-publish latency p95 rose despite a nearly unchanged median. Two of the 20
+candidate first publishes took 80 ms and 97 ms. Each
+published HTML file matched its paired baseline byte for byte, including
+after the selection change. The two large fixtures also produced the same
+four HTML hashes through CLI batch publication, and the extracted 32 MiB
+study matched the original file hash.
+
+An instrumented Bun process timed the SDK's source reading, hashing and size
+accounting separately from study validation and diagram/puzzle projection.
+Across three measured opens after warm-up, the 32 MiB source fixture medians
+were 235 → 192 ms, 3,451 → 3,052 ms, and 110 → 99 ms, respectively. For the
+maximum course they were 374 → 287 ms, 5,083 → 4,911 ms, and 243 → 217 ms.
+Study validation, including checkpoint replay and the attached review, was
+the largest phase in both fixtures. These timings profile SDK work separately
+from the browser comparison.
+
+The 675-test suite passed with `--timeout 45000`. After the byte-counting
+change, the focused review, study-project, and course suites passed 18 tests,
+including rejection of an archive that fits the character limit and exceeds
+the UTF-8 byte limit. Windows Chrome 158 and Firefox 156 passed the focused
+course scenarios. Chrome also passed the study-project scenario. The examples
+and CLI builds, TypeScript and Svelte checks, lint, formatting, module
+boundaries, documentation, packed SDK consumer, and 520 installed CLI checks
+passed.
+
+An isolated Node 24.21.0 consumer upgraded all five v0.16.0 packages with
+strict peers. The existing Studio and framework examples built, and the
+lesson payloads, course and learner identities, review archive and extracted
+32 MiB and BOM-prefixed studies matched. The installed learner reopened the
+old progress and merged v1 and v2 backups without duplicate attempts.
+
+Set `BANORA_COURSE_BASELINE` to a production v0.16.0 examples build and run
+`bun scripts/browser-smoke.ts --course-workflow-only --browser=chrome` against
+the built candidate. `BANORA_COURSE_SAMPLES` defaults to 20. The runner saves
+raw pairs and input hashes to `output/playwright/course-workflow-samples.json`.
+
 ## 0.16.0 Course Validation and Batch Publishing
 
 Windows Chrome 158 ran the same files in the v0.15.0 and v0.16.0 production

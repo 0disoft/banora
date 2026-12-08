@@ -143,8 +143,14 @@ export type CourseCheck =
 const courseIssues = new WeakMap<Error, CourseCheckIssue>();
 
 function reportIssue(issue: CourseCheckIssue, error: Error) {
+  if (courseIssues.has(error)) return error;
   courseIssues.set(error, issue);
   return error;
+}
+
+/** Return the input issue attached by the course reader or compiler. */
+export function getCourseIssue(error: unknown): CourseCheckIssue | undefined {
+  return error instanceof Error ? courseIssues.get(error) : undefined;
 }
 
 /** A lesson issued by a compiler in this runtime. */
@@ -200,8 +206,16 @@ function parseChapter(value: unknown): CourseChapter {
     value.puzzles.length > COURSE_LIMITS.puzzles ||
     !value.puzzles.every((id) => typeof id === 'string' && id.length <= 64) ||
     new Set(value.puzzles).size !== value.puzzles.length
-  )
-    throw new TypeError('Invalid course chapter');
+  ) {
+    const id = typeof value === 'object' && value !== null && 'id' in value ? value.id : undefined;
+    throw reportIssue(
+      {
+        code: 'invalid-course',
+        ...(typeof id === 'string' && chapterId.test(id) && { chapter: id }),
+      },
+      new TypeError('Invalid course chapter'),
+    );
+  }
   return Object.freeze({
     id: value.id,
     title: value.title,
@@ -213,18 +227,26 @@ function parseChapter(value: unknown): CourseChapter {
 }
 
 function parseCourse(text: string, verifiedBytes?: number): CourseBundle {
-  const bytes = verifiedBytes ?? bounded(text, COURSE_LIMITS.fileBytes).byteLength;
-  let value: unknown;
   try {
-    value = JSON.parse(text.replace(/^\uFEFF/, ''));
+    const bytes = verifiedBytes ?? bounded(text, COURSE_LIMITS.fileBytes).byteLength;
+    let value: unknown;
+    try {
+      value = JSON.parse(text.replace(/^\uFEFF/, ''));
+    } catch (error) {
+      if (bytes > COURSE_LIMITS.bytes) throw new RangeError('Course data exceeds its size limit');
+      throw error;
+    }
+    const course = readCourse(value);
+    if (!course.lineage && bytes > COURSE_LIMITS.bytes)
+      throw new RangeError('Course data exceeds its size limit');
+    return course;
   } catch (error) {
-    if (bytes > COURSE_LIMITS.bytes) throw new RangeError('Course data exceeds its size limit');
-    throw error;
+    if (!(error instanceof Error)) throw error;
+    throw reportIssue(
+      { code: error instanceof RangeError ? 'course-limit' : 'invalid-course' },
+      error,
+    );
   }
-  const course = readCourse(value);
-  if (!course.lineage && bytes > COURSE_LIMITS.bytes)
-    throw new RangeError('Course data exceeds its size limit');
-  return course;
 }
 
 function readCourse(value: unknown): CourseBundle {
@@ -237,10 +259,10 @@ function readCourse(value: unknown): CourseBundle {
     !value.chapters.length ||
     value.chapters.length > COURSE_LIMITS.chapters
   )
-    throw new TypeError('Invalid course bundle');
+    throw reportIssue({ code: 'invalid-course' }, new TypeError('Invalid course bundle'));
   const chapters = value.chapters.map(parseChapter);
   if (new Set(chapters.map(({ id }) => id.toLowerCase())).size !== chapters.length)
-    throw new TypeError('Duplicate course chapter ID');
+    throw reportIssue({ code: 'invalid-course' }, new TypeError('Duplicate course chapter ID'));
   return Object.freeze({
     schemaVersion: courseSchema,
     title: value.title,
@@ -281,26 +303,23 @@ async function compileChapter(
   output: 'details' | 'lesson' | 'identities',
   restored?: CourseChapter,
 ) {
-  const bytes = bounded(source, COURSE_LIMITS.sourceBytes);
-  const sourceSha256 = hex(await digest(bytes));
-  if (restored && sourceSha256 !== restored.sourceSha256)
-    throw new TypeError('Course chapter source has changed');
   const selected = output === 'details' ? undefined : new Set(options.puzzles);
-  const compiled = new Map<string, CompiledPuzzle>();
-  return withStudySource(
+  return withCourseSource(
     source,
-    async (project, controller, puzzles, nodeIds) => {
+    options.id,
+    restored?.sourceSha256,
+    { capturePuzzle: selected && ((id) => selected.has(id)) },
+    async ({ sha256, text }, compiled, project, controller, puzzles, nodeIds) => {
       const chapter =
         restored ??
         parseChapter({
           ...options,
           title: options.title ?? project.title,
-          source,
-          sourceSha256,
+          source: text,
+          sourceSha256: sha256,
         });
       const definitions = new Map(puzzles.map(({ definition }) => [definition.id, definition]));
-      if (!courseSelectionExists(chapter, project.positions.length, definitions))
-        throw new RangeError('Course reference does not exist in this source chapter');
+      requireSelection(chapter, project.positions.length, definitions);
       if (output === 'details') {
         details.set(
           chapter,
@@ -337,8 +356,7 @@ async function compileChapter(
           })),
         };
       }
-      if (!chapter.positions.length && !chapter.puzzles.length)
-        throw new RangeError('Select at least one position or puzzle in every chapter');
+      requireMaterial(chapter);
       const lesson: LessonChapter = {
         id: chapter.id,
         title: chapter.title,
@@ -352,12 +370,6 @@ async function compileChapter(
       };
       return { chapter, lesson, fingerprints: await fingerprints() };
     },
-    selected
-      ? (puzzle) => {
-          if (selected.has(puzzle.id)) compiled.set(puzzle.id, puzzle);
-        }
-      : undefined,
-    bytes.byteLength,
   );
 }
 
@@ -378,9 +390,14 @@ export function getCourseChapterDetails(chapter: CourseChapter): CourseChapterDe
 /** Serialize without modifying source files or acknowledging their record exports. */
 export function serializeCourseBundle(bundle: CourseBundle): string {
   if (bundle.lineage !== undefined && !isCourseLineage(bundle.lineage))
-    throw new TypeError('Invalid course lineage');
+    throw reportIssue({ code: 'invalid-course' }, new TypeError('Invalid course lineage'));
   const text = JSON.stringify(bundle);
-  bounded(text, bundle.lineage ? COURSE_LIMITS.fileBytes : COURSE_LIMITS.bytes);
+  try {
+    bounded(text, bundle.lineage ? COURSE_LIMITS.fileBytes : COURSE_LIMITS.bytes);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    throw reportIssue({ code: 'course-limit' }, error);
+  }
   return text;
 }
 
@@ -512,20 +529,24 @@ async function finishLesson(
   };
 }
 
-interface CachedSource {
+interface SourceProof {
   readonly title: string;
   readonly sha256: string;
   readonly sourceJsonBytes: number;
-  readonly projectedBytes: number;
   readonly details: CourseChapterDetails;
-  readonly diagrams: readonly (LessonDiagram | undefined)[];
   readonly puzzles: ReadonlyMap<string, { definition: PuzzleDefinition; fingerprint: string }>;
+}
+
+interface DiagramCache {
+  readonly diagrams: Map<number, { diagram: LessonDiagram; bytes: number }>;
+  bytes: number;
 }
 
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const blobSize = Object.getOwnPropertyDescriptor(Blob.prototype, 'size')!.get!;
 const sourceCacheEntries = COURSE_LIMITS.chapters * 2;
 const sourceCacheBytes = COURSE_LIMITS.fileBytes * 2;
+const warmDiagramCharacters = 64 * 1024;
 
 function jsonStringBytes(text: string, utf8: Uint8Array) {
   // Count JSON's extra escaping on the bytes already used for hashing.
@@ -547,22 +568,135 @@ async function readBlob(blob: Blob, maximum: number): Promise<Uint8Array<ArrayBu
   return new Uint8Array(await Blob.prototype.arrayBuffer.call(blob));
 }
 
-function requireSelection(chapter: CourseSourceChapter, source: CachedSource) {
-  if (!courseSelectionExists(chapter, source.details.positions.length, source.puzzles))
+function requireSelection(
+  chapter: CourseSelection & { readonly id: string },
+  positions: number,
+  puzzles: { has(id: string): boolean },
+) {
+  if (!courseSelectionExists(chapter, positions, puzzles))
     throw reportIssue(
       { code: 'invalid-selection', chapter: chapter.id },
       new RangeError('Course reference does not exist in this source chapter'),
     );
 }
 
+function requireMaterial(chapter: CourseSelection & { readonly id: string }) {
+  if (!chapter.positions.length && !chapter.puzzles.length)
+    throw reportIssue(
+      { code: 'empty-selection', chapter: chapter.id },
+      new RangeError('Select at least one position or puzzle in every chapter'),
+    );
+}
+
+function confirmDigest(chapter: string, sha256: string, expected?: string) {
+  if (expected !== undefined && expected !== sha256)
+    throw reportIssue(
+      { code: 'source-changed', chapter },
+      new TypeError('Course chapter source has changed'),
+    );
+}
+
+type StudySourceArgs = Parameters<Parameters<typeof withStudySource>[1]>;
+type SourceText = { text: string; sha256: string; sourceJsonBytes: number; bytes: number };
+
+function releaseBytes(bytes: Uint8Array<ArrayBuffer>) {
+  // The encoder and Blob reader each produce a buffer owned by this call.
+  const buffer = bytes.buffer;
+  if ('transfer' in buffer && typeof buffer.transfer === 'function') buffer.transfer(0);
+}
+
+async function courseSourceText(
+  input: string | Blob,
+  chapter: string,
+  expected: string | undefined,
+  countJson: boolean,
+  verified?: SourceProof,
+): Promise<SourceText> {
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    bytes =
+      typeof input === 'string'
+        ? bounded(input, COURSE_LIMITS.sourceBytes)
+        : await readBlob(input, COURSE_LIMITS.sourceBytes);
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    throw reportIssue(
+      { code: error instanceof RangeError ? 'source-limit' : 'invalid-study', chapter },
+      error,
+    );
+  }
+  try {
+    const sha256 = verified?.sha256 ?? hex(await digest(bytes));
+    confirmDigest(chapter, sha256, expected);
+    let text: string;
+    try {
+      text = typeof input === 'string' ? input : decoder.decode(bytes);
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      throw reportIssue({ code: 'invalid-study', chapter }, error);
+    }
+    return {
+      text,
+      sha256,
+      bytes: bytes.byteLength,
+      sourceJsonBytes: countJson ? jsonStringBytes(text, bytes) : 0,
+    };
+  } finally {
+    releaseBytes(bytes);
+  }
+}
+
+async function withCourseSource<T>(
+  input: string | Blob,
+  chapter: string,
+  expected: string | undefined,
+  {
+    countJson = false,
+    capturePuzzle,
+    verified,
+  }: {
+    countJson?: boolean;
+    capturePuzzle?: (id: string) => boolean;
+    verified?: SourceProof;
+  },
+  read: (
+    source: SourceText,
+    compiled: ReadonlyMap<string, CompiledPuzzle>,
+    ...study: StudySourceArgs
+  ) => T,
+): Promise<T> {
+  const source = await courseSourceText(input, chapter, expected, countJson, verified);
+  const compiled = new Map<string, CompiledPuzzle>();
+  let inspecting = true;
+  try {
+    return await withStudySource(
+      source.text,
+      (...study) => {
+        inspecting = false;
+        return read(source, compiled, ...study);
+      },
+      capturePuzzle &&
+        ((puzzle) => {
+          if (capturePuzzle(puzzle.id)) compiled.set(puzzle.id, puzzle);
+        }),
+      { bytes: source.bytes, verifiedReview: verified !== undefined },
+    );
+  } catch (error) {
+    if (!inspecting || !(error instanceof Error)) throw error;
+    throw reportIssue({ code: 'invalid-study', chapter }, error);
+  }
+}
+
 /** Validate immutable sources once per compiler. Cache only bounded editor and learner data. */
 export class CourseLessonCompiler {
-  readonly #sources = new Map<Blob, CachedSource>();
+  readonly #sources = new Map<Blob, SourceProof>();
+  readonly #projections = new Map<Blob, DiagramCache>();
   #projectedBytes = 0;
   #rawBytes = 0;
 
   clear(): void {
     this.#sources.clear();
+    this.#projections.clear();
     this.#projectedBytes = this.#rawBytes = 0;
   }
 
@@ -571,7 +705,7 @@ export class CourseLessonCompiler {
     options: ChapterOptions,
     expectedDigest?: string,
   ): Promise<InspectedCourseChapter> {
-    const proof = await this.#inspect(source, options.id, expectedDigest);
+    const proof = await this.#inspect(source, options, expectedDigest);
     const { source: _empty, ...chapter } = parseChapter({
       id: options.id,
       title: options.title ?? proof.title,
@@ -581,18 +715,22 @@ export class CourseLessonCompiler {
       source: '',
     });
     const validated = Object.freeze({ ...chapter, source, details: proof.details });
-    requireSelection(validated, proof);
+    requireSelection(validated, proof.details.positions.length, proof.puzzles);
     return validated;
   }
 
   async open(input: string | Blob): Promise<InspectedCourseDraft> {
+    return this.#open(input, true);
+  }
+
+  async #open(input: string | Blob, warm: boolean): Promise<InspectedCourseDraft> {
     const course = typeof input === 'string' ? parseCourse(input) : await this.#readCourse(input);
     const chapters: InspectedCourseChapter[] = [];
     for (const { source: text, ...chapter } of course.chapters) {
       const source = new Blob([text], { type: 'application/json' });
-      const proof = await this.#inspect(source, chapter.id, chapter.sourceSha256, text);
+      const proof = await this.#inspect(source, chapter, chapter.sourceSha256, text, warm);
       const inspected = Object.freeze({ ...chapter, source, details: proof.details });
-      requireSelection(inspected, proof);
+      requireSelection(inspected, proof.details.positions.length, proof.puzzles);
       chapters.push(inspected);
     }
     return Object.freeze({
@@ -603,8 +741,23 @@ export class CourseLessonCompiler {
   }
 
   async #readCourse(input: Blob) {
-    const bytes = await readBlob(input, COURSE_LIMITS.fileBytes);
-    return parseCourse(decoder.decode(bytes), bytes.byteLength);
+    try {
+      const bytes = await readBlob(input, COURSE_LIMITS.fileBytes);
+      let text: string;
+      const size = bytes.byteLength;
+      try {
+        text = decoder.decode(bytes);
+      } finally {
+        releaseBytes(bytes);
+      }
+      return parseCourse(text, size);
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      throw reportIssue(
+        { code: error instanceof RangeError ? 'course-limit' : 'invalid-course' },
+        error,
+      );
+    }
   }
 
   async matching(previous: CourseSourceChapter, replacement: CourseSourceChapter) {
@@ -619,7 +772,7 @@ export class CourseLessonCompiler {
     // Keep the current draft's source proofs hot. A previous edition has its
     // own file bytes and validation even if it claims hashes from this draft.
     const older = new CourseLessonCompiler();
-    const before = await older.open(previous);
+    const before = await older.#open(previous, false);
     const after = this.#manifest(current);
     for await (const _source of this.#checkedSources(after)) {
       /* Validate every chapter. */
@@ -632,7 +785,7 @@ export class CourseLessonCompiler {
 
   #manifest(input: CourseSourceDraft): CourseSourceDraft {
     if (!Array.isArray(input.chapters) || input.chapters.length > COURSE_LIMITS.chapters)
-      throw new TypeError('Invalid course bundle');
+      throw reportIssue({ code: 'invalid-course' }, new TypeError('Invalid course bundle'));
     const sources = input.chapters.map(({ source }) => source);
     const course = readCourse({
       title: input.title,
@@ -656,7 +809,7 @@ export class CourseLessonCompiler {
     };
   }
 
-  async *#checkedSources(course: CourseSourceDraft) {
+  async *#checkedSources(course: CourseSourceDraft, warm = false) {
     let encodedCourseBytes = encoder.encode(
       JSON.stringify({
         schemaVersion: courseSchema,
@@ -667,11 +820,20 @@ export class CourseLessonCompiler {
     ).byteLength;
     const maximum = course.lineage ? COURSE_LIMITS.fileBytes : COURSE_LIMITS.bytes;
     for (const chapter of course.chapters) {
-      const proof = await this.#inspect(chapter.source, chapter.id, chapter.sourceSha256);
-      requireSelection(chapter, proof);
+      const proof = await this.#inspect(
+        chapter.source,
+        chapter,
+        chapter.sourceSha256,
+        undefined,
+        warm,
+      );
+      requireSelection(chapter, proof.details.positions.length, proof.puzzles);
       encodedCourseBytes += proof.sourceJsonBytes - 2;
       if (encodedCourseBytes > maximum)
-        throw new RangeError('Course data exceeds its file size limit');
+        throw reportIssue(
+          { code: 'course-limit' },
+          new RangeError('Course data exceeds its file size limit'),
+        );
       yield { chapter, proof };
     }
   }
@@ -681,29 +843,15 @@ export class CourseLessonCompiler {
     let lessonBytes = 0;
     const chapters: LessonChapter[] = [];
     const fingerprints: (readonly string[])[] = [];
-    for await (const { chapter, proof } of this.#checkedSources(course)) {
-      if (!chapter.positions.length && !chapter.puzzles.length)
-        throw reportIssue(
-          { code: 'empty-selection', chapter: chapter.id },
-          new RangeError('Select at least one position or puzzle in every chapter'),
-        );
+    for await (const { chapter, proof } of this.#checkedSources(course, true)) {
+      requireMaterial(chapter);
       try {
-        const diagrams = chapter.positions.map((index) => proof.diagrams[index]);
-        let lesson: LessonChapter;
-        if (diagrams.every((diagram) => diagram !== undefined)) {
-          lesson = {
-            id: chapter.id,
-            title: chapter.title,
-            positions: diagrams,
-            puzzles: chapter.puzzles.map((id) => proof.puzzles.get(id)!.definition),
-          };
-        } else {
-          // An unusually large collection of unselected diagrams need not
-          // prevent opening the study. Revisit only that source on a cache miss.
-          const text = decoder.decode(await readBlob(chapter.source, COURSE_LIMITS.sourceBytes));
-          const restored = parseChapter({ ...chapter, source: text });
-          lesson = (await compileChapter(text, restored, 'lesson', restored)).lesson!;
-        }
+        const lesson: LessonChapter = {
+          id: chapter.id,
+          title: chapter.title,
+          positions: await this.#selectedDiagrams(chapter, proof),
+          puzzles: chapter.puzzles.map((id) => proof.puzzles.get(id)!.definition),
+        };
         lessonBytes += bounded(JSON.stringify(lesson), COURSE_LIMITS.lessonBytes).byteLength;
         if (lessonBytes > COURSE_LIMITS.lessonBytes)
           throw new RangeError('Course lesson is too large');
@@ -727,8 +875,14 @@ export class CourseLessonCompiler {
   }
 
   async #identities(chapter: CourseSourceChapter): Promise<readonly CoursePuzzleIdentity[]> {
-    const proof = await this.#inspect(chapter.source, chapter.id, chapter.sourceSha256);
-    requireSelection(chapter, proof);
+    const proof = await this.#inspect(
+      chapter.source,
+      chapter,
+      chapter.sourceSha256,
+      undefined,
+      false,
+    );
+    requireSelection(chapter, proof.details.positions.length, proof.puzzles);
     return chapter.puzzles.map((id) => {
       const { definition, fingerprint } = proof.puzzles.get(id)!;
       return { id, title: definition.title, fingerprint };
@@ -737,110 +891,155 @@ export class CourseLessonCompiler {
 
   async #inspect(
     source: Blob,
-    chapter: string,
+    chapter: ChapterOptions,
     expected?: string,
     rawText?: string,
-  ): Promise<CachedSource> {
+    warm = true,
+  ): Promise<SourceProof> {
     const hit = this.#sources.get(source);
-    const changed = () =>
-      reportIssue(
-        { code: 'source-changed', chapter },
-        new TypeError('Course chapter source has changed'),
-      );
     if (hit) {
-      if (expected !== undefined && hit.sha256 !== expected) throw changed();
+      confirmDigest(chapter.id, hit.sha256, expected);
       this.#sources.delete(source);
       this.#sources.set(source, hit);
       return hit;
     }
-    let bytes: Uint8Array<ArrayBuffer>;
-    try {
-      bytes =
-        rawText === undefined
-          ? await readBlob(source, COURSE_LIMITS.sourceBytes)
-          : bounded(rawText, COURSE_LIMITS.sourceBytes);
-    } catch (error) {
-      if (!(error instanceof RangeError)) throw error;
-      throw reportIssue({ code: 'source-limit', chapter }, error);
-    }
-    const sha256 = hex(await digest(bytes));
-    if (expected !== undefined && expected !== sha256) throw changed();
-    let inspected: CachedSource;
-    try {
-      const text = rawText ?? decoder.decode(bytes);
-      const compiled = new Map<string, CompiledPuzzle>();
-      inspected = await withStudySource(
-        text,
-        async (project, controller, puzzles, nodeIds) => {
-          let projectedBytes = 0;
-          const positions: CourseChapterDetails['positions'][number][] = [];
-          const diagrams = nodeIds.map((id, index) => {
-            const state = controller.inspectNode(id)!;
-            const caption = project.positions[index]!.caption;
-            positions.push(Object.freeze(describePosition(state.position.moveNumber, caption)));
+    const { proof, projection } = await withCourseSource(
+      rawText ?? source,
+      chapter.id,
+      expected,
+      { countJson: true, capturePuzzle: () => true },
+      async ({ sha256, sourceJsonBytes }, compiled, project, controller, puzzles, nodeIds) => {
+        const states = nodeIds.map((id) => controller.inspectNode(id)!);
+        const positions = states.map(({ position }, index) =>
+          Object.freeze(describePosition(position.moveNumber, project.positions[index]!.caption)),
+        );
+        const projection: DiagramCache = { diagrams: new Map(), bytes: 0 };
+        if (warm) {
+          const order = new Set([
+            ...chapter.positions.filter((index) => states[index]),
+            ...states.keys(),
+          ]);
+          for (const index of order) {
+            const state = states[index]!;
             const commentLength =
               state.node.properties.C?.reduce((sum, comment) => sum + comment.length, 0) ?? 0;
-            if (projectedBytes + commentLength > COURSE_LIMITS.lessonBytes) return;
-            const diagram = courseDiagram(state, caption);
+            if (commentLength > warmDiagramCharacters && !chapter.positions.includes(index))
+              continue;
+            if (projection.bytes + commentLength > COURSE_LIMITS.lessonBytes) continue;
+            const diagram = courseDiagram(state, project.positions[index]!.caption);
             const bytes = encoder.encode(JSON.stringify(diagram)).byteLength;
-            if (projectedBytes + bytes > COURSE_LIMITS.lessonBytes) return;
-            projectedBytes += bytes;
-            return diagram;
-          });
-          const definitions = await Promise.all(
-            puzzles.map(async ({ definition }) => {
-              const fingerprint = await coursePuzzleFingerprint(compiled.get(definition.id)!);
-              projectedBytes += encoder.encode(JSON.stringify(definition)).byteLength;
-              return [definition.id, { definition, fingerprint }] as const;
-            }),
-          );
-          return {
-            sha256,
-            title: project.title,
-            sourceJsonBytes: jsonStringBytes(text, bytes),
-            projectedBytes,
-            diagrams,
-            puzzles: new Map(definitions),
-            details: Object.freeze({
-              positions: Object.freeze(positions),
-              puzzles: Object.freeze(
-                puzzles.map(({ definition }) =>
-                  Object.freeze({ id: definition.id, title: definition.title }),
-                ),
+            if (projection.bytes + bytes > COURSE_LIMITS.lessonBytes) continue;
+            projection.diagrams.set(index, { diagram, bytes });
+            projection.bytes += bytes;
+          }
+        }
+        const definitions = await Promise.all(
+          puzzles.map(async ({ definition }) => {
+            const fingerprint = await coursePuzzleFingerprint(compiled.get(definition.id)!);
+            return [definition.id, { definition, fingerprint }] as const;
+          }),
+        );
+        const proof: SourceProof = {
+          sha256,
+          sourceJsonBytes,
+          title: project.title,
+          puzzles: new Map(definitions),
+          details: Object.freeze({
+            positions: Object.freeze(positions),
+            puzzles: Object.freeze(
+              puzzles.map(({ definition }) =>
+                Object.freeze({ id: definition.id, title: definition.title }),
               ),
-            }),
-          };
-        },
-        (puzzle) => {
-          compiled.set(puzzle.id, puzzle);
-        },
-        bytes.byteLength,
-      );
-    } catch (error) {
-      throw reportIssue(
-        { code: 'invalid-study', chapter },
-        error instanceof Error ? error : new TypeError('Invalid study project'),
-      );
-    }
+            ),
+          }),
+        };
+        return { proof, projection };
+      },
+    );
     const existing = this.#sources.get(source);
     if (existing) return existing;
-    this.#sources.set(source, inspected);
-    this.#projectedBytes += inspected.projectedBytes;
+    this.#sources.set(source, proof);
     this.#rawBytes += blobSize.call(source);
-    while (
-      this.#projectedBytes > COURSE_LIMITS.lessonBytes ||
-      this.#rawBytes > sourceCacheBytes ||
-      this.#sources.size > sourceCacheEntries
-    ) {
-      const [oldest, proof] = this.#sources.entries().next().value!;
-      this.#projectedBytes -= proof.projectedBytes;
+    while (this.#rawBytes > sourceCacheBytes || this.#sources.size > sourceCacheEntries) {
+      const oldest = this.#sources.keys().next().value!;
       this.#rawBytes -= blobSize.call(oldest);
       this.#sources.delete(oldest);
+      this.#dropProjection(oldest);
     }
-    return inspected;
+    this.#retainProjection(source, projection);
+    return proof;
+  }
+
+  #dropProjection(source: Blob) {
+    this.#projectedBytes -= this.#projections.get(source)?.bytes ?? 0;
+    this.#projections.delete(source);
+  }
+
+  #retainProjection(source: Blob, projection: DiagramCache) {
+    if (!projection.diagrams.size || !this.#sources.has(source)) return;
+    this.#dropProjection(source);
+    this.#projections.set(source, projection);
+    this.#projectedBytes += projection.bytes;
+    while (this.#projectedBytes > COURSE_LIMITS.lessonBytes)
+      this.#dropProjection(this.#projections.keys().next().value!);
+  }
+
+  async #selectedDiagrams(
+    chapter: CourseSourceChapter,
+    proof: SourceProof,
+  ): Promise<LessonDiagram[]> {
+    if (!chapter.positions.length) return [];
+    const cached = this.#projections.get(chapter.source);
+    const materials = chapter.positions.map((index) => cached?.diagrams.get(index));
+    if (cached && materials.every((value) => value !== undefined)) {
+      this.#retainProjection(chapter.source, cached);
+      return materials.map(({ diagram }) => diagram);
+    }
+    // An evicted or unusually large diagram only needs the validated record projection.
+    // The unchanged Blob's digest and embedded review were already checked.
+    return withCourseSource(
+      chapter.source,
+      chapter.id,
+      chapter.sourceSha256,
+      { verified: proof },
+      (_source, _compiled, project, controller, _puzzles, nodeIds) => {
+        const projection: DiagramCache = { diagrams: new Map(), bytes: 0 };
+        const positions = chapter.positions.map((index, offset) => {
+          const material =
+            materials[offset] ??
+            (() => {
+              const diagram = courseDiagram(
+                controller.inspectNode(nodeIds[index]!)!,
+                project.positions[index]!.caption,
+              );
+              return {
+                diagram,
+                bytes: bounded(JSON.stringify(diagram), COURSE_LIMITS.lessonBytes).byteLength,
+              };
+            })();
+          projection.bytes += material.bytes;
+          if (projection.bytes > COURSE_LIMITS.lessonBytes)
+            throw new RangeError('Course lesson is too large');
+          projection.diagrams.set(index, material);
+          return material.diagram;
+        });
+        if (cached) {
+          for (const [index, entry] of cached.diagrams) {
+            if (
+              projection.diagrams.has(index) ||
+              projection.bytes + entry.bytes > COURSE_LIMITS.lessonBytes
+            )
+              continue;
+            projection.diagrams.set(index, entry);
+            projection.bytes += entry.bytes;
+          }
+        }
+        this.#retainProjection(chapter.source, projection);
+        return positions;
+      },
+    );
   }
 }
-
 /** Report whether a teacher bundle can be published and hand its lesson to the exporter. */
 export async function checkCourse(input: string | Blob): Promise<CourseCheck> {
   const compiler = new CourseLessonCompiler();
@@ -865,7 +1064,7 @@ export async function checkCourse(input: string | Blob): Promise<CourseCheck> {
   } catch (error) {
     return {
       ok: false,
-      issue: (error instanceof Error ? courseIssues.get(error) : undefined) ?? {
+      issue: getCourseIssue(error) ?? {
         code: error instanceof RangeError ? 'course-limit' : 'invalid-course',
       },
     };
@@ -874,7 +1073,12 @@ export async function checkCourse(input: string | Blob): Promise<CourseCheck> {
 
 function lessonPayload(lesson: CourseLesson): string {
   const payload = JSON.stringify(lesson).replaceAll('<', '\\u003c');
-  bounded(payload, COURSE_LIMITS.lessonBytes);
+  try {
+    bounded(payload, COURSE_LIMITS.lessonBytes);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    throw reportIssue({ code: 'lesson-limit' }, error);
+  }
   return payload;
 }
 

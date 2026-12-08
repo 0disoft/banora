@@ -15,7 +15,7 @@ const focused: readonly [RegExp, string][] = [
   [/^scripts\/browser-performance-scenario\.js$/, '--performance-only'],
   [/^scripts\/study-performance(\.ts|-fixture\.ts|-scenario\.js)$/, '--study-performance-only'],
   [
-    /^(packages\/sdk\/(?:src|test)\/course|packages\/cli\/src\/course\.ts|examples\/studio\/course[.-]|scripts\/course(?:-recovery|-learning)?-scenario\.js$)/,
+    /^(packages\/sdk\/(?:src|test)\/course|packages\/cli\/src\/course\.ts|examples\/studio\/course[.-]|scripts\/course(?:-recovery|-learning|-retry)?-scenario\.js$)/,
     '--course-only',
   ],
   [
@@ -122,6 +122,9 @@ export function planChecks(paths: readonly string[] | null): CheckPlan {
       if (path === 'packages/sdk/src/widget-messages.ts') {
         browser.add('--puzzle-only');
         browser.add('--analysis-only');
+      } else if (/^examples\/studio\/study-project-(?:client|jobs|worker)\.ts$/.test(path)) {
+        browser.add('--study-only');
+        browser.add('--course-only');
       } else if (match) browser.add(match[1]);
       else if (path.startsWith('packages/sdk/src/katago')) browser.add('--analysis-only');
       else if (

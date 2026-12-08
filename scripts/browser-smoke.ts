@@ -453,6 +453,8 @@ async function courseSmoke(): Promise<void> {
     await scenario('course-recovery', 'banora-course-recovery-complete', { isolated: true });
   if (supports('>=0.13.0'))
     await scenario('course-learning', 'banora-course-learning-complete', { isolated: true });
+  if (supports('>=0.17.0'))
+    await scenario('course-retry', 'banora-course-retry-complete', { isolated: true });
 }
 async function menuSmoke(): Promise<void> {
   await scenario('menu', 'banora-menu-complete', {
@@ -733,7 +735,7 @@ try {
   } else if (scope === '--course-workflow-only') {
     if (!baselineDirectory || release)
       throw Error(
-        'Set BANORA_COURSE_BASELINE to a v0.15.0 examples build and run against a local build.',
+        'Set BANORA_COURSE_BASELINE to a previous examples build and run against a local build.',
       );
     await browserCoursePerformance(
       output,

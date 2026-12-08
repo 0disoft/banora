@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { RecordController } from '../src/controller.js';
 import { AnalysisError, AnalysisReview, AnalysisSession } from '../src/analysis.js';
+import { ANALYSIS_REVIEW_LIMITS, validateAnalysisReviewArchive } from '../src/analysis-review.js';
 import type { AnalysisProvider, AnalysisRequest, AnalysisSettings } from '../src/analysis.js';
 import type { AnalysisReviewMoveProvider } from '../src/analysis.js';
 
@@ -33,6 +34,41 @@ const until = async (condition: () => boolean) => {
   }
   throw Error('Expected analysis requests were not made');
 };
+
+test('attachment validation accepts alternate layouts and preserves archive read errors', async () => {
+  const controller = new RecordController({ sgf: '(;SZ[9]KM[6.5];B[aa];W[bb])' });
+  const review = new AnalysisReview(controller, settings);
+  await review.run({ id: 'fixture', analyze: async (request) => answer(request) }, engine);
+  const text = await review.save();
+  const { rows, ...header } = JSON.parse(text);
+  await expect(validateAnalysisReviewArchive(controller, settings, text)).resolves.toBeUndefined();
+  await expect(
+    validateAnalysisReviewArchive(controller, settings, JSON.stringify({ rows, ...header })),
+  ).resolves.toBeUndefined();
+
+  rows.at(-1).context = 'invalid';
+  const damaged = JSON.stringify({ ...header, rows });
+  for (const input of [damaged, damaged.slice(0, -2) + ',]}']) {
+    const error = await AnalysisReview.open(controller, settings, input).catch((error) => error);
+    expect(error).toBeInstanceOf(Error);
+    await expect(validateAnalysisReviewArchive(controller, settings, input)).rejects.toThrow(
+      error.constructor,
+    );
+    await expect(validateAnalysisReviewArchive(controller, settings, input)).rejects.toThrow(
+      error.message,
+    );
+  }
+
+  const oversized = JSON.stringify({
+    ...header,
+    note: 'é'.repeat(ANALYSIS_REVIEW_LIMITS.bytes / 2),
+    rows,
+  });
+  expect(oversized.length).toBeLessThan(ANALYSIS_REVIEW_LIMITS.bytes);
+  await expect(validateAnalysisReviewArchive(controller, settings, oversized)).rejects.toThrow(
+    RangeError,
+  );
+});
 
 test('a missing move is measured as a separate, position-bound estimate with cancellation', async () => {
   const controller = new RecordController({ sgf: '(;SZ[9]KM[6.5];B[];W[bb];AB[cc]PL[B];B[dd])' });

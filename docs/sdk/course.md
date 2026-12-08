@@ -130,10 +130,21 @@ the course dialog's worker and releases it on close. Hosts that keep a compiler
 across editing sessions can release its cached sources with `clear()`. The existing string-based
 export continues to accept portable course files.
 
+Verified sources and projected diagrams have separate cache budgets. The
+compiler prepares selected diagrams first and keeps small unselected diagrams
+when space permits. It can read an unchanged source again to recreate a
+diagram while reusing the validated digest and review.
+
 `checkCourse(input)` accepts course JSON text or a course Blob. A successful
 result includes the title, selected position and puzzle counts for each chapter,
 and the prepared lesson. A failure includes an issue code and the chapter ID
 when the issue applies to one chapter.
+
+`getCourseIssue(error)` returns that diagnostic for a tagged input error from
+the reader or compiler. Existing errors retain their exception type. Studio
+shows the reason, along with the chapter when available, and keeps the
+compiler when the author corrects an input issue. A cancelled task or failed
+worker is discarded.
 
 ```sh
 banora course-export --input class.banora-course.json --output class.html

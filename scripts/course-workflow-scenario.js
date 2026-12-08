@@ -147,9 +147,10 @@ async (root, _studio, input) => {
   const stats = (values) => {
     const ordered = values.filter((value) => value !== null).sort((a, b) => a - b);
     if (!ordered.length) return null;
+    const middle = Math.floor(ordered.length / 2);
     return {
-      median: ordered[Math.floor(ordered.length / 2)],
-      p95: ordered.at(-1),
+      median: (ordered[middle] + ordered[Math.ceil(ordered.length / 2) - 1]) / 2,
+      p95: ordered[Math.ceil(ordered.length * 0.95) - 1],
       samples: ordered.length,
     };
   };

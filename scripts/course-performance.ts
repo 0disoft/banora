@@ -69,7 +69,9 @@ export async function browserCoursePerformance(
     sha256: string;
   };
   type Series = Record<string, Record<'baseline' | 'candidate', Sample[]>>;
-  const samples = 5;
+  const samples = workflow ? Number(process.env.BANORA_COURSE_SAMPLES ?? 20) : 5;
+  if (!Number.isSafeInteger(samples) || samples < 1 || samples > 60)
+    throw Error('Set BANORA_COURSE_SAMPLES to an integer from 1 to 60.');
   const response = await run(JSON.stringify({ fixtures, samples }));
   if (workflow) {
     const result = readScenarioResult(response) as

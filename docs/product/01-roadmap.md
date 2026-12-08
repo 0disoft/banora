@@ -169,6 +169,16 @@ See the [review workflow](../sdk/analysis.md#practice-drafts-and-remeasurement) 
 See the [course workflow](../sdk/course.md) and
 [upgrade contract](../sdk/compatibility.md#upgrade-from-0150-to-0160).
 
+## 0.17.0 Local Development
+
+| Priority | Work                               | Delivered behavior                                                                                                 |
+| -------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| P0       | Recoverable course validation      | Studio identifies course input issues and retains verified sources when an author corrects them.                   |
+| P1       | Separate source and diagram caches | A bounded diagram cache keeps selected material ready and can rebuild an evicted diagram from the verified source. |
+
+See the [course workflow](../sdk/course.md) and
+[upgrade contract](../sdk/compatibility.md#upgrade-from-0160-to-0170).
+
 ## M1: Banora Studio and Read-Only Embedding
 
 The active post-release usability work is tracked separately in the

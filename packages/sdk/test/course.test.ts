@@ -7,6 +7,7 @@ import {
   CourseLessonCompiler,
   createCourseChapter,
   getCourseChapterDetails,
+  getCourseIssue,
   matchingCoursePuzzles,
   openCourseBundle,
   prepareCourseLesson,
@@ -296,6 +297,45 @@ test('course readiness reports the failing chapter and can publish the checked l
   expect(await renderCourseLessonHtml(checked.lesson, 'void 0;')).toBe(
     await renderCourseLessonHtml(pack(chapter), 'void 0;'),
   );
+});
+
+test('a validated source can project material on demand and reuse it after a correction', async () => {
+  const source = await study('Source');
+  const chapter = await createCourseChapter(source, { id: 'first', positions: [0], puzzles: [] });
+  const pack = (positions: readonly number[]) =>
+    serializeCourseBundle({
+      schemaVersion: 'banora.course/v1',
+      title: 'Class',
+      chapters: [{ ...chapter, positions }],
+    });
+  const native = await renderCourseLessonHtml(pack([1]), 'void 0;');
+  const compiler = new CourseLessonCompiler();
+  const opened = {
+    title: 'Class',
+    chapters: [{ ...chapter, source: new Blob([source]) }],
+  };
+  await compiler.compare(new Blob([pack([0])]), opened);
+  const sourceReads = spyOn(Blob.prototype, 'arrayBuffer');
+  const digests = spyOn(crypto.subtle, 'digest');
+  const selected = { ...opened, chapters: [{ ...opened.chapters[0]!, positions: [1] }] };
+  try {
+    const invalid = { ...opened, chapters: [{ ...opened.chapters[0]!, positions: [] }] };
+    const error = await compiler.prepare(invalid).catch((error: unknown) => error);
+    expect(error).toBeInstanceOf(RangeError);
+    expect(getCourseIssue(error)).toEqual({ code: 'empty-selection', chapter: 'first' });
+    expect(sourceReads).toHaveBeenCalledTimes(0);
+    for (let index = 0; index < 2; index++) {
+      expect(await renderCourseLessonHtml(await compiler.prepare(selected), 'void 0;')).toBe(
+        native,
+      );
+    }
+    expect(sourceReads).toHaveBeenCalledTimes(1);
+    const sourceBytes = new Blob([source]).size;
+    expect(digests.mock.calls.some(([, input]) => input.byteLength === sourceBytes)).toBe(false);
+  } finally {
+    digests.mockRestore();
+    sourceReads.mockRestore();
+  }
 });
 
 test('course open rejects changed sources, invalid references, duplicate IDs and limits before publication', async () => {

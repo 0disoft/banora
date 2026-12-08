@@ -1,10 +1,17 @@
 import { createStudyJobRunner } from './study-project-jobs.js';
+import type { CourseCheckIssue } from '@0disoft/banora/course';
 import type {
   StudyJob,
   StudyJobInputs,
   StudyJobOutputs,
   StudyJobReply,
 } from './study-project-jobs.js';
+
+export class StudyCourseInputError extends Error {
+  constructor(readonly issue: CourseCheckIssue) {
+    super('Invalid course input');
+  }
+}
 
 export async function runStudyJob<Kind extends keyof StudyJobInputs>(
   job: StudyJob & { kind: Kind },
@@ -33,38 +40,38 @@ export class StudyJobClient {
     this.#busy = true;
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
+    let reply: StudyJobReply;
     try {
       if (typeof Worker === 'undefined') {
-        const value = await (this.#fallback ??= createStudyJobRunner())(job);
-        signal.throwIfAborted();
-        return value as StudyJobOutputs[Kind];
+        reply = await (this.#fallback ??= createStudyJobRunner())(job);
+      } else {
+        const worker = (this.#worker ??= new Worker(
+          new URL('./study-project-worker.ts', import.meta.url),
+          { type: 'module' },
+        ));
+        reply = await new Promise<StudyJobReply>((resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), options);
+          worker.addEventListener(
+            'error',
+            () => reject(Error('Study project worker failed')),
+            options,
+          );
+          worker.addEventListener(
+            'messageerror',
+            () => reject(Error('Invalid study worker reply')),
+            options,
+          );
+          worker.addEventListener(
+            'message',
+            ({ data }: MessageEvent<StudyJobReply>) => resolve(data),
+            options,
+          );
+          worker.postMessage(job);
+        });
       }
-      const worker = (this.#worker ??= new Worker(
-        new URL('./study-project-worker.ts', import.meta.url),
-        { type: 'module' },
-      ));
-      return await new Promise<StudyJobOutputs[Kind]>((resolve, reject) => {
-        signal.addEventListener('abort', () => reject(signal.reason), options);
-        worker.addEventListener(
-          'error',
-          () => reject(Error('Study project worker failed')),
-          options,
-        );
-        worker.addEventListener(
-          'messageerror',
-          () => reject(Error('Invalid study worker reply')),
-          options,
-        );
-        worker.addEventListener(
-          'message',
-          ({ data }: MessageEvent<StudyJobReply>) => {
-            if (data.ok) resolve(data.value as StudyJobOutputs[Kind]);
-            else reject(Error('Study project could not be prepared'));
-          },
-          options,
-        );
-        worker.postMessage(job);
-      });
+      signal.throwIfAborted();
+      if (reply?.ok === true) return reply.value as StudyJobOutputs[Kind];
+      if (reply?.ok !== false || !reply.issue) throw Error('Study project could not be prepared');
     } catch (error) {
       this.close();
       throw error;
@@ -72,6 +79,7 @@ export class StudyJobClient {
       this.#busy = false;
       listeners.abort();
     }
+    throw new StudyCourseInputError(reply.issue);
   }
 
   close() {

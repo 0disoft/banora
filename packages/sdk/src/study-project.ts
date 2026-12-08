@@ -1,5 +1,5 @@
 import { settingsSnapshot } from './analysis-provider.js';
-import { AnalysisReview, ANALYSIS_REVIEW_LIMITS } from './analysis-review.js';
+import { ANALYSIS_REVIEW_LIMITS, validateAnalysisReviewArchive } from './analysis-review.js';
 import type { AnalysisSettings } from './analysis-types.js';
 import type { RecordCheckpoint } from './checkpoint.js';
 import { prepareRecordCheckpoint, snapshotRecordCheckpoint } from './checkpoint-validation.js';
@@ -187,12 +187,12 @@ export function withStudySource<T>(
     nodeIds: readonly string[],
   ) => T,
   onPuzzle?: (puzzle: CompiledPuzzle) => void,
-  verifiedBytes?: number,
+  { bytes, verifiedReview = false }: { bytes?: number; verifiedReview?: boolean } = {},
 ): Promise<T> {
   return withProject(
-    parseProject(text, verifiedBytes),
+    parseProject(text, bytes),
     (project, controller, puzzles, { nodeIds }) => read(project, controller, puzzles, nodeIds),
-    { onPuzzle },
+    { onPuzzle, verifiedReview },
   );
 }
 
@@ -215,12 +215,14 @@ async function withProject<T>(
     onPrepared,
     onPuzzle,
     allowUnverifiedReview = false,
+    verifiedReview = false,
   }: {
     onCheckpoint?: (checkpoint: RecordCheckpoint) => void;
     limits?: Partial<SgfLimits>;
     onPrepared?: (checkpoint: ParsedCheckpoint, dirty: boolean) => void;
     onPuzzle?: (puzzle: CompiledPuzzle) => void;
     allowUnverifiedReview?: boolean;
+    verifiedReview?: boolean;
   } = {},
 ): Promise<T> {
   if (
@@ -302,7 +304,7 @@ async function withProject<T>(
       const { archive } = data.review;
       const settings = settingsSnapshot(data.review.settings);
       try {
-        await AnalysisReview.open(controller, settings, archive);
+        if (!verifiedReview) await validateAnalysisReviewArchive(controller, settings, archive);
         reviewVerified = true;
       } catch (error) {
         if (!allowUnverifiedReview) throw error;

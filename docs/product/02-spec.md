@@ -565,6 +565,9 @@ review list opens the selected puzzle and retains normal chapter navigation.
 The course worker reuses verified study sources across opening, comparing, and
 publishing. Current selections are checked on each operation. Replacement
 sources are verified before use, and closing the editor releases the worker.
+Course input errors show their reason and chapter when available. After a
+correction, publication can reuse the current worker and its verified sources.
+The worker retains a separate, bounded cache of lesson diagrams.
 The CLI can publish one lesson, extract a chapter, check publication readiness,
 or publish a manifest with a separate result for each course. See the
 [course formats](../sdk/course.md).

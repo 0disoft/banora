@@ -4,6 +4,7 @@ import {
   serializeStudyProject,
 } from '@0disoft/banora/study-project';
 import type { StudyProject } from '@0disoft/banora/study-project';
+import type { CourseCheckIssue } from '@0disoft/banora/course';
 import type { CourseJobInputs, CourseJobOutputs, createCourseJobs } from './course-jobs.js';
 
 export interface PreparedTeachingFiles {
@@ -24,11 +25,11 @@ export type StudyJob = {
   [Kind in keyof StudyJobInputs]: { kind: Kind; input: StudyJobInputs[Kind] };
 }[keyof StudyJobInputs];
 type Output = StudyJobOutputs[keyof StudyJobOutputs];
-export type StudyJobReply = { ok: true; value: Output } | { ok: false };
+export type StudyJobReply = { ok: true; value: Output } | { ok: false; issue?: CourseCheckIssue };
 
 export function createStudyJobRunner() {
   let course: Promise<ReturnType<typeof createCourseJobs>> | undefined;
-  return async function prepareStudyJob(job: StudyJob): Promise<Output> {
+  async function prepareStudyJob(job: StudyJob): Promise<Output> {
     const json = (text: string) => new Blob([text], { type: 'application/json' });
     if (job.kind === 'save')
       return json(serializeStudyProject(await openStudyProject(serializeStudyProject(job.input))));
@@ -50,5 +51,14 @@ export function createStudyJobRunner() {
         file: new Blob([text], { type: 'image/svg+xml;charset=utf-8' }),
       })),
     };
+  }
+  return async (job: StudyJob): Promise<StudyJobReply> => {
+    try {
+      return { ok: true, value: await prepareStudyJob(job) };
+    } catch (error) {
+      if (job.kind === 'save' || job.kind === 'publish') return { ok: false };
+      const { getCourseIssue } = await import('@0disoft/banora/course');
+      return { ok: false, issue: getCourseIssue(error) };
+    }
   };
 }

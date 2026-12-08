@@ -27,6 +27,65 @@ const schema = 'banora.analysis-review/v1';
 const progressSchema = 'banora.analysis-review-progress/v1';
 const digestPattern = /^[a-f0-9]{64}$/;
 const fingerprintBatchSize = 16;
+const verifyArchive = Symbol('verify analysis review archive');
+
+/** Validate an attached archive without retaining a second copy of its analysis rows. */
+export function validateAnalysisReviewArchive(
+  controller: RecordController,
+  settings: AnalysisSettings,
+  text: string,
+): Promise<void> {
+  return AnalysisReview[verifyArchive](controller, settings, text);
+}
+
+/**
+ * Locate individual rows in the archive emitted by #serialize. JSON.parse
+ * still validates the header and each row. Other layouts use the full reader.
+ */
+function savedReviewRows(text: string) {
+  if (!text.startsWith('{"schemaVersion":"banora.analysis-review/v1",') || !text.endsWith(']}'))
+    return;
+  const key = ',"rows":[';
+  const boundary = text.indexOf(key);
+  if (boundary < 0) return;
+  let header: ReturnType<typeof JSON.parse>;
+  try {
+    header = JSON.parse(text.slice(0, boundary) + '}');
+  } catch {
+    return;
+  }
+  const end = text.length - 2;
+  const spans: [start: number, end: number][] = [];
+  let row = boundary + key.length;
+  let depth = 0;
+  let quoted = false;
+  for (let index = row; index < end; index++) {
+    const ch = text.charCodeAt(index);
+    if (quoted) {
+      if (ch === 92) index++;
+      else if (ch === 34) quoted = false;
+    } else if (ch === 34) quoted = true;
+    else if (ch === 123 || ch === 91) depth++;
+    else if (ch === 125 || ch === 93) {
+      if (!depth) return;
+      depth--;
+    } else if (ch === 44 && !depth) {
+      spans.push([row, index]);
+      if (spans.length >= ANALYSIS_REVIEW_LIMITS.positions) return;
+      row = index + 1;
+    }
+  }
+  if (quoted || depth) return;
+  if (row !== end || spans.length) spans.push([row, end]);
+  return {
+    header,
+    length: spans.length,
+    read(index: number) {
+      const [start, end] = spans[index]!;
+      return JSON.parse(text.slice(start, end));
+    },
+  };
+}
 
 /** A host supplies hashes of the actual executable, model, and configuration. */
 export interface AnalysisEngineIdentity {
@@ -712,26 +771,49 @@ export class AnalysisReview {
     return this.#open(controller, settings, text, true);
   }
 
+  static async [verifyArchive](
+    controller: RecordController,
+    settings: AnalysisSettings,
+    text: string,
+  ): Promise<void> {
+    if (typeof text === 'string' && text.length <= ANALYSIS_REVIEW_LIMITS.bytes) {
+      const saved = savedReviewRows(text);
+      if (saved) {
+        try {
+          await this.#open(controller, settings, text, false, true, saved);
+          return;
+        } catch {
+          // Preserve full-reader error precedence when an archive is invalid.
+        }
+      }
+    }
+    await this.#open(controller, settings, text, false, true);
+  }
+
   static async #open(
     controller: RecordController,
     settings: AnalysisSettings,
     text: string,
     progress: boolean,
+    verifyOnly = false,
+    saved?: ReturnType<typeof savedReviewRows>,
   ): Promise<AnalysisReview> {
     if (
       typeof text !== 'string' ||
       text.length > ANALYSIS_REVIEW_LIMITS.bytes ||
-      new TextEncoder().encode(text).length > ANALYSIS_REVIEW_LIMITS.bytes
+      (/\P{ASCII}/u.test(text) &&
+        new TextEncoder().encode(text).length > ANALYSIS_REVIEW_LIMITS.bytes)
     )
       throw new RangeError('Review file exceeds its size limit');
-    const data = JSON.parse(text);
+    const data = saved ? saved.header : JSON.parse(text);
+    const rowCount = saved?.length ?? data?.rows?.length;
     if (
       !data ||
       data.schemaVersion !== (progress ? progressSchema : schema) ||
       !Number.isSafeInteger(data.branch?.gameIndex) ||
       !Array.isArray(data.branch?.path) ||
-      !Array.isArray(data.rows) ||
-      data.rows.length > ANALYSIS_REVIEW_LIMITS.positions ||
+      (!saved && !Array.isArray(data.rows)) ||
+      rowCount > ANALYSIS_REVIEW_LIMITS.positions ||
       typeof data.providerId !== 'string' ||
       !/^[A-Za-z0-9_-]{1,64}$/.test(data.providerId)
     )
@@ -746,13 +828,16 @@ export class AnalysisReview {
     if (
       JSON.stringify(review.branch.path) !== JSON.stringify(data.branch.path) ||
       JSON.stringify(review.#ruleText) !== JSON.stringify(data.ruleText) ||
-      review.#rows.length !== data.rows.length
+      review.#rows.length !== rowCount
     )
       throw Error('The review does not match this game and branch');
     const provenance = JSON.stringify([engine, data.providerId, review.limits]);
     let fingerprints: (string | null)[] = [];
     const verified: (string | null)[] = [];
-    for (const [index, row] of data.rows.entries()) {
+    let hasResult = false;
+    for (let index = 0; index < rowCount; index++) {
+      const row = saved ? saved.read(index) : data.rows[index];
+      if (verifyOnly && !saved) data.rows[index] = undefined;
       const offset = index % fingerprintBatchSize;
       if (!offset) {
         fingerprints = await Promise.all(
@@ -760,13 +845,13 @@ export class AnalysisReview {
             .slice(index, index + fingerprintBatchSize)
             .map((context) => fingerprint(context, provenance)),
         );
-        verified.push(...fingerprints);
+        if (!verifyOnly) verified.push(...fingerprints);
       }
       if (!row || row.context !== fingerprints[offset])
         throw Error('The review does not match this position');
       if (row.gap === true) {
         if (row.result !== undefined) throw Error('Invalid saved gap');
-        review.#set(index, 'gap');
+        if (!verifyOnly) review.#set(index, 'gap');
         continue;
       }
       if (row.result === undefined) continue;
@@ -779,10 +864,10 @@ export class AnalysisReview {
         contextKey: request.context.key,
       });
       if (!result.ok) throw Error('Invalid saved result');
-      review.#set(index, 'ready', result.result);
+      hasResult = true;
+      if (!verifyOnly) review.#set(index, 'ready', result.result);
     }
-    if (!progress && !review.#rows.some((row) => row.status === 'ready'))
-      throw Error('No saved analysis results');
+    if (!progress && !hasResult) throw Error('No saved analysis results');
     review.#assertSource();
     review.#engine = engine;
     review.#providerId = data.providerId;

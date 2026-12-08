@@ -1,10 +1,10 @@
 import { COURSE_LIMITS } from '@0disoft/banora/course';
-import type { CourseRevisionComparison } from '@0disoft/banora/course';
+import type { CourseCheckIssue, CourseRevisionComparison } from '@0disoft/banora/course';
 import type { StudyProject } from '@0disoft/banora/study-project';
 import { getUiLocale, setUiText, subscribeUiLanguage } from '../ui-language.js';
 import { CourseAutosave } from './course-autosave.js';
 import type { CourseDraft, CourseDraftChapter } from './course-jobs.js';
-import { StudyJobClient } from './study-project-client.js';
+import { StudyCourseInputError, StudyJobClient } from './study-project-client.js';
 import './course.css';
 
 const text = {
@@ -49,6 +49,32 @@ const text = {
   invalid: [
     'Could not read or publish the course. Check the sources, selections and file limits.',
     '수업을 열거나 내보낼 수 없습니다. 출처·선택 항목·파일 한도를 확인하세요.',
+  ],
+  'invalid-course': ['Choose a valid Banora course file.', '올바른 Banora 수업 파일을 선택하세요.'],
+  'course-limit': [
+    'The course is too large. Shorten its title or reduce the material.',
+    '수업 파일 한도를 초과했습니다. 제목을 줄이거나 자료를 덜어내세요.',
+  ],
+  'source-limit': [
+    'Choose a study file no larger than 32 MiB.',
+    '32 MiB 이하의 학습 파일을 선택하세요.',
+  ],
+  'source-changed': [
+    'The source differs from the saved chapter. Replace it and select the material again.',
+    '저장된 장과 원본이 다릅니다. 출처를 교체하고 자료를 다시 선택하세요.',
+  ],
+  'invalid-study': ['Choose a valid Banora study file.', '올바른 Banora 학습 파일을 선택하세요.'],
+  'invalid-selection': [
+    'Some selected positions or puzzles are missing from the source.',
+    '선택한 국면이나 퍼즐이 원본에 없습니다.',
+  ],
+  'empty-selection': [
+    'Select at least one position or puzzle in this chapter.',
+    '이 장에서 국면이나 퍼즐을 하나 이상 선택하세요.',
+  ],
+  'lesson-limit': [
+    'The lesson is too large. Deselect some material and try again.',
+    '오프라인 수업이 너무 큽니다. 일부 자료를 선택 해제한 뒤 다시 시도하세요.',
   ],
   saved: ['Download started.', '다운로드를 시작했습니다.'],
   reopened: ['Course opened.', '수업을 열었습니다.'],
@@ -159,7 +185,7 @@ export function mountCourseControls(
   let next = 0;
   let dirty = false;
   let work: AbortController | undefined;
-  let notice: Label | undefined;
+  let notice: Label | CourseCheckIssue | undefined;
   let storageNotice: Label | undefined;
   let storageConflict = false;
   let revision = 0;
@@ -250,9 +276,12 @@ export function mountCourseControls(
     overwrite.hidden = !storageConflict || !autosaveEnabled();
   }
 
-  function message(value?: Label) {
+  function message(value?: Label | CourseCheckIssue) {
     notice = value;
-    find('status').textContent = value ? label(value) : '';
+    const chapter = typeof value === 'object' ? value.chapter : undefined;
+    const reason = value ? label(typeof value === 'string' ? value : value.code) : '';
+    const title = chapter && (chapters.find(({ id }) => id === chapter)?.title ?? chapter);
+    find('status').textContent = title ? title + ' · ' + reason : reason;
   }
 
   function availability() {
@@ -386,8 +415,9 @@ export function mountCourseControls(
     availability();
     try {
       await operation(task.signal);
-    } catch {
-      if (!task.signal.aborted && work === task) message('invalid');
+    } catch (error) {
+      if (!task.signal.aborted && work === task)
+        message(error instanceof StudyCourseInputError ? error.issue : 'invalid');
     } finally {
       if (work === task) {
         work = undefined;
@@ -493,9 +523,9 @@ export function mountCourseControls(
         load(restored);
         message();
         storageMessage('restoredLocal');
-      } catch {
+      } catch (error) {
         if (signal.aborted) return;
-        message();
+        message(error instanceof StudyCourseInputError ? error.issue : undefined);
         storageMessage('failedRestore');
       }
     });
