@@ -84,7 +84,7 @@ const text = {
   loss: ['Minimum score loss', '최소 집 손실'],
   unscored: ['Loss unavailable', '손실 미산출'],
   'candidate-missing': ['Recorded move absent from candidates', '실제 착수가 후보에 없음'],
-  unsupported: ['Unsupported position', '지원하지 않는 국면'],
+  unsupportedPosition: ['Unsupported position', '지원하지 않는 국면'],
   pendingLoss: ['Analysis incomplete', '분석 미완료'],
   measure: ['Remeasure selected move', '선택한 수 다시 측정'],
   measureVisits: ['visits per move', '착수당 탐색 횟수'],
@@ -146,6 +146,11 @@ const text = {
 } as const;
 type Label = keyof typeof text;
 const label = (key: Label) => text[key][getUiLocale() === 'ko' ? 1 : 0];
+const moveUnavailableLabel = {
+  incomplete: 'pendingLoss',
+  'candidate-missing': 'candidate-missing',
+  unsupported: 'unsupportedPosition',
+} as const;
 const ns = 'http://www.w3.org/2000/svg';
 
 function settingsFor(controller: RecordController) {
@@ -378,8 +383,8 @@ export function mountGameReview(
     const rows = review?.rows ?? [];
     const moves = review?.moves ?? [];
     const byIndex = new Map(moves.map((move) => [move.positionIndex, move]));
-    const reasonLabel = (reason: 'incomplete' | 'candidate-missing' | 'unsupported') =>
-      label(reason === 'incomplete' ? 'pendingLoss' : reason);
+    const reasonLabel = (reason: keyof typeof moveUnavailableLabel) =>
+      label(moveUnavailableLabel[reason]);
     const ready = rows.filter((row) => row.status === 'ready').length;
     const failed = rows.filter((row) => row.status === 'error' || row.status === 'gap').length;
     find<HTMLButtonElement>('review-run').disabled =
