@@ -199,6 +199,16 @@ See [resumable terminal batches](../sdk/analysis.md#resumable-terminal-batches) 
 See [Course Lessons](../sdk/course.md) and the
 [upgrade contract](../sdk/compatibility.md#upgrade-from-0180-to-0190).
 
+## 0.20.0 Local Development
+
+| Priority | Work                        | Delivered behavior                                                                       |
+| -------- | --------------------------- | ---------------------------------------------------------------------------------------- |
+| P0       | Collect learner submissions | Studio, SDK and CLI compare teacher-grouped v1/v2 backups with the selected course.      |
+| P1       | Verify installed upgrades   | Preparation and selected CI runs install earlier and candidate packages in one consumer. |
+
+See [learner submissions](../sdk/course.md#collect-learner-submissions) and the
+[upgrade contract](../sdk/compatibility.md#upgrade-from-0190-to-0200).
+
 ## M1: Banora Studio and Read-Only Embedding
 
 The active post-release usability work is tracked separately in the

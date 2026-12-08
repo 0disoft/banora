@@ -7,6 +7,7 @@ export interface CheckPlan {
   readonly adapters: boolean;
   readonly starter: boolean;
   readonly audit: boolean;
+  readonly upgrade?: true;
 }
 const focused: readonly [RegExp, string][] = [
   [/^scripts\/(browser-zoom\.ts|zoom-scenario\.js)$/, '--zoom-only'],
@@ -15,7 +16,7 @@ const focused: readonly [RegExp, string][] = [
   [/^scripts\/browser-performance-scenario\.js$/, '--performance-only'],
   [/^scripts\/study-performance(\.ts|-fixture\.ts|-scenario\.js)$/, '--study-performance-only'],
   [
-    /^(packages\/sdk\/(?:src|test)\/course|packages\/cli\/src\/course\.ts|examples\/studio\/course[.-]|scripts\/course(?:-recovery|-learning|-retry|-library|-preview)?-scenario\.js$)/,
+    /^(packages\/sdk\/(?:src|test)\/course|packages\/cli\/src\/course\.ts|examples\/studio\/course[.-]|scripts\/course(?:-recovery|-learning|-retry|-library|-preview|-results)?-scenario\.js$)/,
     '--course-only',
   ],
   [
@@ -79,13 +80,23 @@ export function planChecks(paths: readonly string[] | null): CheckPlan {
   if (paths && paths.length && paths.every((path) => /\.(md|mmd)$/.test(path)))
     return { mode: 'docs', browser: [], adapters: false, starter: false, audit: false };
   if (!paths || !paths.length)
-    return { mode: 'code', browser: ['all'], adapters: true, starter: true, audit: true };
+    return {
+      mode: 'code',
+      browser: ['all'],
+      adapters: true,
+      starter: true,
+      audit: true,
+      upgrade: true,
+    };
   const browser = new Set<string>();
   let adapters = false,
     starter = false,
-    audit = false;
+    audit = false,
+    upgrade = false;
   for (const path of paths.map((path) => path.replaceAll('\\', '/'))) {
     if (/\.(md|mmd)$/.test(path)) continue;
+    const upgradeRunner = /^scripts\/(?:fixtures\/)?release-upgrade[.-]/.test(path);
+    upgrade ||= upgradeRunner || /^packages\/(sdk|cli|react|vue|svelte)\/package\.json$/.test(path);
     if (path === 'bun.lock' || /(^|\/)package\.json$/.test(path)) {
       audit = true;
       adapters = true;
@@ -113,7 +124,10 @@ export function planChecks(paths: readonly string[] | null): CheckPlan {
       adapters = true;
       starter = true;
       browser.add('all');
-    } else if (/^scripts\/(packed-consumer|packed-cli|build-cli)\.ts$/.test(path)) {
+    } else if (
+      upgradeRunner ||
+      /^scripts\/(packed-consumer|packed-cli|build-cli)\.ts$/.test(path)
+    ) {
       // These commands already execute inside check.
     } else if (/^packages\/cli\//.test(path) || /^packages\/sdk\/test\//.test(path)) {
       // Installed CLI and SDK tests are already part of check.
@@ -145,6 +159,7 @@ export function planChecks(paths: readonly string[] | null): CheckPlan {
     adapters,
     starter,
     audit,
+    ...(upgrade && { upgrade: true as const }),
   };
 }
 export function changedPaths(base?: string, head = 'HEAD'): string[] | null {
@@ -182,6 +197,7 @@ export function commandsFor(plan: CheckPlan): string[][] {
           ['run', 'security:files'],
         ];
   if (plan.audit) commands.push(['run', 'security:deps']);
+  if (plan.upgrade) commands.push(['scripts/release-upgrade.ts']);
   // check already produced fresh SDK, adapter and CLI artifacts in this job.
   if (plan.adapters) commands.push(['scripts/packed-adapters.ts']);
   if (plan.browser.length) {

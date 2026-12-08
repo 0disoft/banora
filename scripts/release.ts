@@ -7,7 +7,8 @@ import {
   copyTree,
   inventory,
   isReleaseManifest,
-  RELEASE_CHECKS,
+  releaseChecksFor,
+  UPGRADE_CHECK,
   RELEASE_PACKAGES,
   ReleaseError,
   restoreRelease,
@@ -48,9 +49,15 @@ export function releaseSource(root: string) {
     tree: git(root, ['rev-parse', 'HEAD^{tree}']),
   };
 }
-export async function prepareRelease(root: string) {
+export async function prepareRelease(root: string, previous?: string) {
   const source = releaseSource(root);
   const directory = resolve(await artifactParent(root, 'releases'), source.commit);
+  const upgradeArgs = [
+    'scripts/release-upgrade.ts',
+    '--release-bundle',
+    directory,
+    ...(previous ? ['--previous-bundle', previous] : []),
+  ];
   let existing = false;
   try {
     await lstat(directory);
@@ -62,7 +69,10 @@ export async function prepareRelease(root: string) {
     const prior = await verifyRelease(directory, true);
     if (JSON.stringify(prior.manifest.source) !== JSON.stringify(source))
       throw new ReleaseError('source');
-    if (prior.manifest.state === 'prepared') return { ...prior, reused: true };
+    if (prior.manifest.state === 'prepared') {
+      if (previous) await runReleaseCheck(root, upgradeArgs, UPGRADE_CHECK);
+      return { ...prior, reused: true };
+    }
   }
   await runReleaseCheck(root, ['run', 'check'], 'check');
   await runReleaseCheck(root, ['run', 'security:files'], 'security-files');
@@ -123,10 +133,12 @@ export async function prepareRelease(root: string) {
   ] as const)
     await runReleaseCheck(root, [`scripts/${script}.ts`, ...args, ...bundle], label);
   await runReleaseCheck(root, ['run', 'ops', 'drill-recovery'], 'recovery-drill');
+  const checks = releaseChecksFor(manifest.packages[0]!.version);
+  if (checks.includes(UPGRADE_CHECK)) await runReleaseCheck(root, upgradeArgs, UPGRADE_CHECK);
   if (JSON.stringify(releaseSource(root)) !== JSON.stringify(source))
     throw new ReleaseError('source');
   await verifyRelease(directory, true);
-  const completed: ReleaseManifest = { ...manifest, state: 'prepared', checks: RELEASE_CHECKS };
+  const completed: ReleaseManifest = { ...manifest, state: 'prepared', checks };
   const temporary = resolve(directory, 'manifest.complete.json');
   await writeFile(temporary, JSON.stringify(completed, null, 2) + '\n', { flag: 'wx' });
   await rename(temporary, resolve(directory, 'manifest.json'));
@@ -142,7 +154,7 @@ if (import.meta.main) {
         schemaVersion: 'banora.release-command/v1',
         ok: true,
         commands: [
-          'prepare',
+          'prepare [--previous-bundle DIR]',
           'verify --bundle DIR',
           'restore --bundle DIR',
           'source-backup',
@@ -169,8 +181,15 @@ if (import.meta.main) {
         ok: true,
         recovery: await sourceRecovery(root, sourceRecoveryOptions(args)),
       };
-    } else if (action === 'prepare' && !args.length) {
-      const prepared = await prepareRelease(root);
+    } else if (
+      action === 'prepare' &&
+      (!args.length ||
+        (args.length === 2 &&
+          args[0] === '--previous-bundle' &&
+          args[1] &&
+          !args[1].startsWith('--')))
+    ) {
+      const prepared = await prepareRelease(root, args[1] && resolve(args[1]));
       result = {
         schemaVersion: 'banora.release-command/v1',
         ok: true,

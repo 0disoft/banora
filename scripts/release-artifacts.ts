@@ -22,6 +22,11 @@ export const RELEASE_CHECKS = [
   'starter-archive',
   'recovery-drill',
 ] as const;
+export const UPGRADE_CHECK = 'consumer-upgrade';
+export function releaseChecksFor(version: string): ReleaseManifest['checks'] {
+  const [major = 0, minor = 0] = version.split('.').map(Number);
+  return major > 0 || minor >= 20 ? [...RELEASE_CHECKS, UPGRADE_CHECK] : RELEASE_CHECKS;
+}
 export interface ReleaseFile {
   readonly path: string;
   readonly bytes: number;
@@ -38,7 +43,7 @@ export interface ReleaseManifest {
     readonly archive: string;
   }[];
   readonly files: readonly ReleaseFile[];
-  readonly checks: readonly (typeof RELEASE_CHECKS)[number][];
+  readonly checks: readonly ((typeof RELEASE_CHECKS)[number] | typeof UPGRADE_CHECK)[];
 }
 export class ReleaseError extends Error {
   constructor(
@@ -139,10 +144,11 @@ export function isReleaseManifest(input: unknown): input is ReleaseManifest {
     )
       return false;
     const checks = input.checks;
+    const required = releaseChecksFor(packages[0].version as string);
     return input.state === 'candidate'
       ? checks.length === 0
-      : checks.length === RELEASE_CHECKS.length &&
-          RELEASE_CHECKS.every((name, index) => checks[index] === name);
+      : checks.length === required.length &&
+          required.every((name, index) => checks[index] === name);
   } catch {
     return false;
   }

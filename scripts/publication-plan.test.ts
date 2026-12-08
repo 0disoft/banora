@@ -1,7 +1,12 @@
 import { expect, test } from 'bun:test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { RELEASE_PACKAGES, RELEASE_PACKAGE_NAMES, verifyRelease } from './release-artifacts.js';
+import {
+  RELEASE_PACKAGES,
+  RELEASE_PACKAGE_NAMES,
+  releaseChecksFor,
+  verifyRelease,
+} from './release-artifacts.js';
 import { publicationOptions, publicationPlan } from './publication-plan.js';
 import { fixture } from './release-test-fixtures.js';
 
@@ -108,6 +113,7 @@ test('workflow presence is not publisher verification and stable/prerelease chan
       JSON.stringify({
         ...manifest,
         packages: manifest.packages.map((item) => ({ ...item, version })),
+        checks: releaseChecksFor(version),
       }),
     );
     const plan = await publicationPlan(root, bundle, { workflow: 'publish.yml' });

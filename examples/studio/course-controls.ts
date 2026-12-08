@@ -5,6 +5,7 @@ import { getUiLocale, setUiText, subscribeUiLanguage } from '../ui-language.js';
 import { CourseAutosave } from './course-autosave.js';
 import type { CourseDraft, CourseDraftChapter } from './course-jobs.js';
 import type { CourseLibraryEntry } from './course-library.js';
+import { attachCourseResults } from './course-results-controls.js';
 import { StudyCourseInputError, StudyJobClient } from './study-project-client.js';
 import './course.css';
 
@@ -193,7 +194,8 @@ export function mountCourseControls(
     '<button type="button" class="button" id="course-close" data-course="close"></button>' +
     '</div><section id="course-preview-panel" hidden>' +
     '<button type="button" class="button" id="course-close-preview" data-course="closePreview"></button>' +
-    '<iframe id="course-preview-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe></section>';
+    '<iframe id="course-preview-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe></section>' +
+    '<details id="course-results"></details>';
   const find = <T extends HTMLElement = HTMLElement>(id: string) =>
     dialog.querySelector<T>('#course-' + id)!;
   const name = find<HTMLInputElement>('name');
@@ -208,7 +210,7 @@ export function mountCourseControls(
   const previewFrame = find<HTMLIFrameElement>('preview-frame');
   const urls = new Map<string, ReturnType<typeof setTimeout>>();
   let chapters: CourseDraftChapter[] = [];
-  let lineage: string | undefined;
+  let lineage: string | undefined = crypto.randomUUID();
   let index = 0;
   let next = 0;
   let dirty = false;
@@ -224,6 +226,29 @@ export function mountCourseControls(
   let report: CourseRevisionComparison | undefined;
   let suggestion: { chapter: CourseDraftChapter; puzzles: readonly string[] } | undefined;
   const worker = new StudyJobClient();
+  const results = attachCourseResults(
+    find<HTMLDetailsElement>('results'),
+    (learners) => {
+      void run(async (signal) => {
+        const output = await worker.run(
+          {
+            kind: 'course-results',
+            input: { draft: { ...draft(), title: name.value.trim() }, learners },
+          },
+          signal,
+        );
+        signal.throwIfAborted();
+        results.show(output);
+        message();
+      });
+    },
+    (report) =>
+      download(
+        'course.banora-results.json',
+        new Blob([JSON.stringify(report) + '\n'], { type: 'application/json' }),
+      ),
+    event.signal,
+  );
   const autosave = new CourseAutosave(autosaveEnabled, (status, entry) => {
     const labels = {
       saving: 'savingLocal',
@@ -277,13 +302,14 @@ export function mountCourseControls(
     return {
       title: name.value,
       chapters: [...chapters],
-      lineage: (lineage ??= crypto.randomUUID()),
+      lineage,
     };
   }
 
   function changed() {
     dirty = true;
     clearPreview();
+    results.invalidate();
     invalidateComparison();
     autosave.schedule(draft());
   }
@@ -358,6 +384,8 @@ export function mountCourseControls(
   function availability() {
     const current = chapters[index];
     const material = !!name.value.trim() && !!chapters.length;
+    const publishable =
+      material && chapters.every(({ positions, puzzles }) => positions.length || puzzles.length);
     const full = chapters.length >= COURSE_LIMITS.chapters;
     for (const id of [
       'add',
@@ -385,10 +413,7 @@ export function mountCourseControls(
       if (id === 'add' || id === 'current') disabled ||= full;
       else if (id === 'delete-local') disabled ||= !library.value;
       else if (id === 'save' || id === 'compare' || id === 'publish' || id === 'preview')
-        disabled ||=
-          !material ||
-          ((id === 'publish' || id === 'preview') &&
-            chapters.some(({ positions, puzzles }) => !positions.length && !puzzles.length));
+        disabled ||= id === 'publish' || id === 'preview' ? !publishable : !material;
       else if (id !== 'read' && id !== 'new' && id !== 'recover' && id !== 'overwrite')
         disabled ||=
           !current || (id === 'up' && !index) || (id === 'down' && index === chapters.length - 1);
@@ -403,6 +428,7 @@ export function mountCourseControls(
     matches.disabled = !!work;
     if (proposed) matches.textContent = label('matches') + ' · ' + proposed;
     for (const input of find('material').querySelectorAll('input')) input.disabled = !!work;
+    results.update(publishable, !!work);
   }
 
   function update(
@@ -572,6 +598,7 @@ export function mountCourseControls(
     work?.abort();
     work = undefined;
     worker.close();
+    results.reset();
     invalidateComparison();
     void autosave.flush();
     message();
@@ -594,7 +621,7 @@ export function mountCourseControls(
       autosave.accept();
       library.value = '';
       storageConflict = false;
-      load({ title: '', chapters: [] });
+      load({ title: '', chapters: [], lineage: crypto.randomUUID() });
       storageMessage();
       message();
     });
@@ -690,6 +717,7 @@ export function mountCourseControls(
   });
   function load(loaded: CourseDraft) {
     clearPreview();
+    results.reset();
     invalidateComparison();
     suggestion = undefined;
     name.value = loaded.title;
@@ -898,6 +926,7 @@ export function mountCourseControls(
     storageMessage(storageNotice);
     renderLibrary();
     renderComparison();
+    results.render();
     render();
   }
   document.addEventListener(

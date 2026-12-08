@@ -23,6 +23,7 @@ test('complete CI builds SDK artifacts once while retaining every installed/brow
     'bun scripts/packed-consumer.ts',
     'bun scripts/packed-cli.ts',
     'bun scripts/packed-adapters.ts',
+    'bun scripts/release-upgrade.ts',
     'vite build --config examples/vite.config.ts',
     'bun scripts/browser-smoke.ts',
     'bun scripts/packed-starter.ts --browser',
@@ -228,6 +229,13 @@ test('manual candidate preparation keeps read-only authority and selects code ve
   expect(commandsFor(isolated)).toContainEqual(['run', 'security:files']);
   expect(planChecks([path, 'packages/sdk/src/controller.ts']).browser).toEqual(['all']);
   expect(planChecks([path, 'packages/sdk/package.json']).audit).toBe(true);
+  expect(commandsFor(planChecks(['packages/sdk/package.json']))).toContainEqual([
+    'scripts/release-upgrade.ts',
+  ]);
+  expect(planChecks(['scripts/fixtures/release-upgrade-probe.mjs'])).toMatchObject({
+    browser: [],
+    upgrade: true,
+  });
   expect(planChecks(['.github/workflows/unknown.yml']).browser).toEqual(['all']);
   const workflow = Bun.YAML.parse(await readFile(path, 'utf8')) as {
     on: Record<string, unknown>;

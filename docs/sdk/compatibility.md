@@ -643,6 +643,15 @@ draft is copied into the library. Its original keys remain readable to older
 Studio versions. Edits to the migrated draft use the new library keys.
 See [Course Lessons](course.md).
 
+## Upgrade from 0.19.0 to 0.20.0
+
+Install the SDK, CLI and React, Vue or Svelte adapters together. Earlier course
+bundles, study files, review saves, progress backups and Studio draft records
+retain their formats. `reportCourseProgress` and the CLI `course-results`
+command add teacher reports without changing the offline learner player.
+An opened course without a lineage retains its exact-edition identity.
+See [learner submissions](course.md#collect-learner-submissions).
+
 Record actual tested runtime versions in the [implementation status](../engineering/08-implementation-status.md).
 The [maintenance release record](../engineering/36-maintenance-release.md)
 documents the published 0.1.3 package family. The 0.2.0 and 0.3.0 evidence above

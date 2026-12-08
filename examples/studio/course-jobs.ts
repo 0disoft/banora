@@ -2,12 +2,15 @@ import {
   COURSE_LIMITS,
   CourseLessonCompiler,
   isCourseLineage,
+  reportCourseProgress,
   serializeCourseBundle,
 } from '@0disoft/banora/course';
 import type {
   CourseBundle,
   CourseChapter,
   CourseChapterDetails,
+  CourseResultLearner,
+  CourseResultsReport,
   CourseRevisionComparison,
   CourseSourceChapter,
   InspectedCourseChapter,
@@ -44,6 +47,7 @@ export type CourseJobInputs = {
   'course-save': CourseDraft;
   'course-publish': LessonInput;
   'course-preview': LessonInput;
+  'course-results': { draft: CourseDraft; learners: readonly CourseResultLearner[] };
 };
 export type CourseJobOutputs = {
   'course-open': CourseDraft;
@@ -54,6 +58,7 @@ export type CourseJobOutputs = {
   'course-save': Blob;
   'course-publish': Blob;
   'course-preview': Blob;
+  'course-results': CourseResultsReport;
 };
 export type CourseJob = {
   [Kind in keyof CourseJobInputs]: { kind: Kind; input: CourseJobInputs[Kind] };
@@ -205,6 +210,10 @@ export function createCourseJobs() {
     if (job.kind === 'course-save') {
       const text = await serialize(job.input);
       return new Blob([text], { type: 'application/json' });
+    }
+    if (job.kind === 'course-results') {
+      const prepared = await compiler.prepare(sourceDraft(job.input.draft));
+      return reportCourseProgress(prepared, job.input.learners);
     }
     const { exportCourseLesson, exportCoursePreview } =
       await import('@0disoft/banora/course-lesson');

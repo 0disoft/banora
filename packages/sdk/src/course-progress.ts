@@ -137,13 +137,14 @@ function checkBytes(text: string, maximum: number) {
     throw new RangeError('Lesson progress exceeds its file size limit');
 }
 
-export function readCourseProgress(text: string, course: string): CourseProgressFile {
+export function parseCourseProgress(text: string, course?: string): CourseProgressFile {
   checkBytes(text, COURSE_ARCHIVE_LIMITS.bytes);
   const value: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
   if (
     !fields(value, ['schemaVersion', 'course', 'items']) ||
     (value.schemaVersion !== editionSchema && value.schemaVersion !== archiveSchema) ||
-    value.course !== course ||
+    typeof value.course !== 'string' ||
+    (course !== undefined && value.course !== course) ||
     !Array.isArray(value.items)
   )
     badProgress();
@@ -153,7 +154,11 @@ export function readCourseProgress(text: string, course: string): CourseProgress
   if (value.items.length > limits.items) throw new RangeError('Too many lesson progress entries');
   const items = value.items.map((item) => readProgressItem(item, limits.replicas));
   if (new Set(items.map(progressKey)).size !== items.length) badProgress();
-  return { schemaVersion, course, items };
+  return { schemaVersion, course: value.course, items };
+}
+
+export function readCourseProgress(text: string, course: string): CourseProgressFile {
+  return parseCourseProgress(text, course);
 }
 
 export function courseProgressFile(

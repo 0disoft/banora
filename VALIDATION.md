@@ -1,5 +1,40 @@
 # Validation
 
+## 0.20.0 Learner Submissions and Installed Upgrade Gate
+
+The SDK report tests preserve each learner's grouping, merge repeated v1/v2
+submissions by replica, and distinguish current attempts from different
+grading, removed puzzles, unchanged questions with no attempts, foreign
+courses and malformed files. The tests also cover oversized submissions,
+edition-only course identity and both SDK input forms.
+
+Production Chrome and Firefox ran the course scenarios. The Studio submission
+scenario groups files under three learner labels, compares the learner
+counts and downloads the report. It discards the report on course edits and
+discards the labels, attached files and pending worker reply when the course
+editor closes. An opened edition-only teacher bundle preserves its scope.
+
+The retained-archive tests require the consumer-upgrade check on v0.20.0 and
+preserve verification of earlier receipts. The CI planner selects the new
+check for package metadata and upgrade-runner changes.
+
+The installed upgrade probe keeps the original typed consumer, Studio and
+framework sources through both package installs. It checks the saved
+checkpoint, review archive and review progress, lesson payload and preview,
+and byte-identical BOM-prefixed chapter extraction. The installed CLI reads
+both progress formats, agrees with the SDK's report, rejects replacement of
+an input file and returns a partial report for a missing submission.
+
+The full in-place upgrade passed on Windows with Node 24.21.0 and WSL
+Ubuntu with Node 24.23.0. An additional Linux run used the verified local
+candidate bundle as its exact tarball input. These runs cover the local
+gate and candidate input. Hosted preparation, registry publication and
+deployment are separate operations.
+
+The Windows suite passed all 682 tests and the packed SDK and 520 installed
+CLI checks passed. The production examples build, root and Svelte typechecks,
+lint, formatting, module boundaries, documentation and file signals passed.
+
 ## 0.19.0 Studio Course Library and Learner Preview
 
 The course-library scenario opens two Studio windows against the same IndexedDB.

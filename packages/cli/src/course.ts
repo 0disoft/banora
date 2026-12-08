@@ -1,4 +1,5 @@
 import { dirname, resolve } from 'node:path';
+import { openAsBlob } from 'node:fs';
 import { canonicalPath, CliError, json, pathKey, readInput, saveOutput } from './io.js';
 import type { CourseCheckIssue } from '@0disoft/banora/course';
 
@@ -152,4 +153,90 @@ export async function publishCourseBatch(
   const ok = courses.every((course) => course.ok);
   if (!ok) process.exitCode = 3;
   return { ...response, kind: 'course-publish-batch', ok, courses };
+}
+
+export async function courseResultsCommand(flags: Readonly<Record<string, string | boolean>>) {
+  const { manifest: path, output } = flags;
+  if (typeof path !== 'string')
+    throw new CliError('usage', 'course-results requires --manifest FILE.');
+  if (flags.force && (typeof output !== 'string' || output === '-'))
+    throw new CliError('usage', '--force requires a report output file.');
+  const base = path === '-' ? process.cwd() : dirname(resolve(path));
+  const input = json(await readInput(path, manifestLimit));
+  const {
+    COURSE_LIMITS,
+    COURSE_RESULTS_LIMITS,
+    checkCourse,
+    isCourseLearnerId,
+    reportCourseProgress,
+  } = await import('@0disoft/banora/course');
+  if (
+    !record(input) ||
+    input.schemaVersion !== 'banora.course-submissions/v1' ||
+    !filePath(input.course) ||
+    !Array.isArray(input.learners) ||
+    input.learners.length > COURSE_RESULTS_LIMITS.learners
+  )
+    throw new CliError('input', 'Expected a bounded banora.course-submissions/v1 manifest.');
+  const ids = new Set<string>();
+  const learners = input.learners.map((learner, index) => {
+    if (
+      !record(learner) ||
+      !isCourseLearnerId(learner.id) ||
+      ids.has(learner.id) ||
+      !Array.isArray(learner.files) ||
+      learner.files.length > COURSE_RESULTS_LIMITS.perLearner ||
+      !learner.files.every(filePath)
+    )
+      throw new CliError(
+        'input',
+        `Invalid learner or submission paths at manifest index ${index}.`,
+      );
+    ids.add(learner.id);
+    return {
+      id: learner.id,
+      files: (learner.files as string[]).map((file) => resolve(base, file)),
+    };
+  });
+  const course = resolve(base, input.course);
+  const checked = await checkCourse(new Blob([await readInput(course, COURSE_LIMITS.fileBytes)]));
+  if (!checked.ok) {
+    process.exitCode = 2;
+    return { ...response, kind: 'course-results', ...checked };
+  }
+  const submissions = [];
+  for (const { id, files } of learners) {
+    const backups: (Blob | string)[] = [];
+    for (const file of files) {
+      try {
+        backups.push(await openAsBlob(file));
+      } catch {
+        backups.push('');
+      }
+    }
+    submissions.push({ id, submissions: backups });
+  }
+  let report;
+  try {
+    report = await reportCourseProgress(checked.lesson, submissions);
+  } catch (error) {
+    if (error instanceof RangeError)
+      throw new CliError('limit', 'Course submissions are too large.');
+    throw error;
+  }
+  const ok = report.learners.every(({ submissions }) =>
+    submissions.every((status) => status === 'accepted'),
+  );
+  const reply = { ...response, kind: 'course-results', ok };
+  if (!ok) process.exitCode = 3;
+  if (typeof output === 'string' && output !== '-') {
+    const saved = await saveOutput(
+      output,
+      JSON.stringify(report) + '\n',
+      [path, course, ...learners.flatMap(({ files }) => files)],
+      flags.force === true,
+    );
+    return { ...reply, output: saved };
+  }
+  return { ...reply, report };
 }

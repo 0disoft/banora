@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import {
   inventory,
   isReleaseManifest,
+  releaseChecksFor,
   RELEASE_PACKAGES,
   restoreRelease,
   verifyRelease,
@@ -50,6 +51,18 @@ test('integrity verifies complete bytes and rejects extra or changed files witho
   await writeFile(resolve(bundle, 'examples/unexpected.js'), 'Unexpected fixture');
   await expect(verifyRelease(bundle)).rejects.toThrow('integrity');
   expect(await readFile(file)).toEqual(original);
+});
+
+test('v0.20 preparation requires upgrade evidence and older receipts remain readable', async () => {
+  const { manifest } = await fixture(true);
+  const version = (number: string) => ({
+    ...manifest,
+    packages: manifest.packages.map((member) => ({ ...member, version: number })),
+  });
+  expect(isReleaseManifest(version('0.19.0'))).toBe(true);
+  const current = version('0.20.0');
+  expect(isReleaseManifest(current)).toBe(false);
+  expect(isReleaseManifest({ ...current, checks: releaseChecksFor('0.20.0') })).toBe(true);
 });
 
 test('release size guards still reject oversized payloads and a valid JSON manifest before content verification', async () => {

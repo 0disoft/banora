@@ -571,6 +571,15 @@ in a transaction. Learners can download progress for the current edition or
 archive all editions of the course. With storage disabled, the player holds
 attempts in memory and still supports file transfer.
 
+Teachers can restore a draft from the course library and compare learner
+submissions against its selected puzzles. The teacher assigns a label to each
+learner and groups that learner's v1 and v2 progress files. Matching attempts
+merge by replica within a learner. The report identifies changed grading,
+missing attempts, removed puzzles with progress and files from another course
+or edition. Only current matching records contribute to current puzzle counts.
+Studio holds submissions and results for the open course session. The CLI
+accepts an explicitly grouped manifest and can write the same JSON report.
+
 The offline review list prioritizes mistakes and hints before other due puzzles.
 An incorrect result or an unfinished assisted attempt is immediately due. A
 correct result is due after one day if assisted, or three days otherwise. The

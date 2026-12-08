@@ -1,6 +1,6 @@
 {
   "name": "@0disoft/banora",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "description": "Framework-independent Go board, rules and SGF toolkit",
   "type": "module",
   "license": "MIT",

@@ -183,8 +183,19 @@ length/SHA-256. A candidate is not an approved release.
 The runner then installs and exercises those retained tarballs in independent
 SDK/CLI/framework consumers, serves the retained production examples for the full
 browser suite, builds/runs the standalone starter using the retained SDK tarball,
-and runs the isolated recovery drill. Only after all nine named gates succeed,
-source remains unchanged and retained bytes still match does the manifest become
+and runs the isolated recovery drill. Starting with v0.20.0, preparation also
+runs `consumer-upgrade` against the exact candidate archives. It first installs
+all five earlier packages, then upgrades the same consumer in place, builds
+its unchanged Studio and framework examples, and checks its saved files. The
+default builds the pinned v0.19.0 source from Git history. Use
+`bun run release prepare --previous-bundle DIR` to supply a verified retained
+v0.19.0 or newer release, with a version below the candidate. A full Git clone
+contains the pinned consumer source. To rerun only the upgrade check, run
+`bun scripts/release-upgrade.ts --release-bundle DIR` after dependencies are
+installed. The same command works on Windows and Linux.
+
+After all required gates succeed, source remains unchanged and retained bytes
+still match, the manifest becomes
 `prepared`. The starter's source template belongs to the checked source commit;
 the starter itself is not a sixth distributed package.
 

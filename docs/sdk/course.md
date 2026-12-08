@@ -196,3 +196,47 @@ MiB, 32-position and 8-puzzle limits. The selected learner data has a 12 MiB
 budget. Its separate progress identity metadata has an 8 KiB budget.
 A teacher bundle may contain empty selections during preparation. Every chapter
 needs at least one selected position or puzzle to publish an offline lesson.
+
+## Collect learner submissions
+
+Open or restore the course in Studio, then expand **Learner submissions**.
+Add a label for each learner and attach their **Download progress** or
+**Download all editions** files to that learner. Choose **Compare submissions**.
+The selected learner's rows show matching results, different grading in earlier
+submissions or no matching attempts. A separate count covers removed puzzles
+with recorded progress. Submission statuses follow file selection order.
+The teacher assigns learner identities. A backup does not authenticate who
+solved a puzzle.
+
+Within one learner, copies of the same replica converge by maximum counter
+and independent replicas add. Progress under a changed fingerprint contributes
+zero to the current puzzle. Files for a different course or exact-only edition
+are reported separately. In an edition-only course, use the original course
+file to compare submissions. Studio clears submitted files when the editor
+closes or the course changes. Editing the course clears a generated report.
+The teacher can download results explicitly for later use.
+
+`reportCourseProgress(course, learners)` from `@0disoft/banora/course` accepts
+a portable course string or a `PreparedCourseLesson`. Pass an ordered array of
+`{ id, submissions }` with unique teacher-assigned labels and UTF-8 progress
+strings or Blobs. It returns `banora.course-results/v1`. Each learner's
+`results` array follows the shared `puzzles` array. `removed` counts distinct
+chapter and puzzle IDs. The reader accepts up to 32 learners, eight files per
+learner and 64 MiB total. Existing v1 and v2 progress limits still apply.
+
+`banora course-results --manifest submissions.json --output results.json`
+reads paths relative to the manifest directory and writes the report
+atomically. Without `--output`, the CLI includes it in its JSON response.
+Exit 3 means at least one file was rejected. The report still contains
+valid submissions. The manifest has this shape.
+
+```json
+{
+  "schemaVersion": "banora.course-submissions/v1",
+  "course": "course.banora-course.json",
+  "learners": [
+    { "id": "Student A", "files": ["week-1.json", "all-editions.json"] },
+    { "id": "Student B", "files": [] }
+  ]
+}
+```

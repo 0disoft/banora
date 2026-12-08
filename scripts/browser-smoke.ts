@@ -458,6 +458,8 @@ async function courseSmoke(): Promise<void> {
     await scenario('course-learning', 'banora-course-learning-complete', { isolated: true });
   if (supports('>=0.17.0'))
     await scenario('course-retry', 'banora-course-retry-complete', { isolated: true });
+  if (supports('>=0.20.0'))
+    await scenario('course-results', 'banora-course-results-complete', { isolated: true });
 }
 async function menuSmoke(): Promise<void> {
   await scenario('menu', 'banora-menu-complete', {

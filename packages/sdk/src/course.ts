@@ -2,6 +2,8 @@ import { positionRecord } from './position-record.js';
 import type { ControllerState } from './controller.js';
 import { isCourseLineage } from './course-lineage.js';
 import { coursePuzzleFingerprint } from './course-puzzle-identity.js';
+import { collectCourseResults } from './course-results.js';
+import type { CourseResultLearner, CourseResultsReport } from './course-results.js';
 import type { CompiledPuzzle } from './puzzle-authoring.js';
 import type { PuzzleDefinition } from './puzzle-types.js';
 import { serializeSgf } from './sgf.js';
@@ -12,6 +14,13 @@ const courseSchema = 'banora.course/v1';
 const chapterId = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const digestPattern = /^[0-9a-f]{64}$/;
 export { isCourseLineage } from './course-lineage.js';
+export { COURSE_RESULTS_LIMITS, isCourseLearnerId } from './course-results.js';
+export type {
+  CourseResultLearner,
+  CourseResultsReport,
+  CoursePuzzleResultStatus,
+  CourseSubmissionStatus,
+} from './course-results.js';
 const bundleBytes = 64 * 1024 * 1024;
 const lineageBytes = ',"lineage":""'.length + 36;
 
@@ -1080,6 +1089,17 @@ function lessonPayload(lesson: CourseLesson): string {
     throw reportIssue({ code: 'lesson-limit' }, error);
   }
   return payload;
+}
+
+/** Compare teacher-grouped submissions with the same identities used by the offline lesson. */
+export async function reportCourseProgress(
+  input: string | PreparedCourseLesson,
+  learners: readonly CourseResultLearner[],
+): Promise<CourseResultsReport> {
+  const output =
+    typeof input === 'string' ? await prepareCourseOutput(input) : preparedLessons.get(input);
+  if (!output) throw new TypeError('Invalid prepared course lesson');
+  return collectCourseResults(output.lesson, output.learning, learners);
 }
 
 /** Build a standalone document. The runtime is trusted code from the Banora build. */
