@@ -29,9 +29,23 @@ update leaves the current draft open. It also checks that two assignments
 with matching grading share a comparison group, changed grading stays
 separate, and a replayed submission keeps the same counts. The scenario and
 all eight existing course scenarios passed on Chrome 158.
-Firefox 156 passed the eight existing scenarios across retries. The new
-scenario timed out in Firefox while uploading the source or waiting for a
-lesson download, so its full end-to-end result is unverified there.
+The full offline course smoke gate also passed on Windows Firefox 156,
+including the new scenario. On Windows Firefox 159, the new scenario passed
+three consecutive runs in fresh browser contexts. WSL Firefox 156 passed the
+same scenario twice, then timed out waiting for the delta download on the
+third run. On each passing run, the downloaded course matched the full target
+byte for byte. The downloaded teacher report kept counts of 1, 2, and 3 across
+the three assignments and placed them in grading groups of two and one.
+
+An intermittent Windows Firefox 156 automation timeout was reproduced. In the
+upload trace, Playwright located the input, then waited 35.7 seconds for the
+Firefox automation connection to return its element handle. The request to
+set the files had yet to be sent at the 30-second deadline. A standalone page
+with a file input, a worker that echoes the file contents and a Blob download
+reproduced a download-event timeout in two of seven fresh launches without
+loading Studio. The underlying Firefox or host condition that causes the
+intermittent delay was unconfirmed. The passing gate used the standard file
+inputs and smoke timeout.
 
 ## 1.1.0 Course revision impact and material reuse
 
