@@ -58,6 +58,30 @@ async (page) => {
       commits = 0;
     host.dataset.commits = '0';
     class HostStore extends CourseProgressStore {
+      refresh(...args) {
+        if (host.dataset.refresh === 'throw') throw Error('Unavailable');
+        if (host.dataset.refresh === 'reject') return Promise.reject(new RangeError('Full'));
+        return super.refresh(...args);
+      }
+      async export(keys) {
+        if (host.dataset.transfer === 'offline') throw Error('Offline');
+        if (host.dataset.transfer === 'full') throw new RangeError('Full');
+        // Abort only the puzzle read performed by the real export refresh.
+        const original = IDBObjectStore.prototype.getAll;
+        try {
+          IDBObjectStore.prototype.getAll = function (...args) {
+            const request = original.apply(this, args);
+            if (this.name === 'puzzles' && this.transaction.mode === 'readonly') {
+              this.transaction.abort();
+              host.dataset.aborted = 'yes';
+            }
+            return request;
+          };
+          return await super.export(keys);
+        } finally {
+          IDBObjectStore.prototype.getAll = original;
+        }
+      }
       record(...args) {
         attempts++;
         if (attempts === 1) throw new RangeError('Full');
@@ -68,7 +92,7 @@ async (page) => {
     const player = mountCoursePlayer(host, {
       course,
       reviewPolicy: 'adaptive',
-      progressStore: (scope, pub) => new HostStore(scope, true, pub),
+      progressStore: (scope, pub) => new HostStore(scope, false, pub),
       onProgress() {
         host.dataset.commits = String(++commits);
       },
@@ -108,6 +132,52 @@ async (page) => {
     !(await host.locator('#lesson-mastery').textContent()).startsWith('Independent streak 1 ·')
   )
     throw Error('Recovery must commit exactly one attempt and unlock review');
+  const refresh = async (fault) =>
+    host.evaluate((node, value) => {
+      node.dataset.refresh = value;
+      window.dispatchEvent(new Event('focus'));
+    }, fault);
+  await refresh('throw');
+  await notice.filter({ hasText: 'Could not refresh progress' }).waitFor();
+  await refresh('reject');
+  await notice.filter({ hasText: 'progress storage limit' }).waitFor();
+  await refresh('recover');
+  await notice.filter({ hasText: /^$/ }).waitFor({ state: 'attached' });
+  const storage = host.locator('#lesson-storage');
+  if (
+    (await storage.textContent()).includes('Progress is kept') ||
+    !(await host.locator('#lesson-score').textContent()).startsWith('Solved 1 ·')
+  )
+    throw Error('Refresh did not retain the persistent attempt');
+  const transfer = async (fault) => {
+    await host.evaluate((node, value) => {
+      node.dataset.transfer = value;
+    }, fault);
+    await host.locator('#lesson-progress-export').click();
+  };
+  let downloads = 0;
+  page.on('download', () => downloads++);
+  await transfer('offline');
+  await notice.filter({ hasText: 'Could not export progress.' }).waitFor();
+  await transfer('full');
+  await notice.filter({ hasText: 'progress storage limit' }).waitFor();
+  const pending = page.waitForEvent('download');
+  await transfer('abort');
+  const file = await pending;
+  await notice.filter({ hasText: 'Progress download started.' }).waitFor();
+  await storage.filter({ hasText: 'Progress is kept while this page is open' }).waitFor();
+  const parts = [];
+  for await (const part of await file.createReadStream()) parts.push(part);
+  const { items } = JSON.parse(Buffer.concat(parts).toString('utf8'));
+  if (
+    downloads !== 1 ||
+    (await host.getAttribute('data-aborted')) !== 'yes' ||
+    items.length !== 1 ||
+    items[0].puzzle !== 'pass' ||
+    items[0].replicas.length !== 1 ||
+    items[0].replicas[0].correct !== 1
+  )
+    throw Error('Failed transfer or aborted read lost or duplicated the saved attempt');
   await host.dispatchEvent('unmount');
   if (errors.length || (await page.title()) !== 'Banora embedded lessons')
     throw Error('Embedded player lifecycle: ' + errors.join(','));
