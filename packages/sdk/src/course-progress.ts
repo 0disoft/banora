@@ -288,7 +288,8 @@ export function progressEvent(
           [event.type]: sum(before[event.type], 1),
           last: { at, outcome: event.type, assisted: event.assisted },
         };
-  return { ...key, replicas: [replica] };
+  const { chapter, puzzle, fingerprint } = key;
+  return { chapter, puzzle, fingerprint, replicas: [replica] };
 }
 
 export function legacyProgress(text: string | null, version: string) {

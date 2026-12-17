@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { CourseProgressStore } from '../src/course-progress-store.js';
+import type { CourseResultsReport } from '../src/course-results.js';
 import { compilePuzzle } from '../src/puzzle-authoring.js';
 import type { PuzzleDefinition } from '../src/puzzle-types.js';
 import { coursePuzzleFingerprint } from '../src/course-puzzle-identity.js';
@@ -144,4 +146,23 @@ test('lesson progress merges independent replicas, deduplicates transfers and sc
   expect(() => readCourseProgress(wire + ' '.repeat(COURSE_PROGRESS_LIMITS.bytes), scope)).toThrow(
     'size limit',
   );
+});
+
+test('a report puzzle used as a progress key exports only its identity fields', async () => {
+  const row: CourseResultsReport['puzzles'][number] = {
+    ...key,
+    title: 'Puzzle',
+    chapterTitle: 'Chapter',
+  };
+  const store = new CourseProgressStore(scope, true);
+  try {
+    await store.record(row, { type: 'hint' }, 100);
+    await store.record(row, { type: 'correct', assisted: true }, 101);
+    const backup = readCourseProgress(await store.export(), scope);
+    expect(backup.items).toHaveLength(1);
+    expect(backup.items[0]).toEqual({ ...key, replicas: expect.any(Array) });
+    expect(progressSummary(backup.items[0])).toMatchObject({ hints: 1, correct: 1 });
+  } finally {
+    store.close();
+  }
 });
