@@ -283,10 +283,10 @@ physical devices and browser floors are not verified by these declared execution
 | SVG/PNG diagrams          | Mounted browser board/viewer                            | Chrome 154 standalone XML, real PNG dimensions/pixels, embedded textures, errors and cancellation checked         |
 | Magnified touch placement | Browser Pointer Events/SVG; optional confirmation       | Chrome 154 mobile touch emulation in Studio and React/Vue/Svelte; physical devices untested                       |
 | Position comparison       | Common pinned SVG boards and native adapter composition | Chrome 154 Studio/React/Vue/Svelte flows; differences, exports, deletion/import generations and lifecycle checked |
-| React adapter             | React 19, client effects and server host rendering      | React/react-dom 19.3.0; production lifecycle/Strict Mode and packed types/SSR checked                             |
-| Vue adapter               | Vue 3, client mount and server host rendering           | Vue 3.5.43; production refs/lifecycle and packed types/SSR checked                                                |
-| Svelte adapter            | Svelte 5, native components and server host rendering   | Svelte 5.57.2; production lifecycle and native tarball types/SSR checked                                          |
-| Bun                       | Development/package scripts                             | Bun 1.x; checked with 1.4.2; consumer runtime support unclaimed                                                   |
+| React adapter             | React 19, client effects and server host rendering      | React/react-dom 19.3.1; production lifecycle/Strict Mode and packed types/SSR checked                             |
+| Vue adapter               | Vue 3, client mount and server host rendering           | Vue 3.5.47; production refs/lifecycle and packed types/SSR checked                                                |
+| Svelte adapter            | Svelte 5, native components and server host rendering   | Svelte 5.61.1; production lifecycle and native tarball types/SSR checked                                          |
+| Bun                       | Development/package scripts                             | Bun 1.x; checked with 1.4.5; consumer runtime support unclaimed                                                   |
 | AI adapter                | Host-selected engine/service transport                  | KataGo 1.18.1 Eigen CPU/Windows specified model/context checks passed; broader backends unclaimed                 |
 
 Headless imports must not reference browser globals at module initialization.
@@ -378,11 +378,11 @@ Adapters peer-depend on the matching `@0disoft/banora` minor and only their own
 framework major (`19.x`, `3.x`, `5.x` respectively). Framework runtimes are not
 bundled into adapter artifacts. Independent tarball installations verify that the
 other two frameworks are absent, declarations resolve and license/README files ship.
-React/Vue ESM builds use Vite 8.x and root TypeScript 7.x declarations. Svelte native
-components use `@sveltejs/package` 3.0.0, `svelte-check` 4.7.6 and isolated TypeScript
-6.0.3 because those tools' peer contracts do not yet accept TypeScript 7. Their
-isolation preserves the root/core toolchain. The examples use the Svelte Vite plugin
-7.3.1. These are actual checked versions, not proof of every version within a major.
+React/Vue ESM builds use Vite 8.4.4 and root TypeScript 7.1.2 declarations. Svelte native
+components use `@sveltejs/package` 3.0.3, `svelte-check` 4.8.1 and isolated TypeScript
+6.0.3 because `@sveltejs/package` requires TypeScript 6.x. Toolchain
+isolation lets the root use TypeScript 7. The examples use the Svelte Vite plugin
+7.3.3. These are actual checked versions, not proof of every version within a major.
 
 `bun run smoke:adapters` uses npm from Node 24 to install isolated tarballs and
 checks each framework's actual server rendering without DOM globals. Bun 1.4.2

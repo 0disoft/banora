@@ -1,5 +1,15 @@
 # Validation
 
+## 1.14.0 Dependency refresh
+
+Windows Node 24 and Bun 1.4.5 passed frozen installation, lint, formatting,
+builds, type checks, 742 tests, documentation checks, installed SDK and
+543 CLI checks. The isolated React, Vue and Svelte packages passed types
+and SSR. Chrome 158 passed the framework scope and the standalone browser
+example. The workspace pins `@playwright/cli` 0.1.26. Its Firefox 162.0
+(build 1586) passed the offline course scope with the user agent confirmed.
+Svelte packaging retains TypeScript 6.0.3 to satisfy its peer range.
+
 ## 1.14.0 Assignment growth and supplements
 
 Local checks passed 742 tests in 116 files, the installed SDK consumer
@@ -319,8 +329,8 @@ inputs and smoke timeout.
 
 ### Firefox 159 smoke configuration
 
-The workspace pins `@playwright/cli` to 0.1.25. The locked browser installer
-selects Firefox 159.0, Playwright build 1578. The Windows smoke runner confirmed
+The earlier workspace pin of `@playwright/cli` 0.1.25
+selected Firefox 159.0, Playwright build 1578. The Windows smoke runner confirmed
 the actual Firefox 159.0 user agent.
 
 The second run of the initial series timed out while waiting for a score in

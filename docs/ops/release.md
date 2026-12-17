@@ -352,7 +352,7 @@ bun run browser:install firefox
 bun run smoke:browser --browser=firefox --course-only
 ```
 
-The current lock selects Firefox 159.0, Playwright build 1578. The runner logs
+The current lock selects Firefox 162.0, Playwright build 1586. The runner logs
 the browser engine and user agent before executing the course scenarios.
 
 ## Inspect a Publication Handoff
