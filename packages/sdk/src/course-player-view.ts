@@ -78,6 +78,7 @@ export async function showLesson(
     invalid: ko
       ? '풀이 기록을 열 수 없습니다. 같은 수업의 기록 파일인지 확인하세요.'
       : 'Could not import progress. Check that the file belongs to this course.',
+    writeFailed: ko ? '풀이 기록을 저장하지 못했습니다.' : 'Could not save this attempt.',
     tooLarge: ko
       ? '이 수업의 풀이 기록 저장 한도에 도달했습니다.'
       : 'This course has reached its progress storage limit.',
@@ -481,6 +482,7 @@ export async function showLesson(
 
   // A second attempt can arrive before the store commits the first one.
   // Chain their mastery snapshots in the same order as the serialized writes.
+  let writeWarning: Text | undefined;
   const pendingWrites = new Map<string, { count: number; before: PuzzleProgress | undefined }>();
   function record(key: PuzzleProgressKey, event: ProgressEvent) {
     const id = progressKey(key);
@@ -493,10 +495,20 @@ export async function showLesson(
     }
     writing++;
     start.disabled = true;
-    void learner.record(key, event, Date.now()).then(
+    // A host store can throw before returning its promise. Keep submission
+    // synchronous so an export in the same turn still queues behind this write.
+    let write: Promise<void>;
+    try {
+      write = learner.record(key, event, Date.now());
+    } catch (error) {
+      write = Promise.reject(error);
+    }
+    void write.then(
       () => {
         finishWrite();
         if (signal.aborted) return;
+        writeWarning?.remove();
+        writeWarning = undefined;
         const item = learner.items().get(id);
         if (item) {
           const inSession = session.pending[0] === id;
@@ -509,10 +521,13 @@ export async function showLesson(
         if (item && settings.onProgress)
           settings.onProgress({ ...key }, { ...event }, structuredClone(item));
       },
-      () => {
+      (error: unknown) => {
         finishWrite();
         if (signal.aborted) return;
-        notice.textContent = text.tooLarge;
+        writeWarning = document.createTextNode(
+          error instanceof RangeError ? text.tooLarge : text.writeFailed,
+        );
+        notice.replaceChildren(writeWarning);
         renderProgress();
       },
     );
