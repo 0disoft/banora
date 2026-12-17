@@ -9,7 +9,8 @@ Use it in the browser, on Node.js, or through optional React, Vue, and Svelte ad
 [**Try Banora Studio**](https://0disoft.github.io/banora/studio/) ·
 [Quick start](#quick-start) · [Examples](#examples) ·
 [API documentation](docs/sdk/README.md) ·
-[Latest release: 0.1.3](https://github.com/0disoft/banora/releases/tag/v0.1.3)
+[Latest release](https://github.com/0disoft/banora/releases/latest) ·
+[Upgrade guide](docs/sdk/compatibility.md)
 
 [![Banora Studio showing a 19x19 opening study, numbered stones, two branch candidates, a variation tree, comments, and SGF/SVG/PNG controls.](docs/images/studio.png)](https://0disoft.github.io/banora/studio/)
 
@@ -30,6 +31,12 @@ The SDK includes SGF import/export, setup stones, captures, simple ko and option
 superko policies. Manual agreed-position scoring supports Japanese, AGA, and
 Tromp-Taylor counting. [Rules and scoring boundaries](docs/sdk/public-api.md#manual-agreed-position-scoring)
 remain explicit; an analysis engine is an optional host integration.
+
+## Review games and teach offline
+
+- [Connect local KataGo](examples/katago-cli/README.md) to analyze a game in Studio and review mistakes.
+- [Build a course](docs/sdk/course.md) from study projects and export a standalone lesson.
+- [Distribute updates and compare assignments](docs/sdk/course.md#publish-course-updates-and-compare-assignments) using the exact original course and learner submissions.
 
 ## Quick start
 
@@ -62,13 +69,13 @@ const viewer = mountViewer(document.getElementById('viewer')!, {
 The viewer owns its controller when one is not supplied. You can also share a
 `RecordController`, mount only a board, or use headless modules independently.
 See the [SDK quick start](packages/sdk/README.md), the
-[0.1.3 upgrade guide](packages/sdk/README.md#upgrading-from-013), and
+[upgrade guide](docs/sdk/compatibility.md), and
 [public API](docs/sdk/public-api.md).
 
 ## Packages
 
-Install the SDK plus the adapter your application uses. All five packages are
-published at **0.1.3** on npm's default channel.
+Install the SDK plus the adapter your application uses. Keep the CLI and adapters
+on the same tested minor as the SDK. Check the npm links below for published versions.
 
 | Package                                                                          | Purpose                                                                                   | Guide                               |
 | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------- |
@@ -79,10 +86,9 @@ published at **0.1.3** on npm's default channel.
 | [`@0disoft/banora-cli`](https://www.npmjs.com/package/@0disoft/banora-cli)       | Terminal commands and JSON requests/responses.                                            | [CLI](packages/cli/README.md)       |
 
 Current compatibility targets are **Node 24, React 19, Vue 3, and Svelte 5**.
-Compatible 0.1 updates preserve the public contract; breaking pre-1.0 changes
-require a new minor and migration notes. See the
+See the
 [compatibility matrix](docs/sdk/compatibility.md) and
-[release evidence](docs/engineering/36-maintenance-release.md).
+[validation record](VALIDATION.md).
 
 ## Examples
 

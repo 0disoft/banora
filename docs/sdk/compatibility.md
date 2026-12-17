@@ -1,5 +1,12 @@
 # SDK Compatibility
 
+## Upgrade from 1.2.0 to 1.3.0
+
+Upgrade the SDK, CLI and installed framework adapters together. The 1.3.0 CLI
+and adapters require SDK `>=1.3.0 <1.4.0`. The public SDK and CLI interfaces,
+course packages, deltas, progress backups and review formats remain compatible.
+To roll back, reinstall the 1.2.0 package family and reopen the saved files.
+
 ## Upgrade from 1.1.0 to 1.2.0
 
 Upgrade the SDK, CLI, and React, Vue, and Svelte adapters together. Existing

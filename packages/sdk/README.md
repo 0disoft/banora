@@ -3,9 +3,8 @@
 Go SDK for Node 24.x and the browser. Install with `npm install @0disoft/banora`.
 Core, SGF, controller, SVG board and viewer are available through the root export
 and their respective subpaths. See the repository documentation
-for the executed compatibility matrix. Compatible patch updates preserve the public
-contract; breaking pre-1.0 changes require a new minor and migration notes. No third-party runtime
-dependencies or external assets are included.
+for the executed compatibility matrix. The SDK includes no third-party runtime
+dependencies or external assets.
 
 ## Quick Start
 
@@ -45,6 +44,13 @@ host-owned `RecordController` and dispose that controller separately. See the
 [SDK guide](https://github.com/0disoft/banora/blob/main/docs/sdk/README.md),
 [standalone editor](https://github.com/0disoft/banora/blob/main/examples/standalone/README.md)
 and [live Studio](https://0disoft.github.io/banora/studio/).
+
+### Upgrading from 1.2.0
+
+Install the 1.3.0 SDK together with the 1.3.0 CLI and any installed framework
+adapters. Existing courses, deltas and progress files can be opened directly.
+See the [compatibility guide](https://github.com/0disoft/banora/blob/main/docs/sdk/compatibility.md)
+and [offline course workflows](https://github.com/0disoft/banora/blob/main/docs/sdk/course.md).
 
 ### Upgrading to 0.4.0
 

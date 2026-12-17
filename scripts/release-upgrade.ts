@@ -9,9 +9,8 @@ import {
   verifyRelease,
 } from './release-artifacts.js';
 import type { ReleaseManifest } from './release-artifacts.js';
+import baseline from './release-upgrade-baseline.json';
 
-// Previous package family. A retained earlier release can be provided instead.
-const baseline = 'db09554429ef86e74c1a02836550f652419a624a';
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const bun = process.execPath;
 
@@ -87,6 +86,9 @@ export async function checkReleaseUpgrade(
   const previousSource = resolve(directory, 'previous-source');
   await mkdir(consumer);
   await mkdir(previousSource);
+  const retainedPrevious = previousPath ? await retained(previousPath, false) : undefined;
+  const source = retainedPrevious?.manifest?.source.commit ?? baseline.commit;
+  if (!/^[a-f0-9]{40}$/.test(source)) throw new Error('Invalid upgrade baseline commit.');
   const tar = resolve(directory, 'baseline.tar');
   run(
     root,
@@ -95,16 +97,19 @@ export async function checkReleaseUpgrade(
     'archive',
     '-o',
     tar,
-    baseline,
-    ...(previousPath ? ['examples', 'package.json'] : []),
+    source,
+    ...(previousPath ? ['examples', 'package.json', 'packages/sdk/package.json'] : []),
   );
   run(directory, 'extract baseline source', 'tar', '-xf', tar, '-C', previousSource);
 
+  const sourcePackage = await Bun.file(resolve(previousSource, 'packages/sdk/package.json')).json();
+  if (sourcePackage.version !== (retainedPrevious?.version ?? baseline.version))
+    throw new Error('The baseline source does not match its recorded version.');
   const candidate = currentPath
     ? await retained(currentPath, true)
     : await pack(root, resolve(directory, 'candidate'));
   let previous: Family;
-  if (previousPath) previous = await retained(previousPath, false);
+  if (retainedPrevious) previous = retainedPrevious;
   else {
     run(
       previousSource,

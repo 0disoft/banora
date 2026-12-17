@@ -33,6 +33,12 @@ export class RegistryHealthError extends Error {
 function object(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
+class ArchivePending extends RegistryHealthError {
+  constructor() {
+    super('registry-download', [], 'archive-not-visible');
+  }
+}
+
 /** Fresh credential-free HTTPS, bounded by the reviewed archive length and deadline. */
 export async function downloadRegistryArchive(
   url: string,
@@ -59,6 +65,7 @@ export async function downloadRegistryArchive(
   let file: Awaited<ReturnType<typeof open>> | undefined;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let failed = false;
+  let pending = false;
   try {
     const response = await fetcher(address.href, {
       redirect: 'error',
@@ -67,6 +74,7 @@ export async function downloadRegistryArchive(
     });
     // Own the body before any response/header/destination refusal needs cleanup.
     reader = response.body?.getReader();
+    if (response.status === 404) pending = true;
     if (response.status !== 200 || !reader) throw new RegistryHealthError('registry-download');
     const length = response.headers.get('content-length');
     if (length !== null && (!/^\d+$/.test(length) || Number(length) !== bytes))
@@ -102,10 +110,13 @@ export async function downloadRegistryArchive(
       failed = true;
     }
   }
+  if (pending) throw new ArchivePending();
   if (failed) throw new RegistryHealthError('registry-download');
 }
 export interface RegistryHealthIO {
   run: PublicationIO['run'];
+  wait?(milliseconds: number): Promise<void>;
+  now?(): number;
   read?: RegistryRead;
   download(url: string, destination: string, bytes: number): Promise<void>;
   check(args: string[], label: string): Promise<void>;
@@ -217,19 +228,32 @@ async function checkRegistry(
     return urls;
   };
   const urls = await observe();
+  const now = () => io.now?.() ?? performance.now();
+  const deadline = now() + 6 * 60_000;
+  let retries = 0;
   const downloads: string[] = [],
     completed: string[] = [];
   for (const [index, item] of plan.packages.entries()) {
     const target = resolve(archiveDirectory, `archive-${index}.tgz`);
     const expected = original.manifest.files.find((file) => file.path === item.archive)!;
-    try {
-      await io.download(urls[index]!, target, expected.bytes);
-    } catch {
-      throw new RegistryHealthError('registry-download', [...completed]);
+    for (;;) {
+      try {
+        await io.download(urls[index]!, target, expected.bytes);
+        break;
+      } catch (error) {
+        // Only a 404 before opening the destination is safe to poll.
+        if (!(error instanceof ArchivePending))
+          throw new RegistryHealthError('registry-download', [...completed], 'archive-download');
+        if (expectedCurrentVersion || retries >= 36 || now() + 10_000 > deadline)
+          throw new RegistryHealthError('registry-download', [...completed], error.lastCheck);
+        retries++;
+        if (io.wait) await io.wait(10_000);
+        else await new Promise<void>((resolve) => setTimeout(resolve, 10_000));
+      }
     }
     const info = await lstat(target).catch(() => undefined);
     if (!info?.isFile() || info.isSymbolicLink() || info.size !== expected.bytes)
-      throw new RegistryHealthError('registry-integrity', [...completed]);
+      throw new RegistryHealthError('registry-integrity', [...completed], 'archive-size');
     const sha256 = createHash('sha256'),
       sha512 = createHash('sha512');
     for await (const chunk of createReadStream(target)) {
@@ -240,7 +264,7 @@ async function checkRegistry(
       sha256.digest('hex') !== expected.sha256 ||
       'sha512-' + sha512.digest('base64') !== item.registryIntegrity
     )
-      throw new RegistryHealthError('registry-integrity', [...completed]);
+      throw new RegistryHealthError('registry-integrity', [...completed], 'archive-integrity');
     downloads.push(target);
     completed.push(item.name);
   }

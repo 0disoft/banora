@@ -16,7 +16,12 @@ import type { Point } from '@0disoft/banora/core';
 import { getRuleProfile } from '@0disoft/banora/rules';
 import { getUiLocale, setUiText, subscribeUiLanguage } from '../ui-language.js';
 import type { StudioKataGoConnection } from './katago-connection.js';
-import { formatKataGoProfile, kataGoDiagnostics } from './katago-diagnostics.js';
+import type { KataGoDiagnostic } from './katago-diagnostics.js';
+import {
+  formatKataGoDiagnostic,
+  formatKataGoProfile,
+  kataGoDiagnostics,
+} from './katago-diagnostics.js';
 import type { StudioBoard, StudioTabTask, StudioWorkspace } from './workspace.js';
 import { ReviewJournal } from './review-journal.js';
 import type { ReviewLease } from './review-journal.js';
@@ -70,8 +75,7 @@ const text = {
     'The engine stopped. Completed results are available.',
     '엔진이 중단되었습니다. 완료한 국면은 계속 볼 수 있습니다.',
   ],
-  ...kataGoDiagnostics,
-  probeReady: kataGoDiagnostics.ready,
+  probe: kataGoDiagnostics.probe,
   disconnect: ['Disconnect KataGo', 'KataGo 연결 끊기'],
   position: ['Review position', '복기 국면'],
   win: ['Black win probability', '흑 승률'],
@@ -304,7 +308,8 @@ export function mountGameReview(
   let view: AnalysisView | undefined;
   let selected = -1;
   let frame = 0;
-  let notice: Label | undefined;
+  type ReviewNotice = Label | { diagnostic: KataGoDiagnostic };
+  let notice: ReviewNotice | undefined;
   let lease: ReviewLease | undefined;
   let storageNotice: Label | undefined;
   let jobs: readonly ReviewJobEntry[] = [];
@@ -370,9 +375,13 @@ export function mountGameReview(
     storageNotice = message;
     find('review-storage-status').textContent = message ? label(message) : '';
   }
-  function announce(message?: Label) {
+  function announce(message?: ReviewNotice) {
     notice = message;
-    connectNotice.textContent = message ? label(message) : '';
+    connectNotice.textContent = !message
+      ? ''
+      : typeof message === 'string'
+        ? label(message)
+        : formatKataGoDiagnostic(message.diagnostic);
   }
   function render() {
     practice.update(review, owner);
@@ -707,7 +716,7 @@ export function mountGameReview(
                   : 'complete',
           );
       } catch {
-        if (task.current()) announce(local.failure);
+        if (task.current()) announce({ diagnostic: local.failure });
       } finally {
         void journal.flush();
         task.finish();
@@ -846,10 +855,7 @@ export function mountGameReview(
         const snapshot = controller.getState();
         announce('connecting');
         const result = await local.probe(snapshot, settingsFor(controller), task.signal);
-        if (task.current() && controller.getState() === snapshot)
-          announce(
-            result === 'ready' ? 'probeReady' : result === 'launcher' ? 'unavailable' : result,
-          );
+        if (task.current() && controller.getState() === snapshot) announce({ diagnostic: result });
       }, 'unavailable');
     },
     listener,

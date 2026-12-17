@@ -1,5 +1,20 @@
 # Validation
 
+## 1.3.0 Release checks and Studio diagnostics
+
+On Windows with Node 24.24.0, the installed-consumer gate exercised the five
+packages through 1.2.0 → 1.3.0 → 1.2.0. Both the retained 1.2.0 bundle and
+the default Git baseline were exercised. The Git baseline run also generated
+a delta with 1.2.0 and reconstructed the exact target bytes after upgrade
+and rollback. Chrome 158 passed the search and review smoke suites, including
+the local KataGo fixture and unsupported-position guidance.
+
+Simulated publication tests cover delayed visibility beyond three minutes,
+per-package and family polling limits, and a single upload per new version.
+Archive checks cover temporary 404s, deadline exhaustion, immediate provider
+failure and integrity checks before consumer installation. These tests use
+local fixtures. Hosted publication and registry propagation require a release.
+
 ## 1.2.0 Exact-base course updates and assignment comparison
 
 The SDK tests reconstruct exact target bytes, including noncanonical manifest

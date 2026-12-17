@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdtemp, mkdir, readFile, symlink, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { clean, supportedVersion } from './development.js';
-import { inspectSource } from './repository-policy.js';
+import { inspectPackageFamily, inspectSource } from './repository-policy.js';
 
 test('source boundary gate rejects static, dynamic, CommonJS and indirect renderer dependencies', () => {
   for (const code of [
@@ -86,4 +86,27 @@ test('cleanup previews only artifacts and validates linked targets before any de
     await rm(root, { recursive: true, force: true });
     await rm(outside, { recursive: true, force: true });
   }
+});
+
+test('the release family rejects a stale version or an SDK peer from another minor', () => {
+  const peer = { '@0disoft/banora': '>=1.3.0 <1.4.0' };
+  const member = (name: string) => ({
+    name: '@0disoft/banora-' + name,
+    version: '1.3.0',
+    peerDependencies: peer,
+  });
+  const family = {
+    sdk: { name: '@0disoft/banora', version: '1.3.0' },
+    cli: member('cli'),
+    react: member('react'),
+    vue: member('vue'),
+    svelte: member('svelte'),
+  };
+  expect(inspectPackageFamily(family)).toEqual([]);
+  family.cli.version = '1.2.0';
+  family.vue.peerDependencies = { '@0disoft/banora': '>=1.2.0 <1.3.0' };
+  expect(inspectPackageFamily(family)).toEqual([
+    expect.stringContaining('packages/cli'),
+    expect.stringContaining('packages/vue'),
+  ]);
 });

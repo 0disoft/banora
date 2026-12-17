@@ -228,6 +228,7 @@ test('post-upload propagation only repeats bounded reads and never retries an up
   const waits: number[] = [];
   const delayed: PublicationIO = {
     ...io,
+    now: () => waits.length * 10_000,
     wait: async (ms) => {
       waits.push(ms);
     },
@@ -236,7 +237,7 @@ test('post-upload propagation only repeats bounded reads and never retries an up
       if (argv[1] === 'view' && argv[3] === 'name' && published.has(argv[2]!)) {
         const count = stale.get(argv[2]!) ?? 0;
         stale.set(argv[2]!, count + 1);
-        if (count < 7)
+        if (count < (argv[2] === packages[0]!.name ? 21 : 7))
           return {
             status: 0,
             stdout: JSON.stringify({
@@ -250,8 +251,23 @@ test('post-upload propagation only repeats bounded reads and never retries an up
     },
   };
   expect((await publishRelease(root, request, delayed)).packages).toHaveLength(5);
-  expect(waits).toEqual(Array(35).fill(10_000));
+  expect(waits).toEqual(Array(49).fill(10_000));
   expect(calls.filter((call) => call.argv[1] === 'publish')).toHaveLength(5);
+  published.clear();
+  waits.length = 0;
+  calls.length = 0;
+  stale.clear();
+  await expect(
+    publishRelease(root, request, {
+      ...delayed,
+      now: () => waits.length * 10_000 + Math.max(0, published.size - 1) * 100_000,
+    }),
+  ).rejects.toMatchObject({
+    code: 'publication-uncertain',
+    lastCheck: 'registry-version',
+    attempted: { name: packages[4]!.name, version: packages[4]!.version },
+  });
+  expect(waits).toHaveLength(44);
   published.clear();
   waits.length = 0;
   calls.length = 0;
@@ -270,7 +286,7 @@ test('post-upload propagation only repeats bounded reads and never retries an up
     completed: [],
     attempted: { name: packages[0]!.name, version: packages[0]!.version },
   });
-  expect(waits).toEqual(Array(18).fill(10_000));
+  expect(waits).toEqual(Array(36).fill(10_000));
   expect(calls.filter((call) => call.argv[1] === 'publish')).toHaveLength(1);
   published.clear();
   waits.length = 0;
@@ -283,7 +299,7 @@ test('post-upload propagation only repeats bounded reads and never retries an up
     run(argv, cwd) {
       const result = missing.run(argv, cwd);
       if (argv[1] === 'publish') uploaded = true;
-      if (uploaded && argv[1] === 'view' && argv[3] === 'name') elapsed += 100_000;
+      if (uploaded && argv[1] === 'view' && argv[3] === 'name') elapsed += 200_000;
       return result;
     },
   };

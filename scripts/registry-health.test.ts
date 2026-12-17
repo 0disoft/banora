@@ -299,3 +299,58 @@ test('response rejection and occupied destinations cancel and unlock every owned
     else await expect(readFile(destination)).rejects.toMatchObject({ code: 'ENOENT' });
   }
 });
+
+test('temporary archive 404s are polled before installing exactly one verified copy', async () => {
+  const f = await registryFixture();
+  let waits = 0;
+  const result = await registryHealth(f.root, f.request, {
+    ...f.io,
+    async wait(ms) {
+      expect(ms).toBe(10_000);
+      waits++;
+    },
+    async download(url, path, bytes) {
+      if (f.downloads.length === 2 && waits < 2)
+        return downloadRegistryArchive(
+          url,
+          path,
+          bytes,
+          async () => new Response('pending', { status: 404 }),
+        );
+      return f.io.download(url, path, bytes);
+    },
+  });
+  expect(waits).toBe(2);
+  expect(f.downloads).toHaveLength(5);
+  expect(result.checks).toHaveLength(3);
+});
+
+test('archive visibility has a shared deadline and provider failures stop immediately', async () => {
+  for (const status of [404, 503]) {
+    const f = await registryFixture();
+    let elapsed = 0;
+    await expect(
+      registryHealth(f.root, f.request, {
+        ...f.io,
+        now: () => elapsed,
+        async wait(ms) {
+          elapsed += ms;
+        },
+        async download(url, path, bytes) {
+          elapsed += 180_000;
+          return downloadRegistryArchive(
+            url,
+            path,
+            bytes,
+            async () => new Response(null, { status }),
+          );
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: 'registry-download',
+      lastCheck: status === 404 ? 'archive-not-visible' : 'archive-download',
+    });
+    expect(elapsed).toBe(status === 404 ? 370_000 : 180_000);
+    expect(f.checks).toEqual([]);
+  }
+});

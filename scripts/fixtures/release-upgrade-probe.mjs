@@ -114,10 +114,14 @@ try {
         assignmentId: assignment,
       };
       const prepared = await compiler.prepare(draft);
-      await write(
-        'baseline.banora-course',
-        new Uint8Array(await (await compiler.savePackage(draft)).arrayBuffer()),
-      );
+      const base = await compiler.savePackage(draft);
+      await write('baseline.banora-course', new Uint8Array(await base.arrayBuffer()));
+      if (course.createCourseDelta) {
+        const target = await compiler.savePackage({ ...draft, title: 'Previous edition update' });
+        const delta = await course.createCourseDelta(base, target);
+        await write('previous-target.banora-course', new Uint8Array(await target.arrayBuffer()));
+        await write('previous-update.banora-delta', new Uint8Array(await delta.arrayBuffer()));
+      }
       await write(
         'baseline-learning.json',
         JSON.stringify(data(await exportCourseLesson(prepared), 'lesson-learning')),
@@ -131,6 +135,19 @@ try {
     }
   }
 
+  if (!previous) {
+    const delta = await readFile(dir + 'previous-update.banora-delta').catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (delta) {
+      const base = await readFile(dir + 'baseline.banora-course');
+      const restored = await course.applyCourseDelta(new Blob([base]), new Blob([delta]));
+      assert.deepEqual(
+        Buffer.from(await restored.arrayBuffer()),
+        await readFile(dir + 'previous-target.banora-course'),
+      );
+    }
+  }
   const teacher = await read('course.json');
   const original = await read('original-study.json');
   const opened = await course.openCourseBundle(teacher);

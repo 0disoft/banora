@@ -1,6 +1,20 @@
 # Release
 
-## 1.2.0 Local Candidate
+## 1.3.0 Local Candidate
+
+The package family uses SDK 1.3.0. Run `bun run boundaries` to check names,
+versions and the tested-minor SDK peer range. For each new release, record
+the previous release version and full source commit together in
+[the upgrade baseline](../../scripts/release-upgrade-baseline.json).
+The upgrade gate builds that revision and verifies its version. A retained
+previous bundle selects its own source commit for the consumer examples.
+Keep both revisions available in the checkout.
+
+The [1.2.0 release](https://github.com/0disoft/banora/releases/tag/v1.2.0)
+and its [publication receipts](https://github.com/0disoft/banora/actions/runs/48075613706)
+provide the previous recovery point.
+
+## 1.2.0 Published Release
 
 All five packages advance to `1.2.0`, with SDK peers `>=1.2.0 <1.3.0`.
 The upgrade gate installs the previous packages, creates a course and a learner
@@ -31,7 +45,7 @@ public recovery checks remain separate release steps.
 
 ## 0.1.3 Published Maintenance Release
 
-All five packages are published at `0.1.3` on `latest`. Hosted preparation,
+All five packages were published at `0.1.3` on `latest`. Hosted preparation,
 protected OIDC publication, fresh-registry installed consumers and independently
 downloaded release recovery passed. The public
 [v0.1.3 release](https://github.com/0disoft/banora/releases/tag/v0.1.3) retains
@@ -197,7 +211,7 @@ and runs the isolated recovery drill. Starting with v0.20.0, preparation also
 runs `consumer-upgrade` against the exact candidate archives. It first installs
 all five earlier packages, then upgrades the same consumer in place, builds
 its unchanged Studio and framework examples, and checks its saved files. The
-default builds the pinned v1.0.0 source from Git history. It saves portable
+default builds the pinned previous source from Git history. It saves portable
 courses and assignment submissions with the previous packages and reinstalls
 them to check the rollback copy and revised package. Use
 `bun run release prepare --previous-bundle DIR` to supply a verified retained
@@ -358,11 +372,11 @@ cache cannot hide the version just uploaded. Commands have fixed public registry
 selection, with bounded deadlines/output and no raw
 child logs in receipts. Any failed/timed-out upload or inconclusive post-check stops
 later packages. After a successful upload only, a still-missing version allows
-at most eighteen additional metadata reads with ten-second waits and a three-minute
+at most 36 additional metadata reads with ten-second waits and a six-minute
 confirmation budget; each request retains its existing 30-second timeout. The
 elapsed budget is checked between reads, so a single in-flight read can finish
-after it; the publishing job retains its 20-minute deadline. This replaces the
-ten-second window that stopped normal uploads during the documentation prerelease.
+after it. Metadata polling also stops after 14 minutes across the family.
+The publishing job retains its 20-minute deadline.
 Provider errors and byte/channel conflicts stop immediately. No upload is retried.
 Both handoff commands and the execution adapter force `--fetch-retries=0` for
 uploads; the adapter also sets the isolated npm configuration to zero. One npm
@@ -382,6 +396,14 @@ versions. Fresh registry-installed consumers have the separate command below;
 actual execution and previous-version rollback remain required evidence after publication.
 
 ### Check Fresh Registry Downloads
+
+When a confirmed version is visible but the registry returns HTTP 404 for its
+archive, the fresh-install gate polls the same URL every ten seconds. All five
+archives share a six-minute window and at most 36 extra reads. An exhausted
+window reports `archive-not-visible`. Inspect the exact registry archive and
+rerun only the failed health job once it is visible. Other download failures,
+wrong lengths, digest mismatches and rollback-target failures stop immediately.
+No consumer runs until all five downloads match the reviewed bytes.
 
 After an authorized publication, run this read-only registry/installed-consumer
 check from the corresponding source with root setup dependencies available:

@@ -399,6 +399,8 @@ export async function publishRelease(
     existing.push(present);
   }
   const completed: PackageResult[] = [];
+  const now = () => io.now?.() ?? performance.now();
+  const confirmationDeadline = now() + 14 * 60_000;
   for (const [index, item] of archives.entries()) {
     let attempted = false;
     let lastCheck: PublicationError['lastCheck'] = 'archive-check';
@@ -414,8 +416,7 @@ export async function publishRelease(
           throw new PublicationError('publication-uncertain', [], undefined, uploaded.npmCode);
       }
       let observed: ReturnType<typeof metadata>;
-      const now = () => io.now?.() ?? performance.now();
-      const confirmationStarted = now();
+      const deadline = Math.min(confirmationDeadline, now() + 6 * 60_000);
       for (let confirmation = 0; ; confirmation++) {
         lastCheck = 'registry-metadata';
         observed = metadata(item.name, await readCommand(metadataArgv(item.name)));
@@ -423,12 +424,7 @@ export async function publishRelease(
         if (observed.versions.includes(item.version)) break;
         // Only successful uploads receive bounded read-only propagation checks.
         // Failed uploads, provider errors and integrity/channel conflicts never retry.
-        if (
-          !attempted ||
-          npmExitStatus !== 0 ||
-          confirmation === 18 ||
-          now() - confirmationStarted >= 180_000
-        )
+        if (!attempted || npmExitStatus !== 0 || confirmation === 36 || now() + 10_000 > deadline)
           throw new PublicationError('publication-uncertain');
         if (io.wait) await io.wait(10_000);
         else await new Promise<void>((resolve) => setTimeout(resolve, 10_000));

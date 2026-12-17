@@ -1,5 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
+import { RELEASE_PACKAGES, RELEASE_PACKAGE_NAMES } from './release-artifacts.js';
+import baseline from './release-upgrade-baseline.json';
 import boundaries from '../config/module-boundaries.json';
 
 const normalize = (path: string) => path.replaceAll('\\', '/');
@@ -83,8 +85,37 @@ export function inspectSource(file: string, source: string): PolicyResult {
   }
   return { errors, warnings };
 }
+type PackageMetadata = { name: string; version: string; peerDependencies?: Record<string, string> };
+export function inspectPackageFamily(
+  packages: Record<(typeof RELEASE_PACKAGES)[number], PackageMetadata>,
+) {
+  const errors: string[] = [];
+  const { version } = packages.sdk;
+  const match = /^(\d+)\.(\d+)\.\d+(?:-[\w.-]+)?$/.exec(version);
+  if (!match) return ['Invalid SDK version'];
+  const peer = '>=' + version + ' <' + match[1] + '.' + (Number(match[2]) + 1) + '.0';
+  for (const id of RELEASE_PACKAGES) {
+    const metadata = packages[id];
+    if (metadata.name !== RELEASE_PACKAGE_NAMES[id] || metadata.version !== version)
+      errors.push('packages/' + id + '/package.json must match the SDK family at ' + version);
+    if (id !== 'sdk' && metadata.peerDependencies?.[RELEASE_PACKAGE_NAMES.sdk] !== peer)
+      errors.push('packages/' + id + '/package.json must declare SDK peer ' + peer);
+  }
+  return errors;
+}
 export async function inspectRepository(root: string): Promise<PolicyResult> {
   const result: PolicyResult = { errors: [], warnings: [] };
+  const packages = {} as Record<(typeof RELEASE_PACKAGES)[number], PackageMetadata>;
+  for (const id of RELEASE_PACKAGES)
+    packages[id] = JSON.parse(
+      await readFile(resolve(root, 'packages', id, 'package.json'), 'utf8'),
+    );
+  result.errors.push(...inspectPackageFamily(packages));
+  if (
+    !/^[a-f0-9]{40}$/.test(baseline.commit) ||
+    Bun.semver.order(baseline.version, packages.sdk.version) >= 0
+  )
+    result.errors.push('Invalid previous release in release-upgrade-baseline.json');
   async function walk(directory: string) {
     for (const entry of await readdir(resolve(root, directory), { withFileTypes: true })) {
       if (
