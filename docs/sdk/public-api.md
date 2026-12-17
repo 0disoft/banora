@@ -643,7 +643,7 @@ their complete frozen ancestor paths are
 retained separately from at most 120 intermediate replay positions. Replaying a
 long alternate branch cannot evict a recently requested comparison endpoint from
 the intermediate cache alone. Up to 32 of the intermediate slots keep sparse
-ancestors at 256-node intervals, including during checkpoint restore, so backward
+ancestors sampled every 256 nodes. Beyond 32 samples the cache protects eight recent anchors and favors wider spacing among older samples, including during checkpoint restore. Backward
 navigation beyond the recent cache can resume from a matching ancestor.
 A warm final-position lookup reuses both its position
 and frozen path without replay, ancestor reads or another path copy. At most eight
@@ -672,6 +672,21 @@ same checkpoint reuses its frozen path. Uncached branch jumps and index replacem
 reconstruct the complete path; comment-only edits may reuse the unchanged parent
 index. Only one checkpoint is retained, and disposal releases it. This reduces
 ancestor lookups, but immutable path copying still costs O(depth) per changed path.
+
+### Cooperative navigation
+
+Use `await controller.preparePositionAsync(id, { signal })` to warm a position
+without selecting it or notifying subscribers. It returns an immutable
+`Position`, or null for a missing node, replaced record or disposed owner
+during preparation. The cache is bounded and entries may be evicted.
+
+`await controller.goToAsync(id, { signal })` returns a `CommandResult`. The
+cursor stays on its original node until a successful move. Missing nodes
+return `node-not-found`. A newer navigation, controller notification or
+disposal supersedes pending navigation with `stale-preview`. Both methods
+accept an optional options object. Aborting the signal rejects with its
+reason. Check cancellation before reporting errors. Time slices yield
+between replay steps and do not interrupt an individual move.
 
 `inspectNode` uses the same record replay and bounded position cache as ordinary
 navigation; it never creates a separate rules engine. Its snapshot's path/game/node

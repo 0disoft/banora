@@ -124,8 +124,35 @@ let disposed = false;
 let fileImport: StudioTabTask | undefined;
 const BACKGROUND_IMPORT_BYTES = 128 * 1024;
 const importProgress = find('import-progress');
-const variationTree = createVariationTree(find('tree'), find('tree-note'), (id) =>
-  report(controller.goTo(id), 'navigate'),
+const navigationProgress = find('navigation-progress');
+let navigation: StudioTabTask | undefined;
+find('navigation-cancel').addEventListener('click', () => navigation?.cancel());
+async function navigate(id: string) {
+  const task = workspace.beginTask('navigate');
+  navigation = task;
+  const clear = () => {
+    if (navigation !== task) return;
+    navigation = undefined;
+    navigationProgress.hidden = true;
+  };
+  task.signal.addEventListener('abort', clear, { once: true });
+  navigationProgress.hidden = false;
+  try {
+    const result = await task.target.board.controller.goToAsync(id, { signal: task.signal });
+    if (task.current() && (result.ok || result.reason !== 'stale-preview'))
+      report(result, 'navigate');
+  } catch {
+    if (task.current()) report({ ok: false, reason: 'node-not-found' }, 'navigate');
+  } finally {
+    task.signal.removeEventListener('abort', clear);
+    task.finish();
+    clear();
+  }
+}
+const variationTree = createVariationTree(
+  find('tree'),
+  find('tree-note'),
+  (id) => void navigate(id),
 );
 let connectionStart: { point: Point; node: string } | undefined;
 let comparison: ComparisonView | undefined;
@@ -630,7 +657,7 @@ find('first').addEventListener('click', () =>
 find('last').addEventListener('click', () => {
   let node = controller.getState().node;
   while (node.children[0]) node = node.children[0];
-  report(controller.goTo(node.id), 'navigate');
+  void navigate(node.id);
 });
 find('pass').addEventListener('click', () => report(controller.play(null)));
 find('undo').addEventListener('click', () =>

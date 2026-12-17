@@ -1,5 +1,36 @@
 # Validation
 
+## 1.9.0 Cooperative navigation
+
+The local check passed 719 tests and 520 packed CLI checks. Chrome 158
+passed the tree, search and workspace scenarios. Firefox 159 passed the
+tree scenario. The Windows 1.8.0 → 1.9.0 → 1.8.0 installed-consumer
+round trip passed with the original consumer and portable files. Navigation tests compare all three ko policies with ordinary
+replay, check cancellation and stale requests across edits, replacement,
+tab switches and disposal, and bound the replay work after a long jump.
+
+A local Chrome 158 comparison used controller bundles from 259ffaf and
+the candidate. The 19x19 input repeats 200 legal moves 200 times with
+AE[aa:ss]PL[B] between runs. Generate the opening by trying row-major
+intersection indices (137 * i) mod 361 for i starting at zero, skipping
+illegal moves. The SGF SHA-256 was
+`b4daad283471aec77742c6e3a8fe67da84c64acd0899f0a4dd46413dbde5caa4`.
+After one warmup per build, five alternating samples per build gave
+these medians in ms, excluding parsing and DOM rendering:
+
+| Operation                                        | 1.8 synchronous | 1.9 cooperative |
+| ------------------------------------------------ | --------------: | --------------: |
+| First jump to move 40000                         |           198.6 |           213.0 |
+| Longest uninterrupted replay segment             |           198.7 |            11.1 |
+| Longest animation-frame gap within the jump      |           198.6 |           114.0 |
+| Inspect node at zero-based depth 20000 afterward |           107.5 |            12.8 |
+
+Segment timing includes setup before the first scheduler yield and
+completion after the last yield. Yielding does not guarantee a paint.
+Final positions matched. A separate three-run comparison after forced GC
+gave median whole-page JS heap sizes of 22484 and 22547 KiB at the endpoint.
+These are local observations, not cache-only measurements or CI thresholds.
+
 ## 1.8.0 Personal review and course player
 
 The review tests cover classic scheduling after an adaptive streak,

@@ -433,3 +433,26 @@ describe('Studio multi-board sessions', () => {
     workspace.dispose();
   });
 });
+
+test('switching or closing tabs aborts pending navigation even when node IDs match', async () => {
+  const workspace = new StudioWorkspace();
+  try {
+    for (const close of [false, true]) {
+      const board = workspace.active;
+      board.controller.loadSgf('(;SZ[5];B[aa])');
+      const before = board.controller.getState();
+      const task = workspace.beginTask('navigate');
+      const moving = board.controller.goToAsync(before.node.children[0]!.id, {
+        signal: task.signal,
+      });
+      if (close) workspace.close(board.id, true);
+      else workspace.add(9);
+      expect(task.signal.aborted).toBe(true);
+      await expect(moving).rejects.toThrow();
+      expect(workspace.getState().position.moveNumber).toBe(0);
+      if (!close) expect(board.controller.getState()).toBe(before);
+    }
+  } finally {
+    workspace.dispose();
+  }
+});

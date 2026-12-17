@@ -1,5 +1,12 @@
 # Release
 
+## 1.9.0 Local Candidate
+
+Use the [1.8.0 baseline](../../scripts/release-upgrade-baseline.json) for
+upgrade and rollback checks. Exercise tree navigation, search results and
+tab switching during replay. Verify the original selection after cancellation
+and compare the final position with synchronous navigation.
+
 ## 1.8.0 Local Candidate
 
 Use the [1.7.0 baseline](../../scripts/release-upgrade-baseline.json) for

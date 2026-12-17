@@ -61,6 +61,7 @@ export function mountSearchControls(
         search: RecordSearchSession;
       }
     | undefined;
+  let navigating: StudioTabTask | undefined;
   let pending: StudioTabTask | undefined;
   let pendingKey: string | undefined;
   let activeMatch = -1;
@@ -178,15 +179,31 @@ export function mountSearchControls(
       go.type = 'button';
       go.className = 'button';
       setUiText(go, 'Go to position');
-      go.addEventListener('click', () => {
+      go.addEventListener('click', async () => {
         if (!stillCurrent()) return;
-        const result = controller.goTo(hit.nodeId);
-        if (!result.ok) {
-          setUiText(status, 'Record changed. Search again.');
-          return;
+        const task = workspace.beginTask('navigate');
+        navigating = task;
+        stop.hidden = false;
+        try {
+          const result = await task.target.board.controller.goToAsync(hit.nodeId, {
+            signal: task.signal,
+          });
+          if (!task.current() || !stillCurrent()) return;
+          if (!result.ok) {
+            setUiText(status, 'Record changed. Search again.');
+            return;
+          }
+          navigationClose = true;
+          closeSearch();
+        } catch {
+          if (task.current()) setUiText(status, 'Record changed. Search again.');
+        } finally {
+          task.finish();
+          if (navigating === task) {
+            navigating = undefined;
+            stop.hidden = !pending;
+          }
         }
-        navigationClose = true;
-        closeSearch();
       });
       const excerpt = document.createElement('p');
       appendExcerpt(excerpt, hit.excerpt);
@@ -207,10 +224,12 @@ export function mountSearchControls(
     controls();
   }
   function cancelSearch() {
+    navigating?.cancel();
+    navigating = undefined;
+    stop.hidden = true;
     if (!pending) return;
     pending.cancel();
     pending = undefined;
-    stop.hidden = true;
     clearResults();
   }
   function focusMatch(index: number, focus: boolean) {
@@ -264,7 +283,7 @@ export function mountSearchControls(
         if (!task.current() || !dialog.open) return;
         cache = { record, query: term, field: scope, search: session };
         pending = undefined;
-        stop.hidden = true;
+        stop.hidden = !navigating;
       }
       const session = cache.search;
       if (!session.total) offset = 0;
@@ -299,7 +318,7 @@ export function mountSearchControls(
       if (!task.current() || !dialog.open) complete?.({ status: 'cancelled' });
       if (pending === task) {
         pending = undefined;
-        stop.hidden = true;
+        stop.hidden = !navigating;
       }
       task.finish();
     }
@@ -321,7 +340,7 @@ export function mountSearchControls(
   query.addEventListener(
     'input',
     () => {
-      if (pending) cancelSearch();
+      if (pending || navigating) cancelSearch();
       else clearResults();
     },
     { signal },

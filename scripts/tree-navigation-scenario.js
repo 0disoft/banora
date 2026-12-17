@@ -42,7 +42,18 @@ async (rootPage, studioControl) => {
     );
     await page.keyboard.press('ArrowRight');
     await selected('2 · White pass', 2, 500);
+    check(
+      await page.evaluate(() => {
+        document.querySelector('#last').click();
+        const busy = !document.querySelector('#navigation-progress').hidden;
+        document.querySelector('#navigation-cancel').click();
+        return busy && document.querySelector('#navigation-progress').hidden;
+      }),
+      'Pending navigation must be cancellable',
+    );
+    await selected('2 · White pass', 2, 500);
     await page.locator('#last').click();
+    await page.locator('#navigation-progress').waitFor({ state: 'hidden' });
     await selected('700 · Authored annotation', 700, 500);
     await current.focus();
     const focusedTail = await current.getAttribute('data-node');

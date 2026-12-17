@@ -1,5 +1,14 @@
 # SDK Compatibility
 
+## Upgrade from 1.8.0 to 1.9.0
+
+Update the SDK, CLI and framework adapters together. The SDK peer range is
+`>=1.9.0 <1.10.0`. The optional controller methods
+`preparePositionAsync` and `goToAsync` share the existing replay rules.
+Existing synchronous consumers need no code changes. SGF, checkpoints,
+review archives, lessons and progress formats are unchanged. To roll back,
+remove use of the new methods and reinstall the 1.8.0 family.
+
 ## Upgrade from 1.7.0 to 1.8.0
 
 Install the SDK, CLI and any framework adapters together. The SDK peer

@@ -14,6 +14,7 @@ interface StudioTabTarget {
 }
 
 type StudioTaskKind =
+  | 'navigate'
   | 'replace'
   | 'search'
   | 'analysis'

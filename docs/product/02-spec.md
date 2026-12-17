@@ -284,6 +284,12 @@ AI responses belong to a separate integration.
 
 ## State and Rules Contract
 
+Studio prepares distant tree selections, search jumps and last-node moves
+cooperatively. Cancelling a pending jump preserves the visible selection.
+A tab change or close revokes that tab's navigation work. Synchronous SDK
+navigation remains available. Position preparation and editing share the
+existing immutable record and the same bounded replay cache.
+
 Record consumers support opt-in timed forward replay at 0.5 through 5 seconds per
 recorded node. Replay never creates stones/moves, stops at the end and pauses on
 manual navigation, edits or record replacement. Shared navigation shortcuts must

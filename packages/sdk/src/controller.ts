@@ -10,14 +10,11 @@ import {
   pointFromSgf,
   pointToSgf,
   recordLocatorFor,
-  serializeSgf,
 } from './sgf.js';
 import type { RecordLocator, SgfDiagnostic, SgfLimits, SgfNode, SgfRecord } from './sgf.js';
 import { controllerImports, RecordImports } from './record-import.js';
 import {
-  applyRecordNode,
   indexRecord,
-  initialRecordPosition,
   refreshCommentIndex,
   rememberSnapshotNodes,
   replaceRecordChildren,
@@ -25,6 +22,8 @@ import {
   sgfColor,
 } from './record-runtime.js';
 import type { RecordContentCache, RecordIndex } from './record-runtime.js';
+import { RecordNavigation } from './record-navigation.js';
+import { RecordValidation } from './record-validation.js';
 import { RecordPositionCache } from './record-position-cache.js';
 import { createStroke, decodeStrokes, encodeStroke, strokeLimits } from './annotations.js';
 import type { Stroke, StrokeStyle } from './annotations.js';
@@ -37,7 +36,7 @@ import { inheritCommentNumbering } from './record-numbering-key.js';
 import { buildCommentBatch, CommentBatchError } from './comment-batch.js';
 import type { CommentChange, CommentBatchPreview } from './comment-batch.js';
 export type { CommentChange, CommentBatchPreview, CommentBatchEdit } from './comment-batch.js';
-import { buildGameInfo, readGameInfo, validatedGameInfoByteDelta } from './game-info.js';
+import { buildGameInfo, readGameInfo } from './game-info.js';
 import type { GameInfo, GameInfoPatch } from './game-info.js';
 export type { GameInfo, GameInfoPatch } from './game-info.js';
 
@@ -131,11 +130,6 @@ interface EditEntry {
   record: SgfRecord;
   selected: string;
 }
-interface RequestedPosition {
-  position: Position;
-  path: readonly string[];
-  ink?: { values: readonly string[]; strokes: readonly Stroke[] };
-}
 const markerProperties: Readonly<Record<MarkerKind, string>> = {
   triangle: 'TR',
   square: 'SQ',
@@ -146,24 +140,19 @@ const markerProperties: Readonly<Record<MarkerKind, string>> = {
 
 // No authored data is retained by a closed handle; live access is guarded below.
 const disposedRecord: SgfRecord = Object.freeze({ games: Object.freeze([]) });
-const REQUESTED_POSITION_LIMIT = 8;
 
 export class RecordController {
   #record: SgfRecord;
   #recordGeneration = 0;
   #selected: string;
   #index: RecordIndex;
-  #positionCache = new RecordPositionCache();
-  #requestedPositions = new Map<string, RequestedPosition>();
-  #paths = new WeakMap<
-    RecordIndex['parents'],
-    { id: string; path: string[]; snapshot: readonly string[] }
-  >();
   #rules: Partial<RulePolicy> | undefined;
   #limits: Partial<SgfLimits>;
   #baselineRecord: SgfRecord;
   #baselineContent: RecordContentCache = new WeakMap();
-  #serialized = new Map<SgfRecord, string>();
+  #validation: RecordValidation;
+  #navigation: RecordNavigation;
+  #intent: symbol | undefined;
   #dirty = false;
   #undo: EditEntry[] = [];
   #redo: EditEntry[] = [];
@@ -182,12 +171,11 @@ export class RecordController {
   #tickets = new Map<number, { record: SgfRecord }>();
   #commentPreviews = new WeakSet<CommentBatchPreview>();
   #imports: RecordImports;
-  /** Canonical exports checked with this controller's immutable limits. */
-  #validatedExports = new WeakMap<SgfRecord, number>();
 
   constructor(options: ControllerOptions = {}) {
     this.#rules = options.rules ? Object.freeze({ ...options.rules }) : undefined;
     this.#limits = Object.freeze({ ...options.limits });
+    this.#validation = new RecordValidation(this.#limits);
     this.#imports = new RecordImports(this.#limits);
     const input = options.sgf ?? `(;FF[4]GM[1]CA[UTF-8]SZ[${options.size ?? 19}])`;
     const parsed =
@@ -196,6 +184,7 @@ export class RecordController {
     this.#record = parsed.record;
     this.#selected = parsed.record.games[0]!.id;
     this.#index = indexRecord(this.#record);
+    this.#navigation = new RecordNavigation(this.#index, this.#rules);
     this.#baselineRecord = this.#record;
     controllerImports.set(this, this.#imports);
     this.getState();
@@ -203,67 +192,6 @@ export class RecordController {
 
   #assertLive(): void {
     if (this.#disposed) throw new Error('RecordController is disposed');
-  }
-  #path(id = this.#selected): readonly string[] {
-    // Completed requests retain frozen paths with the same topology invalidation.
-    const requested = this.#requestedPositions.get(id);
-    if (requested) return requested.path;
-    const parents = this.#index.parents;
-    const previous = this.#paths.get(parents);
-    if (previous?.id === id) return previous.snapshot;
-    let path: string[];
-    if (previous && parents.get(id) === previous.id) {
-      path = previous.path;
-      path.push(id);
-    } else if (previous?.path.at(-2) === id) {
-      path = previous.path;
-      path.pop();
-    } else {
-      path = [];
-      let current: string | null = id;
-      while (current !== null) {
-        path.push(current);
-        current = parents.get(current) ?? null;
-      }
-      path.reverse();
-    }
-    // Mutate only our private path; published snapshots always own a frozen copy.
-    // Keep one entry, weakly keyed by topology; never retain old records.
-    if (!previous) this.#paths = new WeakMap();
-    const frozen = Object.freeze([...path]);
-    this.#paths.set(parents, { id, path, snapshot: frozen });
-    return frozen;
-  }
-  #position(path: readonly string[]): Position {
-    const id = path.at(-1)!;
-    const requested = this.#requestedPositions.get(id);
-    let position = requested?.position;
-    if (requested) {
-      this.#requestedPositions.delete(id);
-      this.#requestedPositions.set(id, requested);
-      return requested.position;
-    }
-    let start = 0;
-    for (let i = path.length - 1; i >= 0; i--) {
-      const cached =
-        this.#requestedPositions.get(path[i]!)?.position ??
-        this.#positionCache.get(path[i]!, i + 1);
-      if (cached) {
-        position = cached;
-        start = i + 1;
-        break;
-      }
-    }
-    position ??= initialRecordPosition(this.#index.nodes.get(path[0]!)!, this.#rules);
-    for (let i = start; i < path.length; i++) {
-      position = applyRecordNode(position, this.#index.nodes.get(path[i]!)!);
-      this.#positionCache.remember(path[i]!, i + 1, position);
-    }
-    // Intermediate replay must not evict the other pane's completed position.
-    this.#requestedPositions.set(id, { position, path });
-    if (this.#requestedPositions.size > REQUESTED_POSITION_LIMIT)
-      this.#requestedPositions.delete(this.#requestedPositions.keys().next().value!);
-    return position;
   }
   getState(): ControllerState {
     this.#assertLive();
@@ -280,18 +208,19 @@ export class RecordController {
   locateNode(id: string): RecordLocator | null {
     this.#assertLive();
     const game = this.#index.games.get(id);
-    return game === undefined ? null : recordLocatorFor(this.#record, game, this.#path(id));
+    return game === undefined
+      ? null
+      : recordLocatorFor(this.#record, game, this.#navigation.path(id));
   }
   #state(id: string): ControllerState {
     const node = this.#index.nodes.get(id)!;
-    const path = this.#path(id);
-    const position = this.#position(path);
+    const requested = this.#navigation.resolve(id);
+    const { path, position } = requested;
     const values = node.properties.BPN;
     let strokes: readonly Stroke[];
     // Reuse only SDK-owned immutable ink in the existing eight requested slots.
     // C-only edits retain positions but may replace the node's property arrays.
     if (values) {
-      const requested = this.#requestedPositions.get(id)!;
       if (!requested.ink || requested.ink.values !== values)
         requested.ink = { values, strokes: decodeStrokes(values, position) };
       strokes = requested.ink.strokes;
@@ -358,6 +287,7 @@ export class RecordController {
     };
   }
   #notify(): void {
+    this.#intent = undefined;
     this.#snapshot = undefined;
     this.#notifications.push(this.getState());
     if (this.#notifying) return;
@@ -378,12 +308,12 @@ export class RecordController {
       this.#notifying = false;
     }
   }
-  #reindex(commentOnly = false, prepared?: RecordIndex): void {
+  #reindex(commentOnly = false, prepared?: RecordIndex, positions?: RecordPositionCache): void {
     if (commentOnly) refreshCommentIndex(this.#index, this.#record);
     else {
       this.#index = prepared ?? indexRecord(this.#record);
-      this.#positionCache.clear();
-      this.#requestedPositions.clear();
+      this.#navigation.clear();
+      this.#navigation = new RecordNavigation(this.#index, this.#rules, positions);
     }
   }
   #refreshDirty(): void {
@@ -411,86 +341,13 @@ export class RecordController {
     } while (this.#index.nodes.has(id));
     return id;
   }
-  /** Only internal builders may supply a comment or game information edit for incremental validation. */
-  #validateCandidate(
-    candidate: SgfRecord,
-    comments?: readonly { nodeId: string; after: string }[],
-    gameInfo?: { before: SgfNode; after: SgfNode },
-  ): readonly SgfDiagnostic[] | undefined {
-    let bytes = this.#validatedExports.get(this.#record);
-    const gameInfoDelta =
-      gameInfo && bytes !== undefined
-        ? validatedGameInfoByteDelta(gameInfo.before, gameInfo.after, this.#limits)
-        : undefined;
-    const encoder = new TextEncoder();
-    let diagnostics: readonly SgfDiagnostic[] | undefined;
-    if (comments && bytes !== undefined) {
-      // Only C changes. Canonical one-node exports have identical headers and
-      // delimiters, so their exact byte deltas also apply to the full collection.
-      // Retain original raw C values: restoring decoded text may reuse its escapes.
-      // A common batch comment often produces identical adjacent probes. Keep
-      // only the last exact export for this call, including original raw escapes.
-      let lastProbeText: string | undefined;
-      let lastProbeValidation: ReturnType<typeof parseSgf> | undefined;
-      let lastProbeBytes = 0;
-      for (const { nodeId, after } of comments) {
-        const node = this.#index.nodes.get(nodeId)!;
-        const raw = node.rawProperties.C;
-        const rawProperties: SgfNode['rawProperties'] = raw ? { C: raw } : {};
-        const before = createSgfNode(
-          'comment-validation',
-          node.properties.C ? { C: node.properties.C } : {},
-          [],
-          rawProperties,
-        );
-        const probe = createSgfNode(
-          'comment-validation',
-          after ? { C: [after] } : {},
-          [],
-          rawProperties,
-        );
-        const text = serializeSgf({ games: [probe] });
-        if (lastProbeText !== text || !lastProbeValidation) {
-          lastProbeText = text;
-          lastProbeValidation = parseSgf(text, this.#limits);
-          lastProbeBytes = encoder.encode(text).length;
-        }
-        const validation = lastProbeValidation;
-        if (!validation.ok && !diagnostics)
-          // Probe offsets do not locate values in the full exported collection.
-          diagnostics = Object.freeze(
-            validation.diagnostics.map(({ code, message }) => Object.freeze({ code, message })),
-          );
-        bytes += lastProbeBytes - encoder.encode(serializeSgf({ games: [before] })).length;
-      }
-    } else if (gameInfoDelta !== undefined && bytes !== undefined) {
-      bytes += gameInfoDelta;
-    } else {
-      // Imports/checkpoints have only validated input, whose canonical headers
-      // may exceed stricter value limits. Establish export validity first.
-      const text = serializeSgf(candidate);
-      const validation = parseSgf(text, this.#limits);
-      if (!validation.ok) return validation.diagnostics;
-      bytes = encoder.encode(text).length;
-      // Reuse this exact successful export for checkpoints and downloads.
-      // Rejected candidates must not evict the active record or its baseline.
-      this.#rememberSerialized(candidate, text);
-    }
-    // Check the final byte count, allowing deletions to offset additions elsewhere.
-    if (bytes > (this.#limits.maxBytes ?? DEFAULT_SGF_LIMITS.maxBytes))
-      return Object.freeze([
-        Object.freeze({ code: 'limit', message: 'SGF input exceeds byte limit' }),
-      ]);
-    if (diagnostics) return diagnostics;
-    this.#validatedExports.set(candidate, bytes);
-  }
   #edit(
     replacement: SgfNode,
     selected = this.#selected,
     target = this.#selected,
     options: EditOptions = {},
   ): CommandResult {
-    const path = this.#path(target);
+    const path = this.#navigation.path(target);
     let updated = replacement;
     for (let i = path.length - 2; i >= 0; i--) {
       const parent = this.#index.nodes.get(path[i]!)!;
@@ -505,7 +362,9 @@ export class RecordController {
         this.#record.games.map((root, index) => (index === game ? updated : root)),
       ),
     });
-    const diagnostics = this.#validateCandidate(
+    const diagnostics = this.#validation.validate(
+      this.#record,
+      this.#index,
       candidate,
       options.commentOnly
         ? [{ nodeId: target, after: replacement.properties.C?.[0] ?? '' }]
@@ -541,7 +400,40 @@ export class RecordController {
     return { ok: true };
   }
 
+  /** Warm a position without selecting it. A missing or superseded record returns null. */
+  async preparePositionAsync(
+    id: string,
+    { signal }: { signal?: AbortSignal } = {},
+  ): Promise<Position | null> {
+    this.#assertLive();
+    const record = this.#record,
+      navigation = this.#navigation;
+    const current = () =>
+      !this.#disposed && this.#record === record && this.#navigation === navigation;
+    const position = await navigation.prepare(id, current, signal);
+    signal?.throwIfAborted();
+    return current() ? position : null;
+  }
+
+  /** Preserve the current selection until replay completes. The latest navigation wins. */
+  async goToAsync(id: string, { signal }: { signal?: AbortSignal } = {}): Promise<CommandResult> {
+    this.#assertLive();
+    signal?.throwIfAborted();
+    if (!this.#index.nodes.has(id)) return { ok: false, reason: 'node-not-found' };
+    const intent = (this.#intent = Symbol());
+    const current = () => !this.#disposed && this.#intent === intent;
+    try {
+      const position = await this.#navigation.prepare(id, current, signal);
+      signal?.throwIfAborted();
+      if (!position || !current()) return { ok: false, reason: 'stale-preview' };
+      return this.goTo(id);
+    } finally {
+      if (this.#intent === intent) this.#intent = undefined;
+    }
+  }
+
   goTo(id: string): CommandResult {
+    this.#intent = undefined;
     this.#assertLive();
     if (!this.#index.nodes.has(id)) return { ok: false, reason: 'node-not-found' };
     this.endEditGroup();
@@ -661,7 +553,12 @@ export class RecordController {
     try {
       const preview = buildCommentBatch(this.#record, changes, this.#index);
       if (preview.edits.length) {
-        const diagnostics = this.#validateCandidate(preview.record, preview.edits);
+        const diagnostics = this.#validation.validate(
+          this.#record,
+          this.#index,
+          preview.record,
+          preview.edits,
+        );
         if (diagnostics) return { ok: false, reason: 'limit', diagnostics };
       }
       this.#commentPreviews.add(preview);
@@ -691,7 +588,7 @@ export class RecordController {
     const parentId = this.#index.parents.get(id);
     if (!parentId) return { ok: false, reason: 'invalid-edit' };
     const parent = this.#index.nodes.get(parentId)!;
-    const selected = this.#path().includes(id) ? parentId : this.#selected;
+    const selected = this.#navigation.path(this.#selected).includes(id) ? parentId : this.#selected;
     return this.#edit(
       createSgfNode(
         parent.id,
@@ -981,34 +878,18 @@ export class RecordController {
     this.#tickets.clear();
     this.#baselineRecord = baseline;
     this.#baselineContent = new WeakMap();
-    this.#serialized.clear();
-    this.#reindex(false, recovery?.index);
+    this.#validation.clear();
+    this.#reindex(false, recovery?.index, recovery?.positions);
     if (recovery) {
-      this.#positionCache = recovery.positions;
       if (recovery.serialized) {
-        this.#rememberSerialized(record, recovery.serialized[0]);
-        if (baseline !== record) this.#rememberSerialized(baseline, recovery.serialized[1]);
+        this.#validation.rememberSerialized(record, recovery.serialized[0]);
+        if (baseline !== record)
+          this.#validation.rememberSerialized(baseline, recovery.serialized[1]);
       }
     }
     if (recovery?.dirty === undefined) this.#refreshDirty();
     else this.#dirty = recovery.dirty;
     this.#notify();
-  }
-  #rememberSerialized(record: SgfRecord, text: string): void {
-    this.#serialized.delete(record);
-    this.#serialized.set(record, text);
-    if (this.#serialized.size > 2) this.#serialized.delete(this.#serialized.keys().next().value!);
-  }
-  #serialize(record: SgfRecord): string {
-    const cached = this.#serialized.get(record);
-    if (cached !== undefined) {
-      // Keep the frequently reused export baseline while edited records rotate.
-      this.#rememberSerialized(record, cached);
-      return cached;
-    }
-    const text = serializeSgf(record);
-    this.#rememberSerialized(record, text);
-    return text;
   }
   /** Portable recovery data; creating a checkpoint never acknowledges an SGF export. */
   createCheckpoint(): RecordCheckpoint {
@@ -1023,8 +904,8 @@ export class RecordController {
     }
     const checkpoint: RecordCheckpoint = Object.freeze({
       schemaVersion: 'banora.checkpoint/v1',
-      sgf: this.#serialize(this.#record),
-      baselineSgf: this.#serialize(this.#baselineRecord),
+      sgf: this.#validation.serialize(this.#record),
+      baselineSgf: this.#validation.serialize(this.#baselineRecord),
       selection: Object.freeze({ gameIndex: state.gameIndex, path: Object.freeze(path) }),
       rules: state.position.rules,
     });
@@ -1077,7 +958,7 @@ export class RecordController {
     const id = ++this.#ticketSequence;
     this.#tickets.set(id, { record: this.#record });
     if (this.#tickets.size > 8) this.#tickets.delete(this.#tickets.keys().next().value!);
-    return Object.freeze({ id, text: this.#serialize(this.#record) });
+    return Object.freeze({ id, text: this.#validation.serialize(this.#record) });
   }
   acknowledgeExport(id: number): CommandResult {
     this.#assertLive();
@@ -1105,11 +986,10 @@ export class RecordController {
     this.#listeners.clear();
     this.#notifications = [];
     this.#tickets.clear();
-    this.#positionCache.clear();
-    this.#requestedPositions.clear();
+    this.#navigation.clear();
     this.#baselineContent = new WeakMap();
-    this.#paths = new WeakMap();
-    this.#serialized.clear();
+
+    this.#validation.clear();
     this.#record = disposedRecord;
     this.#baselineRecord = disposedRecord;
     this.#undo = [];
