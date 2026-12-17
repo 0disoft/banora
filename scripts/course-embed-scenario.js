@@ -11,6 +11,15 @@ async (page) => {
     await section.locator('output').filter({ hasText: 'pass · correct' }).waitFor();
     await section.locator('#lesson-session').filter({ hasText: 'Session complete' }).waitFor();
     await section.locator('#lesson-mastery').filter({ hasText: 'Independent streak 1' }).waitFor();
+    // Queue two independent answers in one turn, before the first write settles.
+    await section.locator('#lesson').evaluate((root) => {
+      for (let i = 0; i < 2; i++) {
+        root.querySelector('[data-puzzle-restart]').click();
+        root.querySelector('[data-puzzle-pass]').click();
+      }
+    });
+    await section.locator('#lesson-score').filter({ hasText: 'Solved 3' }).waitFor();
+    await section.locator('#lesson-mastery').filter({ hasText: 'Independent streak 3' }).waitFor();
     await section.getByRole('button', { name: 'Unmount' }).click();
     await section.locator('#lesson').waitFor({ state: 'detached' });
   }

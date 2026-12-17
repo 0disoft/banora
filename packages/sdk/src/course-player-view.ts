@@ -479,19 +479,29 @@ export async function showLesson(
             : 'Review stages and sessions are kept only while this page is open.';
   }
 
+  // A second attempt can arrive before the store commits the first one.
+  // Chain their mastery snapshots in the same order as the serialized writes.
+  const pendingWrites = new Map<string, { count: number; before: PuzzleProgress | undefined }>();
   function record(key: PuzzleProgressKey, event: ProgressEvent) {
     const id = progressKey(key);
-    const before = learner.items().get(id);
+    const batch = pendingWrites.get(id) ?? { count: 0, before: learner.items().get(id) };
+    pendingWrites.set(id, batch);
+    batch.count++;
+    function finishWrite() {
+      writing--;
+      if (--batch.count === 0) pendingWrites.delete(id);
+    }
     writing++;
     start.disabled = true;
     void learner.record(key, event, Date.now()).then(
       () => {
-        writing--;
+        finishWrite();
         if (signal.aborted) return;
         const item = learner.items().get(id);
         if (item) {
           const inSession = session.pending[0] === id;
-          session.record(key, event, before, item);
+          session.record(key, event, batch.before, item);
+          batch.before = item;
           completed = inSession && !session.pending.length;
           empty = false;
         }
@@ -500,7 +510,7 @@ export async function showLesson(
           settings.onProgress({ ...key }, { ...event }, structuredClone(item));
       },
       () => {
-        writing--;
+        finishWrite();
         if (signal.aborted) return;
         notice.textContent = text.tooLarge;
         renderProgress();
