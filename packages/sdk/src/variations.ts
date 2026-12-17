@@ -231,14 +231,22 @@ function projectVariationRows(
   return { rows, truncated: true };
 }
 
+type Candidate = { node: SgfNode; point: Point; label: string };
+const wideForks = new WeakMap<ControllerState, readonly Candidate[]>();
+
 /** Distinct empty intersections at the current fork; pass/annotation rows stay in the tree. */
 export function variationCandidates(
   state: ControllerState,
 ): readonly { node: SgfNode; point: Point; label: string }[] {
   if (state.node.children.length < 2) return [];
   const { width, height, board } = state.position;
+  // Only cache forks wider than the board can display. The controller owns
+  // immutable nodes and points, but callers may edit their candidate wrappers.
+  const wide = state.node.children.length > board.length;
+  const cached = wide && wideForks.get(state);
+  if (cached) return cached.map((candidate) => ({ ...candidate }));
   const seen = new Set<number>();
-  const candidates: { node: SgfNode; point: Point; label: string }[] = [];
+  const candidates: Candidate[] = [];
   for (const node of state.node.children) {
     const value = node.properties.B?.[0] ?? node.properties.W?.[0];
     if (value === undefined || isSgfPass(value, width, height)) continue;
@@ -254,6 +262,10 @@ export function variationCandidates(
           ? String.fromCharCode(65 + candidates.length)
           : String(candidates.length + 1),
     });
+  }
+  if (wide && indexedSnapshotNodes(state, state.record.games[state.gameIndex]!)) {
+    wideForks.set(state, candidates);
+    return candidates.map((candidate) => ({ ...candidate }));
   }
   return candidates;
 }

@@ -1,4 +1,5 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
+import * as sgf from '../src/sgf.js';
 import { RecordController } from '../src/controller.js';
 import { getVariationRows, variationCandidates, variationPathKey } from '../src/variations.js';
 
@@ -186,6 +187,34 @@ test('deep linear outlines skip building a branch path and keep earlier comment 
     expect(before.rows[4]!.node.properties.C).toBeUndefined();
     expect(getVariationRows(state, true, 9).rows[4]!.node).toBe(node);
   } finally {
+    controller.dispose();
+  }
+});
+
+test('wide fork hints reuse the snapshot scan without sharing mutable results across reads or edits', () => {
+  const controller = new RecordController({
+    sgf: '(;SZ[9](;B[aa])' + '(;B[bb])'.repeat(1000) + '(;B[cc]))',
+  });
+  const state = controller.getState();
+  const decode = spyOn(sgf, 'pointFromSgf');
+  try {
+    const first = variationCandidates(state);
+    expect(first).toHaveLength(3);
+    const [a, b, c] = first;
+    if (!a || !b || !c) throw Error('Missing variation candidate');
+    expect(state.node.children[0]).toBe(a.node);
+    expect(state.node.children[1]).toBe(b.node);
+    expect(state.node.children.at(-1)).toBe(c.node);
+    expect(decode.mock.calls.length).toBeGreaterThan(0);
+    a.label = 'changed';
+    decode.mockClear();
+    expect(variationCandidates(controller.getState()).map((c) => c.label)).toEqual(['A', 'B', 'C']);
+    expect(decode).not.toHaveBeenCalled();
+    expect(controller.setComments([{ nodeId: a.node.id, text: 'updated' }]).ok).toBe(true);
+    expect(variationCandidates(controller.getState())[0]!.node.properties.C).toEqual(['updated']);
+    expect(variationCandidates(state)[0]!.node.properties.C).toBeUndefined();
+  } finally {
+    decode.mockRestore();
     controller.dispose();
   }
 });
