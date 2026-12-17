@@ -6,3 +6,22 @@ export function sgfMoveNumber(
 ): number {
   return override ? Number(override[0]) : parent + Number(hasMove);
 }
+
+const pointLists = new Set([
+  'AB',
+  'AW',
+  'AE',
+  'CR',
+  'SQ',
+  'TR',
+  'MA',
+  'SL',
+  'DD',
+  'TB',
+  'TW',
+  'VW',
+]);
+
+export function isSgfPointList(key: string): boolean {
+  return pointLists.has(key);
+}

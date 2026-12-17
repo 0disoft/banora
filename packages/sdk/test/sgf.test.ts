@@ -429,6 +429,15 @@ describe('SGF FF4 preservation', () => {
     expect(parseSgf('(;SZ[52]AB[aa:Fa]AW[Ga:Za])').ok).toBe(true);
     expect(parseSgf('(;SZ[52]TR[bb:aa])').ok).toBe(false);
   });
+  test('point list validation and content comparison agree for every FF4 point list', () => {
+    for (const key of ['AB', 'AW', 'AE', 'CR', 'SQ', 'TR', 'MA', 'SL', 'DD', 'TB', 'TW', 'VW']) {
+      const record = (values: string) => parseSgf('(;SZ[9]' + key + values + ')');
+      expect(record('[aa:bb][bb]').ok).toBe(false);
+      expect(semanticRecord(parsed(record('[aa:bb]')))).toBe(
+        semanticRecord(parsed(record('[bb][ab][ba][aa]'))),
+      );
+    }
+  });
   test('compressed point lists compare semantically to expanded lists', () => {
     expect(semanticRecord(parsed(parseSgf('(;SZ[9]TR[aa:bb])')))).toBe(
       semanticRecord(parsed(parseSgf('(;SZ[9]TR[aa][ba][ab][bb])'))),

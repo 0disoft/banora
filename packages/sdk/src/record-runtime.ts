@@ -1,3 +1,4 @@
+import { isSgfPointList } from './sgf-properties.js';
 import { createPosition, replayMove, setup } from './core.js';
 import type { Color, Position, RulePolicy, SetupStone } from './core.js';
 import { expandSgfPoints, isSgfPass, pointFromSgf, pointToSgf, sgfBoardSize } from './sgf.js';
@@ -121,21 +122,6 @@ export function refreshCommentIndex(index: RecordIndex, record: SgfRecord): void
   }
 }
 
-const pointLists = new Set([
-  'AB',
-  'AW',
-  'AE',
-  'CR',
-  'SQ',
-  'TR',
-  'MA',
-  'SL',
-  'DD',
-  'TB',
-  'TW',
-  'VW',
-]);
-
 function semanticProperties(
   node: SgfNode,
   root: boolean,
@@ -150,7 +136,7 @@ function semanticProperties(
       .map((key) => {
         const values = properties[key]!;
         if (key === 'BPN') return [key, decodeStrokes(values, size).map(encodeStroke)];
-        if (pointLists.has(key))
+        if (isSgfPointList(key))
           return [
             key,
             values

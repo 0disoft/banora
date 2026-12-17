@@ -1,4 +1,4 @@
-import { sgfMoveNumber } from './sgf-properties.js';
+import { isSgfPointList, sgfMoveNumber } from './sgf-properties.js';
 import { isOnBoard } from './core.js';
 import { validBoardDimensions } from './board-dimensions.js';
 import type { Point } from './core.js';
@@ -113,20 +113,6 @@ const simpleText = new Set([
   'WR',
   'WT',
   'LB',
-]);
-const pointLists = new Set([
-  'AB',
-  'AW',
-  'AE',
-  'CR',
-  'SQ',
-  'TR',
-  'MA',
-  'SL',
-  'DD',
-  'TB',
-  'TW',
-  'VW',
 ]);
 const rootOnly = new Set(['FF', 'GM', 'CA', 'AP', 'SZ', 'ST']);
 const markerPointLists = new Set(['CR', 'SQ', 'TR', 'MA', 'SL']);
@@ -311,7 +297,7 @@ function validateGame(root: SgfNode, budget: { remaining: number }): void {
         // arrows must not evade the rendering bound or collection-wide budget.
         spendPoints(budget, values.length, annotations);
       }
-      if (pointLists.has(key)) {
+      if (isSgfPointList(key)) {
         const seen = new Uint32Array(height * 2);
         for (const value of values) {
           if (value === '' && ['DD', 'VW', 'TB', 'TW'].includes(key)) continue;
