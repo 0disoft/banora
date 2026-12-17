@@ -200,7 +200,11 @@ export class CourseProgressStore {
     return this.#queue(() => this.#merge(snapshot));
   }
 
-  record(key: PuzzleProgressKey, event: ProgressEvent, now: number) {
+  record(input: PuzzleProgressKey, action: ProgressEvent, now: number) {
+    const { chapter, puzzle, fingerprint } = input;
+    const key = { chapter, puzzle, fingerprint };
+    const event: ProgressEvent =
+      action.type === 'hint' ? { type: 'hint' } : { type: action.type, assisted: action.assisted };
     return this.#queue(async () => {
       const id = progressKey(key);
       const update = (before: PuzzleProgress | undefined, actor: string) =>

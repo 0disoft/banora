@@ -206,3 +206,36 @@ test('queued imports own their input, including replicas and nested attempts', a
     store.close();
   }
 });
+
+test('queued attempts retain each puzzle and outcome when callers reuse inputs', async () => {
+  const store = new CourseProgressStore(scope, true);
+  const request = { ...key };
+  const event: { type: 'correct' | 'incorrect'; assisted: boolean } = {
+    type: 'correct',
+    assisted: false,
+  };
+  try {
+    const first = store.record(request, event, 200);
+    request.puzzle = 'second';
+    event.type = 'incorrect';
+    event.assisted = true;
+    const second = store.record(request, event, 201);
+    request.puzzle = 'third';
+    event.type = 'correct';
+    await Promise.all([first, second]);
+    const { items } = readCourseProgress(await store.export(), scope);
+    expect(items).toHaveLength(2);
+    expect(progressSummary(items.find((item) => item.puzzle === key.puzzle))).toMatchObject({
+      correct: 1,
+      incorrect: 0,
+      last: { at: 200, outcome: 'correct', assisted: false },
+    });
+    expect(progressSummary(items.find((item) => item.puzzle === 'second'))).toMatchObject({
+      correct: 0,
+      incorrect: 1,
+      last: { at: 201, outcome: 'incorrect', assisted: true },
+    });
+  } finally {
+    store.close();
+  }
+});
