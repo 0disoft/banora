@@ -1,8 +1,8 @@
-import { pass, play, replayMove } from './core.js';
+import { pass, play } from './core.js';
 import type { Position } from './core.js';
 import type { ControllerState } from './controller.js';
 import { applyRecordNode, initialRecordPosition } from './record-runtime.js';
-import { createSgfNode, isSgfPass, pointFromSgf } from './sgf.js';
+import type { RecordReplayTrace } from './record-runtime.js';
 import { getRuleProfile } from './rules.js';
 import type { ScoringPolicy } from './rules.js';
 import { AnalysisError } from './analysis-types.js';
@@ -219,6 +219,18 @@ function capture(
       prefix = extendsPrevious ? previous.history : null,
       moves: AnalysisMove[] = [];
     let legalBase = extendsPrevious ? previous.legal : initial;
+    const trace: RecordReplayTrace = {
+      setup(base) {
+        initial = base;
+        prefix = null;
+        moves = [];
+        legalBase = base;
+      },
+      move(color, move, result) {
+        if (!result.ok) fail('Recorded move is unavailable.', 'unsupported-history');
+        moves.push(Object.freeze({ color, move }));
+      },
+    };
     for (
       let index = extendsPrevious ? state.path.length - 1 : 0;
       index < state.path.length;
@@ -229,31 +241,7 @@ function capture(
         if (!next) fail('Selected record path is unavailable.');
         node = next;
       }
-      const props = node.properties;
-      if (props.PL || ['AB', 'AW', 'AE'].some((key) => (props[key]?.length ?? 0) > 0)) {
-        const setup: Record<string, readonly string[]> = {};
-        for (const key of ['AB', 'AW', 'AE', 'PL']) if (props[key]) setup[key] = props[key]!;
-        position = applyRecordNode(position, createSgfNode(node.id, setup));
-        initial = position;
-        prefix = null;
-        moves = [];
-        legalBase = initial;
-      }
-      for (const [key, color] of [
-        ['B', 'black'],
-        ['W', 'white'],
-      ] as const) {
-        const value = props[key]?.[0];
-        if (value === undefined) continue;
-        const move = isSgfPass(value, position.width, position.height)
-          ? null
-          : Object.freeze(pointFromSgf(value, position.width, position.height));
-        const recorded = replayMove(position, move, color);
-        if (!recorded.ok) fail('Recorded move is unavailable.', 'unsupported-history');
-        position = recorded.position;
-        moves.push(Object.freeze({ color, move }));
-      }
-      if (props.MN) position = Object.freeze({ ...position, moveNumber: Number(props.MN[0]) });
+      position = applyRecordNode(position, node, trace);
     }
     if (JSON.stringify(positionData(position)) !== JSON.stringify(positionData(state.position)))
       fail('Record snapshot and selected position do not match.');

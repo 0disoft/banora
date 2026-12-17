@@ -211,6 +211,28 @@ const failure = (result: { ok: boolean; reason?: string }) => {
   return result.reason;
 };
 
+test('analysis starts history at setup before MN and counts legacy passes after the override', () => {
+  const controller = new RecordController({
+    sgf: '(;SZ[9];B[aa];AE[aa]AB[bb]PL[W]MN[17];W[tt];B[cc])',
+  });
+  try {
+    for (let i = 0; i < 4; i++) expect(controller.next().ok).toBe(true);
+    const state = controller.getState();
+    const extracted = context(createAnalysisContext(state, settings));
+    expect(extracted.initial.moveNumber).toBe(1);
+    expect(extracted.initial.toPlay).toBe('white');
+    expect(extracted.initial.board[0]).toBeNull();
+    expect(extracted.initial.board[10]).toBe('black');
+    expect(extracted.moves).toEqual([
+      { color: 'white', move: null },
+      { color: 'black', move: { x: 2, y: 2 } },
+    ]);
+    expect(extracted.position.moveNumber).toBe(19);
+    expect(extracted.position).toEqual(state.position);
+  } finally {
+    controller.dispose();
+  }
+});
 test('contexts carry actual colored history and preserve baseline capture/pass ledgers after setup', () => {
   const controller = new RecordController({
     sgf: '(;SZ[5]KM[6.5]AB[ab][ba][cb]AW[bb];B[bc];W[];PL[B]AB[ee];B[dd])',

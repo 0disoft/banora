@@ -1,6 +1,6 @@
 import { isSgfPointList } from './sgf-properties.js';
 import { createPosition, replayMove, setup } from './core.js';
-import type { Color, Position, RulePolicy, SetupStone } from './core.js';
+import type { Color, MoveResult, Point, Position, RulePolicy, SetupStone } from './core.js';
 import { expandSgfPoints, isSgfPass, pointFromSgf, pointToSgf, sgfBoardSize } from './sgf.js';
 import type { SgfNode, SgfRecord } from './sgf.js';
 import { decodeStrokes, encodeStroke } from './annotations.js';
@@ -13,7 +13,17 @@ export function initialRecordPosition(root: SgfNode, rules?: Partial<RulePolicy>
   });
 }
 
-export function applyRecordNode(position: Position, node: SgfNode): Position {
+export interface RecordReplayTrace {
+  // Setup starts a new history before the node's move number override.
+  setup(position: Position): void;
+  move(color: Color, point: Point | null, result: MoveResult): void;
+}
+
+export function applyRecordNode(
+  position: Position,
+  node: SgfNode,
+  trace?: RecordReplayTrace,
+): Position {
   const props = node.properties;
   const stones: SetupStone[] = [];
   for (const [key, color] of [
@@ -31,6 +41,7 @@ export function applyRecordNode(position: Position, node: SgfNode): Position {
     const result = setup(position, stones, toPlay);
     if (!result.ok) throw new Error(`Invalid setup at ${node.id}: ${result.reason}`);
     position = result.position;
+    trace?.setup(position);
   }
   for (const [key, color] of [
     ['B', 'black'],
@@ -42,6 +53,7 @@ export function applyRecordNode(position: Position, node: SgfNode): Position {
       ? null
       : pointFromSgf(value, position.width, position.height);
     const result = replayMove(position, point, color);
+    trace?.move(color, point, result);
     if (!result.ok) throw new Error(`Invalid move at ${node.id}: ${result.reason}`);
     position = result.position;
   }
