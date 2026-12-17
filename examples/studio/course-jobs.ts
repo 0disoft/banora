@@ -5,14 +5,15 @@ import {
   coursePublicationRecord,
   isCourseLineage,
   isCourseDeltaFile,
-  reportAssignmentProgress,
-  reportCourseProgress,
+  createAssignmentResultsSession,
+  createCourseResultsSession,
 } from '@0disoft/banora/course';
 import type {
   CourseChapterDetails,
   CourseAssignmentInput,
   CourseAssignmentReport,
   CourseResultLearner,
+  CourseResultsSession,
   CourseResultsReport,
   CourseRevisionComparison,
   CourseRevisionImpact,
@@ -46,6 +47,10 @@ export interface CourseRecoveryDraft {
 
 type LessonInput = { draft: CourseDraft; locale: 'en' | 'ko'; legacy?: boolean };
 
+type Roster = {
+  learners: readonly CourseResultLearner[];
+  fileIds?: readonly (readonly (string | undefined)[])[];
+};
 export type CourseJobInputs = {
   'course-open': File;
   'course-restore': CourseRecoveryDraft;
@@ -62,10 +67,10 @@ export type CourseJobInputs = {
   'course-apply-delta': readonly [File, File];
   'course-publish': LessonInput;
   'course-preview': LessonInput;
-  'course-results': { draft: CourseDraft; learners: readonly CourseResultLearner[] };
-  'course-assignment-results': {
+  'course-results': Roster & { draft: CourseDraft };
+  'course-assignment-results': Roster & {
     assignments: readonly CourseAssignmentInput[];
-    learners: readonly CourseResultLearner[];
+    assignmentKeys?: readonly string[];
   };
 };
 export type CourseJobOutputs = {
@@ -126,9 +131,39 @@ export function createCourseJobs() {
     return { ...draft, chapters: draft.chapters.map(sourceChapter) };
   }
 
+  let current:
+    | { key: string; session: CourseResultsSession<CourseResultsReport | CourseAssignmentReport> }
+    | undefined;
+  let uploads = new Map<string, Blob>();
+  async function aggregate(
+    input: Roster,
+    key: string,
+    create: () => Promise<CourseResultsSession<CourseResultsReport | CourseAssignmentReport>>,
+  ) {
+    if (current?.key !== key) current = { key, session: await create() };
+    const next = new Map<string, Blob>();
+    const roster = input.learners.map(({ id, submissions }, i) => ({
+      id,
+      submissions: submissions.map((file, j) => {
+        const token = input.fileIds?.[i]?.[j];
+        if (!token || typeof file === 'string') return file;
+        const original = uploads.get(token) ?? file;
+        next.set(token, original);
+        return original;
+      }),
+    }));
+    const result = await current.session.update(roster);
+    uploads = next;
+    return result;
+  }
+
   return async function prepareCourseJob(
     job: CourseJob,
   ): Promise<CourseJobOutputs[keyof CourseJobOutputs]> {
+    if (job.kind === 'course-open' || job.kind === 'course-restore') {
+      current = undefined;
+      uploads.clear();
+    }
     if (job.kind === 'course-open') {
       const course = await compiler.open(job.input);
       return {
@@ -255,10 +290,25 @@ export function createCourseJobs() {
     }
     if (job.kind === 'course-results') {
       const prepared = await compiler.prepare(sourceDraft(job.input.draft));
-      return reportCourseProgress(prepared, job.input.learners);
+      const key = JSON.stringify([
+        'lesson',
+        prepared.version,
+        prepared.publication,
+        job.input.draft.lineage,
+      ]);
+      return aggregate(job.input, key, () => createCourseResultsSession(prepared));
     }
-    if (job.kind === 'course-assignment-results')
-      return reportAssignmentProgress(job.input.assignments, job.input.learners);
+    if (job.kind === 'course-assignment-results') {
+      const { assignments, assignmentKeys } = job.input;
+      const key = assignmentKeys
+        ? JSON.stringify([
+            'assignments',
+            assignmentKeys,
+            assignments.map((item) => item.assignmentId),
+          ])
+        : crypto.randomUUID();
+      return aggregate(job.input, key, () => createAssignmentResultsSession(assignments));
+    }
     const { exportCourseLesson, exportCoursePreview } =
       await import('@0disoft/banora/course-lesson');
     const draft = sourceDraft(job.input.draft);

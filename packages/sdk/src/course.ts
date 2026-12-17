@@ -1,5 +1,6 @@
-import { positionRecord } from './position-record.js';
-import type { ControllerState } from './controller.js';
+import { CourseInspection, courseDiagram, describePosition } from './course-inspection.js';
+import type { ChapterOptions } from './course-inspection.js';
+export { clearCourseMaterialCache } from './course-inspection.js';
 import { isCourseLineage } from './course-lineage.js';
 import {
   coursePackageSchema,
@@ -18,15 +19,27 @@ import type {
   CourseRevisionImpact,
 } from './course-revision.js';
 import { coursePuzzleFingerprint } from './course-puzzle-identity.js';
+import { resultSession } from './course-results-session.js';
+import type { CourseResultsSession } from './course-results-session.js';
+export type { CourseResultsSession } from './course-results-session.js';
 import { collectCourseResults } from './course-results.js';
 import { COURSE_ASSIGNMENT_LIMITS, collectAssignmentResults } from './course-assignment-results.js';
 import type { CourseAssignmentReport } from './course-assignment-results.js';
 import type { CourseResultLearner, CourseResultsReport } from './course-results.js';
-import type { CompiledPuzzle } from './puzzle-authoring.js';
-import type { PuzzleDefinition } from './puzzle-types.js';
-import { serializeSgf } from './sgf.js';
-import { STUDY_PROJECT_LIMITS, withStudySource } from './study-project.js';
-
+import { bounded, COURSE_LIMITS, digest, reportIssue, getCourseIssue } from './course-internal.js';
+export { COURSE_LIMITS, getCourseIssue } from './course-internal.js';
+import {
+  blobSize,
+  decoder,
+  readBlob,
+  releaseBytes,
+  requireSelection,
+  requireMaterial,
+  withCourseSource,
+} from './course-source.js';
+import { CourseMaterials, finishLesson, preparedLessons } from './course-material.js';
+import type { CourseOutput, LessonChapter } from './course-material.js';
+export { coursePublicationRecord } from './course-material.js';
 const encoder = new TextEncoder();
 const courseSchema = 'banora.course/v1';
 const chapterId = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -60,20 +73,6 @@ export type {
   CoursePuzzleResultStatus,
   CourseSubmissionStatus,
 } from './course-results.js';
-const bundleBytes = 64 * 1024 * 1024;
-const lineageBytes = ',"lineage":""'.length + 36;
-
-export const COURSE_LIMITS = Object.freeze({
-  bytes: bundleBytes,
-  fileBytes: bundleBytes + lineageBytes,
-  lessonBytes: 12 * 1024 * 1024,
-  chapters: 12,
-  sourceBytes: STUDY_PROJECT_LIMITS.bytes,
-  title: STUDY_PROJECT_LIMITS.title,
-  positions: STUDY_PROJECT_LIMITS.positions,
-  puzzles: STUDY_PROJECT_LIMITS.puzzles,
-});
-
 export interface CourseSelection {
   /** Zero-based indexes into the exact stored source, in lesson order. */
   readonly positions: readonly number[];
@@ -118,20 +117,6 @@ export interface CourseRevisionComparison {
   }[];
 }
 
-interface LessonDiagram {
-  readonly moveNumber: number;
-  readonly caption?: string;
-  readonly comment: string;
-  readonly sgf: string;
-}
-
-interface LessonChapter {
-  readonly id: string;
-  readonly title: string;
-  readonly positions: readonly LessonDiagram[];
-  readonly puzzles: readonly PuzzleDefinition[];
-}
-
 export interface CourseLesson {
   readonly schemaVersion: 'banora.course-lesson/v1';
   readonly version: string;
@@ -146,11 +131,6 @@ export type CourseLearning = {
   | { readonly schemaVersion: 'banora.course-learning/v1'; readonly publication?: never }
   | { readonly schemaVersion: 'banora.course-learning/v2'; readonly publication: CoursePublication }
 );
-
-interface CourseOutput {
-  readonly lesson: CourseLesson;
-  readonly learning: CourseLearning;
-}
 
 export interface CourseSourceChapter extends Omit<CourseChapter, 'source'> {
   readonly source: Blob;
@@ -194,19 +174,6 @@ export type CourseCheck =
       readonly lesson: PreparedCourseLesson;
     };
 
-const courseIssues = new WeakMap<Error, CourseCheckIssue>();
-
-function reportIssue(issue: CourseCheckIssue, error: Error) {
-  if (courseIssues.has(error)) return error;
-  courseIssues.set(error, issue);
-  return error;
-}
-
-/** Return the input issue attached by the course reader or compiler. */
-export function getCourseIssue(error: unknown): CourseCheckIssue | undefined {
-  return error instanceof Error ? courseIssues.get(error) : undefined;
-}
-
 /** A lesson issued by a compiler in this runtime. */
 export interface PreparedCourseLesson {
   readonly version: string;
@@ -214,16 +181,6 @@ export interface PreparedCourseLesson {
 }
 
 const details = new WeakMap<CourseChapter, CourseChapterDetails>();
-const preparedLessons = new WeakMap<PreparedCourseLesson, CourseOutput>();
-const publicationRecords = new WeakMap<PreparedCourseLesson, CoursePublicationRecord>();
-
-/** Return the exact study references used to prepare this publication. */
-export function coursePublicationRecord(
-  lesson: PreparedCourseLesson,
-): CoursePublicationRecord | undefined {
-  return publicationRecords.get(lesson);
-}
-
 function fields(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
   return (
     !!value &&
@@ -236,21 +193,6 @@ function fields(value: unknown, keys: readonly string[]): value is Record<string
 function title(value: unknown): value is string {
   return typeof value === 'string' && !!value.trim() && value.length <= COURSE_LIMITS.title;
 }
-
-function bounded(text: unknown, maximum: number): Uint8Array<ArrayBuffer> {
-  if (typeof text !== 'string' || text.length > maximum)
-    throw new RangeError('Course data exceeds its size limit');
-  const bytes = encoder.encode(text);
-  if (bytes.byteLength > maximum) throw new RangeError('Course data exceeds its size limit');
-  return bytes;
-}
-
-async function digest(bytes: Uint8Array<ArrayBuffer>) {
-  return new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
-}
-
-const hex = (bytes: Uint8Array) =>
-  Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 
 function parseChapter(value: unknown): CourseChapter {
   if (
@@ -332,32 +274,6 @@ function readCourse(value: unknown): CourseBundle {
     chapters: Object.freeze(chapters),
     ...(value.lineage && { lineage: value.lineage }),
   });
-}
-
-type ChapterOptions = CourseSelection & { readonly id: string; readonly title?: string };
-
-const describePosition = (moveNumber: number, caption: string | undefined) => ({
-  moveNumber,
-  ...(caption !== undefined && { caption }),
-});
-
-function courseDiagram(state: ControllerState, caption: string | undefined): LessonDiagram {
-  return {
-    ...describePosition(state.position.moveNumber, caption),
-    comment: state.node.properties.C?.join('\n') ?? '',
-    sgf: serializeSgf(positionRecord(state, false)),
-  };
-}
-
-function courseSelectionExists(
-  chapter: CourseSelection,
-  positions: number,
-  puzzles: { has(id: string): boolean },
-) {
-  return (
-    chapter.positions.every((index) => index < positions) &&
-    chapter.puzzles.every((id) => puzzles.has(id))
-  );
 }
 
 async function compileChapter(
@@ -624,279 +540,24 @@ async function prepareCourseOutput(text: string): Promise<CourseOutput> {
   return finishLesson(course, chapters, fingerprints);
 }
 
-async function finishLesson(
-  course: Pick<CourseSourceDraft, 'title' | 'lineage' | 'courseId' | 'assignmentId'>,
-  chapters: readonly LessonChapter[],
-  fingerprints: readonly (readonly string[])[],
-): Promise<CourseOutput> {
-  const lesson = {
-    schemaVersion: 'banora.course-lesson/v1' as const,
-    title: course.title,
-    chapters,
-  };
-  const lessonBytes = bounded(JSON.stringify(lesson), COURSE_LIMITS.lessonBytes);
-  const version = hex(await digest(lessonBytes));
-  const learning = { lineage: course.lineage, fingerprints };
-  if (course.courseId) {
-    const editionId = hex(await digest(encoder.encode(JSON.stringify({ version, fingerprints }))));
-    return {
-      lesson: { ...lesson, version },
-      learning: {
-        schemaVersion: 'banora.course-learning/v2',
-        ...learning,
-        publication: {
-          courseId: course.courseId,
-          editionId,
-          assignmentId: course.assignmentId ?? null,
-        },
-      },
-    };
-  }
-  return {
-    lesson: { ...lesson, version },
-    learning: { schemaVersion: 'banora.course-learning/v1', ...learning },
-  };
-}
-
-interface SourceProof {
-  readonly title: string;
-  readonly sha256: string;
-  readonly projectionKey: string;
-  readonly sourceJsonBytes: number;
-  readonly details: CourseChapterDetails;
-  readonly positionIds: readonly string[];
-  readonly positionEvidence: readonly { anchor: string; board: string; comment: string }[];
-  readonly puzzles: ReadonlyMap<
-    string,
-    { definition: PuzzleDefinition; fingerprint: string; material: string }
-  >;
-}
-
-interface DiagramCache {
-  readonly diagrams: Map<number, { diagram: LessonDiagram; bytes: number }>;
-  bytes: number;
-}
-
-const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-const blobSize = Object.getOwnPropertyDescriptor(Blob.prototype, 'size')!.get!;
-const sourceCacheEntries = COURSE_LIMITS.chapters * 2;
-const sourceCacheBytes = COURSE_LIMITS.fileBytes * 2;
-const warmDiagramCharacters = 64 * 1024;
-const hashText = async (value: string) => hex(await digest(encoder.encode(value)));
-
-class CourseCache<T> {
-  readonly #entries = new Map<string, { readonly value: T; readonly bytes: number }>();
-  #bytes = 0;
-
-  constructor(private readonly limit: number) {}
-
-  get(key: string): T | undefined {
-    const entry = this.#entries.get(key);
-    if (!entry) return;
-    this.#entries.delete(key);
-    this.#entries.set(key, entry);
-    return entry.value;
-  }
-
-  set(key: string, value: T, bytes: number): void {
-    if (bytes > this.limit) return;
-    this.#bytes -= this.#entries.get(key)?.bytes ?? 0;
-    this.#entries.delete(key);
-    this.#entries.set(key, { value, bytes });
-    this.#bytes += bytes;
-    while (this.#entries.size > sourceCacheEntries || this.#bytes > this.limit) {
-      const [oldest, entry] = this.#entries.entries().next().value!;
-      this.#entries.delete(oldest);
-      this.#bytes -= entry.bytes;
-    }
-  }
-
-  clear(): void {
-    this.#entries.clear();
-    this.#bytes = 0;
-  }
-}
-
-const reusableSources = new CourseCache<SourceProof>(COURSE_LIMITS.bytes);
-const reusableDiagrams = new CourseCache<DiagramCache>(COURSE_LIMITS.lessonBytes);
-
-/** Clear verified derivations shared across compilers in this runtime. */
-export function clearCourseMaterialCache(): void {
-  reusableSources.clear();
-  reusableDiagrams.clear();
-}
-
-function jsonStringBytes(text: string, utf8: Uint8Array) {
-  // Count JSON's extra escaping on the bytes already used for hashing.
-  let size = utf8.length + 2;
-  for (let i = 0; i < utf8.length; i++) {
-    const byte = utf8[i]!;
-    if (byte === 34 || byte === 92) size++;
-    else if (byte < 32)
-      size += byte === 8 || byte === 9 || byte === 10 || byte === 12 || byte === 13 ? 1 : 5;
-  }
-  // JSON escapes a lone surrogate to six bytes; TextEncoder replaces it with three.
-  for (const _surrogate of text.matchAll(/[\uD800-\uDFFF]/gu)) size += 3;
-  return size;
-}
-
-async function readBlob(blob: Blob, maximum: number): Promise<Uint8Array<ArrayBuffer>> {
-  if (!(blob instanceof Blob) || blobSize.call(blob) > maximum)
-    throw new RangeError('Course source exceeds its size limit');
-  return new Uint8Array(await Blob.prototype.arrayBuffer.call(blob));
-}
-
-function requireSelection(
-  chapter: CourseSelection & { readonly id: string },
-  positions: number,
-  puzzles: { has(id: string): boolean },
-) {
-  if (!courseSelectionExists(chapter, positions, puzzles))
-    throw reportIssue(
-      { code: 'invalid-selection', chapter: chapter.id },
-      new RangeError('Course reference does not exist in this source chapter'),
-    );
-}
-
-function requireMaterial(chapter: CourseSelection & { readonly id: string }) {
-  if (!chapter.positions.length && !chapter.puzzles.length)
-    throw reportIssue(
-      { code: 'empty-selection', chapter: chapter.id },
-      new RangeError('Select at least one position or puzzle in every chapter'),
-    );
-}
-
-function confirmDigest(chapter: string, sha256: string, expected?: string) {
-  if (expected !== undefined && expected !== sha256)
-    throw reportIssue(
-      { code: 'source-changed', chapter },
-      new TypeError('Course chapter source has changed'),
-    );
-}
-
-type StudySourceArgs = Parameters<Parameters<typeof withStudySource>[1]>;
-type SourceText = { text: string; sha256: string; sourceJsonBytes: number; bytes: number };
-
-function releaseBytes(bytes: Uint8Array<ArrayBuffer>) {
-  // The encoder and Blob reader each produce a buffer owned by this call.
-  const buffer = bytes.buffer;
-  if ('transfer' in buffer && typeof buffer.transfer === 'function') buffer.transfer(0);
-}
-
-async function courseSourceText<T>(
-  input: string | Blob,
-  chapter: string,
-  expected: string | undefined,
-  countJson: boolean,
-  verified?: SourceProof,
-  reuse?: (sha256: string) => T | undefined,
-): Promise<SourceText | { cached: T }> {
-  let bytes: Uint8Array<ArrayBuffer>;
-  try {
-    bytes =
-      typeof input === 'string'
-        ? bounded(input, COURSE_LIMITS.sourceBytes)
-        : await readBlob(input, COURSE_LIMITS.sourceBytes);
-  } catch (error) {
-    if (!(error instanceof Error)) throw error;
-    throw reportIssue(
-      { code: error instanceof RangeError ? 'source-limit' : 'invalid-study', chapter },
-      error,
-    );
-  }
-  try {
-    const sha256 = verified?.sha256 ?? hex(await digest(bytes));
-    confirmDigest(chapter, sha256, expected);
-    const cached = reuse?.(sha256);
-    if (cached !== undefined) return { cached };
-    let text: string;
-    try {
-      text = typeof input === 'string' ? input : decoder.decode(bytes);
-    } catch (error) {
-      if (!(error instanceof TypeError)) throw error;
-      throw reportIssue({ code: 'invalid-study', chapter }, error);
-    }
-    return {
-      text,
-      sha256,
-      bytes: bytes.byteLength,
-      sourceJsonBytes: countJson ? jsonStringBytes(text, bytes) : 0,
-    };
-  } finally {
-    releaseBytes(bytes);
-  }
-}
-
-async function withCourseSource<T>(
-  input: string | Blob,
-  chapter: string,
-  expected: string | undefined,
-  {
-    countJson = false,
-    capturePuzzle,
-    verified,
-    reuse,
-  }: {
-    countJson?: boolean;
-    capturePuzzle?: (id: string) => boolean;
-    verified?: SourceProof;
-    reuse?: (sha256: string) => T | undefined;
-  },
-  read: (
-    source: SourceText,
-    compiled: ReadonlyMap<string, CompiledPuzzle>,
-    ...study: StudySourceArgs
-  ) => T | Promise<T>,
-): Promise<T> {
-  const source = await courseSourceText(input, chapter, expected, countJson, verified, reuse);
-  if ('cached' in source) return source.cached;
-  const compiled = new Map<string, CompiledPuzzle>();
-  let inspecting = true;
-  try {
-    return await withStudySource(
-      source.text,
-      (...study) => {
-        inspecting = false;
-        return read(source, compiled, ...study);
-      },
-      capturePuzzle &&
-        ((puzzle) => {
-          if (capturePuzzle(puzzle.id)) compiled.set(puzzle.id, puzzle);
-        }),
-      { bytes: source.bytes, verifiedReview: verified !== undefined },
-    );
-  } catch (error) {
-    if (!inspecting || !(error instanceof Error)) throw error;
-    throw reportIssue({ code: 'invalid-study', chapter }, error);
-  }
-}
-
 /** Validate immutable sources once per compiler. Cache only bounded editor and learner data. */
 export class CourseLessonCompiler {
-  readonly #sources = new Map<Blob, SourceProof>();
-  readonly #projections: CourseCache<DiagramCache>;
+  readonly #inspection: CourseInspection;
   readonly #reuse: boolean;
-  #rawBytes = 0;
-
   constructor({ reuseMaterials = true }: { reuseMaterials?: boolean } = {}) {
     this.#reuse = reuseMaterials;
-    this.#projections = reuseMaterials
-      ? reusableDiagrams
-      : new CourseCache(COURSE_LIMITS.lessonBytes);
+    this.#inspection = new CourseInspection({ reuseMaterials });
   }
-
-  clear(): void {
-    this.#sources.clear();
-    if (!this.#reuse) this.#projections.clear();
-    this.#rawBytes = 0;
+  clear() {
+    this.#inspection.clear();
+    this.#materials.clear();
   }
-
   async createChapter(
     source: Blob,
     options: ChapterOptions,
     expectedDigest?: string,
   ): Promise<InspectedCourseChapter> {
-    const proof = await this.#inspect(source, options, expectedDigest);
+    const proof = await this.#inspection.inspect(source, options, expectedDigest);
     const { source: _empty, ...chapter } = parseChapter({
       id: options.id,
       title: options.title ?? proof.title,
@@ -1052,7 +713,13 @@ export class CourseLessonCompiler {
     const chapters: InspectedCourseChapter[] = [];
     for (const { source: text, ...chapter } of course.chapters) {
       const source = new Blob([text], { type: 'application/json' });
-      const proof = await this.#inspect(source, chapter, chapter.sourceSha256, text, warm);
+      const proof = await this.#inspection.inspect(
+        source,
+        chapter,
+        chapter.sourceSha256,
+        text,
+        warm,
+      );
       const inspected = Object.freeze({
         ...chapter,
         source,
@@ -1236,7 +903,7 @@ export class CourseLessonCompiler {
     ).byteLength;
     const maximum = course.lineage ? COURSE_LIMITS.fileBytes : COURSE_LIMITS.bytes;
     for (const chapter of course.chapters) {
-      const proof = await this.#inspect(
+      const proof = await this.#inspection.inspect(
         chapter.source,
         chapter,
         chapter.sourceSha256,
@@ -1270,65 +937,18 @@ export class CourseLessonCompiler {
     }
   }
 
+  readonly #materials = new CourseMaterials();
+
   async prepare(input: CourseSourceDraft): Promise<PreparedCourseLesson> {
     const course = this.#manifest(input);
-    let lessonBytes = 0;
-    const chapters: LessonChapter[] = [];
-    const fingerprints: (readonly string[])[] = [];
-    const references: CoursePublicationRecord['chapters'][number][] = [];
-    for await (const { chapter, proof } of this.#checkedSources(course, true)) {
-      requireMaterial(chapter);
-      try {
-        const lesson: LessonChapter = {
-          id: chapter.id,
-          title: chapter.title,
-          positions: await this.#selectedDiagrams(chapter, proof),
-          puzzles: chapter.puzzles.map((id) => proof.puzzles.get(id)!.definition),
-        };
-        lessonBytes += bounded(JSON.stringify(lesson), COURSE_LIMITS.lessonBytes).byteLength;
-        if (lessonBytes > COURSE_LIMITS.lessonBytes)
-          throw new RangeError('Course lesson is too large');
-        chapters.push(lesson);
-        fingerprints.push(chapter.puzzles.map((id) => proof.puzzles.get(id)!.fingerprint));
-        if (course.courseId) {
-          const ids = chapter.positionIds ?? proof.positionIds;
-          references.push(
-            Object.freeze({
-              id: chapter.id,
-              sourceSha256: chapter.sourceSha256,
-              positions: Object.freeze(chapter.positions.map((index) => ids[index]!)),
-              puzzles: chapter.puzzles,
-            }),
-          );
-        }
-      } catch (error) {
-        if (!(error instanceof RangeError)) throw error;
-        throw reportIssue({ code: 'lesson-limit', chapter: chapter.id }, error);
-      }
-    }
-    let output: CourseOutput;
-    try {
-      output = await finishLesson(course, chapters, fingerprints);
-    } catch (error) {
-      if (!(error instanceof RangeError)) throw error;
-      throw reportIssue({ code: 'lesson-limit' }, error);
-    }
-    const publication = output.learning.publication;
-    const prepared = Object.freeze({
-      version: output.lesson.version,
-      ...(publication && { publication: Object.freeze(publication) }),
-    });
-    preparedLessons.set(prepared, output);
-    if (publication)
-      publicationRecords.set(
-        prepared,
-        Object.freeze({ publication, title: course.title, chapters: Object.freeze(references) }),
-      );
-    return prepared;
+    const materials = this.#reuse ? this.#materials : new CourseMaterials();
+    return materials.prepare(course, this.#checkedSources(course, true), (chapter, proof) =>
+      this.#inspection.selectedDiagrams(chapter, proof),
+    );
   }
 
   async #identities(chapter: CourseSourceChapter): Promise<readonly CoursePuzzleIdentity[]> {
-    const proof = await this.#inspect(
+    const proof = await this.#inspection.inspect(
       chapter.source,
       chapter,
       chapter.sourceSha256,
@@ -1341,196 +961,8 @@ export class CourseLessonCompiler {
       return { id, title: definition.title, fingerprint };
     });
   }
-
-  async #inspect(
-    source: Blob,
-    chapter: ChapterOptions,
-    expected?: string,
-    rawText?: string,
-    warm = true,
-  ): Promise<SourceProof> {
-    const hit = this.#sources.get(source);
-    if (hit) {
-      confirmDigest(chapter.id, hit.sha256, expected);
-      this.#sources.delete(source);
-      this.#sources.set(source, hit);
-      return hit;
-    }
-    const { proof, projection } = await withCourseSource<{
-      proof: SourceProof;
-      projection?: DiagramCache;
-    }>(
-      rawText ?? source,
-      chapter.id,
-      expected,
-      {
-        countJson: true,
-        capturePuzzle: () => true,
-        reuse:
-          this.#reuse && rawText === undefined
-            ? (sha256) => {
-                const proof = reusableSources.get(sha256);
-                return proof && { proof };
-              }
-            : undefined,
-      },
-      async ({ sha256, sourceJsonBytes }, compiled, project, controller, puzzles, nodeIds) => {
-        const states = nodeIds.map((id) => controller.inspectNode(id)!);
-        const positions = states.map(({ position }, index) =>
-          Object.freeze(describePosition(position.moveNumber, project.positions[index]!.caption)),
-        );
-        const projection: DiagramCache = { diagrams: new Map(), bytes: 0 };
-        if (warm) {
-          const order = new Set([
-            ...chapter.positions.filter((index) => states[index]),
-            ...states.keys(),
-          ]);
-          for (const index of order) {
-            const state = states[index]!;
-            const commentLength =
-              state.node.properties.C?.reduce((sum, comment) => sum + comment.length, 0) ?? 0;
-            if (commentLength > warmDiagramCharacters && !chapter.positions.includes(index))
-              continue;
-            if (projection.bytes + commentLength > COURSE_LIMITS.lessonBytes) continue;
-            const diagram = courseDiagram(state, project.positions[index]!.caption);
-            const bytes = encoder.encode(JSON.stringify(diagram)).byteLength;
-            if (projection.bytes + bytes > COURSE_LIMITS.lessonBytes) continue;
-            projection.diagrams.set(index, { diagram, bytes });
-            projection.bytes += bytes;
-          }
-        }
-        const definitions = await Promise.all(
-          puzzles.map(async ({ definition }) => {
-            const [fingerprint, material] = await Promise.all([
-              coursePuzzleFingerprint(compiled.get(definition.id)!),
-              hashText(JSON.stringify(definition)),
-            ]);
-            return [definition.id, { definition, fingerprint, material }] as const;
-          }),
-        );
-        // A reordered study with the same record and rules keeps the original
-        // position IDs. Distinct SGF snapshots require explicit ID assignment.
-        const record = project.positions.length
-          ? hex(await digest(encoder.encode(project.checkpoint.sgf)))
-          : '';
-        const occurrences = new Map<string, number>();
-        const positionsWithEvidence = await Promise.all(
-          project.positions.map(async ({ target, caption }, index) => {
-            const identity = JSON.stringify([record, project.checkpoint.rules, target, caption]);
-            const copy = (occurrences.get(identity) ?? 0) + 1;
-            occurrences.set(identity, copy);
-            const state = states[index]!;
-            const diagram = projection.diagrams.get(index)?.diagram;
-            const [id, anchor, board, comment] = await Promise.all([
-              hashText(JSON.stringify([identity, copy])),
-              hashText(JSON.stringify([record, project.checkpoint.rules, target])),
-              hashText(diagram?.sgf ?? serializeSgf(positionRecord(state, false))),
-              hashText(diagram?.comment ?? state.node.properties.C?.join('\n') ?? ''),
-            ]);
-            return { id: 'p-' + id.slice(0, 48), anchor, board, comment };
-          }),
-        );
-        const proof: SourceProof = {
-          sha256,
-          projectionKey:
-            rawText !== undefined && /[\uD800-\uDFFF]/u.test(rawText)
-              ? sha256 + ':' + (await hashText(JSON.stringify(rawText)))
-              : sha256,
-          sourceJsonBytes,
-          title: project.title,
-          puzzles: new Map(definitions),
-          positionIds: Object.freeze(positionsWithEvidence.map(({ id }) => id)),
-          positionEvidence: positionsWithEvidence,
-          details: Object.freeze({
-            positions: Object.freeze(positions),
-            puzzles: Object.freeze(
-              puzzles.map(({ definition }) =>
-                Object.freeze({ id: definition.id, title: definition.title }),
-              ),
-            ),
-          }),
-        };
-        return { proof, projection };
-      },
-    );
-    const existing = this.#sources.get(source);
-    if (existing) return existing;
-    this.#sources.set(source, proof);
-    this.#rawBytes += blobSize.call(source);
-    while (this.#rawBytes > sourceCacheBytes || this.#sources.size > sourceCacheEntries) {
-      const oldest = this.#sources.keys().next().value!;
-      this.#rawBytes -= blobSize.call(oldest);
-      this.#sources.delete(oldest);
-    }
-    if (projection) {
-      if (this.#reuse && rawText === undefined)
-        reusableSources.set(proof.sha256, proof, blobSize.call(source));
-      this.#retainProjection(proof.projectionKey, projection);
-    }
-    return proof;
-  }
-
-  #retainProjection(sha256: string, projection: DiagramCache) {
-    // The per-source map uses the position slot in the verified snapshot. The
-    // declared item ID is not evidence that two slots render the same position.
-    if (projection.diagrams.size) this.#projections.set(sha256, projection, projection.bytes);
-  }
-
-  async #selectedDiagrams(
-    chapter: CourseSourceChapter,
-    proof: SourceProof,
-  ): Promise<LessonDiagram[]> {
-    if (!chapter.positions.length) return [];
-    const cached = this.#projections.get(proof.projectionKey);
-    const materials = chapter.positions.map((index) => cached?.diagrams.get(index));
-    if (cached && materials.every((value) => value !== undefined)) {
-      return materials.map(({ diagram }) => diagram);
-    }
-    // An evicted or unusually large diagram only needs the validated record projection.
-    // The unchanged Blob's digest and embedded review were already checked.
-    return withCourseSource(
-      chapter.source,
-      chapter.id,
-      chapter.sourceSha256,
-      { verified: proof },
-      (_source, _compiled, project, controller, _puzzles, nodeIds) => {
-        const projection: DiagramCache = { diagrams: new Map(), bytes: 0 };
-        const positions = chapter.positions.map((index, offset) => {
-          const material =
-            materials[offset] ??
-            (() => {
-              const diagram = courseDiagram(
-                controller.inspectNode(nodeIds[index]!)!,
-                project.positions[index]!.caption,
-              );
-              return {
-                diagram,
-                bytes: bounded(JSON.stringify(diagram), COURSE_LIMITS.lessonBytes).byteLength,
-              };
-            })();
-          projection.bytes += material.bytes;
-          if (projection.bytes > COURSE_LIMITS.lessonBytes)
-            throw new RangeError('Course lesson is too large');
-          projection.diagrams.set(index, material);
-          return material.diagram;
-        });
-        if (cached) {
-          for (const [index, entry] of cached.diagrams) {
-            if (
-              projection.diagrams.has(index) ||
-              projection.bytes + entry.bytes > COURSE_LIMITS.lessonBytes
-            )
-              continue;
-            projection.diagrams.set(index, entry);
-            projection.bytes += entry.bytes;
-          }
-        }
-        this.#retainProjection(proof.projectionKey, projection);
-        return positions;
-      },
-    );
-  }
 }
+
 /** Report whether a teacher bundle can be published and hand its lesson to the exporter. */
 export async function checkCourse(
   input: string | Blob,
@@ -1590,6 +1022,17 @@ export async function reportCourseProgress(
   return collectCourseResults(output.lesson, output.learning, learners);
 }
 
+/** Retain validated submissions for a single fixed lesson. */
+export async function createCourseResultsSession(
+  input: string | Blob | PreparedCourseLesson,
+): Promise<CourseResultsSession<CourseResultsReport>> {
+  const output = await courseOutput(input);
+  if (!output) throw new TypeError('Invalid prepared course lesson');
+  return resultSession((learners, read) =>
+    collectCourseResults(output.lesson, output.learning, learners, read),
+  );
+}
+
 export interface CourseAssignmentInput {
   readonly course: Blob | PreparedCourseLesson;
   readonly assignmentId?: string;
@@ -1600,6 +1043,22 @@ export async function reportAssignmentProgress(
   inputs: readonly CourseAssignmentInput[],
   learners: readonly CourseResultLearner[],
 ): Promise<CourseAssignmentReport> {
+  return collectAssignmentResults(await assignmentOutputs(inputs), learners);
+}
+
+/** Retain one ordered assignment comparison while updating the roster. */
+export async function createAssignmentResultsSession(
+  inputs: readonly CourseAssignmentInput[],
+): Promise<CourseResultsSession<CourseAssignmentReport>> {
+  const outputs = await assignmentOutputs(inputs);
+  const initial = await collectAssignmentResults(outputs, []);
+  return resultSession(
+    (learners, read) => collectAssignmentResults(outputs, learners, read),
+    initial,
+  );
+}
+
+async function assignmentOutputs(inputs: readonly CourseAssignmentInput[]) {
   if (
     !Array.isArray(inputs) ||
     inputs.length < 2 ||
@@ -1637,7 +1096,7 @@ export async function reportAssignmentProgress(
       throw new TypeError('Each course must identify a published assignment');
     outputs.push(output);
   }
-  return collectAssignmentResults(outputs, learners);
+  return outputs;
 }
 
 async function courseOutput(

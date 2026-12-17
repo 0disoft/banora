@@ -9,6 +9,8 @@ import {
   CourseLessonCompiler,
   coursePublicationRecord,
   courseProgressFile,
+  createCourseResultsSession,
+  createAssignmentResultsSession,
   createCoursePackage,
   createCourseDelta,
   createCourseChapter,
@@ -719,4 +721,121 @@ test('course open rejects changed sources, invalid references, duplicate IDs and
       puzzles: [],
     }),
   ).rejects.toThrow('size limit');
+});
+
+test('incremental reports match full collection for 32 learners and 256 submissions', async () => {
+  const compiler = new CourseLessonCompiler();
+  const courseId = crypto.randomUUID();
+  const assignmentId = crypto.randomUUID();
+  const chapter = await compiler.createChapter(new Blob([await study('Study')]), {
+    id: 'unit',
+    positions: [],
+    puzzles: ['shared'],
+  });
+  const draft = { title: 'Class', courseId, lineage: courseId, assignmentId, chapters: [chapter] };
+  const prepared = await compiler.prepare(draft);
+  const html = await renderCourseLessonHtml(prepared, 'void 0;');
+  const learning = JSON.parse(html.match(/id="lesson-learning">([^<]*)</)![1]!);
+  const publication = prepared.publication!;
+  expect(learning.publication).toEqual(publication);
+  const key = { chapter: 'unit', puzzle: 'shared', fingerprint: learning.fingerprints[0][0] };
+  const progress = (correct: number) => [
+    { ...key, replicas: [{ id: 'f'.repeat(32), correct, incorrect: 0, hints: 0 }] },
+  ];
+
+  const file = await compiler.savePackage(draft);
+  const assignments = Array.from({ length: 8 }, (_, i) => ({
+    course: new Blob([file]),
+    assignmentId: i ? crypto.randomUUID() : assignmentId,
+  }));
+  let reads = 0;
+  class Submission extends Blob {
+    override async arrayBuffer() {
+      reads++;
+      return super.arrayBuffer();
+    }
+  }
+  const backup = (n: number) =>
+    new Submission([serializeCourseProgress(courseProgressFile(publication, progress(n)))]);
+  const learners = Array.from({ length: 32 }, (_, i) => ({
+    id: 'Student ' + i,
+    submissions: Array.from({ length: 8 }, (_, j) => backup(j + 1)),
+  }));
+  const one = await createCourseResultsSession(prepared);
+  const many = await createAssignmentResultsSession(assignments);
+  const expected = await reportCourseProgress(prepared, learners);
+  const grouped = await reportAssignmentProgress(assignments, learners);
+  reads = 0;
+  const result = await one.update(learners);
+  expect(result).toEqual(expected);
+  expect(await many.update(learners)).toEqual(grouped);
+  expect(reads).toBe(512);
+  reads = 0;
+  learners.reverse();
+  learners[0]!.submissions.pop();
+  learners[1]!.submissions[7] = backup(13);
+  const changed = await one.update(learners);
+  const combined = await many.update(learners);
+  expect(reads).toBe(2);
+  expect(changed.learners[0]!.results[0]!.correct).toBe(7);
+  expect(changed.learners[1]!.results[0]!.correct).toBe(13);
+  expect(changed).toEqual(await reportCourseProgress(prepared, learners));
+  expect(combined).toEqual(await reportAssignmentProgress(assignments, learners));
+  await expect(one.update([...learners, learners[0]!])).rejects.toThrow('Too many');
+  reads = 0;
+  expect(await one.update(learners)).toEqual(changed);
+  expect(reads).toBe(0);
+  one.clear();
+  await one.update(learners);
+  expect(reads).toBe(255);
+  const pending = one.update([{ id: 'New', submissions: [backup(1)] }]);
+  one.clear();
+  await expect(pending).rejects.toThrow('superseded');
+  expect((await many.update([])).learners).toEqual([]);
+}, 30000);
+
+test('assignment-only preparation reuses verified material and rebuilds publication references', async () => {
+  const compiler = new CourseLessonCompiler();
+  const raw = await study('Original');
+  const chapter = await compiler.createChapter(new Blob([raw]), {
+    id: 'a',
+    positions: [1, 0],
+    puzzles: ['shared', 'hidden'],
+  });
+  const draft = {
+    title: 'Original',
+    courseId: crypto.randomUUID(),
+    assignmentId: crypto.randomUUID(),
+    chapters: [chapter],
+  };
+  const original = await compiler.prepare(draft);
+  const other = {
+    ...draft,
+    assignmentId: crypto.randomUUID(),
+    chapters: [{ ...chapter, source: new Blob([raw]), positionIds: ['new0', 'new1'] }],
+  };
+  const next = await compiler.prepare(other);
+  const cold = await new CourseLessonCompiler({ reuseMaterials: false }).prepare(other);
+  expect(next).toEqual(cold);
+  expect(next.version).toBe(original.version);
+  expect(next.publication!.editionId).toBe(original.publication!.editionId);
+  expect(next.publication!.assignmentId).toBe(other.assignmentId);
+  expect(coursePublicationRecord(next)?.chapters[0]?.positions).toEqual(['new1', 'new0']);
+  expect(await renderCourseLessonHtml(next, 'void 0;')).toBe(
+    await renderCourseLessonHtml(cold, 'void 0;'),
+  );
+  for (const edit of [
+    { title: 'Changed' },
+    { chapters: [{ ...chapter, positions: [0, 1] }] },
+    { chapters: [{ ...chapter, puzzles: ['hidden', 'shared'] }] },
+    { chapters: [{ ...chapter, title: 'Other' }] },
+  ]) {
+    const input = { ...other, ...edit };
+    const warm = await compiler.prepare(input);
+    expect(warm.version).not.toBe(original.version);
+    expect(warm).toEqual(await new CourseLessonCompiler({ reuseMaterials: false }).prepare(input));
+  }
+  await expect(
+    compiler.prepare({ ...other, chapters: [{ ...chapter, source: new Blob([raw, ' ']) }] }),
+  ).rejects.toThrow('source has changed');
 });

@@ -585,6 +585,11 @@ learner and groups that learner's progress files. Matching v3 attempts
 merge by replica within a learner. The report identifies changed grading,
 missing attempts, removed puzzles with progress and files from another course
 or edition. Only current matching records contribute to current puzzle counts.
+Teachers can remove a selected submission and add a replacement. Changing the
+roster invalidates the displayed report. Repeating a comparison for the same
+lesson or ordered assignment list reuses validated submissions and unaffected
+learner rows. Rebuild an affected learner from all remaining files so that
+removing the highest counter also removes its effect on the total.
 Studio holds submissions and results for the open course session. The CLI
 accepts an explicitly grouped manifest and can write the same JSON report.
 
@@ -597,6 +602,9 @@ publishing. Current selections are checked on each operation. Replacement
 sources are verified before use, and closing the editor releases the worker.
 Course input errors show their reason and chapter when available. After a
 correction, publication can reuse the current worker and its verified sources.
+A compiler can reuse the last verified lesson across assignments. Check each
+new source and the ordered selections before reuse. Generate fresh publication
+references for the current course, assignment and position IDs.
 The worker shares bounded verified source proofs and diagram projections across
 courses in the same runtime. Reuse requires checking the exact source bytes.
 The CLI can publish one lesson, extract a chapter, check publication readiness,

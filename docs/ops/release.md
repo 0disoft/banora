@@ -1,5 +1,12 @@
 # Release
 
+## 1.6.0 Local Candidate
+
+Use the [1.5.0 consumer baseline](../../scripts/release-upgrade-baseline.json)
+to check installation, saved files and rollback. Run the focused offline course
+smoke in Chrome and Firefox. For 1.6.0 onward the assignment scenario removes
+and restores a submission and checks that counts match the original download.
+
 ## 1.5.0 Local Candidate
 
 Run the installed-consumer check against the [1.4.0 baseline](../../scripts/release-upgrade-baseline.json)

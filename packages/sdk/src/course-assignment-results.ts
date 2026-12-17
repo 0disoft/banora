@@ -52,6 +52,7 @@ type AssignmentOutput = { readonly lesson: CourseLesson; readonly learning: Cour
 export async function collectAssignmentResults(
   outputs: readonly AssignmentOutput[],
   learners: readonly CourseResultLearner[],
+  read = readSubmission,
 ): Promise<CourseAssignmentReport> {
   checkLearners(learners);
   const assignments = outputs.map(({ lesson, learning }) => {
@@ -106,7 +107,7 @@ export async function collectAssignmentResults(
     const submissions: AssignmentSubmission[] = [];
     for (const file of learner.submissions) {
       try {
-        const incoming = await readSubmission(file);
+        const incoming = await read(file);
         const assignment = incoming.publication ? scopes.get(incoming.course) : undefined;
         if (assignment === undefined) {
           submissions.push({

@@ -153,6 +153,7 @@ export async function collectCourseResults(
   lesson: CourseLesson,
   learning: CourseLearning,
   learners: readonly CourseResultLearner[],
+  read = readSubmission,
 ): Promise<CourseResultsReport> {
   checkLearners(learners);
   const publication = learning.publication;
@@ -170,7 +171,7 @@ export async function collectCourseResults(
     const submissions: CourseSubmissionStatus[] = [];
     for (const submission of learner.submissions) {
       try {
-        const incoming = await readSubmission(submission);
+        const incoming = await read(submission);
         const submitted = incoming.publication;
         if (incoming.course === scope && Boolean(submitted) === Boolean(publication)) {
           const selectedItems = publication

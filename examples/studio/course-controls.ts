@@ -291,6 +291,25 @@ export function mountCourseControls(
   let impact: CourseRevisionImpact | undefined;
   let suggestion: { chapter: CourseDraftChapter; puzzles: readonly string[] } | undefined;
   const worker = new StudyJobClient();
+  // Worker messages clone Files. Give each immutable upload its own identity,
+  // independent of filenames, timestamps and learner labels.
+  const fileIds = new WeakMap<Blob, string>();
+  function fileId(file: Blob) {
+    let id = fileIds.get(file);
+    if (!id) {
+      id = crypto.randomUUID();
+      fileIds.set(file, id);
+    }
+    return id;
+  }
+  function submissions(learners: readonly import('@0disoft/banora/course').CourseResultLearner[]) {
+    return {
+      learners,
+      fileIds: learners.map((row) =>
+        row.submissions.map((file) => (typeof file === 'string' ? undefined : fileId(file))),
+      ),
+    };
+  }
   const results = attachCourseResults(
     find<HTMLDetailsElement>('results'),
     (learners) => {
@@ -298,7 +317,7 @@ export function mountCourseControls(
         const output = await worker.run(
           {
             kind: 'course-results',
-            input: { draft: { ...draft(), title: name.value.trim() }, learners },
+            input: { draft: { ...draft(), title: name.value.trim() }, ...submissions(learners) },
           },
           signal,
         );
@@ -317,7 +336,16 @@ export function mountCourseControls(
       calculate(assignments, learners) {
         void run(async (signal) => {
           const output = await worker.run(
-            { kind: 'course-assignment-results', input: { assignments, learners } },
+            {
+              kind: 'course-assignment-results',
+              input: {
+                assignments,
+                ...submissions(learners),
+                assignmentKeys: assignments.map(({ course }) =>
+                  course instanceof Blob ? fileId(course) : crypto.randomUUID(),
+                ),
+              },
+            },
             signal,
           );
           signal.throwIfAborted();

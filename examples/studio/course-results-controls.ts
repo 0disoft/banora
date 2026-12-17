@@ -13,6 +13,7 @@ import type {
 import { getUiLocale } from '../ui-language.js';
 
 const text = {
+  removeFile: ['Remove submission', '제출 파일 삭제'],
   title: ['Learner submissions', '학습 진도 제출'],
   learner: ['Learner label', '학습자 이름표'],
   add: ['Add learner', '학습자 추가'],
@@ -75,7 +76,7 @@ export function attachCourseResults(
     '<button type="button" class="button" id="course-results-remove" data-results="remove"></button></div>' +
     '<div class="course-actions"><button type="button" class="button" id="course-results-run" data-results="report"></button>' +
     '<button type="button" class="button" id="course-results-download" data-results="download"></button></div>' +
-    '<p id="course-results-status" role="status"></p><ol id="course-results-submissions"></ol>' +
+    '<ol id="course-results-uploads"></ol><p id="course-results-status" role="status"></p><ol id="course-results-submissions"></ol>' +
     '<ul id="course-results-puzzles"></ul><hr><p data-results="assignmentGuide"></p>' +
     '<div class="course-actions"><button type="button" class="button" id="course-results-assignment-choose" data-results="assignmentChoose"></button>' +
     '<input type="file" id="course-results-assignment-files" accept=".banora-course" multiple hidden>' +
@@ -188,6 +189,27 @@ export function attachCourseResults(
     );
     if (roster.has(selected)) learners.value = selected;
     const active = learners.value;
+    const current = roster.get(active) ?? [];
+    find('uploads').replaceChildren(
+      ...current.map((file, index) => {
+        const item = document.createElement('li');
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'button';
+        remove.textContent = translate('removeFile');
+        remove.disabled = busy;
+        remove.addEventListener('click', () => {
+          if (busy || roster.get(active) !== current) return;
+          roster.set(
+            active,
+            current.filter((_, i) => i !== index),
+          );
+          invalidate();
+        });
+        item.append(file.name, ' ', remove);
+        return item;
+      }),
+    );
     const row = report?.learners.find(({ id }) => id === active);
     const status = notice
       ? translate(notice)

@@ -1,5 +1,13 @@
 # SDK Compatibility
 
+## Upgrade from 1.5.0 to 1.6.0
+
+Install the SDK, CLI and framework adapters together. Their SDK peer range is
+`>=1.6.0 <1.7.0`. The new [result sessions](course.md) are optional. Existing
+report functions, CLI commands, publications and file formats remain usable.
+To roll back, use the one-shot report functions, discard the in-memory session
+and reinstall the 1.5.0 family. Keep the original submissions to recalculate.
+
 ## Upgrade from 1.4.0 to 1.5.0
 
 Upgrade the SDK, CLI and installed adapters together. The SDK peer range is

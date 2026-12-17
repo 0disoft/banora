@@ -1,5 +1,38 @@
 # Validation
 
+## 1.6.0 Course compilation and incremental results
+
+On Windows with Bun 1.4.5, compare eight assignment IDs on a 98,979-byte
+package with 12 chapters sharing one study. Each chapter selects the root
+diagram of a 9×9 SGF with a 48,000-character ASCII comment. Use no learners
+to isolate preparation and grouping. Clear shared course caches before each
+call to `reportAssignmentProgress`, discard one warm-up and take nine samples.
+In local development runs the median fell from 122.1 ms to 12.0 ms with
+one Blob and from 140.7 ms to 20.3 ms with eight distinct same-content Blobs.
+Alternating versions in a second run on the final build gave 76.8 ms versus
+20.2 ms and 534.0 ms versus 71.5 ms respectively. Individual samples varied
+widely under load. Treat these as local CPU and I/O timings, not UI budgets.
+A separate 1.5.0 package with diagrams and a graded puzzle produced identical
+versions, edition IDs, fingerprints and lesson HTML for eight assignment IDs.
+
+The SDK course tests compare incremental and full reports at 32 learners
+and 256 files. Reordering, deleting and replacing together read one new
+file per session. In an isolated Bun experiment only, doubling the learner
+and submission count limits allowed 64 learners with 512 small backups and
+eight assignments. Initial comparison took 63.4 ms and a one-file change
+took a median 2.1 ms over 21 updates. Peak process RSS was about 55 MiB
+including the final full comparison. The fixture uses one puzzle and one
+replica per backup. It does not establish memory use near the byte limit.
+Production stays at 32 learners and 256 submissions.
+
+Chrome 158 and Firefox 159 passed the offline course suite including removal,
+reaggregation and reupload in the assignment comparison. The full check passed
+697 tests and 520 packed CLI checks when run separately from installation.
+The 1.5.0 → 1.6.0 → 1.5.0 consumer round trip passed. A fresh dependency
+install for the final repack timed out. Reusing the installed consumer
+dependencies, the same install, type, build and file probes passed with
+the final tarballs and a new saved-file directory.
+
 ## 1.5.0 Review updates and practice
 
 On Windows with Chrome 158.0.8127.108, both production Studio builds opened

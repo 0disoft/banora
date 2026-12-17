@@ -468,6 +468,7 @@ async function courseSmoke(): Promise<void> {
     await scenario('course-impact', 'banora-course-impact-complete', { isolated: true });
   if (supports('>=1.2.0'))
     await scenario('course-delta-assignments', 'banora-course-delta-assignments-complete', {
+      input: supports('>=1.6.0') ? 'incremental' : undefined,
       isolated: true,
     });
 }

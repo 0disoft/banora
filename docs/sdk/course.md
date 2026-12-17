@@ -175,6 +175,41 @@ Up to 32 learners, eight files per learner and 64 MiB across all files are
 accepted. A v3 progress file is limited to 16 MiB, 1,024 puzzle identities and
 48 progress replicas per identity.
 
+### Incremental results
+
+```ts
+import { createAssignmentResultsSession, createCourseResultsSession } from '@0disoft/banora/course';
+
+const session = await createCourseResultsSession(prepared);
+const first = await session.update([{ id: 'A', submissions: [original] }]);
+const next = await session.update([{ id: 'A', submissions: [original, second] }]);
+const corrected = await session.update([{ id: 'A', submissions: [second] }]);
+session.clear();
+
+const comparison = await createAssignmentResultsSession(assignments);
+const grouped = await comparison.update(learners);
+```
+
+Supply the complete current roster each time. Omit removed files or learners.
+Keep the same immutable Blob objects or equal strings for unchanged files.
+A new Blob is read even if its name and size match. The session retains
+parsed files and merged rows for the latest successful roster. It retries
+unreadable or invalid files on the next update. A superseded update rejects
+and cannot replace a newer result. `clear()` forgets the roster and invalidates
+pending updates. Reports are independent snapshots in the one-shot format.
+
+Create a fresh session for a new lesson or a different assignment list.
+Studio keeps one active comparison in the course worker. Removing a submission
+invalidates the displayed report. Run the comparison again after editing.
+No learner submissions are written to the course package.
+
+Each compiler retains at most the last successful lesson for reuse. Chapter
+keys cover verified source content, chapter ID, title and ordered selections.
+The lesson title and chapter order also determine version reuse. A change to
+assignment ID alone preserves grading and edition while generating a new
+publication record. `compiler.clear()` releases local entries. Setting
+`reuseMaterials: false` skips this lesson cache and shared derivations.
+
 ### Portable file format
 
 Each file starts with the eight ASCII bytes `BANORA2\n` and an unsigned

@@ -1,5 +1,5 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
-async (page) => {
+async (page, _control, mode) => {
   const loc = (id) => page.locator('#course-' + id);
   const upload = (name, value) => ({
     name,
@@ -125,5 +125,21 @@ async (page) => {
     JSON.stringify(report.comparisons[0].grading.map(({ entries }) => entries.length)) !== '[2,1]'
   )
     throw Error('Assignments, duplicate replicas, or changed grading were combined incorrectly');
+  if (mode === 'incremental') {
+    const remove = loc('results-uploads').locator('button');
+    await remove.nth(2).click();
+    if (await loc('results-assignment-download').isEnabled())
+      throw Error('Stale comparison after removal');
+    await loc('results-assignment-run').click();
+    await loc('results-assignment-download').waitFor();
+    const reduced = JSON.parse(await clickDownload('results-assignment-download'));
+    if (reduced.learners[0].results[1].length || reduced.learners[0].results[0][0].correct !== 1)
+      throw Error('Removal crossed assignment scopes');
+    await loc('results-files').setInputFiles(upload('sibling.json', sibling));
+    await loc('results-assignment-run').click();
+    const restored = JSON.parse(await clickDownload('results-assignment-download'));
+    if (JSON.stringify(restored.learners[0].results) !== JSON.stringify(report.learners[0].results))
+      throw Error('Replacement did not restore counts');
+  }
   return 'banora-course-delta-assignments-complete';
 };
