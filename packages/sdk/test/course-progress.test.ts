@@ -166,3 +166,24 @@ test('a report puzzle used as a progress key exports only its identity fields', 
     store.close();
   }
 });
+
+test('fractional event times round-trip and nonfinite writes leave valid progress intact', async () => {
+  const store = new CourseProgressStore(scope, true);
+  try {
+    await store.record(key, { type: 'hint' }, 123.5);
+    await store.record(key, { type: 'correct', assisted: true }, 123.9);
+    const saved = await store.export();
+    const progress = readCourseProgress(saved, scope);
+    expect(progressSummary(progress.items[0])).toMatchObject({ hintAt: 123, last: { at: 124 } });
+    for (const now of [NaN, Infinity, -Infinity]) {
+      await expect(store.record(key, { type: 'hint' }, now)).rejects.toThrow(RangeError);
+      expect(await store.export()).toBe(saved);
+    }
+    await store.record(key, { type: 'incorrect', assisted: false }, 200.7);
+    expect(progressSummary(readCourseProgress(await store.export(), scope).items[0]).last?.at).toBe(
+      200,
+    );
+  } finally {
+    store.close();
+  }
+});

@@ -276,9 +276,10 @@ export function progressEvent(
     incorrect: 0,
     hints: 0,
   };
+  if (!Number.isFinite(now)) throw new RangeError('Invalid progress timestamp');
   const at = Math.min(
     lastTime,
-    Math.max(now, (before.last?.at ?? 0) + 1, (before.hintAt ?? 0) + 1),
+    Math.max(Math.trunc(now), (before.last?.at ?? 0) + 1, (before.hintAt ?? 0) + 1),
   );
   const replica =
     event.type === 'hint'
