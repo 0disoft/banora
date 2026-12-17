@@ -85,6 +85,10 @@ export async function showLesson(
     tooLarge: ko
       ? '이 수업의 풀이 기록 저장 한도에 도달했습니다.'
       : 'This course has reached its progress storage limit.',
+    exportFailed: ko ? '풀이 기록을 내보내지 못했습니다.' : 'Could not export progress.',
+    downloadFailed: ko
+      ? '풀이 기록 다운로드를 시작하지 못했습니다.'
+      : 'Could not start the progress download.',
     exported: ko ? '풀이 기록 다운로드를 시작했습니다.' : 'Progress download started.',
   };
 
@@ -472,6 +476,10 @@ export async function showLesson(
         ' ' +
         result.hints;
     }
+    renderStorage();
+  }
+
+  function renderStorage() {
     storage.textContent = preview
       ? text.preview
       : !learner.persistent
@@ -607,9 +615,18 @@ export async function showLesson(
   }
 
   async function downloadProgress(archive: boolean) {
+    let json: string;
     try {
-      const json = await learner.export(archive ? undefined : keys);
-      if (signal.aborted) return;
+      json = await learner.export(archive ? undefined : keys);
+    } catch (error) {
+      if (!signal.aborted)
+        notice.textContent = error instanceof RangeError ? text.tooLarge : text.exportFailed;
+      return;
+    } finally {
+      if (!signal.aborted) renderStorage();
+    }
+    if (signal.aborted) return;
+    try {
       if (downloadUrl) URL.revokeObjectURL(downloadUrl);
       downloadUrl = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
       const link = element('a');
@@ -620,7 +637,7 @@ export async function showLesson(
       link.click();
       notice.textContent = text.exported;
     } catch {
-      notice.textContent = text.tooLarge;
+      notice.textContent = text.downloadFailed;
     }
   }
   exportButton.addEventListener('click', () => void downloadProgress(false));
