@@ -1,5 +1,5 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
-async (page) => {
+async (page, _control, mode) => {
   const assert = (value, reason) => {
     if (!value) throw Error(reason);
   };
@@ -122,6 +122,49 @@ async (page) => {
       report.learners[2].results.every(({ status }) => status === 'unattempted'),
     'Results mixed learners or dropped an empty learner',
   );
+  if (mode === 'class') {
+    const stats = JSON.parse(await download(loc('class-download')));
+    const rows = stats.assignments[0].puzzles;
+    assert(
+      rows[0].correct === 7 &&
+        rows[0].unattempted === 2 &&
+        rows[1].attempted === 0 &&
+        rows[2].correctRate === null,
+      'Historical, sibling or changed grades counted',
+    );
+    await loc('class-sort').selectOption('unattempted');
+    assert(
+      (await loc('class-table').locator('tbody th').first().textContent()).includes('Revised'),
+      'Class order ignored',
+    );
+    await loc('class-filter').selectOption('unattempted');
+    await loc('class-review').click();
+    const selection = loc('class-selection').locator('input');
+    await selection.nth(0).uncheck();
+    await selection.nth(1).uncheck();
+    await loc('class-title').fill('Extra practice');
+    const supplement = await download(loc('class-publish'));
+    const extra = JSON.parse(supplement.match(/id="lesson-data">([^<]*)</)[1]);
+    assert(
+      extra.title === 'Extra practice' &&
+        extra.chapters[0].puzzles.length === 1 &&
+        extra.chapters[0].puzzles[0].id === 'New',
+      'Supplement included unapproved puzzles',
+    );
+    const invalid = JSON.stringify({
+      schemaVersion: 'banora.course-roster/v1',
+      learners: [
+        { id: 'bad', files: [] },
+        { id: 'bad', files: [] },
+      ],
+    });
+    await loc('roster-input').setInputFiles(file('bad.json', invalid));
+    await loc('roster-status').filter({ hasText: 'Check the roster' }).waitFor();
+    assert(
+      (await results('learners').locator('option').count()) === 3,
+      'Invalid roster changed class',
+    );
+  }
   if (publicationMode) {
     assert(
       report.schemaVersion === 'banora.course-results/v2',

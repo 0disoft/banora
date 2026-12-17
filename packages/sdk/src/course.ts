@@ -64,6 +64,8 @@ export {
   serializeCourseProgress,
 } from './course-progress.js';
 export type { CourseProgressFile } from './course-progress.js';
+export { summarizeCourseClass } from './course-class.js';
+export type { CourseClassReport } from './course-class.js';
 export { COURSE_RESULTS_LIMITS, isCourseLearnerId } from './course-results.js';
 export { COURSE_ASSIGNMENT_LIMITS } from './course-assignment-results.js';
 export type { CourseAssignmentReport } from './course-assignment-results.js';

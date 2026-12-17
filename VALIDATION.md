@@ -1,5 +1,21 @@
 # Validation
 
+## 1.7.0 Class statistics, rosters and supplements
+
+A local parity check read the two assignments and two progress files in
+the upgrade fixture's multi-submission manifest. The complete SDK summary,
+Node CLI report with `--class-summary` and downloaded Studio JSON matched.
+The 1.6.0 → 1.7.0 → 1.6.0 installation and portable file checks passed.
+The upgrade probe also compares both summary commands with the SDK.
+
+The course SDK tests cover repeated submissions, hints without answers,
+empty learners, empty rosters and assignment isolation. Browser scenarios
+cover a malformed roster, matching by filename with explicit confirmation,
+duplicate content, filtering, grading separation, selection review, new
+assignment identity and preservation of the original package and report.
+The focused offline course suite passed on Chrome 158 and Firefox 159 on
+Windows. The full check passed 697 tests and 520 packed CLI checks.
+
 ## 1.6.0 Course compilation and incremental results
 
 On Windows with Bun 1.4.5, compare eight assignment IDs on a 98,979-byte

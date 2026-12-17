@@ -353,6 +353,32 @@ export function mountCourseControls(
           message();
         });
       },
+      saveJson(name, data) {
+        download(name, new Blob([JSON.stringify(data) + '\n'], { type: 'application/json' }));
+      },
+      supplement(selection, source) {
+        void run(async (signal) => {
+          const { html, record } = await worker.run(
+            {
+              kind: 'course-supplement',
+              input: {
+                selection,
+                source: source ?? { ...draft(), title: name.value.trim() },
+                locale: getUiLocale() === 'ko' ? 'ko' : 'en',
+              },
+            },
+            signal,
+          );
+          signal.throwIfAborted();
+          download('supplement.html', html);
+          if (record.publication.courseId === courseId) {
+            const history = await autosave.history([record]);
+            signal.throwIfAborted();
+            historyNotice(history.temporary ? 'historyTemporary' : undefined);
+          }
+          message('saved');
+        });
+      },
       download(report) {
         download(
           'course.banora-assignment-results.json',

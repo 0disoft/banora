@@ -45,6 +45,12 @@ uses `banora.assignment-submissions/v1` with `assignments` entries
 File paths are relative to the manifest. Exit 3 accompanies a report containing
 one or more unreadable, oversized, or unmatched publications.
 
+Add `--class-summary` to either `course-results` or `assignment-results` to
+obtain `banora.course-class/v1` in the report field or output file. It includes
+learner labels, per-puzzle counts, attempt rate and correct-answer rate for
+each assignment. Missing denominators produce null. Submission exit codes
+remain unchanged. Omit the flag for detailed file rejection reasons.
+
 ## Batch game reviews with local KataGo
 
 Run `banora review-batch --manifest reviews.json` with a local KataGo

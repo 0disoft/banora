@@ -620,6 +620,18 @@ under their own learner labels and compare across archived assignments.
 Each attempt remains scoped to its publication. Only matching puzzle grading
 shares a comparison group, and historical files appear separately.
 
+**Teacher follow-up.** The class matrix shows one assignment at a time,
+with separate counts for every learner and puzzle. Attempt rates include
+the full roster. Only graded answers count as attempts. A hint alone is
+visible even when the learner has not answered. Sort and filter by errors,
+hints and missing attempts. No first-attempt accuracy or time is inferred.
+Roster files contain teacher labels and filenames. A teacher reviews and
+confirms suggested file associations before they are applied.
+A teacher can review the filtered puzzles, remove any from the proposed
+selection and approve a separate offline supplement. Verify the original
+publication and selected grading fingerprints before publishing under a
+fresh assignment ID. Preserve the source course and submitted progress.
+
 Studio's playback dock includes a localized placement-sound toggle. It defaults
 off and persists through the existing validated, per-field preferences. Enabling
 it permits a short locally synthesized Web Audio wood impact for a forward stone

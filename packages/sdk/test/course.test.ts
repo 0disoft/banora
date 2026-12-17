@@ -27,6 +27,7 @@ import {
   readCourseHistory,
   reportAssignmentProgress,
   reportCourseProgress,
+  summarizeCourseClass,
   serializeCourseBundle,
   serializeCourseHistory,
   serializeCourseProgress,
@@ -764,6 +765,43 @@ test('incremental reports match full collection for 32 learners and 256 submissi
   const one = await createCourseResultsSession(prepared);
   const many = await createAssignmentResultsSession(assignments);
   const expected = await reportCourseProgress(prepared, learners);
+  const sample = serializeCourseProgress(
+    courseProgressFile(publication, [
+      { ...key, replicas: [{ id: 'a'.repeat(32), correct: 3, incorrect: 1, hints: 2 }] },
+    ]),
+  );
+  const hint = serializeCourseProgress(
+    courseProgressFile(publication, [
+      { ...key, replicas: [{ id: 'b'.repeat(32), correct: 0, incorrect: 0, hints: 1 }] },
+    ]),
+  );
+  const classInput = [
+    { id: 'A', submissions: [sample, sample] },
+    { id: 'B', submissions: [hint] },
+    { id: 'C', submissions: [] },
+  ];
+  const single = summarizeCourseClass(await reportCourseProgress(prepared, classInput));
+  const multi = summarizeCourseClass(await reportAssignmentProgress(assignments, classInput));
+  expect(multi.assignments[0]).toEqual(single.assignments[0]);
+  expect(single.assignments[0]!.puzzles[0]).toMatchObject({
+    correct: 3,
+    incorrect: 1,
+    hints: 3,
+    attempted: 1,
+    unattempted: 2,
+    attemptRate: 1 / 3,
+    correctRate: 0.75,
+  });
+  expect(multi.assignments[1]!.puzzles[0]).toMatchObject({
+    correct: 0,
+    attempted: 0,
+    unattempted: 3,
+    correctRate: null,
+  });
+  expect(
+    summarizeCourseClass(await reportCourseProgress(prepared, [])).assignments[0]!.puzzles[0]!
+      .attemptRate,
+  ).toBeNull();
   const grouped = await reportAssignmentProgress(assignments, learners);
   reads = 0;
   const result = await one.update(learners);

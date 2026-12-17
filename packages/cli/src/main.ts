@@ -39,10 +39,10 @@ const commands = {
   'course-impact': ['previous', 'input', 'history', 'output', 'force'],
   'course-diff': ['base', 'input', 'output', 'force'],
   'course-apply': ['base', 'input', 'output', 'force'],
-  'assignment-results': ['manifest', 'output', 'force'],
+  'assignment-results': ['manifest', 'output', 'force', 'class-summary'],
   'course-check': ['input', 'assignment'],
   'course-publish-batch': ['manifest', 'force'],
-  'course-results': ['manifest', 'output', 'force'],
+  'course-results': ['manifest', 'output', 'force', 'class-summary'],
   'review-batch': ['manifest', 'force'],
 } as const;
 const help = {
@@ -66,13 +66,13 @@ const help = {
   course:
     'course-migrate converts v0.20 course JSON into a portable package. course-downgrade writes v0.20 authoring JSON. course-export writes offline HTML and accepts --assignment UUID with a portable package. course-chapter extracts an original study project. course-check reports publication readiness. course-publish-batch reads a banora.course-publish/v1 or /v2 manifest.',
   courseResults:
-    'course-results --manifest FILE [--output FILE] compares teacher-grouped submissions against a course. Exit 3 includes a report with rejected submissions.',
+    'course-results --manifest FILE [--class-summary] [--output FILE] compares teacher-grouped submissions against a course. Exit 3 includes a report with rejected submissions.',
   courseImpact:
     'course-publication records source references for one edition. course-impact compares --previous COURSE with --input DRAFT and optionally reads --history FILE.',
   courseDelta:
     'course-diff creates an update from --base COURSE to --input COURSE. course-apply reconstructs the complete course from --base COURSE and --input UPDATE. Both require --output FILE.',
   assignmentResults:
-    'assignment-results --manifest FILE compares teacher-grouped submissions across issued assignments and editions.',
+    'assignment-results --manifest FILE [--class-summary] compares teacher-grouped submissions across issued assignments and editions.',
   review:
     'review-batch runs local KataGo from a banora.review-batch/v1 manifest, saves resumable progress and writes Studio review archives. Exit 3 means at least one review did not complete.',
   coordinates: 'Zero-based x,y from top left. Discover operation fields with banora schema.',
@@ -106,7 +106,13 @@ async function main(): Promise<string> {
       name = token.slice(2);
     if (!token.startsWith('--') || !allowed.includes(name) || Object.hasOwn(flags, name))
       throw new CliError('usage', 'Unknown, positional or repeated argument. Run banora --help.');
-    if (name === 'force' || name === 'tree' || name === 'case-sensitive') flags[name] = true;
+    if (
+      name === 'force' ||
+      name === 'class-summary' ||
+      name === 'tree' ||
+      name === 'case-sensitive'
+    )
+      flags[name] = true;
     else {
       const value = argv.shift();
       if (value === undefined || value.startsWith('--') || (value === '' && name !== 'query'))

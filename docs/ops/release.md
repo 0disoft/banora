@@ -1,5 +1,12 @@
 # Release
 
+## 1.7.0 Local Candidate
+
+Use the [1.6.0 baseline](../../scripts/release-upgrade-baseline.json) for
+consumer and file round trips. Check both CLI summary commands against the
+SDK. Run the offline course suite in Chrome and Firefox, including teacher
+approval, roster matching and comparison across grading revisions.
+
 ## 1.6.0 Local Candidate
 
 Use the [1.5.0 consumer baseline](../../scripts/release-upgrade-baseline.json)

@@ -215,6 +215,11 @@ try {
         learners: [{ id: 'Student A', files: ['progress-v1.json', 'progress-v2.json'] }],
       }),
     );
+    if (course.summarizeCourseClass)
+      assert.deepEqual(
+        cli(['course-results', '--manifest', dir + 'submissions.json', '--class-summary']).report,
+        course.summarizeCourseClass(report),
+      );
     assert.deepEqual(
       cli(['course-results', '--manifest', dir + 'submissions.json']).report,
       report,
@@ -430,6 +435,16 @@ try {
             '--manifest',
             dir + 'multi-submissions.json',
           ]).report;
+          if (course.summarizeCourseClass)
+            assert.deepEqual(
+              cli([
+                'assignment-results',
+                '--manifest',
+                dir + 'multi-submissions.json',
+                '--class-summary',
+              ]).report,
+              course.summarizeCourseClass(multi),
+            );
           assert.deepEqual(multi.learners[0].submissions, [
             { status: 'accepted', assignment: 0 },
             { status: 'accepted', assignment: 1 },

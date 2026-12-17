@@ -10,6 +10,9 @@ import type {
   CourseResultLearner,
   CourseResultsReport,
 } from '@0disoft/banora/course';
+import { mountRoster } from './course-roster.js';
+import { mountCourseClass } from './course-class.js';
+import type { Supplement } from './course-class.js';
 import { getUiLocale } from '../ui-language.js';
 
 const text = {
@@ -63,10 +66,12 @@ export function attachCourseResults(
       learners: readonly CourseResultLearner[],
     ) => void;
     download: (report: CourseAssignmentReport) => void;
+    saveJson(name: string, value: unknown): void;
+    supplement(selection: Supplement, source?: Blob): void;
   },
 ) {
   panel.innerHTML =
-    '<summary data-results="title"></summary>' +
+    '<summary data-results="title"></summary><fieldset id="course-results-roster"></fieldset>' +
     '<div class="course-actions"><label class="course-field"><span data-results="learner"></span>' +
     '<input id="course-results-name"></label><button type="button" class="button" id="course-results-add" data-results="add"></button></div>' +
     '<div class="course-actions"><label class="course-field"><span data-results="select"></span>' +
@@ -85,7 +90,7 @@ export function attachCourseResults(
     '<div class="course-actions"><button type="button" class="button" id="course-results-assignment-run" data-results="assignmentRun"></button>' +
     '<button type="button" class="button" id="course-results-assignment-download" data-results="assignmentDownload"></button></div>' +
     '<ol id="course-results-assignment-publications"></ol><ol id="course-results-assignment-submissions"></ol>' +
-    '<ul id="course-results-assignment-comparisons"></ul>';
+    '<ul id="course-results-assignment-comparisons"></ul><fieldset id="course-results-class" hidden></fieldset>';
   const find = <T extends HTMLElement = HTMLElement>(id: string) =>
     panel.querySelector<T>('#course-results-' + id)!;
   const name = find<HTMLInputElement>('name');
@@ -98,6 +103,22 @@ export function attachCourseResults(
   const roster = new Map<string, readonly File[]>();
   let report: CourseResultsReport | undefined;
   let assignmentReport: CourseAssignmentReport | undefined;
+  const rosterTools = mountRoster(
+    find<HTMLFieldSetElement>('roster'),
+    roster,
+    multi.saveJson,
+    invalidate,
+    signal,
+  );
+  let grouped = false;
+  const dashboard = mountCourseClass(
+    find<HTMLFieldSetElement>('class'),
+    (data) => multi.saveJson('course.banora-class.json', data),
+    (selection) => {
+      if (grouped && !assignments[selection.assignment]) return;
+      multi.supplement(selection, grouped ? assignments[selection.assignment]!.course : undefined);
+    },
+  );
   let notice: Label | undefined;
   let available = false;
   let busy = false;
@@ -131,6 +152,7 @@ export function attachCourseResults(
             'aria-invalid',
             String(!!entry.assignmentId && !isCourseLineage(entry.assignmentId)),
           );
+          if (grouped) dashboard.show();
           assignmentReport = undefined;
           render();
         });
@@ -240,6 +262,9 @@ export function attachCourseResults(
         ].join(' · ');
       }) ?? [],
     );
+    rosterTools.update(busy);
+    void rosterTools.markDuplicates(current, Array.from(find('uploads').querySelectorAll('li')));
+    dashboard.update(busy);
     showAssignmentRows(active);
     const canGroup = available || !!assignments.length;
     name.disabled = busy || !canGroup;
@@ -264,6 +289,8 @@ export function attachCourseResults(
       find<HTMLButtonElement>(id).disabled = busy || disabled;
   }
   function invalidate() {
+    rosterTools.cancel();
+    dashboard.show();
     report = undefined;
     assignmentReport = undefined;
     notice = undefined;
@@ -309,6 +336,7 @@ export function attachCourseResults(
   );
   learners.addEventListener('change', render, event);
   on('remove', () => {
+    rosterTools.forget(learners.value);
     roster.delete(learners.value);
     invalidate();
   });
@@ -360,16 +388,21 @@ export function attachCourseResults(
       render();
     },
     show(value: CourseResultsReport) {
+      grouped = false;
+      dashboard.show(value);
       report = value;
       notice = undefined;
       render();
     },
     showAssignments(value: CourseAssignmentReport) {
+      grouped = true;
+      dashboard.show(value);
       assignmentReport = value;
       notice = undefined;
       render();
     },
     reset() {
+      rosterTools.reset();
       roster.clear();
       name.value = '';
       files.value = '';

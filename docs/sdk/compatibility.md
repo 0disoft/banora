@@ -1,5 +1,14 @@
 # SDK Compatibility
 
+## Upgrade from 1.6.0 to 1.7.0
+
+Install the SDK, CLI and any framework adapters together. The SDK peer range
+is `>=1.7.0 <1.8.0`. Existing submission manifests and report commands keep
+their defaults. Class summaries and roster JSON are optional separate files.
+For rollback, keep the original progress files and courses, omit the new
+CLI flag and reinstall the 1.6.0 family. Supplements are ordinary offline
+lessons with their own assignment IDs.
+
 ## Upgrade from 1.5.0 to 1.6.0
 
 Install the SDK, CLI and framework adapters together. Their SDK peer range is

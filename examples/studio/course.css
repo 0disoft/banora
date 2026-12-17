@@ -82,3 +82,66 @@
 #course-preview-frame:not([hidden]) {
   display: block;
 }
+
+#course-results-roster,
+#course-results-class {
+  min-width: 0;
+  margin: 1rem 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line, #ddd);
+  border-radius: 0.5rem;
+}
+#course-results-class legend {
+  font-weight: 700;
+}
+#course-results-class select {
+  max-width: 100%;
+}
+#course-results-class label {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.course-matrix {
+  overflow: auto;
+  max-height: 24rem;
+}
+.course-matrix table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.course-matrix :is(td, th) {
+  text-align: center;
+  white-space: nowrap;
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--line, #ddd);
+}
+.course-matrix th {
+  position: sticky;
+  background: var(--paper, #fff);
+  max-width: 12rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.course-matrix thead th {
+  top: 0;
+  z-index: 1;
+}
+.course-matrix th:first-child {
+  left: 0;
+  text-align: left;
+  min-width: 8rem;
+}
+.course-matrix thead th:first-child {
+  z-index: 2;
+}
+#course-class-selection label {
+  display: block;
+  margin-block: 0.4rem;
+}
+#course-class-selection,
+#course-roster-preview {
+  max-height: 15rem;
+  overflow: auto;
+  margin-block: 0.75rem;
+}

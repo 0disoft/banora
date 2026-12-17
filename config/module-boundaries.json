@@ -82,6 +82,7 @@
     "position-record",
     "course",
     "course-cache",
+    "course-class",
     "course-inspection",
     "course-internal",
     "course-material",

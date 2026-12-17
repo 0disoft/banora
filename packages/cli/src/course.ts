@@ -337,6 +337,7 @@ export async function courseResultsCommand(
     isCourseLearnerId,
     reportCourseProgress,
     reportAssignmentProgress,
+    summarizeCourseClass,
   } = await import('@0disoft/banora/course');
   if (
     !record(input) ||
@@ -458,6 +459,7 @@ export async function courseResultsCommand(
       return status === 'accepted' || status === 'historical';
     }),
   );
+  if (flags['class-summary']) report = summarizeCourseClass(report);
   const reply = { ...response, kind, ok };
   if (!ok) process.exitCode = 3;
   if (typeof output === 'string' && output !== '-') {

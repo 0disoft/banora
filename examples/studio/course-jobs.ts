@@ -3,6 +3,8 @@ import {
   CourseDeltaError,
   CourseLessonCompiler,
   coursePublicationRecord,
+  reportCourseProgress,
+  coursePublicationScope,
   isCourseLineage,
   isCourseDeltaFile,
   createAssignmentResultsSession,
@@ -67,6 +69,11 @@ export type CourseJobInputs = {
   'course-apply-delta': readonly [File, File];
   'course-publish': LessonInput;
   'course-preview': LessonInput;
+  'course-supplement': {
+    source: CourseDraft | Blob;
+    selection: import('./course-class.js').Supplement;
+    locale: 'ko' | 'en';
+  };
   'course-results': Roster & { draft: CourseDraft };
   'course-assignment-results': Roster & {
     assignments: readonly CourseAssignmentInput[];
@@ -85,6 +92,7 @@ export type CourseJobOutputs = {
   'course-apply-delta': Blob;
   'course-publish': { html: Blob; record?: CoursePublicationRecord };
   'course-preview': Blob;
+  'course-supplement': { html: Blob; record: CoursePublicationRecord };
   'course-results': CourseResultsReport;
   'course-assignment-results': CourseAssignmentReport;
 };
@@ -311,6 +319,41 @@ export function createCourseJobs() {
     }
     const { exportCourseLesson, exportCoursePreview } =
       await import('@0disoft/banora/course-lesson');
+    if (job.kind === 'course-supplement') {
+      const { source, selection, locale } = job.input;
+      const original = source instanceof Blob ? await compiler.open(source) : sourceDraft(source);
+      const report = await reportCourseProgress(
+        await compiler.prepare({
+          ...original,
+          assignmentId: selection.publication?.assignmentId ?? undefined,
+        }),
+        [],
+      );
+      const scope = selection.publication && coursePublicationScope(selection.publication);
+      if (scope !== undefined ? scope !== report.course.scope : !!report.course.publication)
+        throw Error('Publication changed');
+      const key = ({ chapter, puzzle, fingerprint }: (typeof selection.puzzles)[number]) =>
+        JSON.stringify([chapter, puzzle, fingerprint]);
+      const selected = new Set(selection.puzzles.map(key));
+      const verified = report.puzzles.filter((p) => selected.has(key(p)));
+      if (!verified.length || verified.length !== selection.puzzles.length)
+        throw Error('Puzzle selection changed');
+      const chapters = original.chapters.flatMap((chapter) => {
+        const puzzles = verified.filter((p) => p.chapter === chapter.id).map((p) => p.puzzle);
+        return puzzles.length ? [{ ...chapter, positions: [], puzzles }] : [];
+      });
+      const prepared = await compiler.prepare({
+        ...original,
+        title: selection.title,
+        chapters,
+        courseId: original.courseId ?? crypto.randomUUID(),
+        assignmentId: crypto.randomUUID(),
+      });
+      const html = new Blob([await exportCourseLesson(prepared, locale)], {
+        type: 'text/html;charset=utf-8',
+      });
+      return { html, record: coursePublicationRecord(prepared)! };
+    }
     const draft = sourceDraft(job.input.draft);
     const prepared = await compiler.prepare(
       job.input.legacy ? { ...draft, courseId: undefined, assignmentId: undefined } : draft,

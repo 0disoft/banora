@@ -125,7 +125,7 @@ async (page, _control, mode) => {
     JSON.stringify(report.comparisons[0].grading.map(({ entries }) => entries.length)) !== '[2,1]'
   )
     throw Error('Assignments, duplicate replicas, or changed grading were combined incorrectly');
-  if (mode === 'incremental') {
+  if (mode === 'incremental' || mode === 'class') {
     const remove = loc('results-uploads').locator('button');
     await remove.nth(2).click();
     if (await loc('results-assignment-download').isEnabled())
@@ -140,6 +140,72 @@ async (page, _control, mode) => {
     const restored = JSON.parse(await clickDownload('results-assignment-download'));
     if (JSON.stringify(restored.learners[0].results) !== JSON.stringify(report.learners[0].results))
       throw Error('Replacement did not restore counts');
+  }
+  if (mode === 'class') {
+    await loc('results-uploads')
+      .getByText(/Duplicate content/)
+      .waitFor();
+    const roster = await clickDownload('roster-save');
+    if (roster.toString().includes('replicas')) throw Error('Roster contains progress');
+    await loc('results-remove').click();
+    await loc('roster-input').setInputFiles(upload('roster.json', roster));
+    await loc('roster-status').filter({ hasText: 'Roster merged' }).waitFor();
+    await loc('roster-files').setInputFiles([
+      upload('first.json', first),
+      upload('same-replica.json', first),
+      upload('revised.json', revised),
+    ]);
+    const matches = loc('roster-preview').locator('select');
+    await matches.nth(2).waitFor();
+    if (
+      (await matches.first().inputValue()) !== 'First learner' ||
+      (await matches.nth(1).inputValue()) !== '' ||
+      (await loc('results-uploads').locator('li').count())
+    )
+      throw Error('File matching must be reviewed before attaching');
+    await loc('roster-confirm').click();
+    await loc('results-name').fill('No submission');
+    await loc('results-add').click();
+    await loc('results-assignment-run').click();
+    await loc('class-table').getByText('50%').waitFor();
+    const stats = JSON.parse(await clickDownload('class-download'));
+    const a = stats.assignments[0].puzzles[0],
+      b = stats.assignments[2].puzzles[0];
+    if (
+      a.fingerprint === b.fingerprint ||
+      a.correct !== 1 ||
+      b.correct !== 3 ||
+      a.unattempted !== 1 ||
+      a.attemptRate !== 0.5 ||
+      a.correctRate !== 1
+    )
+      throw Error('Incorrect class totals or grading');
+    await loc('class-filter').selectOption('incorrect');
+    if (!(await loc('class-review').isDisabled())) throw Error('Empty filter published');
+    await loc('class-filter').selectOption('unattempted');
+    await loc('class-sort').selectOption('unattempted');
+    await loc('class-review').click();
+    const box = loc('class-selection').locator('input').first();
+    await box.uncheck();
+    if (!(await loc('class-publish').isDisabled())) throw Error('Approval allowed empty draft');
+    await box.check();
+    const supplement = await clickDownload('class-publish');
+    const learning = JSON.parse(supplement.toString().match(/id="lesson-learning">([^<]*)</)[1]);
+    if (
+      learning.fingerprints[0][0] !== a.fingerprint ||
+      !learning.publication.assignmentId ||
+      stats.assignments.some(
+        (row) => row.publication.assignmentId === learning.publication.assignmentId,
+      ) ||
+      learning.publication.courseId !== stats.assignments[0].publication.courseId
+    )
+      throw Error('Invalid supplement scope');
+    if (
+      (await loc('name').inputValue()) !== 'Revised edition' ||
+      !(await clickDownload('save')).equals(target) ||
+      JSON.stringify(JSON.parse(await clickDownload('class-download'))) !== JSON.stringify(stats)
+    )
+      throw Error('Publishing modified original material or results');
   }
   return 'banora-course-delta-assignments-complete';
 };

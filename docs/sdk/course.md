@@ -120,6 +120,43 @@ The CLI expects `banora.assignment-submissions/v1` with two to eight
 `learners` entries containing `id` and `files`. Relative paths resolve from
 the manifest's directory. Existing learner and progress file limits apply.
 
+## Class statistics and follow-up lessons
+
+```ts
+import { reportAssignmentProgress, summarizeCourseClass } from '@0disoft/banora/course';
+
+const results = await reportAssignmentProgress(assignments, learners);
+const summary = summarizeCourseClass(results);
+```
+
+Pass the output of either report function or a results session.
+`banora.course-class/v1` lists learner labels and assignments in input order.
+A single-course report produces one assignment entry. Each puzzle keeps
+its chapter, ID and grading fingerprint. Its `cells` follow learner order
+and contain correct, incorrect and hint counts after replica merging.
+Statistics for different publications are always separate.
+
+- `attempted` counts learners with any correct or incorrect answer.
+  `unattempted` includes missing submissions and hint-only records.
+- `attemptRate` divides attempted learners by all roster labels.
+- `correctRate` divides correct answers by all graded answers, including retries.
+- Rates are fractions, or null for a zero denominator. Count totals saturate
+  at the largest safe integer. Rates use the totals before saturation.
+
+In Studio, **Export roster** writes `banora.course-roster/v1` with a
+`learners` array of `{ id, files }` entries. Files are basenames only.
+**Merge roster** keeps existing submissions. **Match files** suggests a
+label for a unique matching filename. Ambiguous matches and byte-identical
+duplicates default to Skip. Confirm the assignments before comparing.
+Labels and filenames can identify people. Keep exports private.
+The roster is limited to 512 KiB, 32 learners and eight names per learner.
+
+Choose the assignment and filter in **Class overview**. Review all matching
+puzzles across pages, edit the title, uncheck any unwanted puzzles and
+approve the supplement. The downloaded HTML uses the selected source's
+puzzle order and a new assignment ID. It excludes diagrams and learner data.
+Keep the original course for later editing or another supplement.
+
 ## SDK
 
 ```ts
