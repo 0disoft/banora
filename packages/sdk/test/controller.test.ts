@@ -3,6 +3,20 @@ import { RecordController } from '../src/controller.js';
 import { stoneAt } from '../src/core.js';
 
 describe('authoritative record editing', () => {
+  test('rejects a move beyond the last safe SGF number without changing the record', () => {
+    const controller = new RecordController({ sgf: '(;MN[9007199254740991])' });
+    try {
+      const before = controller.getState();
+      for (const move of [null, { x: 0, y: 0 }]) {
+        expect(controller.play(move)).toMatchObject({ ok: false, reason: 'limit' });
+        expect(controller.getState().record).toBe(before.record);
+        expect(controller.getState().position.moveNumber).toBe(Number.MAX_SAFE_INTEGER);
+      }
+    } finally {
+      controller.dispose();
+    }
+  });
+
   test('adjacent navigation bounds parent reads and preserves immutable held paths', () => {
     const moves = 1000;
     const controller = new RecordController({

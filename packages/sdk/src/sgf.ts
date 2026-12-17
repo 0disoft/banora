@@ -286,8 +286,10 @@ function validateGame(root: SgfNode, budget: { remaining: number }): void {
     fail('unsupported', 'Only Go (GM[1]) is supported');
   const { width, height } = sgfBoardSize(root);
   const pending = [root];
+  const parentNumbers = [0];
   while (pending.length) {
     const node = pending.pop()!;
+    const parentNumber = parentNumbers.pop()!;
     const props = node.properties;
     let annotations = 0;
     try {
@@ -348,6 +350,9 @@ function validateGame(root: SgfNode, budget: { remaining: number }): void {
       fail('property', 'Move and setup properties cannot share a node');
     }
     const move = props.B?.[0] ?? props.W?.[0];
+    // MN overrides the number on this node, including on a move or pass.
+    const moveNumber = props.MN ? Number(props.MN[0]) : parentNumber + (move === undefined ? 0 : 1);
+    if (!Number.isSafeInteger(moveNumber)) fail('property', 'Invalid move number');
     if (move !== undefined && !isSgfPass(move, width, height)) {
       pointFromSgf(move, width, height);
     }
@@ -356,7 +361,10 @@ function validateGame(root: SgfNode, budget: { remaining: number }): void {
       for (const value of props[key] ?? []) {
         claimPoints(value, width, height, occupied, 'Setup properties contain conflicting points');
       }
-    for (const child of node.children) pending.push(child);
+    for (const child of node.children) {
+      pending.push(child);
+      parentNumbers.push(moveNumber);
+    }
   }
 }
 

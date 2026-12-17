@@ -16,6 +16,20 @@ function parsed(result: SgfResult): SgfRecord {
 }
 
 describe('SGF FF4 preservation', () => {
+  test('implicit move numbers stay safe on each branch and respect explicit resets', () => {
+    const max = Number.MAX_SAFE_INTEGER;
+    for (const move of ['B[aa]', 'W[]', 'B[tt]']) {
+      const text = '(;MN[' + max + '](;C[note];' + move + ')(;B[bb]MN[1]))';
+      for (const result of [parseSgf(text), decodeSgf(new TextEncoder().encode(text))]) {
+        expect(result).toMatchObject({
+          ok: false,
+          diagnostics: [{ code: 'property', message: 'Invalid move number' }],
+        });
+      }
+    }
+    expect(parseSgf('(;MN[' + (max - 1) + '](;B[];C[note];W[aa]MN[1];B[])(;B[bb]))').ok).toBe(true);
+  });
+
   test('pass classification distinguishes absent moves and respects both board dimensions', () => {
     expect(isSgfPass(undefined)).toBe(false);
     expect(isSgfPass('', 52, 52)).toBe(true);
