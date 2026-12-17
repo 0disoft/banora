@@ -1,5 +1,15 @@
 # SDK Compatibility
 
+## Upgrade from 1.7.0 to 1.8.0
+
+Install the SDK, CLI and any framework adapters together. The SDK peer
+range is `>=1.8.0 <1.9.0`. The course player subpaths are optional.
+Existing published HTML remains self-contained. Republish to offer new
+review controls. Course packages, publication scopes and progress formats
+are unchanged. Review stage and pending items stay local and are absent
+from progress exports. For rollback, remove the new imports and reinstall
+the 1.7.0 family. Keep original HTML and a downloaded progress backup.
+
 ## Upgrade from 1.6.0 to 1.7.0
 
 Install the SDK, CLI and any framework adapters together. The SDK peer range

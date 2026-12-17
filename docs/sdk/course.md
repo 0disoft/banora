@@ -22,6 +22,72 @@ v1.0 read copies the v0.20 library into its own key namespace in a single
 transaction. v0.20 can still read its original copy. The same upgrade path
 also reads the earlier single-draft recovery slot.
 
+## Review a lesson
+
+**Classic** keeps the original schedule. Mistakes and outstanding hints are
+due immediately. Correct solutions are due after one day with help or three
+days without help. **Adaptive** uses 3, 7, 14 and then 30 days for successive
+independent solves. A hint, assisted solve or mistake breaks the streak.
+Switching to Classic immediately uses the ordinary due dates.
+
+Choose **Today** for due problems followed by unseen problems, **Mistakes**
+for the latest incorrect answers, or **Hinted** for outstanding hints and
+assisted answers. Select a maximum of 5, 10 or 20 puzzles. Start opens the
+first one. A graded answer consumes the current queue item. Use Resume for
+the next item or End session to clear the queue. Manual chapter navigation
+remains available. Hint requests alone do not complete an item.
+
+The default player uses local storage under `banora.review/v1/` for the
+policy, remaining puzzle keys and local mastery. It separates lesson versions
+and publication scopes. A changed progress summary invalidates the recorded
+streak. Portable progress has no reliable multi-attempt order. Importing a
+backup on a new device starts mastery at zero. Storage restrictions may
+limit resumption to this page. Preview never persists progress or mastery.
+
+## Embed a course
+
+```ts
+import { mountCoursePlayer } from '@0disoft/banora/course-player';
+
+const player = mountCoursePlayer(host, {
+  course: courseFile,
+  reviewPolicy: 'adaptive',
+  onProgress(key, event, item) {
+    console.log(key.puzzle, event.type, item.replicas.length);
+  },
+});
+await player.ready;
+// When removing the lesson
+player.dispose();
+```
+
+Supply a course Blob or a prepared lesson from the same SDK runtime.
+Only mount trusted teaching material. The player renders in an open shadow
+root and leaves the document title and host siblings untouched. Mounting
+again on the same host disposes its previous player. Opening errors reject
+`ready` and also reach the optional `onError` handler.
+
+The optional `progressStore(scope, publication)` factory returns a new
+`CoursePlayerStore` per mount. It exposes `persistent`, `items()` keyed by
+`progressKey`, asynchronous `refresh`, `record`, `merge` and `export`, and
+`close()`. Serialize writes and expose updated items before resolving.
+The player closes this store on disposal. With custom progress storage,
+supply a separate synchronous `reviewStore` with `getItem` and `setItem`
+for persistent queues. Isolate both stores by learner in shared services.
+The optional `reviewPolicy` overrides the saved choice at mount.
+
+For a custom interface, `CourseReviewSession` accepts a scope, puzzle keys,
+optional review storage and policy. Use `start(mode, size, items, now)`,
+`pending`, `schedule(key, item)` and `mastery(key, item)`. Call
+`record(key, event, before, after)` once per successful write. `clear()`
+ends the queue while preserving mastery.
+
+React, Vue and Svelte each export a `CoursePlayer` component from their own
+`/course-player` subpath. Pass one stable `options` object with the same
+fields as the vanilla mount. Replacing it remounts the lesson. Keep prepared
+lesson handles outside deep reactive proxies. See the
+[four working consumers](../../examples/course-player/main.ts).
+
 ## Publish and collect assignments
 
 Generate an **Assignment ID** before downloading an offline lesson for a class

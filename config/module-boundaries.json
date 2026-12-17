@@ -100,6 +100,9 @@
   ],
   "browser": [
     "course-player",
+    "course-player-view",
+    "course-offline",
+    "course-review-session",
     "course-progress-store",
     "analysis-overlay",
     "analysis-view",

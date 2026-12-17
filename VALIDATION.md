@@ -1,5 +1,33 @@
 # Validation
 
+## 1.8.0 Personal review and course player
+
+The review tests cover classic scheduling after an adaptive streak,
+hint and error resets, unobserved history, stale mastery, isolated scopes,
+5/10/20 item limits, resume and storage denial. The course smoke uses
+a standalone file with HTTP requests blocked and checks keyboard focus,
+reused list nodes, remaining items after reload and progress export.
+The embedded scenario mounts Vanilla JS, React, Vue and Svelte players
+with independent injected stores and checks callbacks and removal.
+
+A separate Chrome offline test imported a 1.7.0 v3 backup in its original
+HTML and exported it to a republished 1.8.0 lesson. The independent streak
+started at zero. One new solve changed the totals from 1 correct and 2
+incorrect to 2 correct and 2 incorrect. The 1.7.0 HTML then imported the
+new backup with the same totals and publication identity.
+
+The installed 1.7.0 → 1.8.0 → 1.7.0 upgrade and rollback gate passed.
+A separate replay of local upgrade fixtures from 1.2.0 through 1.7.0 checked
+the original learning descriptors, historical v1/v2 and accepted v3 progress,
+and byte-identical course delta reconstruction. Only the immediately previous
+family was installed for this release's package round trip.
+
+Chrome 158 and Firefox 159 on Windows passed the offline course and
+embedded player scenarios. The full check passed 699 tests and 520 CLI
+checks on rerun after the initial Git fixture setup timed out. Test timeouts
+were unchanged. The browser build inspected the root and board dependency
+graphs for lesson runtime imports.
+
 ## 1.7.0 Class statistics, rosters and supplements
 
 A local parity check read the two assignments and two progress files in

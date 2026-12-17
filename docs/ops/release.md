@@ -1,5 +1,13 @@
 # Release
 
+## 1.8.0 Local Candidate
+
+Use the [1.7.0 baseline](../../scripts/release-upgrade-baseline.json) for
+installation and rollback. The course smoke adds offline review and all
+four embedded consumers from 1.8.0 onward. Check that ordinary board and
+root builds stay free of the lesson runtime and that the packed player
+imports without a document.
+
 ## 1.7.0 Local Candidate
 
 Use the [1.6.0 baseline](../../scripts/release-upgrade-baseline.json) for

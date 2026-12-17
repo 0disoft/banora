@@ -14,9 +14,12 @@ for (const name of ['react', 'vue']) {
       outDir: output,
       emptyOutDir: true,
       lib: {
-        entry: resolve(directory, 'src/index.ts'),
+        entry: {
+          index: resolve(directory, 'src/index.ts'),
+          'course-player': resolve(directory, 'src/course-player.ts'),
+        },
         formats: ['es'],
-        fileName: () => 'index.js',
+        fileName: (_format, name) => name + '.js',
       },
       rolldownOptions: {
         external: (id) =>

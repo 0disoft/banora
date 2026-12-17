@@ -457,7 +457,12 @@ async function courseSmoke(): Promise<void> {
   } else if (supports('>=0.11.0'))
     await scenario('course-recovery', 'banora-course-recovery-complete', { isolated: true });
   if (supports('>=0.13.0'))
-    await scenario('course-learning', 'banora-course-learning-complete', { isolated: true });
+    await scenario('course-learning', 'banora-course-learning-complete', {
+      isolated: true,
+      input: supports('>=1.8.0') ? 'daily' : undefined,
+    });
+  if (supports('>=1.8.0'))
+    await scenario('course-embed', 'banora-course-embed-complete', { isolated: true });
   if (supports('>=0.17.0'))
     await scenario('course-retry', 'banora-course-retry-complete', { isolated: true });
   if (supports('>=0.20.0'))

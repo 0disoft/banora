@@ -48,6 +48,7 @@ export default defineConfig({
         vue: resolve(import.meta.dirname, 'vue/index.html'),
         svelte: resolve(import.meta.dirname, 'svelte/index.html'),
         browser: resolve(import.meta.dirname, 'browser/index.html'),
+        coursePlayer: resolve(import.meta.dirname, 'course-player/index.html'),
         controlled: resolve(import.meta.dirname, 'controlled/index.html'),
         controlledReact: resolve(import.meta.dirname, 'controlled/react.html'),
         controlledVue: resolve(import.meta.dirname, 'controlled/vue.html'),

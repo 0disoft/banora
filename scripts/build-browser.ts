@@ -33,7 +33,7 @@ await writeFile(
 );
 
 const player = await Bun.build({
-  entrypoints: [resolve(directory, 'src/course-player.ts')],
+  entrypoints: [resolve(directory, 'src/course-offline.ts')],
   target: 'browser',
   format: 'iife',
   minify: true,
@@ -44,6 +44,22 @@ if (!player.success || player.outputs.length !== 1)
 const script = await player.outputs[0]!.text();
 if (/\bimport\.meta\b/.test(script))
   throw new Error('Standalone course player must be a classic script');
+// Fail the build if either ordinary entrypoint pulls in the lesson runtime.
+for (const name of ['index', 'board']) {
+  const graph = await Bun.build({
+    entrypoints: [resolve(output, name + '.js')],
+    target: 'browser',
+    metafile: true,
+  });
+  if (
+    !graph.success ||
+    Object.keys(graph.metafile!.inputs).some((path) =>
+      /course-(player|lesson|offline|review-session|progress-store)/.test(path),
+    ) ||
+    graph.outputs.some((file) => file.size === 0)
+  )
+    throw Error('Unexpected course runtime in ' + name);
+}
 const runtime = `/*! Banora\n${license.replaceAll('*/', '* /')}*/\n${script}`;
 await writeFile(
   resolve(output, 'course-lesson.js'),

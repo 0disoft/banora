@@ -597,6 +597,18 @@ The offline review list prioritizes mistakes and hints before other due puzzles.
 An incorrect result or an unfinished assisted attempt is immediately due. A
 correct result is due after one day if assisted, or three days otherwise. The
 review list opens the selected puzzle and retains normal chapter navigation.
+Classic scheduling is the default. Adaptive review extends the interval
+after consecutive observed independent solves to 3, 7, 14 and 30 days.
+Hints, assisted answers and mistakes reset the streak. Never infer a streak
+from older totals. Offer up to 5, 10 or 20 puzzles from the due and new
+items, latest mistakes or hinted work. Preserve the unfinished queue and
+mastery locally per lesson and publication, separately from portable progress.
+Keep review buttons and keyboard focus when updating the list.
+
+An optional course player mounts a verified course in its own shadow root.
+Vanilla JS, React, Vue and Svelte consumers can supply progress storage and
+observe successful writes. Preview sessions stay in memory. Unmounting
+releases the view, timer, event handlers, download URL and store.
 The course worker reuses verified study sources across opening, comparing, and
 publishing. Current selections are checked on each operation. Replacement
 sources are verified before use, and closing the editor releases the worker.

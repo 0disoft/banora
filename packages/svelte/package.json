@@ -1,6 +1,6 @@
 {
   "name": "@0disoft/banora-svelte",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "type": "module",
   "license": "MIT",
   "files": [
@@ -17,10 +17,15 @@
       "types": "./dist/index.d.ts",
       "svelte": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./course-player": {
+      "types": "./dist/course-player.d.ts",
+      "svelte": "./dist/course-player.js",
+      "default": "./dist/course-player.js"
     }
   },
   "peerDependencies": {
-    "@0disoft/banora": ">=1.7.0 <1.8.0",
+    "@0disoft/banora": ">=1.8.0 <1.9.0",
     "svelte": "5.x"
   },
   "devDependencies": {

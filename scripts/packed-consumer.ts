@@ -43,7 +43,20 @@ await writeFile(
   }),
 );
 run([process.execPath, 'install', '--ignore-scripts'], directory);
-const consumer = `import { RecordController, createPosition, play, stoneAt } from '@0disoft/banora';
+const playerSupport =
+  !release ||
+  Bun.semver.satisfies(
+    (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
+    '>=1.8.0',
+  );
+const consumer = `${
+  playerSupport
+    ? `import {mountCoursePlayer,CourseReviewSession} from '@0disoft/banora/course-player';
+import type {CoursePlayerOptions} from '@0disoft/banora/course-player';
+if(typeof mountCoursePlayer!=='function'||new CourseReviewSession('packed',[]).policy!=='classic')throw Error('Missing player entry');
+`
+    : ''
+}import { RecordController, createPosition, play, stoneAt } from '@0disoft/banora';
 import {renderDiagramSvg, DIAGRAM_SVG_LIMITS} from '@0disoft/banora/diagram';
 import {renderDiagramSvg as rootDiagram} from '@0disoft/banora';
 import type {DiagramSource, DiagramSvgOptions} from '@0disoft/banora/diagram';

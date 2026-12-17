@@ -1,6 +1,6 @@
 {
   "name": "@0disoft/banora-react",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "type": "module",
   "license": "MIT",
   "files": [
@@ -13,10 +13,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./course-player": {
+      "types": "./dist/course-player.d.ts",
+      "import": "./dist/course-player.js"
     }
   },
   "peerDependencies": {
-    "@0disoft/banora": ">=1.7.0 <1.8.0",
+    "@0disoft/banora": ">=1.8.0 <1.9.0",
     "react": "19.x"
   },
   "devDependencies": {

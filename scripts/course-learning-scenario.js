@@ -1,5 +1,5 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
-async (studio) => {
+async (studio, _control, mode) => {
   const assert = (value, message) => {
     if (!value) throw Error(message);
   };
@@ -371,6 +371,52 @@ async (studio) => {
     await learner.getByRole('heading', { name: 'First edition' }).waitFor();
     await choose(learner, 1);
     await score(learner, 'Solved 0 · Incorrect 1');
+    if (mode === 'daily') {
+      const daily = await newPage();
+      await daily.goto(url);
+      await score(daily, 'Solved 0');
+      const control = (id) => locator(daily, 'lesson-' + id);
+      assert((await control('policy').inputValue()) === 'classic', 'Default schedule changed');
+      await control('policy').selectOption('adaptive');
+      await control('size').selectOption('10');
+      await control('start').click();
+      await expectText(daily, 'lesson-session', 'Remaining 2');
+      const first = await daily.locator('#lesson-review li button').first().elementHandle();
+      await pass(daily);
+      await expectText(daily, 'lesson-mastery', 'Independent streak 1');
+      await expectText(daily, 'lesson-session', 'Remaining 1');
+      assert(
+        await first.evaluate((node) => node.isConnected),
+        'Unchanged review node was replaced',
+      );
+      await daily.reload();
+      await expectText(daily, 'lesson-session', 'Remaining 1');
+      await expectText(daily, 'lesson-mastery', 'Independent streak 1');
+      await control('resume').click();
+      assert(
+        await control('item').evaluate((select) => select.selectedIndex === 1),
+        'Did not resume on Beta',
+      );
+      await pass(daily);
+      await expectText(daily, 'lesson-session', 'Session complete');
+      await control('mode').selectOption('mistakes');
+      await control('start').click();
+      await expectText(daily, 'lesson-session', 'Remaining 1');
+      await control('end').click();
+      await control('mode').selectOption('hints');
+      await control('start').click();
+      await expectText(daily, 'lesson-session', 'No puzzles');
+      await daily.locator('[data-puzzle-restart]').click();
+      await daily.locator('[data-puzzle-hint]').click();
+      await score(daily, 'Hints 1');
+      await control('start').click();
+      await expectText(daily, 'lesson-session', 'Remaining 1');
+      const exported = await read(await download(daily, 'lesson-progress-export'));
+      assert(
+        !exported.includes('streak') && !exported.includes('queue'),
+        'Schedule leaked to backup',
+      );
+    }
     assert(!remote.length && !errors.length, JSON.stringify({ remote, errors }));
     return 'banora-course-learning-complete';
   } finally {
