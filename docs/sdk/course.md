@@ -148,6 +148,28 @@ These stores are independent. A memory-only warning means the learner
 should download a personal backup before leaving. Custom progress stores
 may implement the optional recovery method and timestamp.
 
+## Compare growth and prepare follow-ups
+
+Load assigned course files from oldest to newest and confirm the roster
+before running assignment results. Open Growth across assignments and
+choose a teacher-defined learner label. At least one correct answer counts
+as solved. A previous attempt allows improved, maintained, relapsed or
+stalled results. A missing attempt (including hints alone) gives no evidence
+of a solve or regression. Changed grading starts a new series.
+
+In an assigned lesson with history enabled, optionally export event counts.
+Load them for the matching learner in Studio. Independent solves describe
+only retained events. A missing summary displays no observation. Counts
+are checked against submitted progress, but cannot establish identity.
+Reattach summaries after recalculating results.
+
+Choose the source assignment and review suggested puzzles by learner or by
+sets of two or more learners with the same flagged puzzle. Errors, hints,
+unsolved and unattempted puzzles qualify. Check missing submissions before
+approving. Queue up to eight selections and publish. Save each successful
+HTML separately and keep the mapping JSON private. The output budget is
+64 MiB per batch. Retry failed selections separately with new IDs.
+
 ## Publish and collect assignments
 
 Generate an **Assignment ID** before downloading an offline lesson for a class

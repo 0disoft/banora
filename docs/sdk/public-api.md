@@ -187,6 +187,18 @@ No status marks, score adjustments or result properties are written into the sou
 SGF. The reference UI currently ships in Studio; React/Vue/Svelte consumers can use
 the same headless calculator, but do not yet include this panel.
 
+### Assignment growth
+
+The course entry point exports `courseGrowth(classReport, learner, summaries?)`
+for one teacher label in assignment order. Optional strings from
+`learningSummary(publication, events)` carry aggregate counts only
+(`banora.learning-summary/v1`). Duplicate or unmatched summaries throw.
+The `banora.course-growth/v1` rows use zero-based assignment and puzzle
+indices, cumulative counts and nullable observed counts.
+`recommendSupplements(classReport, assignment, mode)` returns candidate
+learner sets, puzzle indices and reasons in `individual` or `group` mode.
+It does not publish or change progress.
+
 ### Personal learning transfers
 
 The course player subpath exposes `CourseReviewSession.exportBackup`,

@@ -338,6 +338,7 @@ export async function courseResultsCommand(
     reportCourseProgress,
     reportAssignmentProgress,
     summarizeCourseClass,
+    courseGrowth,
   } = await import('@0disoft/banora/course');
   if (
     !record(input) ||
@@ -459,7 +460,14 @@ export async function courseResultsCommand(
       return status === 'accepted' || status === 'historical';
     }),
   );
-  if (flags['class-summary']) report = summarizeCourseClass(report);
+  if (flags.growth) {
+    if (flags['class-summary']) throw new CliError('usage', 'Choose growth or class summary.');
+    const data = summarizeCourseClass(report);
+    report = {
+      schemaVersion: 'banora.class-growth/v1',
+      learners: data.learners.map((id) => courseGrowth(data, id)),
+    };
+  } else if (flags['class-summary']) report = summarizeCourseClass(report);
   const reply = { ...response, kind, ok };
   if (!ok) process.exitCode = 3;
   if (typeof output === 'string' && output !== '-') {

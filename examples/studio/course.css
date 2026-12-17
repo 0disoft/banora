@@ -145,3 +145,35 @@
   overflow: auto;
   margin-block: 0.75rem;
 }
+
+#course-followup details {
+  margin-block: 1rem;
+  padding-block: 0.6rem;
+  border-top: 1px solid var(--line, #c4cec0);
+}
+#course-followup summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+#course-followup li,
+#course-followup p {
+  overflow-wrap: anywhere;
+  margin-block: 0.55rem;
+}
+#course-followup select,
+#course-followup input {
+  max-width: 100%;
+}
+#supplement-puzzles,
+#growth-rows,
+#supplement-pending {
+  display: grid;
+  gap: 0.45rem;
+  max-height: 22rem;
+  overflow: auto;
+  margin-block: 0.8rem;
+}
+#supplement-puzzles label {
+  display: block;
+  overflow-wrap: anywhere;
+}

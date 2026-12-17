@@ -1,3 +1,5 @@
+import { learningSummary } from './course-growth.js';
+import type { CoursePublication } from './course-publication.js';
 import { learningBackupBytes } from './course-review-session.js';
 import type { CourseReviewSession, ReviewStorage } from './course-review-session.js';
 import type { CoursePlayerStore } from './course-player-view.js';
@@ -6,6 +8,7 @@ export function mountLearningControls(
   host: HTMLElement,
   session: CourseReviewSession,
   store: CoursePlayerStore,
+  publication: CoursePublication | undefined,
   ko: boolean,
   signal: AbortSignal,
   storage: () => ReviewStorage | undefined,
@@ -26,7 +29,7 @@ export function mountLearningControls(
  <label>${t('Days', '보관 일수')} <input type="number" min="1" max="365" id="lesson-days"></label>
  <label>${t('Event limit', '최대 건수')} <input type="number" min="1" max="1000" id="lesson-limit"></label>
  <button id="lesson-clear-events">${t('Delete history', '이력 삭제')}</button></div>
- <p id="lesson-statistics"></p>
+ <p id="lesson-statistics"></p><button id="lesson-share-counts" hidden></button>
  <button id="lesson-recover">${t('Retry storage and merge progress', '저장소 재연결 및 진도 병합')}</button>
  <p id="lesson-backup-notice" role="status"></p>`;
   host.append(details);
@@ -59,9 +62,16 @@ export function mountLearningControls(
   );
   const percent = (n: number | null) =>
     n === null ? t('not measured', '미측정') : Math.round(n * 100) + '%';
+  const share = get('share-counts');
+  share.textContent = t(
+    'Download event counts for teacher (no dates or event IDs)',
+    '교사용 이력 집계 다운로드 (날짜·이벤트 ID 제외)',
+  );
   function render() {
     download.disabled = restore.disabled = busy;
     const info = history.summary();
+    share.hidden = !publication?.assignmentId;
+    share.disabled = busy || !history.entries().length;
     get('statistics').textContent =
       t('Last 7 days', '최근 7일') +
       ' · ' +
@@ -112,6 +122,18 @@ export function mountLearningControls(
       if (!signal.aborted) refresh();
     }
   }
+  share.onclick = () =>
+    void run(async () => {
+      if (!publication) throw Error();
+      const text = learningSummary(publication, history.entries());
+      if (url) URL.revokeObjectURL(url);
+      url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'lesson.banora-learning-summary.json';
+      link.click();
+      return t('Event count download started.', '이력 집계 다운로드를 시작했습니다.');
+    });
   download.onclick = () =>
     void run(async () => {
       const progress = await store.export();

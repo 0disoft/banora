@@ -1,3 +1,4 @@
+import { resultSession } from './course-results-session.js';
 import { coursePublicationScope } from './course-publication.js';
 import type { CoursePublication } from './course-publication.js';
 import { checkLearners, courseResultPuzzles, readSubmission } from './course-results.js';
@@ -54,7 +55,22 @@ export async function collectAssignmentResults(
   learners: readonly CourseResultLearner[],
   read = readSubmission,
 ): Promise<CourseAssignmentReport> {
-  checkLearners(learners);
+  return prepareAssignmentCollector(outputs)(learners, read);
+}
+
+export function assignmentResultsSession(outputs: readonly AssignmentOutput[]) {
+  const collect = prepareAssignmentCollector(outputs);
+  return resultSession<CourseAssignmentReport>(collect, (report) => ({
+    ...structuredClone({ ...report, learners: [] }),
+    learners: report.learners.map((row) => ({
+      id: row.id,
+      submissions: row.submissions.map((entry) => ({ ...entry })),
+      results: row.results.map((cells) => cells.map((cell) => ({ ...cell }))),
+    })),
+  }));
+}
+
+function prepareAssignmentCollector(outputs: readonly AssignmentOutput[]) {
   const assignments = outputs.map(({ lesson, learning }) => {
     if (!learning.publication?.assignmentId)
       throw new TypeError('Each course must identify a published assignment');
@@ -101,49 +117,54 @@ export async function collectAssignmentResults(
     ...group,
     grading: Array.from(grading, ([fingerprint, entries]) => ({ fingerprint, entries })),
   }));
-  const rows: CourseAssignmentReport['learners'][number][] = [];
-  for (const learner of learners) {
-    const items: (readonly PuzzleProgress[])[] = assignments.map(() => []);
-    const submissions: AssignmentSubmission[] = [];
-    for (const file of learner.submissions) {
-      try {
-        const incoming = await read(file);
-        const assignment = incoming.publication ? scopes.get(incoming.course) : undefined;
-        if (assignment === undefined) {
-          submissions.push({
-            status:
-              !incoming.publication && historicalScopes.has(incoming.course)
-                ? 'historical'
-                : 'other-publication',
-          });
-          continue;
+  return async (
+    learners: readonly CourseResultLearner[],
+    read = readSubmission,
+  ): Promise<CourseAssignmentReport> => {
+    checkLearners(learners);
+    const rows: CourseAssignmentReport['learners'][number][] = [];
+    for (const learner of learners) {
+      const items: (readonly PuzzleProgress[])[] = assignments.map(() => []);
+      const submissions: AssignmentSubmission[] = [];
+      for (const file of learner.submissions) {
+        try {
+          const incoming = await read(file);
+          const assignment = incoming.publication ? scopes.get(incoming.course) : undefined;
+          if (assignment === undefined) {
+            submissions.push({
+              status:
+                !incoming.publication && historicalScopes.has(incoming.course)
+                  ? 'historical'
+                  : 'other-publication',
+            });
+            continue;
+          }
+          const selected = selections[assignment]!;
+          const matched = incoming.items.filter((item) => selected.has(progressKey(item)));
+          const previous = items[assignment]!;
+          items[assignment] = previous.length ? mergeCourseProgress(previous, matched) : matched;
+          submissions.push({ status: 'accepted', assignment });
+        } catch (error) {
+          submissions.push({ status: error instanceof RangeError ? 'limit' : 'invalid' });
         }
+      }
+      const results = items.map((rows, assignment) => {
         const selected = selections[assignment]!;
-        items[assignment] = mergeCourseProgress(
-          items[assignment]!,
-          incoming.items.filter((item) => selected.has(progressKey(item))),
-        );
-        submissions.push({ status: 'accepted', assignment });
-      } catch (error) {
-        submissions.push({ status: error instanceof RangeError ? 'limit' : 'invalid' });
-      }
+        const cells: AssignmentCell[] = [];
+        for (const row of rows) {
+          const { correct, incorrect, hints } = progressSummary(row);
+          if (correct || incorrect || hints)
+            cells.push({ puzzle: selected.get(progressKey(row))!, correct, incorrect, hints });
+        }
+        return cells.sort((left, right) => left.puzzle - right.puzzle);
+      });
+      rows.push({ id: learner.id, submissions, results });
     }
-    const results = items.map((rows, assignment) => {
-      const selected = selections[assignment]!;
-      const cells: AssignmentCell[] = [];
-      for (const row of rows) {
-        const { correct, incorrect, hints } = progressSummary(row);
-        if (correct || incorrect || hints)
-          cells.push({ puzzle: selected.get(progressKey(row))!, correct, incorrect, hints });
-      }
-      return cells.sort((left, right) => left.puzzle - right.puzzle);
-    });
-    rows.push({ id: learner.id, submissions, results });
-  }
-  return {
-    schemaVersion: 'banora.assignment-results/v1',
-    assignments,
-    learners: rows,
-    comparisons,
+    return {
+      schemaVersion: 'banora.assignment-results/v1',
+      assignments,
+      learners: rows,
+      comparisons,
+    };
   };
 }

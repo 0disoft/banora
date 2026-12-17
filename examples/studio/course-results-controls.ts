@@ -67,6 +67,11 @@ export function attachCourseResults(
     ) => void;
     download: (report: CourseAssignmentReport) => void;
     saveJson(name: string, value: unknown): void;
+    batch(
+      selections: Supplement[],
+      source: Blob | undefined,
+      done: import('./course-followup.js').BatchDone,
+    ): void;
     supplement(selection: Supplement, source?: Blob): void;
   },
 ) {
@@ -90,7 +95,7 @@ export function attachCourseResults(
     '<div class="course-actions"><button type="button" class="button" id="course-results-assignment-run" data-results="assignmentRun"></button>' +
     '<button type="button" class="button" id="course-results-assignment-download" data-results="assignmentDownload"></button></div>' +
     '<ol id="course-results-assignment-publications"></ol><ol id="course-results-assignment-submissions"></ol>' +
-    '<ul id="course-results-assignment-comparisons"></ul><fieldset id="course-results-class" hidden></fieldset>';
+    '<ul id="course-results-assignment-comparisons"></ul><div class="course-actions" id="course-results-comparison-pages" hidden></div><fieldset id="course-results-class" hidden></fieldset>';
   const find = <T extends HTMLElement = HTMLElement>(id: string) =>
     panel.querySelector<T>('#course-results-' + id)!;
   const name = find<HTMLInputElement>('name');
@@ -118,6 +123,13 @@ export function attachCourseResults(
       if (grouped && !assignments[selection.assignment]) return;
       multi.supplement(selection, grouped ? assignments[selection.assignment]!.course : undefined);
     },
+    (selections, done) =>
+      multi.batch(
+        selections,
+        grouped ? assignments[selections[0]!.assignment]!.course : undefined,
+        done,
+      ),
+    multi.saveJson,
   );
   let notice: Label | undefined;
   let available = false;
@@ -162,7 +174,35 @@ export function attachCourseResults(
       }),
     );
   }
+  let comparisonPage = 0;
+  let lastReport: CourseAssignmentReport | undefined;
   function showAssignmentRows(id: string) {
+    if (assignmentReport !== lastReport) {
+      comparisonPage = 0;
+      lastReport = assignmentReport;
+    }
+    const pages = find('comparison-pages');
+    const count = assignmentReport?.comparisons.length ?? 0;
+    pages.hidden = count <= 20;
+    if (count > 20) {
+      const button = (value: string, offset: number, disabled: boolean) => {
+        const el = document.createElement('button');
+        el.className = 'button';
+        el.type = 'button';
+        el.textContent = value;
+        el.disabled = disabled;
+        el.onclick = () => {
+          comparisonPage += offset;
+          showAssignmentRows(id);
+        };
+        return el;
+      };
+      pages.replaceChildren(
+        button('←', -1, !comparisonPage),
+        comparisonPage + 1 + ' / ' + Math.ceil(count / 20),
+        button('→', 1, (comparisonPage + 1) * 20 >= count),
+      );
+    }
     const publications = assignmentReport?.assignments ?? [];
     const learner = assignmentReport?.learners.find((row) => row.id === id);
     list(
@@ -184,21 +224,23 @@ export function attachCourseResults(
     list(
       'assignment-comparisons',
       cells
-        ? assignmentReport!.comparisons.map(({ grading }) =>
-            grading
-              .map(({ fingerprint, entries }) => {
-                const scores = entries.map(({ assignment, puzzle }) => {
-                  const cell = cells[assignment]?.get(puzzle);
-                  const { chapterTitle, title } = publications[assignment]!.puzzles[puzzle]!;
-                  const score = cell
-                    ? `${translate('correct')} ${cell.correct}, ${translate('incorrect')} ${cell.incorrect}, ${translate('hints')} ${cell.hints}`
-                    : translate('unattempted');
-                  return `#${assignment + 1} ${chapterTitle} / ${title} · ${score}`;
-                });
-                return `${translate('grading')} ${fingerprint} · ${scores.join(' | ')}`;
-              })
-              .join('\n'),
-          )
+        ? assignmentReport!.comparisons
+            .slice(comparisonPage * 20, (comparisonPage + 1) * 20)
+            .map(({ grading }) =>
+              grading
+                .map(({ fingerprint, entries }) => {
+                  const scores = entries.map(({ assignment, puzzle }) => {
+                    const cell = cells[assignment]?.get(puzzle);
+                    const { chapterTitle, title } = publications[assignment]!.puzzles[puzzle]!;
+                    const score = cell
+                      ? `${translate('correct')} ${cell.correct}, ${translate('incorrect')} ${cell.incorrect}, ${translate('hints')} ${cell.hints}`
+                      : translate('unattempted');
+                    return `#${assignment + 1} ${chapterTitle} / ${title} · ${score}`;
+                  });
+                  return `${translate('grading')} ${fingerprint} · ${scores.join(' | ')}`;
+                })
+                .join('\n'),
+            )
         : [],
     );
   }

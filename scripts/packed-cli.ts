@@ -871,6 +871,29 @@ if (Bun.semver.satisfies(expectedCliVersion, '>=0.10.0')) {
     chapters: [source],
   });
   await writeFile(resolve(directory, 'course.json'), bundle);
+  if (Bun.semver.satisfies(expectedCliVersion, '>=1.14.0')) {
+    cli(['course-migrate', '--input', 'course.json', '--output', 'comparison.banora-course']);
+    const manifest = JSON.stringify({
+      schemaVersion: 'banora.assignment-submissions/v1',
+      assignments: [1, 2].map(() => ({
+        course: 'comparison.banora-course',
+        assignmentId: crypto.randomUUID(),
+      })),
+      learners: [{ id: 'L1', files: [] }],
+    });
+    const args = ['assignment-results', '--manifest', '-', '--growth'];
+    const growth = cli(args, 0, manifest).report;
+    check(
+      growth.schemaVersion === 'banora.class-growth/v1' &&
+        growth.learners[0].learner === 'L1' &&
+        growth.learners[0].publications.length === 2,
+      'Installed assignment growth failed',
+    );
+    check(
+      cli([...args, '--class-summary'], 2, manifest).error.code === 'usage',
+      'Ambiguous growth flags accepted',
+    );
+  }
   cli(['course-export', '--input', 'course.json', '--output', 'course.html']);
   const html = await readFile(resolve(directory, 'course.html'), 'utf8');
   check(

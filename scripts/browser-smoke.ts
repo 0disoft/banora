@@ -476,12 +476,21 @@ async function courseSmoke(): Promise<void> {
       input: supports('>=1.7.0') ? 'class' : undefined,
     });
   if (supports('>=1.0.0'))
-    await scenario('course-publication', 'banora-course-publication-complete', { isolated: true });
+    await scenario('course-publication', 'banora-course-publication-complete', {
+      isolated: true,
+      input: supports('>=1.14.0') ? 'growth' : undefined,
+    });
   if (supports('>=1.1.0'))
     await scenario('course-impact', 'banora-course-impact-complete', { isolated: true });
   if (supports('>=1.2.0'))
     await scenario('course-delta-assignments', 'banora-course-delta-assignments-complete', {
-      input: supports('>=1.7.0') ? 'class' : supports('>=1.6.0') ? 'incremental' : undefined,
+      input: supports('>=1.14.0')
+        ? 'growth'
+        : supports('>=1.7.0')
+          ? 'class'
+          : supports('>=1.6.0')
+            ? 'incremental'
+            : undefined,
       isolated: true,
     });
 }

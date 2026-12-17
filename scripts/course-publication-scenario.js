@@ -1,5 +1,5 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
-async (page) => {
+async (page, _control, mode) => {
   const assert = (value, message) => {
     if (!value) throw new Error(message);
   };
@@ -149,8 +149,27 @@ async (page) => {
     const url = (path) => 'file:///' + path.replaceAll('\\', '/').replace(/^\/+/, '');
     const score = () => learner.locator('#lesson-score');
     await learner.goto(url(location));
+    if (mode === 'growth') {
+      await learner.locator('#lesson-learning-tools summary').click();
+      await learner.locator('#lesson-events').check();
+    }
     await learner.locator('[data-puzzle-pass]').click();
     await score().filter({ hasText: 'Solved 1' }).waitFor();
+    if (mode === 'growth') {
+      const summary = JSON.parse(
+        await bytes(await download(learner, learner.locator('#lesson-share-counts'))),
+      );
+      assert(
+        summary.schemaVersion === 'banora.learning-summary/v1' &&
+          summary.publication.assignmentId === assignment &&
+          summary.items.length === 1 &&
+          summary.items[0].independent === 1 &&
+          !summary.events &&
+          !summary.items[0].at &&
+          !summary.items[0].id,
+        'Event summary failed',
+      );
+    }
     const save = learner.locator('#lesson-progress-export');
     const backup = await bytes(await download(learner, save));
     const submitted = JSON.parse(backup);

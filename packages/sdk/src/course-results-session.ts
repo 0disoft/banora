@@ -15,12 +15,12 @@ export interface CourseResultsSession<T extends Report> {
 
 export function resultSession<T extends Report>(
   collect: (learners: readonly CourseResultLearner[], read: typeof readSubmission) => Promise<T>,
-  initial?: T,
+  copy: (report: T) => T = structuredClone,
 ): CourseResultsSession<T> {
   type Entry = { files: readonly FileInput[]; row: Report['learners'][number] };
   let rows = new Map<string, Entry>();
   let files = new Map<FileInput, Parsed>();
-  let template = initial;
+  let template: T | undefined;
   let generation = 0;
   return {
     clear() {
@@ -68,7 +68,7 @@ export function resultSession<T extends Report>(
       for (const [index, learner] of changed.entries()) {
         next.set(learner.id, { files: learner.submissions, row: report.learners[index]! });
       }
-      const result = structuredClone({
+      const result = copy({
         ...report,
         learners: roster.map(({ id }) => next.get(id)!.row),
       }) as T;

@@ -45,6 +45,12 @@ uses `banora.assignment-submissions/v1` with `assignments` entries
 File paths are relative to the manifest. Exit 3 accompanies a report containing
 one or more unreadable, oversized, or unmatched publications.
 
+Use `assignment-results --growth` with the same manifest ordered oldest
+first for a `banora.class-growth/v1` report. It compares cumulative results
+per learner and starts a new series when grading changes. Event summaries
+are optional in Studio and are not read by this command. Choose one of
+`--growth` and `--class-summary`.
+
 Add `--class-summary` to either `course-results` or `assignment-results` to
 obtain `banora.course-class/v1` in the report field or output file. It includes
 learner labels, per-puzzle counts, attempt rate and correct-answer rate for

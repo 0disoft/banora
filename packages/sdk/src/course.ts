@@ -23,7 +23,11 @@ import { resultSession } from './course-results-session.js';
 import type { CourseResultsSession } from './course-results-session.js';
 export type { CourseResultsSession } from './course-results-session.js';
 import { collectCourseResults } from './course-results.js';
-import { COURSE_ASSIGNMENT_LIMITS, collectAssignmentResults } from './course-assignment-results.js';
+import {
+  COURSE_ASSIGNMENT_LIMITS,
+  collectAssignmentResults,
+  assignmentResultsSession,
+} from './course-assignment-results.js';
 import type { CourseAssignmentReport } from './course-assignment-results.js';
 import type { CourseResultLearner, CourseResultsReport } from './course-results.js';
 import { bounded, COURSE_LIMITS, digest, reportIssue, getCourseIssue } from './course-internal.js';
@@ -64,6 +68,8 @@ export {
   serializeCourseProgress,
 } from './course-progress.js';
 export type { CourseProgressFile } from './course-progress.js';
+export { courseGrowth, learningSummary, recommendSupplements } from './course-growth.js';
+export type { GrowthStatus, Weakness } from './course-growth.js';
 export { summarizeCourseClass } from './course-class.js';
 export type { CourseClassReport } from './course-class.js';
 export { COURSE_RESULTS_LIMITS, isCourseLearnerId } from './course-results.js';
@@ -1052,12 +1058,7 @@ export async function reportAssignmentProgress(
 export async function createAssignmentResultsSession(
   inputs: readonly CourseAssignmentInput[],
 ): Promise<CourseResultsSession<CourseAssignmentReport>> {
-  const outputs = await assignmentOutputs(inputs);
-  const initial = await collectAssignmentResults(outputs, []);
-  return resultSession(
-    (learners, read) => collectAssignmentResults(outputs, learners, read),
-    initial,
-  );
+  return assignmentResultsSession(await assignmentOutputs(inputs));
 }
 
 async function assignmentOutputs(inputs: readonly CourseAssignmentInput[]) {

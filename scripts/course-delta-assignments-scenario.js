@@ -125,7 +125,7 @@ async (page, _control, mode) => {
     JSON.stringify(report.comparisons[0].grading.map(({ entries }) => entries.length)) !== '[2,1]'
   )
     throw Error('Assignments, duplicate replicas, or changed grading were combined incorrectly');
-  if (mode === 'incremental' || mode === 'class') {
+  if (mode === 'incremental' || mode === 'class' || mode === 'growth') {
     const remove = loc('results-uploads').locator('button');
     await remove.nth(2).click();
     if (await loc('results-assignment-download').isEnabled())
@@ -141,7 +141,7 @@ async (page, _control, mode) => {
     if (JSON.stringify(restored.learners[0].results) !== JSON.stringify(report.learners[0].results))
       throw Error('Replacement did not restore counts');
   }
-  if (mode === 'class') {
+  if (mode === 'class' || mode === 'growth') {
     await loc('results-uploads')
       .getByText(/Duplicate content/)
       .waitFor();
@@ -154,9 +154,10 @@ async (page, _control, mode) => {
       upload('first.json', first),
       upload('same-replica.json', first),
       upload('revised.json', revised),
+      upload('sibling.json', sibling),
     ]);
     const matches = loc('roster-preview').locator('select');
-    await matches.nth(2).waitFor();
+    await matches.nth(3).waitFor();
     if (
       (await matches.first().inputValue()) !== 'First learner' ||
       (await matches.nth(1).inputValue()) !== '' ||
@@ -206,6 +207,75 @@ async (page, _control, mode) => {
       JSON.stringify(JSON.parse(await clickDownload('class-download'))) !== JSON.stringify(stats)
     )
       throw Error('Publishing modified original material or results');
+  }
+  if (mode === 'growth') {
+    await page.locator('#growth > summary').click();
+    const growth = JSON.parse(await download(() => page.locator('#growth-download').click()));
+    if (
+      growth.learner !== 'First learner' ||
+      growth.rows.map((r) => r.status).join(',') !== 'baseline,maintained,changed' ||
+      growth.rows.some((r) => r.observed !== null)
+    )
+      throw Error('Growth classification failed');
+    const firstScore = JSON.parse(first);
+    const item = firstScore.items[0];
+    const sidecar = {
+      schemaVersion: 'banora.learning-summary/v1',
+      publication: firstScore.publication,
+      items: [
+        {
+          key: [item.chapter, item.puzzle, item.fingerprint].join('/'),
+          correct: 1,
+          incorrect: 0,
+          hints: 0,
+          independent: 1,
+        },
+      ],
+    };
+    const events = page.locator('#growth-events');
+    await events.setInputFiles(upload('counts.json', JSON.stringify(sidecar)));
+    await page
+      .locator('#growth-rows')
+      .filter({ hasText: 'Independent / attempts 1 / 1' })
+      .waitFor();
+    await page.locator('#growth-learner').selectOption('No submission');
+    await events.setInputFiles(upload('unmatched.json', JSON.stringify(sidecar)));
+    await page.locator('#growth-status').filter({ hasText: 'Rejected' }).waitFor();
+    await loc('results-name').fill('Another recipient');
+    await loc('results-add').click();
+    await loc('results-assignment-run').click();
+    await page.locator('#supplements > summary').click();
+    const follow = (id) => page.locator('#supplement-' + id);
+    if (!(await follow('publish').isDisabled())) throw Error('Published without approval');
+    await follow('mode').selectOption('group');
+    if ((await follow('target').locator('option').count()) !== 1) throw Error('Missing weak group');
+    await follow('mode').selectOption('individual');
+    for (const index of [0, 1]) {
+      await follow('target').selectOption({ index });
+      await follow('queue').click();
+    }
+    await follow('publish').click();
+    const mapping = JSON.parse(await download(() => follow('manifest').click()));
+    if (
+      mapping.records.length !== 2 ||
+      new Set(mapping.records.map((row) => row.publication.assignmentId)).size !== 2
+    )
+      throw Error('Invalid batch identities');
+    for (const [i, row] of mapping.records.entries()) {
+      const html = (
+        await download(() => follow('output').locator('p button').nth(i).click())
+      ).toString();
+      const published = JSON.parse(html.match(/id="lesson-learning">([^<]*)</)[1]);
+      if (
+        row.status !== 'ready' ||
+        row.source.assignmentId !== firstScore.publication.assignmentId ||
+        row.publication.assignmentId !== published.publication.assignmentId ||
+        html.includes('Another recipient') ||
+        html.includes('No submission')
+      )
+        throw Error('Broken batch provenance or privacy');
+    }
+    if (!(await clickDownload('save')).equals(target)) throw Error('Batch modified original');
   }
   return 'banora-course-delta-assignments-complete';
 };

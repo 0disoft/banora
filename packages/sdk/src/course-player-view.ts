@@ -351,6 +351,7 @@ export async function showLesson(
         progressPanel,
         session,
         learner,
+        publication,
         ko,
         signal,
         () => settings.reviewStore ?? (settings.progressStore ? undefined : localStorage),

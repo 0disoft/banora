@@ -1,5 +1,12 @@
 # Release
 
+## 1.14.0 Local Candidate
+
+Use the [1.13.0 baseline](../../scripts/release-upgrade-baseline.json).
+Verify assignment order, a grading change, event summary rejection and
+independent batch downloads in Chrome and Firefox. Keep teacher mappings
+and learner reports out of release assets.
+
 ## 1.13.0 Local Candidate
 
 Use the [1.12.0 baseline](../../scripts/release-upgrade-baseline.json).

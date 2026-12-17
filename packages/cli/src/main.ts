@@ -41,7 +41,7 @@ const commands = {
   'course-impact': ['previous', 'input', 'history', 'output', 'force'],
   'course-diff': ['base', 'input', 'output', 'force'],
   'course-apply': ['base', 'input', 'output', 'force'],
-  'assignment-results': ['manifest', 'output', 'force', 'class-summary'],
+  'assignment-results': ['manifest', 'output', 'force', 'class-summary', 'growth'],
   'course-check': ['input', 'assignment'],
   'course-publish-batch': ['manifest', 'force'],
   'course-results': ['manifest', 'output', 'force', 'class-summary'],
@@ -74,7 +74,7 @@ const help = {
   courseDelta:
     'course-diff creates an update from --base COURSE to --input COURSE. course-apply reconstructs the complete course from --base COURSE and --input UPDATE. Both require --output FILE.',
   assignmentResults:
-    'assignment-results --manifest FILE [--class-summary] compares teacher-grouped submissions across issued assignments and editions.',
+    'assignment-results --manifest FILE [--class-summary | --growth] compares teacher-grouped submissions across issued assignments and editions.',
   review:
     'review-batch runs local KataGo from a banora.review-batch/v1 manifest, saves resumable progress and writes Studio review archives. Exit 3 means at least one review did not complete.',
   coordinates: 'Zero-based x,y from top left. Discover operation fields with banora schema.',
@@ -111,6 +111,7 @@ async function main(): Promise<string> {
     if (
       name === 'force' ||
       name === 'reuse-analysis' ||
+      name === 'growth' ||
       name === 'class-summary' ||
       name === 'tree' ||
       name === 'region' ||

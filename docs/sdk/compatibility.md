@@ -1,5 +1,12 @@
 # SDK Compatibility
 
+## Upgrade from 1.13.0 to 1.14.0
+
+Existing assignments, progress, rosters and default result formats are
+unchanged. Growth reports, event counts and teacher batch mappings are
+optional separate files. Keep original inputs for rollback to 1.13.0.
+Older tools can use regular submissions without these additional reports.
+
 ## Upgrade from 1.12.0 to 1.13.0
 
 Update all five packages together. Adapter peer range is `>=1.13.0 <1.14.0`.

@@ -4,6 +4,8 @@ import type {
   CourseResultsReport,
   CourseAssignmentReport,
 } from '@0disoft/banora/course';
+import { mountFollowup } from './course-followup.js';
+import type { BatchDone } from './course-followup.js';
 import { getUiLocale } from '../ui-language.js';
 
 type Assignment = CourseClassReport['assignments'][number];
@@ -25,6 +27,8 @@ export function mountCourseClass(
   host: HTMLFieldSetElement,
   download: (summary: CourseClassReport) => void,
   publish: (draft: Supplement) => void,
+  batch: (selections: Supplement[], done: BatchDone) => void,
+  saveJson: (name: string, value: unknown) => void,
 ) {
   let summary: CourseClassReport | undefined;
   let locale = getUiLocale();
@@ -54,6 +58,7 @@ export function mountCourseClass(
  <option value="unattempted">${t('Most unattempted', '미시도자 많은 순')}</option></select></label>
  </div>
  <p>${t('Cells show correct / incorrect / hints. Attempts exclude hints alone. Rates use all learners and all graded answers respectively.', '각 칸은 정답 / 오답 / 힌트 횟수입니다. 힌트만 본 경우는 미시도로 집계합니다. 시도율은 명단 전체, 정답 비율은 정답과 오답 횟수의 합이 기준입니다.')}</p>
+ <div class="course-actions" id="course-class-columns" hidden><button class="button" type="button" id="course-class-left">←</button><span id="course-class-window"></span><button class="button" type="button" id="course-class-right">→</button></div>
  <div class="course-matrix" tabindex="0"><table id="course-class-table"></table></div>
  <div class="course-actions"><button type="button" class="button" id="course-class-prev">${t('Previous', '이전')}</button><span id="course-class-count" role="status"></span><button type="button" class="button" id="course-class-next">${t('Next', '다음')}</button></div>
  <div class="course-actions"><button type="button" class="button" id="course-class-download">${t('Download class statistics', '학급 통계 다운로드')}</button>
@@ -85,7 +90,8 @@ export function mountCourseClass(
     title.maxLength = COURSE_LIMITS.title;
     const table = el<HTMLTableElement>('table');
     const current = () => data.assignments[assignment.selectedIndex]!;
-    let page = 0;
+    let page = 0,
+      column = 0;
     const size = 20;
     function filtered() {
       const key = filter.value as 'all' | 'incorrect' | 'hints' | 'unattempted';
@@ -101,6 +107,16 @@ export function mountCourseClass(
     }
     function draw() {
       const rows = filtered();
+      el('columns').hidden = data.learners.length <= 8;
+      el('window').textContent =
+        t('Learners ', '학습자 ') +
+        (column + 1) +
+        '–' +
+        Math.min(data.learners.length, column + 8) +
+        ' / ' +
+        data.learners.length;
+      el('left').disabled = !column;
+      el('right').disabled = column + 8 >= data.learners.length;
       table.replaceChildren();
       const head = table.createTHead().insertRow();
       for (const label of [
@@ -110,7 +126,7 @@ export function mountCourseClass(
         t('Errors', '오답'),
         t('Hints', '힌트'),
         t('Unattempted', '미시도자'),
-        ...data.learners,
+        ...data.learners.slice(column, column + 8),
       ]) {
         const th = document.createElement('th');
         th.scope = 'col';
@@ -132,7 +148,9 @@ export function mountCourseClass(
           puzzle.incorrect,
           puzzle.hints,
           puzzle.unattempted,
-          ...puzzle.cells.map((c) => [c.correct, c.incorrect, c.hints].join(' / ')),
+          ...puzzle.cells
+            .slice(column, column + 8)
+            .map((c) => [c.correct, c.incorrect, c.hints].join(' / ')),
         ])
           tr.insertCell().textContent = String(value);
       }
@@ -152,6 +170,14 @@ export function mountCourseClass(
         el('draft').hidden = true;
         draw();
       };
+    el('left').onclick = () => {
+      column -= 8;
+      draw();
+    };
+    el('right').onclick = () => {
+      column += 8;
+      draw();
+    };
     el('prev').onclick = () => {
       page--;
       draw();
@@ -211,6 +237,7 @@ export function mountCourseClass(
           puzzles,
         });
     };
+    mountFollowup(host, data, assignment, batch, saveJson);
     draw();
   }
   return {

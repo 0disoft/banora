@@ -711,6 +711,11 @@ selection and approve a separate offline supplement. Verify the original
 publication and selected grading fingerprints before publishing under a
 fresh assignment ID. Preserve the source course and submitted progress.
 
+Compare successive assignments in teacher-supplied order by course, chapter,
+puzzle and grading. Keep optional event counts separate from cumulative
+progress. Require teacher review for individual or common-weakness groups.
+Issue independent assignments with a private mapping and per-item failures.
+
 Studio's playback dock includes a localized placement-sound toggle. It defaults
 off and persists through the existing validated, per-field preferences. Enabling
 it permits a short locally synthesized Web Audio wood impact for a forward stone

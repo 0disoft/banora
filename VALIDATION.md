@@ -1,5 +1,29 @@
 # Validation
 
+## 1.14.0 Assignment growth and supplements
+
+Local checks passed 742 tests in 116 files, the installed SDK consumer
+and 543 packed CLI checks. Coverage includes grading boundaries, missing
+attempts, duplicate submissions, optional counts, recommendations and a
+failed selection between two successful independent publications.
+
+The Windows Node 24 installed consumer and portable files passed the
+1.13.0 → 1.14.0 → 1.13.0 round trip. Chrome 158 and Firefox 159 passed
+the full course scope including event count export, mismatched counts,
+grading changes, batch mapping, private labels and source preservation.
+One earlier Chrome preview score wait timed out and passed on rerun with
+unchanged preview assertions. Its cause remains unconfirmed.
+
+Windows Node 24 aggregation benchmark against 1.13.0, one warm-up and five
+alternating measured runs per build in fresh processes. Precompiled metadata
+for 8 assignments with 96 puzzles each, 32 learners, 256 distinct v3 blobs
+with 24 replicas per puzzle padded to 256 KiB each (64 MiB total).
+Median session initialization plus class summary went from 915.5 to 839.2 ms.
+Replacing one blob with the same bytes and recomputing the class summary
+went from 47.5 to 14.2 ms (median of nine updates per run). Median process
+peak RSS was 347.6 vs 343.4 MiB. This local synthetic comparison excludes
+compilation, rendering and growth export. Input limits remain unchanged.
+
 ## 1.13.0 Personal learning backups
 
 The local check passed 738 tests across 115 files, the installed SDK

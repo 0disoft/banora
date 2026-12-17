@@ -18,6 +18,14 @@ import type { StudyCourseIssue } from './study-project-jobs.js';
 import './course.css';
 
 const text = {
+  batchReady: [
+    'Supplements ready. Download the files in the class panel.',
+    '보충 교재 준비 완료. 학급 분석에서 파일을 받으세요.',
+  ],
+  partialBatch: [
+    'Check the individual publication results in the class panel.',
+    '학급 분석에서 항목별 발행 결과를 확인하세요.',
+  ],
   title: ['Course lessons', '수업 교재'],
   name: ['Course title', '수업 제목'],
   open: ['Open course file', '수업 파일 열기'],
@@ -355,6 +363,32 @@ export function mountCourseControls(
       },
       saveJson(name, data) {
         download(name, new Blob([JSON.stringify(data) + '\n'], { type: 'application/json' }));
+      },
+      batch(selections, source, done) {
+        void run(async (signal) => {
+          const outputs = await worker.run(
+            {
+              kind: 'course-supplement-batch',
+              input: {
+                selections,
+                source: source ?? { ...draft(), title: name.value.trim() },
+                locale: getUiLocale() === 'ko' ? 'ko' : 'en',
+              },
+            },
+            signal,
+          );
+          signal.throwIfAborted();
+          done(outputs, download);
+          const records = outputs.flatMap((o) =>
+            o.ok && o.record.publication.courseId === courseId ? [o.record] : [],
+          );
+          if (records.length) {
+            const history = await autosave.history(records);
+            signal.throwIfAborted();
+            historyNotice(history.temporary ? 'historyTemporary' : undefined);
+          }
+          message(outputs.some((o) => !o.ok) ? 'partialBatch' : 'batchReady');
+        });
       },
       supplement(selection, source) {
         void run(async (signal) => {

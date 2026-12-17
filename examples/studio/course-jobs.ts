@@ -53,7 +53,17 @@ type Roster = {
   learners: readonly CourseResultLearner[];
   fileIds?: readonly (readonly (string | undefined)[])[];
 };
+type Selection = import('./course-class.js').Supplement;
+export type SupplementOutput = { html: Blob; record: CoursePublicationRecord };
+export type BatchResult =
+  | ({ ok: true } & SupplementOutput)
+  | { ok: false; reason: 'limit' | 'invalid' };
 export type CourseJobInputs = {
+  'course-supplement-batch': {
+    source: CourseDraft | Blob;
+    selections: readonly Selection[];
+    locale: 'ko' | 'en';
+  };
   'course-open': File;
   'course-restore': CourseRecoveryDraft;
   'course-add': readonly { id: string; source: File | StudyProject }[];
@@ -92,7 +102,8 @@ export type CourseJobOutputs = {
   'course-apply-delta': Blob;
   'course-publish': { html: Blob; record?: CoursePublicationRecord };
   'course-preview': Blob;
-  'course-supplement': { html: Blob; record: CoursePublicationRecord };
+  'course-supplement': SupplementOutput;
+  'course-supplement-batch': BatchResult[];
   'course-results': CourseResultsReport;
   'course-assignment-results': CourseAssignmentReport;
 };
@@ -319,40 +330,61 @@ export function createCourseJobs() {
     }
     const { exportCourseLesson, exportCoursePreview } =
       await import('@0disoft/banora/course-lesson');
-    if (job.kind === 'course-supplement') {
-      const { source, selection, locale } = job.input;
+    if (job.kind === 'course-supplement' || job.kind === 'course-supplement-batch') {
+      const { source, locale } = job.input;
+      const selections =
+        job.kind === 'course-supplement' ? [job.input.selection] : job.input.selections;
+      if (!selections.length || selections.length > 8)
+        throw new RangeError('Invalid supplement count');
       const original = source instanceof Blob ? await compiler.open(source) : sourceDraft(source);
       const report = await reportCourseProgress(
         await compiler.prepare({
           ...original,
-          assignmentId: selection.publication?.assignmentId ?? undefined,
+          assignmentId: selections[0]!.publication?.assignmentId ?? undefined,
         }),
         [],
       );
-      const scope = selection.publication && coursePublicationScope(selection.publication);
-      if (scope !== undefined ? scope !== report.course.scope : !!report.course.publication)
-        throw Error('Publication changed');
-      const key = ({ chapter, puzzle, fingerprint }: (typeof selection.puzzles)[number]) =>
-        JSON.stringify([chapter, puzzle, fingerprint]);
-      const selected = new Set(selection.puzzles.map(key));
-      const verified = report.puzzles.filter((p) => selected.has(key(p)));
-      if (!verified.length || verified.length !== selection.puzzles.length)
-        throw Error('Puzzle selection changed');
-      const chapters = original.chapters.flatMap((chapter) => {
-        const puzzles = verified.filter((p) => p.chapter === chapter.id).map((p) => p.puzzle);
-        return puzzles.length ? [{ ...chapter, positions: [], puzzles }] : [];
-      });
-      const prepared = await compiler.prepare({
-        ...original,
-        title: selection.title,
-        chapters,
-        courseId: original.courseId ?? crypto.randomUUID(),
-        assignmentId: crypto.randomUUID(),
-      });
-      const html = new Blob([await exportCourseLesson(prepared, locale)], {
-        type: 'text/html;charset=utf-8',
-      });
-      return { html, record: coursePublicationRecord(prepared)! };
+      async function build(selection: Selection) {
+        const scope = selection.publication && coursePublicationScope(selection.publication);
+        if (scope !== undefined ? scope !== report.course.scope : !!report.course.publication)
+          throw Error('Publication changed');
+        const key = ({ chapter, puzzle, fingerprint }: (typeof selection.puzzles)[number]) =>
+          JSON.stringify([chapter, puzzle, fingerprint]);
+        const selected = new Set(selection.puzzles.map(key));
+        const verified = report.puzzles.filter((p) => selected.has(key(p)));
+        if (!verified.length || verified.length !== selection.puzzles.length)
+          throw Error('Puzzle selection changed');
+        const chapters = original.chapters.flatMap((chapter) => {
+          const puzzles = verified.filter((p) => p.chapter === chapter.id).map((p) => p.puzzle);
+          return puzzles.length ? [{ ...chapter, positions: [], puzzles }] : [];
+        });
+        const prepared = await compiler.prepare({
+          ...original,
+          title: selection.title,
+          chapters,
+          courseId: original.courseId ?? crypto.randomUUID(),
+          assignmentId: crypto.randomUUID(),
+        });
+        const html = new Blob([await exportCourseLesson(prepared, locale)], {
+          type: 'text/html;charset=utf-8',
+        });
+        return { html, record: coursePublicationRecord(prepared)! };
+      }
+      if (job.kind === 'course-supplement') return build(job.input.selection);
+      const results: BatchResult[] = [];
+      let bytes = 0;
+      for (const selection of selections) {
+        try {
+          const output = await build(selection);
+          if (bytes + output.html.size > 64 * 1024 * 1024)
+            throw new RangeError('Batch size exceeded');
+          bytes += output.html.size;
+          results.push({ ok: true, ...output });
+        } catch (error) {
+          results.push({ ok: false, reason: error instanceof RangeError ? 'limit' : 'invalid' });
+        }
+      }
+      return results;
     }
     const draft = sourceDraft(job.input.draft);
     const prepared = await compiler.prepare(
