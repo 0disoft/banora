@@ -180,9 +180,15 @@ function group(board: readonly (Color | null)[], start: number, width: number, h
 
 export function play(position: Position, point: Point, color: Color = position.toPlay): MoveResult {
   if (color !== position.toPlay) return { ok: false, reason: 'wrong-turn' };
+  return place(position, point, color, false);
+}
+
+// Recorded moves may overwrite a stone, self-capture or repeat a position.
+// Apply them directly to the same working copy used for capture resolution.
+function place(position: Position, point: Point, color: Color, recorded: boolean): MoveResult {
   if (!isOnBoard(position, point)) return { ok: false, reason: 'out-of-bounds' };
   const index = point.y * position.width + point.x;
-  if (position.board[index] !== null) return { ok: false, reason: 'occupied' };
+  if (!recorded && position.board[index] !== null) return { ok: false, reason: 'occupied' };
   const board = [...position.board];
   board[index] = color;
   const captured: Point[] = [];
@@ -205,11 +211,12 @@ export function play(position: Position, point: Point, color: Color = position.t
     : group(board, index, position.width, position.height);
   const captures = { ...position.captures, [color]: position.captures[color] + captured.length };
   if (own && !own.hasLiberty) {
-    if (position.rules.suicide === 'forbid') return { ok: false, reason: 'suicide' };
+    if (!recorded && position.rules.suicide === 'forbid') return { ok: false, reason: 'suicide' };
     for (const stone of own.stones) board[stone] = null;
     captures[opposite(color)] += own.stones.size;
   }
   if (
+    !recorded &&
     position.rules.ko === 'simple' &&
     position.previousBoard &&
     board.every((stone, offset) => stone === position.previousBoard![offset])
@@ -217,17 +224,20 @@ export function play(position: Position, point: Point, color: Color = position.t
     return { ok: false, reason: 'ko' };
   }
   const toPlay = opposite(color);
-  const repetitionKey = superko(position.rules) ? boardKey(board) : null;
-  const repetitionHistory =
-    repetitionKey === null
-      ? null
-      : tryRememberSituation(
-          position.repetitionHistory,
-          repetitionKey,
-          toPlay,
-          position.rules.ko === 'positional-superko',
-        );
-  if (repetitionKey !== null && repetitionHistory === null) return { ok: false, reason: 'superko' };
+  let repetitionHistory: RepetitionHistory | null = null;
+  if (superko(position.rules)) {
+    if (recorded) {
+      repetitionHistory = nextHistory(position, sealBoard(board, true), toPlay);
+    } else {
+      repetitionHistory = tryRememberSituation(
+        position.repetitionHistory,
+        boardKey(board),
+        toPlay,
+        position.rules.ko === 'positional-superko',
+      );
+      if (repetitionHistory === null) return { ok: false, reason: 'superko' };
+    }
+  }
   return {
     ok: true,
     position: seal(
@@ -318,32 +328,7 @@ export function replayMove(position: Position, point: Point | null, color: Color
       }),
       color,
     );
-  if (!isOnBoard(position, point)) return { ok: false, reason: 'out-of-bounds' };
-  const board = [...position.board];
-  board[point.y * position.width + point.x] = null;
-  const result = play(
-    seal(
-      {
-        ...position,
-        board,
-        toPlay: color,
-        rules: { suicide: 'allow', ko: 'none', passStones: position.rules.passStones },
-      },
-      true,
-    ),
-    point,
-    color,
-  );
-  if (!result.ok) return result;
-  return {
-    ...result,
-    position: seal({
-      ...result.position,
-      rules: position.rules,
-      previousBoard: position.board,
-      repetitionHistory: nextHistory(position, result.position.board, result.position.toPlay),
-    }),
-  };
+  return place(position, point, color, true);
 }
 
 export interface PositionDifference {

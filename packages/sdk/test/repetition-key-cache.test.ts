@@ -99,3 +99,19 @@ test('simple/no-ko passes never construct repetition keys', () => {
     count.mockRestore();
   }
 });
+
+test('recorded superko placements retain their board key for subsequent passes', () => {
+  const root = createPosition({ width: 9, rules: { ko: 'situational-superko' } });
+  const count = spyOn(history, 'boardKey');
+  try {
+    const played = success(replayMove(root, { x: 1, y: 2 }, 'white'));
+    const passed = success(pass(played));
+    expect(count).toHaveBeenCalledTimes(1);
+    expect(passed.board).toBe(played.board);
+    expect(played.previousBoard).toBe(root.board);
+    expect(played.repetitionHistory?.size).toBe(2);
+    expect(passed.repetitionHistory?.size).toBe(3);
+  } finally {
+    count.mockRestore();
+  }
+});
