@@ -137,6 +137,23 @@ async function readLegacyCourse(course: string): Promise<readonly PuzzleProgress
   return [];
 }
 
+// The merge algorithm shares untouched replicas. Take ownership before queuing.
+function snapshotProgress(items: readonly PuzzleProgress[]): PuzzleProgress[] {
+  return items.map(({ chapter, puzzle, fingerprint, replicas }) => ({
+    chapter,
+    puzzle,
+    fingerprint,
+    replicas: replicas.map(({ id, correct, incorrect, hints, hintAt, last }) => ({
+      id,
+      correct,
+      incorrect,
+      hints,
+      ...(hintAt !== undefined && { hintAt }),
+      ...(last && { last: { at: last.at, outcome: last.outcome, assisted: last.assisted } }),
+    })),
+  }));
+}
+
 /** Write only the active puzzle. Course-wide reads are reserved for refresh and transfer. */
 export class CourseProgressStore {
   #items = new Map<string, PuzzleProgress>();
@@ -165,10 +182,11 @@ export class CourseProgressStore {
 
   refresh(historical: readonly PuzzleProgress[] = []) {
     if (this.preview) return this.#queue(async () => {});
+    const snapshot = snapshotProgress(historical);
     return this.#queue(async () => {
       const legacy = this.publication ? [] : await readLegacyCourse(this.course);
       try {
-        await this.#merge(mergeCourseProgress(legacy, historical));
+        await this.#merge(mergeCourseProgress(legacy, snapshot));
       } catch (error) {
         if (!(error instanceof RangeError)) throw error;
         // A full course can still load and add attempts to its existing puzzles.
@@ -178,7 +196,8 @@ export class CourseProgressStore {
   }
 
   merge(items: readonly PuzzleProgress[]) {
-    return this.#queue(() => this.#merge(items));
+    const snapshot = snapshotProgress(items);
+    return this.#queue(() => this.#merge(snapshot));
   }
 
   record(key: PuzzleProgressKey, event: ProgressEvent, now: number) {

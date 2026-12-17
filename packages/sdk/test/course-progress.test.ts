@@ -187,3 +187,22 @@ test('fractional event times round-trip and nonfinite writes leave valid progres
     store.close();
   }
 });
+
+test('queued imports own their input, including replicas and nested attempts', async () => {
+  const store = new CourseProgressStore(scope, true);
+  const last = { at: 100, outcome: 'correct' as const, assisted: false };
+  const replica = { id: 'a'.repeat(32), correct: 1, incorrect: 0, hints: 0, last };
+  const input = [{ ...key, replicas: [replica] }];
+  try {
+    const pending = store.merge(input);
+    input.length = 0;
+    await pending;
+    const saved = await store.export();
+    expect(readCourseProgress(saved, scope).items).toEqual([{ ...key, replicas: [replica] }]);
+    replica.correct = 99;
+    last.at = 8000;
+    expect(await store.export()).toBe(saved);
+  } finally {
+    store.close();
+  }
+});
