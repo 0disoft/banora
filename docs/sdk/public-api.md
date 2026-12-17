@@ -187,6 +187,13 @@ No status marks, score adjustments or result properties are written into the sou
 SGF. The reference UI currently ships in Studio; React/Vue/Svelte consumers can use
 the same headless calculator, but do not yet include this panel.
 
+### Personal learning transfers
+
+The course player subpath exposes `CourseReviewSession.exportBackup`,
+`restoreBackup`, `history`, `retryStorage`, `CourseLearningHistory`,
+`LearningEvent`, `learningBackupBytes`, `CourseProgressStore.recover`
+and `lastSavedAt`. See [transfer and retention semantics](course.md#personal-backups-and-learning-history).
+
 ### Curated Puzzle Sessions
 
 Use `createPracticePuzzle(source, approved, incorrect?)` from

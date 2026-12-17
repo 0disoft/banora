@@ -1,5 +1,20 @@
 # Validation
 
+## 1.13.0 Personal learning backups
+
+The local check passed 738 tests across 115 files, the installed SDK
+consumer and 532 packed CLI checks. Windows Node 24 passed the installed
+1.12.0 → 1.13.0 → 1.12.0 original-consumer and portable-file round trip.
+SDK tests cover all three progress formats, selective restore, conflicting
+mastery and queue entries, event retention, deletion, deduplication and
+memory preservation on recovery failure.
+
+The Chrome 158 and Firefox 159 course scenarios transfer a personal backup
+twice to an isolated browser context, reload, resume the next puzzle and
+verify that the ordinary submission excludes private state. They also
+interrupt an IndexedDB write, retry storage and check the combined count
+after reload. These checks simulate a second device on one Windows host.
+
 ## 1.12.0 Personal training
 
 The local check passed 730 tests across 114 files, the installed SDK

@@ -1,0 +1,187 @@
+import { expect, test } from 'bun:test';
+import { CourseReviewSession } from '../src/course-review-session.js';
+import { CourseProgressStore } from '../src/course-progress-store.js';
+import { progressKey, progressSummary, parseCourseProgress } from '../src/course-progress.js';
+import { coursePublicationScope } from '../src/course-publication.js';
+import { CourseLearningHistory } from '../src/course-learning-history.js';
+
+const course = '4060a4cb-99ec-4f10-aafb-74e1b1b2f5cc';
+const a = { chapter: 'first', puzzle: 'alpha', fingerprint: 'a'.repeat(64) },
+  b = { ...a, puzzle: 'beta' };
+const id = progressKey(a);
+const good = { type: 'correct', assisted: false } as const;
+const bad = { type: 'incorrect', assisted: false } as const;
+const now = Date.now();
+function memory() {
+  const map = new Map<string, string>();
+  return {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      map.set(key, value);
+    },
+  };
+}
+async function source(version: 1 | 2 | 3) {
+  const publication =
+    version === 3
+      ? { courseId: course, editionId: 'a'.repeat(64), assignmentId: course }
+      : undefined;
+  const scope = publication ? coursePublicationScope(publication) : course;
+  const store = new CourseProgressStore(scope, true, publication);
+  const session = new CourseReviewSession(scope, [a, b], memory(), 'adaptive');
+  session.history.configure(true);
+  session.start('today', 10, store.items());
+  await store.record(a, good, now);
+  session.record(a, good, undefined, store.items().get(id)!);
+  const progress = await store.export(version === 1 ? new Set([id]) : undefined);
+  const text = session.exportBackup(progress);
+  store.close();
+  return { scope, publication, text, progress };
+}
+for (const version of [1, 2, 3] as const)
+  test(
+    'private restore retains v' +
+      version +
+      ' progress and an exact pending session without double counting',
+    async () => {
+      const { scope, publication, text, progress } = await source(version);
+      expect(parseCourseProgress(progress).schemaVersion).toBe(
+        `banora.lesson-progress/v${version}`,
+      );
+      expect(() => parseCourseProgress(text)).toThrow();
+      const storage = memory();
+      const target = new CourseProgressStore(scope, true, publication);
+      const session = new CourseReviewSession(scope, [a, b], storage);
+      await session.restoreBackup(text, target, { review: 'keep' });
+      expect(session.pending).toEqual([]);
+      expect(session.policy).toBe('classic');
+      expect(session.history.entries()).toHaveLength(0);
+      for (let i = 0; i < 2; i++)
+        expect(
+          await session.restoreBackup(text, target, { review: 'replace', history: true }),
+        ).toEqual({ skipped: 0 });
+      expect(progressSummary(target.items().get(id)).correct).toBe(1);
+      const next = new CourseReviewSession(scope, [a, b], storage);
+      expect(next.pending).toEqual([progressKey(b)]);
+      expect(next.policy).toBe('adaptive');
+      expect(next.size).toBe(10);
+      expect(next.mastery(a, target.items().get(id)).streak).toBe(1);
+      expect(next.history.settings.enabled).toBe(false);
+      expect(next.history.entries()).toHaveLength(1);
+      expect(await target.export(version === 1 ? new Set([id]) : undefined)).toBe(progress);
+      target.close();
+    },
+  );
+test('newer progress invalidates imported mastery and pending rows, bad metadata is rejected before writes', async () => {
+  const { text } = await source(2);
+  const session = new CourseReviewSession(course, [a, b]);
+  const target = new CourseProgressStore(course, true);
+  for (const change of [
+    { scope: 'other' },
+    { review: { ...JSON.parse(text).review, queue: ['bogus'] } },
+    { events: [{ id: 'invalid' }] },
+  ]) {
+    await expect(
+      session.restoreBackup(JSON.stringify({ ...JSON.parse(text), ...change }), target, {
+        review: 'replace',
+      }),
+    ).rejects.toThrow();
+    expect(target.items().size).toBe(0);
+  }
+  await expect(
+    session.restoreBackup(text, new CourseProgressStore('other', true), { review: 'replace' }),
+  ).rejects.toThrow();
+  await target.record(a, bad, now + 100);
+  await target.record(b, good, now + 200);
+  expect(await session.restoreBackup(text, target, { review: 'replace' })).toEqual({ skipped: 2 });
+  expect(session.mastery(a, target.items().get(id)).streak).toBe(0);
+  expect(session.pending).toEqual([]);
+  expect(progressSummary(target.items().get(id)).incorrect).toBe(1);
+  target.close();
+});
+test('history requires opt-in, expires, limits and deduplicates observed outcomes', () => {
+  const data = memory();
+  const history = new CourseLearningHistory(course, new Set([id]), data);
+  history.record(id, good, now);
+  expect(history.summary(now)).toEqual({
+    attempts: 0,
+    hints: 0,
+    independentRate: null,
+    recurrenceRate: null,
+  });
+  history.configure(true, 7, 5);
+  history.record(id, bad, now - 8 * 86400000);
+  history.record(id, bad, now - 4);
+  history.record(id, { type: 'hint' }, now - 3);
+  history.record(id, bad, now - 2);
+  history.record(id, { ...good, assisted: true }, now - 1);
+  history.record(id, good, now);
+  expect(history.summary(now)).toEqual({
+    attempts: 4,
+    hints: 1,
+    independentRate: 0.25,
+    recurrenceRate: 0.5,
+  });
+  history.merge(history.entries());
+  expect(history.entries()).toHaveLength(5);
+  history.configure(false, 7, 2);
+  history.record(id, bad, now);
+  expect(history.entries()).toHaveLength(2);
+  const reload = new CourseLearningHistory(course, new Set([id]), data);
+  expect(reload.entries()).toEqual(history.entries());
+  expect(() => reload.configure(true, 366)).toThrow();
+  expect(() => reload.configure(true, 30, 1001)).toThrow();
+  reload.clear();
+  expect(reload.entries()).toEqual([]);
+});
+test('failed storage retry retains memory and an interrupted restore cannot change the session', async () => {
+  const { text } = await source(1);
+  const store = new CourseProgressStore(course);
+  await store.record(a, good, now);
+  expect(store.persistent).toBe(false);
+  await expect(store.recover()).rejects.toThrow();
+  expect(progressSummary(store.items().get(id)).correct).toBe(1);
+  const session = new CourseReviewSession(course, [a, b]);
+  const abort = new AbortController();
+  await expect(
+    session.restoreBackup(
+      text,
+      {
+        merge: async () => {
+          abort.abort();
+        },
+        items: () => store.items(),
+      },
+      { review: 'replace', history: true, signal: abort.signal },
+    ),
+  ).rejects.toThrow();
+  expect(session.pending).toEqual([]);
+  expect(session.history.entries()).toHaveLength(0);
+  store.close();
+});
+
+test('stale players retain new events, respect deletion and stop when recording is turned off', () => {
+  const data = memory();
+  const first = new CourseLearningHistory(course, new Set([id]), data);
+  first.configure(true);
+  const second = new CourseLearningHistory(course, new Set([id]), data);
+  first.record(id, good, now);
+  second.record(id, bad, now + 1);
+  expect(first.entries()).toHaveLength(2);
+  first.clear();
+  expect(second.entries()).toHaveLength(0);
+  first.configure(false);
+  second.record(id, bad, now + 2);
+  expect(first.entries()).toHaveLength(0);
+});
+test('retrying unavailable event storage preserves pending and durable events', () => {
+  const data = memory();
+  const disk = new CourseLearningHistory(course, new Set([id]), data);
+  disk.configure(true);
+  disk.record(id, good, now);
+  const local = new CourseLearningHistory(course, new Set([id]));
+  local.configure(true);
+  local.record(id, bad, now + 1);
+  local.retry(data);
+  expect(disk.entries().map((e) => e.type)).toEqual(['correct', 'incorrect']);
+});

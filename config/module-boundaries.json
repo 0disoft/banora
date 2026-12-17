@@ -108,6 +108,8 @@
     "course-player-view",
     "course-offline",
     "course-review-session",
+    "course-learning-history",
+    "course-learning-controls",
     "course-progress-store",
     "analysis-overlay",
     "analysis-view",

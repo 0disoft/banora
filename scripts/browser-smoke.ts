@@ -464,7 +464,7 @@ async function courseSmoke(): Promise<void> {
   if (supports('>=0.13.0'))
     await scenario('course-learning', 'banora-course-learning-complete', {
       isolated: true,
-      input: supports('>=1.8.0') ? 'daily' : undefined,
+      input: supports('>=1.13.0') ? 'backup' : supports('>=1.8.0') ? 'daily' : undefined,
     });
   if (supports('>=1.8.0'))
     await scenario('course-embed', 'banora-course-embed-complete', { isolated: true });

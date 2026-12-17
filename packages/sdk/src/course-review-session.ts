@@ -1,5 +1,6 @@
 import { advanceMastery, reviewDue } from './review-policy.js';
-import { progressKey, progressSummary } from './course-progress.js';
+import { CourseLearningHistory, readEvents } from './course-learning-history.js';
+import { progressKey, progressSummary, readCourseProgress } from './course-progress.js';
 import type { PuzzleProgress, PuzzleProgressKey, ProgressEvent } from './course-progress.js';
 
 export type ReviewPolicy = 'classic' | 'adaptive';
@@ -26,6 +27,26 @@ function stamp(item?: PuzzleProgress) {
     incorrect,
     hints,
   ]);
+}
+export const learningBackupBytes = 18 * 1024 * 1024;
+function sameProgress(a?: PuzzleProgress, b?: PuzzleProgress) {
+  if (!a || !b) return a === b;
+  const canonical = (item: PuzzleProgress) =>
+    JSON.stringify(
+      [...item.replicas]
+        .sort((x, y) => x.id.localeCompare(y.id))
+        .map((r) => [
+          r.id,
+          r.correct,
+          r.incorrect,
+          r.hints,
+          r.hintAt,
+          r.last?.at,
+          r.last?.outcome,
+          r.last?.assisted,
+        ]),
+    );
+  return canonical(a) === canonical(b);
 }
 const initial = { streak: 0, stage: 0 };
 
@@ -92,7 +113,9 @@ function readState(raw: string | null | undefined, ids: ReadonlySet<string>): Sn
 export class CourseReviewSession {
   readonly #mastery = new Map<string, State>();
   readonly #ids: Set<string>;
-  readonly #storage?: ReviewStorage;
+  #storage?: ReviewStorage;
+  readonly history: CourseLearningHistory;
+  readonly #course: string;
   readonly #key: string;
   #queue: string[] = [];
   #mode: ReviewMode = 'today';
@@ -110,8 +133,11 @@ export class CourseReviewSession {
     keys: readonly PuzzleProgressKey[],
     storage?: ReviewStorage,
     policy?: ReviewPolicy,
+    course = scope,
   ) {
     this.#ids = new Set(keys.map(progressKey));
+    this.#course = course;
+    this.history = new CourseLearningHistory(scope, this.#ids, storage);
     this.#storage = storage;
     this.#key = 'banora.review/v1/' + scope;
     this.#persistent = !!storage;
@@ -181,6 +207,8 @@ export class CourseReviewSession {
       ...advanceMastery(old, success ? last.at : undefined),
       stamp: stamp(after),
     });
+    const timestamp = event.type === 'hint' ? hintAt : last?.at;
+    if (timestamp !== undefined && timestamp >= 0) this.history.record(id, event, timestamp);
     const consumed = event.type !== 'hint' && this.#queue[0] === id;
     if (consumed) this.#queue.shift();
     this.#save({ id, consumed });
@@ -226,6 +254,134 @@ export class CourseReviewSession {
       .map((row) => row.id);
     this.#save('queue');
     return this.pending;
+  }
+  /** Bind the portable progress to this exact review scope and puzzle set. */
+  exportBackup(progress: string) {
+    const file = readCourseProgress(progress, this.#course);
+    const items = new Map(file.items.map((item) => [progressKey(item), item]));
+    const mastery = [...this.#mastery].filter(
+      ([id, state]) => items.has(id) && state.stamp === stamp(items.get(id)),
+    );
+    const text = JSON.stringify({
+      schemaVersion: 'banora.learning-backup/v1',
+      scope: this.#key,
+      progress: file,
+      review: {
+        policy: this.policy,
+        mode: this.mode,
+        size: this.size,
+        queue: this.pending,
+        mastery,
+      },
+      events: this.history.entries(),
+    });
+    if (new TextEncoder().encode(text).length > learningBackupBytes)
+      throw new RangeError('Learning backup too large');
+    return text;
+  }
+  async restoreBackup(
+    text: string,
+    store: {
+      readonly course?: string;
+      merge(items: readonly PuzzleProgress[]): Promise<void>;
+      items(): ReadonlyMap<string, PuzzleProgress>;
+    },
+    options: { review: 'keep' | 'replace'; history?: boolean; signal?: AbortSignal },
+  ) {
+    if (
+      typeof text !== 'string' ||
+      text.length > learningBackupBytes ||
+      new TextEncoder().encode(text).length > learningBackupBytes
+    )
+      throw new RangeError('Learning backup too large');
+    const data = JSON.parse(text.replace(/^\uFEFF/, ''));
+    if (
+      data?.schemaVersion !== 'banora.learning-backup/v1' ||
+      data.scope !== this.#key ||
+      (store.course !== undefined && store.course !== this.#course) ||
+      !data.progress ||
+      !['keep', 'replace'].includes(options.review)
+    )
+      throw new TypeError('Invalid learning backup');
+    const file = readCourseProgress(JSON.stringify(data.progress), this.#course);
+    const saved = data.review;
+    const parsed = readState(JSON.stringify(saved), this.#ids);
+    if (
+      !parsed ||
+      !Array.isArray(saved.queue) ||
+      !Array.isArray(saved.mastery) ||
+      parsed.policy !== saved.policy ||
+      parsed.mode !== saved.mode ||
+      parsed.size !== saved.size ||
+      parsed.queue.length !== saved.queue.length ||
+      parsed.mastery.size !== saved.mastery.length
+    )
+      throw new TypeError('Invalid review state');
+    const events = readEvents(data.events, this.#ids);
+    const incoming = new Map(file.items.map((item) => [progressKey(item), item]));
+    const replace = options.review === 'replace',
+      history = options.history === true;
+    const signal = options.signal;
+    signal?.throwIfAborted();
+    await store.merge(file.items);
+    signal?.throwIfAborted();
+    const current = store.items();
+    const matches = (id: string) => sameProgress(incoming.get(id), current.get(id));
+    let skipped = 0;
+    if (replace) {
+      this.#policy = parsed.policy;
+      this.#mode = parsed.mode;
+      this.#size = parsed.size;
+      this.#queue = parsed.queue.filter(matches);
+      skipped = parsed.queue.length - this.#queue.length;
+      this.#mastery.clear();
+      for (const [id, state] of parsed.mastery) {
+        const item = incoming.get(id);
+        const info = progressSummary(item);
+        if (
+          !item ||
+          !matches(id) ||
+          state.stamp !== stamp(item) ||
+          state.streak > info.correct ||
+          (state.streak > 0 &&
+            (!info.last ||
+              info.last.outcome !== 'correct' ||
+              info.last.assisted ||
+              state.independentAt !== info.last.at ||
+              info.hintAt > info.last.at))
+        ) {
+          skipped++;
+          continue;
+        }
+        this.#mastery.set(id, state);
+      }
+      this.#persist();
+    }
+    if (history) this.history.merge(events);
+    return { skipped };
+  }
+  retryStorage(storage?: ReviewStorage) {
+    if (storage) this.#storage = storage;
+    if (!this.persistent) this.#persist();
+    if (!this.history.persistent) this.history.retry(storage);
+  }
+  #persist() {
+    if (!this.#storage) return;
+    try {
+      this.#storage.setItem(
+        this.#key,
+        JSON.stringify({
+          policy: this.policy,
+          mode: this.mode,
+          size: this.size,
+          queue: this.pending,
+          mastery: [...this.#mastery],
+        }),
+      );
+      this.#persistent = true;
+    } catch {
+      this.#persistent = false;
+    }
   }
   clear() {
     this.#queue = [];

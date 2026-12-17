@@ -6,7 +6,9 @@ import type { CoursePlayerSettings } from './course-player-view.js';
 import type { CourseReviewSession } from './course-review-session.js';
 
 export { CourseProgressStore } from './course-progress-store.js';
-export { CourseReviewSession } from './course-review-session.js';
+export { CourseLearningHistory } from './course-learning-history.js';
+export type { LearningEvent } from './course-learning-history.js';
+export { CourseReviewSession, learningBackupBytes } from './course-review-session.js';
 export type {
   CourseMastery,
   ReviewPolicy,

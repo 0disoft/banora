@@ -1,5 +1,12 @@
 # Release
 
+## 1.13.0 Local Candidate
+
+Use the [1.12.0 baseline](../../scripts/release-upgrade-baseline.json).
+Check the course suite in Chrome and Firefox, including a transfer to a
+fresh browser context, duplicate restore, submission isolation and retry
+after an IndexedDB write failure. Keep personal backups out of release assets.
+
 ## 1.12.0 Local Candidate
 
 Use the [1.11.0 upgrade baseline](../../scripts/release-upgrade-baseline.json).

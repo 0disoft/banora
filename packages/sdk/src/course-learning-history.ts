@@ -1,0 +1,197 @@
+import type { ProgressEvent } from './course-progress.js';
+import type { ReviewStorage } from './course-review-session.js';
+
+export interface LearningEvent {
+  readonly id: string;
+  readonly key: string;
+  readonly at: number;
+  readonly type: ProgressEvent['type'];
+  readonly assisted: boolean;
+}
+const day = 86400000;
+type Settings = { enabled: boolean; days: number; limit: number };
+function valid(settings: Settings) {
+  return (
+    typeof settings.enabled === 'boolean' &&
+    Number.isSafeInteger(settings.days) &&
+    settings.days >= 1 &&
+    settings.days <= 365 &&
+    Number.isSafeInteger(settings.limit) &&
+    settings.limit >= 1 &&
+    settings.limit <= 1000
+  );
+}
+
+export function readEvents(raw: unknown, ids: ReadonlySet<string>): LearningEvent[] {
+  if (!Array.isArray(raw) || raw.length > 1000) throw new TypeError('Invalid learning history');
+  const result = new Map<string, LearningEvent>();
+  for (const row of raw) {
+    if (
+      !row ||
+      typeof row.id !== 'string' ||
+      !/^[a-f0-9]{32}$/.test(row.id) ||
+      !ids.has(row.key) ||
+      !Number.isSafeInteger(row.at) ||
+      row.at < 0 ||
+      row.at > 8640000000000000 ||
+      !['hint', 'correct', 'incorrect'].includes(row.type) ||
+      typeof row.assisted !== 'boolean' ||
+      (row.type === 'hint' && row.assisted)
+    )
+      throw new TypeError('Invalid learning event');
+    const { id, key, at, type, assisted } = row;
+    const entry = { id, key, at, type, assisted };
+    const prior = result.get(id);
+    if (prior && JSON.stringify(prior) !== JSON.stringify(entry))
+      throw new TypeError('Conflicting learning event');
+    result.set(id, entry);
+  }
+  return [...result.values()];
+}
+
+export class CourseLearningHistory {
+  readonly #key: string;
+  #settings: Settings = { enabled: false, days: 90, limit: 500 };
+  #events: LearningEvent[] = [];
+  #failed = false;
+  constructor(
+    scope: string,
+    private readonly ids: ReadonlySet<string>,
+    private storage?: ReviewStorage,
+  ) {
+    this.#key = 'banora.learning-events/v1/' + scope;
+    this.#load();
+  }
+  #load() {
+    if (!this.storage || this.#failed) return;
+    try {
+      const raw = this.storage.getItem(this.#key);
+      if (!raw) return;
+      if (raw.length > 512 * 1024) throw Error();
+      const data = JSON.parse(raw);
+      if (!valid(data)) throw Error();
+      this.#events = readEvents(data.events, this.ids);
+      this.#settings = { enabled: data.enabled, days: data.days, limit: data.limit };
+      const count = this.#events.length;
+      this.#trim();
+      if (count !== this.#events.length) this.#save();
+    } catch {
+      this.#failed = true;
+    }
+  }
+  get settings() {
+    return { ...this.#settings };
+  }
+  get persistent() {
+    return !!this.storage && !this.#failed;
+  }
+  configure(enabled: boolean, days = this.#settings.days, limit = this.#settings.limit) {
+    if (!valid({ enabled, days, limit })) throw new RangeError('Invalid retention settings');
+    this.#load();
+    this.#settings = { enabled, days, limit };
+    this.#trim();
+    this.#save();
+  }
+  clear() {
+    this.#load();
+    this.#events = [];
+    this.#save();
+  }
+  #trim() {
+    const since = Date.now() - this.#settings.days * day;
+    this.#events = this.#events
+      .filter((e) => e.at >= since)
+      .sort((a, b) => a.at - b.at)
+      .slice(-this.#settings.limit);
+  }
+  #save() {
+    try {
+      this.storage?.setItem(this.#key, JSON.stringify({ ...this.#settings, events: this.#events }));
+      this.#failed = false;
+    } catch {
+      this.#failed = true;
+    }
+  }
+  retry(storage?: ReviewStorage) {
+    if (storage) this.storage = storage;
+    if (!this.storage) return;
+    const pending = this.#events;
+    const settings = this.#settings;
+    this.#failed = false;
+    this.#load();
+    if (this.#failed) return;
+    if (pending.length || settings.enabled) {
+      this.#settings = settings;
+      this.#combine(pending);
+    }
+  }
+  record(key: string, event: ProgressEvent, at: number) {
+    if (!this.#settings.enabled) return;
+    this.#load();
+    if (!this.#settings.enabled || !this.ids.has(key)) return;
+    if (!Number.isSafeInteger(at) || at < 0 || at > 8640000000000000)
+      throw new RangeError('Invalid event time');
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+      n.toString(16).padStart(2, '0'),
+    ).join('');
+    this.#events.push({
+      id,
+      key,
+      at,
+      type: event.type,
+      assisted: event.type !== 'hint' && event.assisted,
+    });
+    this.#trim();
+    this.#save();
+  }
+  entries() {
+    this.#load();
+    const length = this.#events.length;
+    this.#trim();
+    if (length !== this.#events.length) this.#save();
+    return this.#events.map((e) => ({ ...e }));
+  }
+  merge(rows: readonly LearningEvent[]) {
+    this.#load();
+    this.#combine(rows);
+  }
+  #combine(rows: readonly LearningEvent[]) {
+    const byId = new Map(this.#events.map((e) => [e.id, e]));
+    for (const e of readEvents(rows, this.ids)) if (!byId.has(e.id)) byId.set(e.id, e);
+    this.#events = [...byId.values()];
+    this.#trim();
+    this.#save();
+  }
+  summary(now = Date.now()) {
+    let attempts = 0,
+      independent = 0,
+      hints = 0,
+      repeat = 0,
+      followups = 0;
+    const failed = new Set<string>();
+    for (const event of this.entries()) {
+      if (event.at > now) continue;
+      const recent = event.at >= now - 7 * day;
+      if (event.type === 'hint') {
+        if (recent) hints++;
+        continue;
+      }
+      if (recent) {
+        attempts++;
+        if (event.type === 'correct' && !event.assisted) independent++;
+        if (failed.has(event.key)) {
+          followups++;
+          if (event.type === 'incorrect') repeat++;
+        }
+      }
+      if (event.type === 'incorrect') failed.add(event.key);
+      else failed.delete(event.key);
+    }
+    return {
+      attempts,
+      hints,
+      independentRate: attempts ? independent / attempts : null,
+      recurrenceRate: followups ? repeat / followups : null,
+    };
+  }
+}

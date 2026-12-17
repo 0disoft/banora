@@ -1,5 +1,14 @@
 # SDK Compatibility
 
+## Upgrade from 1.12.0 to 1.13.0
+
+Update all five packages together. Adapter peer range is `>=1.13.0 <1.14.0`.
+Existing progress v1–v3 readers, submissions and the IndexedDB schema are
+unchanged. Optional history uses a separate `banora.learning-events/v1/`
+key. Regenerate offline lessons to expose the new controls. For rollback,
+download regular progress before reinstalling 1.12.0. Older players cannot
+import the new personal backup. Keep it for a later 1.13.0 restore.
+
 ## Upgrade from 1.11.0 to 1.12.0
 
 Install the SDK, CLI and adapters together. Adapter peer range is

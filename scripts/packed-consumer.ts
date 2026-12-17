@@ -14,6 +14,12 @@ const run = (command: string[], cwd: string) => {
   return result.stdout.toString();
 };
 const release = await releaseInput();
+const supportsBackup =
+  !release ||
+  Bun.semver.satisfies(
+    (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
+    '>=1.13.0',
+  );
 const supportsTraining =
   !release ||
   Bun.semver.satisfies(
@@ -72,6 +78,14 @@ const consumer = `${
     ? `import {mountCoursePlayer,CourseReviewSession} from '@0disoft/banora/course-player';
 import type {CoursePlayerOptions} from '@0disoft/banora/course-player';
 if(typeof mountCoursePlayer!=='function'||new CourseReviewSession('packed',[]).policy!=='classic')throw Error('Missing player entry');
+`
+    : ''
+}${
+  supportsBackup
+    ? `import {CourseLearningHistory,learningBackupBytes} from '@0disoft/banora/course-player';
+const backupSession=new CourseReviewSession('packed',[]);
+const privateBackup=backupSession.exportBackup(JSON.stringify({schemaVersion:'banora.lesson-progress/v2',course:'packed',items:[]}));
+if(!(backupSession.history instanceof CourseLearningHistory)||privateBackup.length>=learningBackupBytes||JSON.parse(privateBackup).schemaVersion!=='banora.learning-backup/v1')throw Error('Missing learning backup');
 `
     : ''
 }import { RecordController, createPosition, play, stoneAt } from '@0disoft/banora';

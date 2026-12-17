@@ -371,12 +371,17 @@ async (studio, _control, mode) => {
     await learner.getByRole('heading', { name: 'First edition' }).waitFor();
     await choose(learner, 1);
     await score(learner, 'Solved 0 · Incorrect 1');
-    if (mode === 'daily') {
+    if (mode === 'daily' || mode === 'backup') {
       const daily = await newPage();
       await daily.goto(url);
       await score(daily, 'Solved 0');
       const control = (id) => locator(daily, 'lesson-' + id);
       assert((await control('policy').inputValue()) === 'classic', 'Default schedule changed');
+      if (mode === 'backup') {
+        await control('learning-tools').locator('summary').click();
+        await expectText(daily, 'lesson-statistics', 'Independent solves not measured');
+        await control('events').check();
+      }
       await control('policy').selectOption('adaptive');
       await control('size').selectOption('10');
       await control('start').click();
@@ -389,6 +394,86 @@ async (studio, _control, mode) => {
         await first.evaluate((node) => node.isConnected),
         'Unchanged review node was replaced',
       );
+      if (mode === 'backup') {
+        const backup = JSON.parse(await read(await download(daily, 'lesson-backup-export')));
+        assert(
+          backup.schemaVersion === 'banora.learning-backup/v1' &&
+            backup.events.length === 1 &&
+            backup.review.queue.length === 1,
+          'Personal backup lost review state',
+        );
+        const fresh = await newPage();
+        await fresh.goto(url);
+        await score(fresh, 'Solved 0');
+        const tool = (id) => locator(fresh, 'lesson-' + id);
+        await tool('learning-tools').locator('summary').click();
+        await tool('backup-review').check();
+        await tool('backup-history').check();
+        for (let i = 0; i < 2; i++) {
+          await tool('backup-file').setInputFiles(progressFile(backup));
+          await expectText(
+            fresh,
+            'lesson-backup-notice',
+            'Backup restored. Skipped conflicting entries 0',
+          );
+          await score(fresh, 'Solved 1');
+          await expectText(fresh, 'lesson-session', 'Remaining 1');
+          await expectText(fresh, 'lesson-mastery', 'Independent streak 1');
+          await expectText(
+            fresh,
+            'lesson-statistics',
+            'Attempts 1 · Hints 0 · Independent solves 100%',
+          );
+        }
+        assert(!(await tool('events').isChecked()), 'Import enabled recording');
+        await fresh.reload();
+        await expectText(fresh, 'lesson-session', 'Remaining 1');
+        assert(
+          (await tool('policy').inputValue()) === 'adaptive' &&
+            (await tool('size').inputValue()) === '10',
+          'Restored schedule lost',
+        );
+        await tool('resume').click();
+        assert(
+          await tool('item').evaluate((select) => select.selectedIndex === 1),
+          'Wrong restored puzzle',
+        );
+        await pass(fresh);
+        await expectText(fresh, 'lesson-session', 'Session complete');
+        const submission = JSON.parse(await read(await download(fresh, 'lesson-progress-export')));
+        assert(
+          !submission.events &&
+            !submission.review &&
+            !submission.scope &&
+            submission.schemaVersion === 'banora.lesson-progress/v1',
+          'Personal data leaked to submissions',
+        );
+
+        const recovery = await newPage();
+        await recovery.goto(url);
+        await score(recovery, 'Solved 0');
+        await pass(recovery);
+        await score(recovery, 'Solved 1');
+        await recovery.evaluate(() => {
+          const original = IDBObjectStore.prototype.put;
+          IDBObjectStore.prototype.put = function (...args) {
+            if (this.name === 'puzzles') {
+              IDBObjectStore.prototype.put = original;
+              throw Error('Transient storage failure');
+            }
+            return original.apply(this, args);
+          };
+        });
+        await recovery.locator('[data-puzzle-restart]').click();
+        await pass(recovery);
+        await score(recovery, 'Solved 2');
+        await expectText(recovery, 'lesson-storage', 'Back up now');
+        await locator(recovery, 'lesson-learning-tools').locator('summary').click();
+        await locator(recovery, 'lesson-recover').click();
+        await expectText(recovery, 'lesson-backup-notice', 'Storage recovered');
+        await recovery.reload();
+        await score(recovery, 'Solved 2');
+      }
       await daily.reload();
       await expectText(daily, 'lesson-session', 'Remaining 1');
       await expectText(daily, 'lesson-mastery', 'Independent streak 1');

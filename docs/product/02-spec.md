@@ -657,6 +657,21 @@ items, latest mistakes or hinted work. Preserve the unfinished queue and
 mastery locally per lesson and publication, separately from portable progress.
 Keep review buttons and keyboard focus when updating the list.
 
+In a non-preview lesson, **Personal backup and learning history** can
+download a separate private backup and restore it to the same lesson
+and assignment. Merge progress using its existing replica IDs. Replacing
+the local review settings, mastery and pending queue and importing history
+are separate choices, both off by default. Skip conflicting review entries
+and display the count. Do not include the private state in teacher submissions.
+
+Recording learning events is optional. Show seven-day attempts, hints,
+independent solve rate and repeat-error rate with unmeasured rates when
+no denominator is available. Let learners choose retention, disable
+recording and delete events. Show memory fallback, last successful progress
+write when known, backup guidance and an explicit storage retry. Preserve
+the in-memory work if recovery fails.
+See [learning transfers](../sdk/course.md#personal-backups-and-learning-history).
+
 An optional course player mounts a verified course in its own shadow root.
 Vanilla JS, React, Vue and Svelte consumers can supply progress storage and
 observe successful writes. Preview sessions stay in memory. Unmounting

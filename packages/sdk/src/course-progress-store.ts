@@ -160,6 +160,10 @@ export class CourseProgressStore {
   #pending = Promise.resolve();
   #storage?: Promise<IDBDatabase>;
   #closed = false;
+  #lastSavedAt?: number;
+  get lastSavedAt() {
+    return this.#lastSavedAt;
+  }
   #persistent: boolean;
   readonly #actor = newActor();
   readonly #volatileActor = newActor();
@@ -244,6 +248,7 @@ export class CourseProgressStore {
               });
             },
           );
+          this.#lastSavedAt = Date.now();
           this.#items.set(id, item);
           return;
         } catch (error) {
@@ -304,22 +309,53 @@ export class CourseProgressStore {
     this.#items = new Map(items.map((item) => [progressKey(item), item]));
   }
 
-  async #merge(incoming: readonly PuzzleProgress[]) {
-    if (this.#persistent) {
+  recover() {
+    return this.#queue(async () => {
+      if (this.preview || this.#persistent) return;
+      await this.#storage?.then(
+        (db) => db.close(),
+        () => {},
+      );
+      this.#storage = undefined;
+      const memory = [...this.#items.values()].map((item) => readProgressItem(item));
+      await this.#merge(memory, true);
+    });
+  }
+  async #merge(incoming: readonly PuzzleProgress[], recovering = false) {
+    if (this.#persistent || recovering) {
       try {
         const db = await this.#open();
+        let wrote = false;
         const next = await transact<readonly PuzzleProgress[]>(
           db,
           storeName,
           incoming.length ? 'readwrite' : 'readonly',
           (store, read, finish) => {
+            let persistedKeys: IDBValidKey[] | undefined;
+            if (recovering)
+              read(store.getAllKeys(this.#range(), COURSE_ARCHIVE_LIMITS.items + 1), (keys) => {
+                persistedKeys = keys;
+              });
             read(store.getAll(this.#range(), COURSE_ARCHIVE_LIMITS.items + 1), (values) => {
               const rows = values.map(readRow);
+              if (
+                recovering &&
+                rows.some((row, i) => {
+                  const key = persistedKeys?.[i];
+                  return (
+                    !Array.isArray(key) ||
+                    key.length !== 2 ||
+                    key[0] !== this.course ||
+                    key[1] !== progressKey(row.item)
+                  );
+                })
+              )
+                throw new TypeError('Mismatched stored progress');
               const existing = new Map(rows.map((row) => [progressKey(row.item), row]));
               if (rows.length !== existing.size || rows.length > COURSE_ARCHIVE_LIMITS.items)
                 throw new TypeError('Invalid local lesson progress');
               const persisted = rows.map(({ item }) => item);
-              this.#remember(persisted);
+              if (!recovering) this.#remember(persisted);
               const merged = mergeCourseProgress(persisted, incoming);
               const changed = new Set(incoming.map(progressKey));
               for (const item of merged) {
@@ -327,16 +363,19 @@ export class CourseProgressStore {
                 if (!changed.has(id)) continue;
                 const old = existing.get(id);
                 if (old && JSON.stringify(old.item) === JSON.stringify(item)) continue;
+                wrote = true;
                 store.put({ actor: old?.actor ?? this.#actor, item }, [this.course, id]);
               }
               finish(merged);
             });
           },
         );
+        this.#persistent = true;
+        if (wrote) this.#lastSavedAt = Date.now();
         this.#remember(next);
         return;
       } catch (error) {
-        if (error instanceof RangeError) throw error;
+        if (recovering || error instanceof RangeError) throw error;
         this.#persistent = false;
       }
     }

@@ -15,6 +15,7 @@ import { CourseProgressStore } from './course-progress-store.js';
 import { mountPuzzle } from './puzzle-view.js';
 import { mountViewer } from './viewer.js';
 
+import { mountLearningControls } from './course-learning-controls.js';
 import { CourseReviewSession } from './course-review-session.js';
 import type {
   ReviewPolicy,
@@ -38,7 +39,10 @@ export interface CoursePlayerSettings {
 export type CoursePlayerStore = Pick<
   CourseProgressStore,
   'persistent' | 'refresh' | 'record' | 'merge' | 'export' | 'close'
-> & { items(): ReadonlyMap<string, PuzzleProgress> };
+> &
+  Partial<Pick<CourseProgressStore, 'recover' | 'lastSavedAt'>> & {
+    items(): ReadonlyMap<string, PuzzleProgress>;
+  };
 export async function showLesson(
   main: HTMLElement,
   lesson: CourseLesson,
@@ -178,6 +182,7 @@ export async function showLesson(
     all,
     reviewStorage,
     settings.reviewPolicy,
+    scope,
   );
 
   function previousEdition(key: PuzzleProgressKey) {
@@ -223,6 +228,7 @@ export async function showLesson(
       '#lesson-review li{margin:.4rem 0}#lesson-review button{text-align:start}',
       '#lesson-practice{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-top:1rem}#lesson-practice p{flex-basis:100%;margin:0}#lesson-practice select,#lesson-practice button{font:inherit;min-height:2.5rem}',
       '#lesson-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.8rem}',
+      '#lesson-learning-tools{margin:1rem 0}#lesson-learning-tools summary{font-weight:600}#lesson-learning-tools div{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem}#lesson-learning-tools button{font:inherit;min-height:2.6rem}#lesson-learning-tools input[type=number]{width:5rem;font:inherit}',
       '@media print{#lesson-nav,#lesson-score,#lesson-progress{display:none}main{padding:0}}',
     ].join(''),
   );
@@ -339,6 +345,26 @@ export async function showLesson(
   const entries = new Map(all.map((entry) => [progressKey(entry), entry]));
   let completed = false,
     empty = false;
+  const learningTools = preview
+    ? undefined
+    : mountLearningControls(
+        progressPanel,
+        session,
+        learner,
+        ko,
+        signal,
+        () => settings.reviewStore ?? (settings.progressStore ? undefined : localStorage),
+        (reviewChanged) => {
+          if (reviewChanged) {
+            policy.select.value = session.policy;
+            mode.select.value = session.mode;
+            size.select.value = String(session.size);
+            completed = false;
+            empty = false;
+          }
+          renderProgress();
+        },
+      );
   function openReview() {
     const next = session.pending[0];
     const entry = next && entries.get(next);
@@ -489,6 +515,8 @@ export async function showLesson(
           : ko
             ? '복습 단계와 세션은 현재 페이지에서만 유지됩니다.'
             : 'Review stages and sessions are kept only while this page is open.';
+    if (learningTools)
+      storage.textContent = [storage.textContent, learningTools()].filter(Boolean).join(' · ');
   }
 
   // A second attempt can arrive before the store commits the first one.

@@ -88,6 +88,66 @@ fields as the vanilla mount. Replacing it remounts the lesson. Keep prepared
 lesson handles outside deep reactive proxies. See the
 [four working consumers](../../examples/course-player/main.ts).
 
+## Personal backups and learning history
+
+Use the course player entry point for session transfers. The optional fifth
+constructor argument is the progress scope when the review scope also includes
+a lesson version. The built-in player supplies both automatically.
+
+```ts
+import { CourseProgressStore, CourseReviewSession } from '@0disoft/banora/course-player';
+
+const progress = new CourseProgressStore(scope, false, publication);
+await progress.refresh();
+const review = new CourseReviewSession(scope + '/' + version, keys, localStorage, undefined, scope);
+review.history.configure(true, 90, 500);
+// Record successful progress writes through review.record as usual.
+const text = review.exportBackup(await progress.export());
+const result = await review.restoreBackup(text, progress, {
+  review: 'replace',
+  history: true,
+});
+```
+
+The private `banora.learning-backup/v1` JSON contains the review scope,
+an ordinary v1, v2 or v3 progress payload, policy, mode, size, queue,
+progress-bound mastery and retained events. The maximum is 18 MiB
+(`learningBackupBytes`). A backup can include older editions from the
+same progress archive. It does not embed lesson HTML or Studio SGF data.
+Open the same edition and assignment on the destination before importing.
+Backups contain private activity data. Use regular progress downloads
+for submissions.
+
+`restoreBackup` validates identities and limits before merging progress
+by replica. Use `review: 'keep'` for progress only. With `'replace'`, the
+incoming session replaces the local queue and policy. Queue entries and
+mastery are retained only when the merged puzzle replicas match the file.
+The returned `skipped` counts rejected review entries. Pass `history: true`
+to merge events by ID under the receiving device's retention limits. The
+receiving device keeps its own recording preference. An optional
+`signal` prevents session adoption after disposal. Progress already
+committed by the store remains committed. A retry is idempotent.
+
+`session.history` is a `CourseLearningHistory`. Recording defaults to off.
+Use `configure(enabled, days, limit)` with 1–365 days and 1–1000 events
+(defaults 90 and 500). `entries()` returns retained events and `clear()`
+deletes the local event list. Expiry is checked on access. A `LearningEvent`
+includes a random ID, puzzle key, time, outcome or hint and assistance flag.
+The last seven days in `summary()` include attempts, hints, the share of
+attempts solved correctly without assistance, and the share of attempts
+following an error on the same puzzle that were also incorrect. Hints
+do not count as attempts. Rates without observations are null. Legacy
+totals never generate events.
+
+`CourseProgressStore.lastSavedAt` is the time of the last successful
+progress write observed by this instance. After fallback, `recover()`
+reopens IndexedDB and merges validated memory and local rows in one
+transaction. Failed recovery keeps the memory copy. `retryStorage()`
+on the review session retries the separate review and history storage.
+These stores are independent. A memory-only warning means the learner
+should download a personal backup before leaving. Custom progress stores
+may implement the optional recovery method and timestamp.
+
 ## Publish and collect assignments
 
 Generate an **Assignment ID** before downloading an offline lesson for a class
