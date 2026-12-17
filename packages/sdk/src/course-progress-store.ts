@@ -257,7 +257,8 @@ export class CourseProgressStore {
     });
   }
 
-  async export(keys?: ReadonlySet<string>) {
+  async export(selection?: ReadonlySet<string>) {
+    const keys = selection && new Set(selection);
     await this.refresh();
     const all = [...this.#items.values()];
     if (this.publication) {

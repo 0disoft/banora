@@ -12,6 +12,7 @@ import {
   legacyProgress,
   mergeCourseProgress,
   progressEvent,
+  progressKey,
   progressSummary,
   readCourseProgress,
   serializeCourseProgress,
@@ -257,5 +258,32 @@ test('an export retains the original publication when the caller reuses its meta
     expect(progressSummary(file.items[0]).hints).toBe(1);
   } finally {
     store.close();
+  }
+});
+
+test('exports use the requested puzzles even when the selection changes during refresh', async () => {
+  const second = { ...key, puzzle: 'second' };
+  for (const publication of [
+    undefined,
+    { courseId: scope, editionId: 'b'.repeat(64), assignmentId: null },
+  ]) {
+    const course = publication ? coursePublicationScope(publication) : scope;
+    const store = new CourseProgressStore(course, true, publication);
+    try {
+      await store.record(key, { type: 'hint' }, 100);
+      await store.record(second, { type: 'hint' }, 101);
+      const keys = new Set([progressKey(key)]);
+      const pending = store.export(keys);
+      keys.clear();
+      keys.add(progressKey(second));
+      expect(readCourseProgress(await pending, course).items.map(progressKey)).toEqual([
+        progressKey(key),
+      ]);
+      expect(readCourseProgress(await store.export(keys), course).items.map(progressKey)).toEqual([
+        progressKey(second),
+      ]);
+    } finally {
+      store.close();
+    }
   }
 });
