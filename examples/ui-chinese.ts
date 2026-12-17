@@ -94,6 +94,8 @@ export const chineseUi = {
   'Clear selection': '取消选择',
   'Selected positions': '已选局面',
   'Search results': '搜索结果',
+  'Previous match': '上一个匹配项',
+  'Next match': '下一个匹配项',
   'Previous page': '上一页',
   'Next page': '下一页',
   'Edit comments': '编辑评注',

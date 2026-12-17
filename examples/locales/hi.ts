@@ -93,6 +93,8 @@ export const hiUi = {
   'Clear selection': 'चयन हटाएँ',
   'Selected positions': 'चयनित स्थितियाँ',
   'Search results': 'खोज परिणाम',
+  'Previous match': 'पिछला मिलान',
+  'Next match': 'अगला मिलान',
   'Previous page': 'पिछला पृष्ठ',
   'Next page': 'अगला पृष्ठ',
   'Edit comments': 'टिप्पणियाँ बदलें',

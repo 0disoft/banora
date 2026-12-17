@@ -93,6 +93,8 @@ export const thUi = {
   'Clear selection': 'ล้างการเลือก',
   'Selected positions': 'ตำแหน่งที่เลือก',
   'Search results': 'ผลการค้นหา',
+  'Previous match': 'ผลลัพธ์ก่อนหน้า',
+  'Next match': 'ผลลัพธ์ถัดไป',
   'Previous page': 'หน้าก่อน',
   'Next page': 'หน้าถัดไป',
   'Edit comments': 'แก้ไขความคิดเห็น',

@@ -94,6 +94,8 @@ export const japaneseUi = {
   'Clear selection': '選択解除',
   'Selected positions': '選択した局面',
   'Search results': '検索結果',
+  'Previous match': '前の一致',
+  'Next match': '次の一致',
   'Previous page': '前のページ',
   'Next page': '次のページ',
   'Edit comments': 'コメントを編集',

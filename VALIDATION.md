@@ -1,5 +1,26 @@
 # Validation
 
+## 1.4.0 Progressive record search
+
+Chrome 158.0.8127.108 on Windows ran the production Studio builds against
+the same 40,000-move SGF. The fixture used a 9×9 root named Benchmark and
+20,000 repetitions of `;B[]C[needle amber];W[]C[needle amber]`. After opening
+Search, nine form submissions alternated needle and amber starting with needle.
+All 40,000 moves matched each time. With the default page size of 20, median
+time from requestSubmit to the first page being in the DOM fell from 33.8 ms
+to 3.8 ms. Median time until the exact count was observed rose from 33.9 ms
+to 41.2 ms. These measurements include DOM work and exclude SGF loading and
+display paint. Later matches and misses require more traversal before a page
+can be shown.
+
+The SDK tests compare exact pages and order, cover mutation of caller-owned
+criteria, cancellation on a miss, Unicode excerpts, late input-limit failure
+and deep locator bounds. The Studio search scenario exercises cancellation,
+replacement, cross-page navigation and switching or closing a tab before
+the native close event runs. Chrome 158 and Firefox 159 passed the focused search
+suite on Windows, including an in-flight comment change and Undo. The installed
+1.3.0 → 1.4.0 → 1.3.0 consumer and saved-file round trip passed on Node 24.24.0.
+
 ## 1.3.0 Release checks and Studio diagnostics
 
 On Windows with Node 24.24.0, the installed-consumer gate exercised the five

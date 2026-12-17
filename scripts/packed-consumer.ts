@@ -14,6 +14,12 @@ const run = (command: string[], cwd: string) => {
   return result.stdout.toString();
 };
 const release = await releaseInput();
+const supportsAsyncSearch =
+  !release ||
+  Bun.semver.satisfies(
+    (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
+    '>=1.4.0',
+  );
 if (release) await copyFile(resolve(release, 'packages/sdk.tgz'), resolve(directory, 'sdk.tgz'));
 else
   run(
@@ -214,6 +220,13 @@ const headlessEvidence=new HeadlessDiagnosticJournal();
 headlessEvidence.record({operation:'analysis',status:'failure',failure:safeFailure('analysis','private provider error')});
 if (headlessEvidence.createReport().events[0]?.failure?.code!=='unknown') throw Error('Packed no-DOM diagnostics failed');
 const searchController=new RecordController({sgf:'(;C[headless])'});
+${
+  supportsAsyncSearch
+    ? `import {createAsyncRecordSearchSession} from '@0disoft/banora/record-search';
+const asyncSearch = await createAsyncRecordSearchSession(searchController.getState().record, {query:'headless'});
+if (asyncSearch.total !== 1 || asyncSearch.page().hits[0]?.excerpt !== 'headless') throw Error('Packed async search failed');`
+    : ''
+}
 if (searchHeadless(searchController.getState().record,{query:'headless'}).total!==1 || !searchController.setComments([{nodeId:searchController.getState().node.id,text:'headless edited'}]).ok || !searchController.undo().ok) throw Error('Packed no-DOM record tools failed');
 searchController.dispose();
 import type {RecordCheckpoint} from '@0disoft/banora/checkpoint';

@@ -15,6 +15,7 @@ interface StudioTabTarget {
 
 type StudioTaskKind =
   | 'replace'
+  | 'search'
   | 'analysis'
   | 'review'
   | 'review-io'

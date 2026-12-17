@@ -94,6 +94,8 @@ export const esUi = {
   'Clear selection': 'Limpiar selección',
   'Selected positions': 'Posiciones seleccionadas',
   'Search results': 'Resultados',
+  'Previous match': 'Coincidencia anterior',
+  'Next match': 'Coincidencia siguiente',
   'Previous page': 'Página anterior',
   'Next page': 'Página siguiente',
   'Edit comments': 'Editar comentarios',

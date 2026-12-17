@@ -277,6 +277,91 @@ async (rootPage, studioControl) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: 'output/playwright/search-desktop.png' });
     await close();
+    if (await page.locator('#search-stop').count()) {
+      await page.locator('#new').click();
+      await upload(
+        '(;SZ[9]GN[Progressive];B[]C[' +
+          'İ'.repeat(240) +
+          'Needle <img>]' +
+          ';W[]C[needle]'.repeat(4096) +
+          ')',
+        'Progressive',
+      );
+      await open();
+      await page.locator('#search-limit').selectOption('20');
+      await query('needle');
+      await page.locator('#search-count').filter({ hasText: '1–20 / 4097' }).waitFor();
+      check(
+        (await page.locator('.search-result mark').first().textContent()) === 'Needle' &&
+          !(await page.locator('.search-result img').count()),
+        'Long literal match was lost or parsed as HTML',
+      );
+      await page.locator('#search-limit').selectOption('1');
+      await page.locator('#search-forward').click();
+      check(
+        (await page.locator('#search-count').textContent()) === '2–2 / 4097',
+        'Next match did not cross page',
+      );
+      await page.keyboard.press('Shift+F3');
+      check(
+        (await page.locator('#search-count').textContent()) === '1–1 / 4097',
+        'Previous match did not restore page',
+      );
+      await page.evaluate(() => {
+        document.querySelector('#search-query').value = 'fresh-edit';
+        document.querySelector('#search-form').requestSubmit();
+        if (document.querySelector('#search-stop').hidden) throw Error('Expected pending miss');
+        const comment = document.querySelector('#comment');
+        comment.value = 'fresh-edit';
+        comment.dispatchEvent(new Event('input'));
+      });
+      await page.locator('#search-count').filter({ hasText: '1–1 / 1' }).waitFor();
+      check(
+        (await page.locator('.search-result mark').textContent()) === 'fresh-edit',
+        'Edit lost new search',
+      );
+      await page.locator('#undo').evaluate((button) => button.click());
+      await page.locator('#search-count').filter({ hasText: '0–0 / 0' }).waitFor();
+      for (const action of ['cancel', 'replace', 'switch', 'close']) {
+        await page.evaluate((action) => {
+          const form = document.querySelector('#search-form');
+          const input = document.querySelector('#search-query');
+          input.value = action === 'cancel' ? 'absent' : 'Needle';
+          form.requestSubmit();
+          if (document.querySelector('#search-stop').hidden)
+            throw Error('Search was not in flight');
+          if (action === 'cancel') document.querySelector('#search-stop').click();
+          else if (action === 'replace') {
+            input.value = 'absent';
+            form.requestSubmit();
+          } else {
+            // Switch before the queued native close event can cancel the scan.
+            document.querySelector('#search-dialog').close();
+            document
+              .querySelector(action === 'switch' ? '#board-tab-1' : '[data-close-board="2"]')
+              .click();
+          }
+        }, action);
+        if (action === 'replace')
+          await page.locator('#search-count').filter({ hasText: '0–0 / 0' }).waitFor();
+        if (action === 'switch' || action === 'close') {
+          if (action === 'close') await page.locator('#board-tab-2').waitFor({ state: 'detached' });
+          await page.locator('#board-tab-1[aria-selected=true]').waitFor();
+          check(!(await page.locator('#search-dialog').isVisible()), 'Search dialog crossed tabs');
+        }
+        await page.evaluate(
+          () =>
+            new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
+        check(!(await page.locator('.search-result').count()), 'Stale results survived ' + action);
+        if (action === 'switch') {
+          await page.locator('#board-tab-2').click();
+          await open();
+          await query('absent');
+          await page.locator('#search-count').filter({ hasText: '0–0 / 0' }).waitFor();
+        }
+      }
+    }
     check(errors.length === 0, `Search page errors: ${errors.join('; ')}`);
     return 'banora-search-complete';
   } finally {

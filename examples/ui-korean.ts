@@ -92,6 +92,8 @@ export const koreanUi = {
   'Clear selection': '선택 해제',
   'Selected positions': '선택한 위치',
   'Search results': '검색 결과',
+  'Previous match': '이전 일치 항목',
+  'Next match': '다음 일치 항목',
   'Previous page': '이전 페이지',
   'Next page': '다음 페이지',
   'Edit comments': '코멘트 수정',

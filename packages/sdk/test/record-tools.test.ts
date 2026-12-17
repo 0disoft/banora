@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test';
 import { RecordController } from '../src/controller.js';
-import { createRecordSearchSession, searchRecord } from '../src/record-search.js';
+import {
+  createAsyncRecordSearchSession,
+  createRecordSearchSession,
+  searchRecord,
+} from '../src/record-search.js';
 import { createSgfNode, recordNodeAt } from '../src/sgf.js';
 
 test('whole-collection literal search covers branches, metadata, labels, passes and move overrides without navigation', () => {
@@ -258,4 +262,71 @@ test('deep multi-target batch rebuilds ancestors iteratively and rejects count/a
     controller.setComments(ids.map((nodeId) => ({ nodeId, text: 'x'.repeat(60_000) }))),
   ).toEqual({ ok: false, reason: 'limit' });
   expect(controller.getState().record).toBe(initial.record);
+});
+
+test('progressive search previews one page and preserves exact order, criteria and budgets', async () => {
+  const controller = new RecordController({
+    sgf: '(;SZ[9]GN[Needle]' + ';B[]C[Needle]'.repeat(3000) + ')(;SZ[9]C[needle])',
+  });
+  const { record } = controller.getState();
+  const properties = ['C'];
+  const criteria = { query: 'needle', properties };
+  const reference = createRecordSearchSession(record, criteria);
+  let previews = 0;
+  const session = await createAsyncRecordSearchSession(record, criteria, {
+    previewLimit: 20,
+    onProgress({ visited, matched, preview }) {
+      expect(visited).toBeGreaterThan(0);
+      expect(matched).toBeLessThan(reference.total);
+      properties[0] = 'GN';
+      criteria.query = 'other';
+      if (preview) {
+        previews++;
+        expect(preview).toEqual(reference.page({ limit: 20 }).hits);
+      }
+    },
+  });
+  expect(previews).toBe(1);
+  expect(session.total).toBe(reference.total);
+  expect(session.page({ offset: 2999, limit: 2 })).toEqual(
+    reference.page({ offset: 2999, limit: 2 }),
+  );
+  expect(() => session.page({ offset: 2900, limit: 50 })).toThrow(RangeError);
+  controller.dispose();
+});
+
+test('async misses yield to cancellation and a late limit failure never resolves a session', async () => {
+  const record = {
+    games: Array.from({ length: 3000 }, (_, i) => createSgfNode(String(i), { C: ['text'] })),
+  };
+  const abort = new AbortController();
+  const work = createAsyncRecordSearchSession(
+    record,
+    { query: 'absent' },
+    { signal: abort.signal },
+  );
+  abort.abort();
+  await expect(work).rejects.toMatchObject({ name: 'AbortError' });
+  await expect(
+    createAsyncRecordSearchSession(record, { query: '' }, { previewLimit: 0 }),
+  ).rejects.toThrow(TypeError);
+  const oversized = createSgfNode('large', { C: ['x'.repeat(8_388_609)] });
+  await expect(
+    createAsyncRecordSearchSession(
+      { games: [...record.games, oversized] },
+      { query: 'text' },
+      { previewLimit: 1, onProgress() {} },
+    ),
+  ).rejects.toThrow(RangeError);
+});
+
+test('async excerpts include late literal matches and preserve Unicode boundaries', async () => {
+  const text = 'İ'.repeat(220) + '😀'.repeat(70) + 'Needle <tag>';
+  const record = { games: [createSgfNode('context', { C: [text] })] };
+  const session = await createAsyncRecordSearchSession(record, { query: 'needle' });
+  const excerpt = session.page().hits[0]!.excerpt;
+  expect(excerpt).toContain('Needle <tag>');
+  expect(excerpt.length).toBeLessThanOrEqual(160);
+  expect(excerpt).not.toMatch(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/);
+  expect(searchRecord(record, { query: 'needle' }).hits[0]!.excerpt).toBe(text.slice(0, 160));
 });

@@ -93,6 +93,8 @@ export const viUi = {
   'Clear selection': 'Bỏ chọn',
   'Selected positions': 'Vị trí đã chọn',
   'Search results': 'Kết quả tìm kiếm',
+  'Previous match': 'Kết quả trước',
+  'Next match': 'Kết quả tiếp theo',
   'Previous page': 'Trang trước',
   'Next page': 'Trang sau',
   'Edit comments': 'Sửa bình luận',

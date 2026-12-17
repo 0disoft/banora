@@ -45,6 +45,14 @@ host-owned `RecordController` and dispose that controller separately. See the
 [standalone editor](https://github.com/0disoft/banora/blob/main/examples/standalone/README.md)
 and [live Studio](https://0disoft.github.io/banora/studio/).
 
+### Upgrading from 1.3.0
+
+Install the 1.4.0 SDK and matching CLI and adapters together. For cancellable
+record search, import `createAsyncRecordSearchSession` from
+`@0disoft/banora/record-search`. Its promise resolves with exact counts and
+the same paging interface as `createRecordSearchSession`. See the
+[search API](https://github.com/0disoft/banora/blob/main/docs/sdk/public-api.md#whole-record-search-and-comment-batches).
+
 ### Upgrading from 1.2.0
 
 Install the 1.3.0 SDK together with the 1.3.0 CLI and any installed framework

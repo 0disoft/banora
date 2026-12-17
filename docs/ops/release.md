@@ -1,5 +1,12 @@
 # Release
 
+## 1.4.0 Local Candidate
+
+The installed-consumer gate uses the 1.3.0 source revision recorded in
+[the upgrade baseline](../../scripts/release-upgrade-baseline.json).
+The new search API is covered by the packed SDK consumer and the Studio
+search smoke test.
+
 ## 1.3.0 Local Candidate
 
 The package family uses SDK 1.3.0. Run `bun run boundaries` to check names,

@@ -1,5 +1,12 @@
 # SDK Compatibility
 
+## Upgrade from 1.3.0 to 1.4.0
+
+Upgrade the CLI and installed adapters with the SDK. Their SDK peer range is
+`>=1.4.0 <1.5.0`. The async search session is additive. Synchronous search,
+CLI output and saved formats retain their existing contracts. Reinstall the
+1.3.0 family for rollback and use the synchronous search entry point.
+
 ## Upgrade from 1.2.0 to 1.3.0
 
 Upgrade the SDK, CLI and installed framework adapters together. The 1.3.0 CLI

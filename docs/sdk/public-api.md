@@ -498,6 +498,17 @@ and enforces the same per-page locator bound. The session keeps up to 50,000
 match descriptors with shared paths, materializing locators only for a requested
 page. Request a new session when the immutable record or search criteria change.
 
+`await createAsyncRecordSearchSession(record, criteria, {signal, onProgress, previewLimit})`
+accepts the same criteria and returns the same session interface. The third argument
+is optional. Pass an AbortSignal to stop a scan. A cancelled operation rejects with
+the signal reason. The scan yields in batches even without hits. Intermediate
+`onProgress({visited, matched, preview})` counts are provisional. When requested,
+a full first page of 1–100 hits can be delivered once before completion. Short scans
+may finish without a callback. Discard previews on failure, cancellation or record
+replacement. Only the resolved session provides exact totals. The asynchronous
+excerpt shows context around the first literal match, truncated to 160 UTF-16 units.
+The synchronous API retains its original prefix excerpt.
+
 `previewComments(changes)` accepts at most 256 distinct `{nodeId, text,
 expectedText?}` changes and returns `{ok: true, preview}` or a command failure.
 New text has the same newline/tab normalization as `setComment`; expected text

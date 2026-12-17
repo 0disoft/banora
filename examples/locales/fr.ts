@@ -96,6 +96,8 @@ export const frUi = {
   'Clear selection': 'Effacer la sélection',
   'Selected positions': 'Positions sélectionnées',
   'Search results': 'Résultats',
+  'Previous match': 'Résultat précédent',
+  'Next match': 'Résultat suivant',
   'Previous page': 'Page précédente',
   'Next page': 'Page suivante',
   'Edit comments': 'Modifier les commentaires',

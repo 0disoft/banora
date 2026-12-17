@@ -146,6 +146,9 @@
   padding-block: 16px;
   border-bottom: 1px solid var(--border);
 }
+.search-result[aria-current='true'] {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
 .search-result label {
   display: flex;
   gap: 8px;

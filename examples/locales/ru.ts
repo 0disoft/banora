@@ -94,6 +94,8 @@ export const ruUi = {
   'Clear selection': 'Снять выделение',
   'Selected positions': 'Выбранные позиции',
   'Search results': 'Результаты поиска',
+  'Previous match': 'Предыдущее совпадение',
+  'Next match': 'Следующее совпадение',
   'Previous page': 'Предыдущая страница',
   'Next page': 'Следующая страница',
   'Edit comments': 'Изменить комментарии',

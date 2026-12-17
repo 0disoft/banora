@@ -93,6 +93,8 @@ export const idUi = {
   'Clear selection': 'Hapus pilihan',
   'Selected positions': 'Posisi terpilih',
   'Search results': 'Hasil pencarian',
+  'Previous match': 'Hasil sebelumnya',
+  'Next match': 'Hasil berikutnya',
   'Previous page': 'Halaman sebelumnya',
   'Next page': 'Halaman berikutnya',
   'Edit comments': 'Sunting komentar',

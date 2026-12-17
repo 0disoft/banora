@@ -93,6 +93,8 @@ export const msUi = {
   'Clear selection': 'Kosongkan pilihan',
   'Selected positions': 'Kedudukan dipilih',
   'Search results': 'Hasil carian',
+  'Previous match': 'Padanan sebelumnya',
+  'Next match': 'Padanan seterusnya',
   'Previous page': 'Halaman sebelumnya',
   'Next page': 'Halaman seterusnya',
   'Edit comments': 'Sunting ulasan',

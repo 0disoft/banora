@@ -316,7 +316,10 @@ before/after diffs scroll independently of the modal's controls.
 Within one immutable record and search criterion, paging and page-size changes
 reuse a bounded search session. Only the requested page builds portable locators.
 Changing records, including by edit or Undo, or switching tabs invalidates the
-previous results and navigation actions.
+previous results and navigation actions. Studio shows provisional match and
+visited-node counts during long searches. Cancel stops the scan. Previous match
+and Next match (Shift+F3 and F3) move focus across pages. Go to position
+navigates to the focused hit. Search terms remain in memory for reuse.
 
 Hosts may keep rules, records and revisions in an external server/native engine.
 The additive [controlled-board decision](../adr/0012-host-controlled-board-and-presentation-boundary.md)

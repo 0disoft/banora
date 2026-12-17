@@ -75,11 +75,30 @@ function pageBounds(options: RecordSearchPage) {
   return { offset, limit };
 }
 
+function excerptAt(value: string, folded: string, index: number, length: number) {
+  // Lowercasing can expand a code point, e.g. Turkish capital dotted I.
+  if (index && folded.length !== value.length) {
+    let units = 0,
+      original = 0;
+    for (const point of value) {
+      units += point.toLowerCase().length;
+      if (units > index) break;
+      original += point.length;
+    }
+    index = original;
+  }
+  const margin = Math.max(0, Math.floor((160 - length) / 2));
+  let start = Math.max(0, Math.min(value.length - 160, index - margin));
+  if (start && /[\uDC00-\uDFFF]/.test(value[start]!)) start++;
+  return value.slice(start, start + 160).replace(/[\uD800-\uDBFF]$/, '');
+}
+
 function* matchingNodes(
   record: SgfRecord,
   options: RecordSearchCriteria,
   properties: readonly string[],
-): IterableIterator<Match> {
+  progressive = false,
+): IterableIterator<Match | number> {
   const query = options.caseSensitive ? options.query : options.query.toLowerCase();
   const pending: { node: SgfNode; game: number; move: number; step: Step | null }[] = [];
   for (let game = record.games.length - 1; game >= 0; game--)
@@ -87,7 +106,12 @@ function* matchingNodes(
       pending.push({ node: record.games[game]!, game, move: 0, step: null });
   let textUnits = 0;
   let visited = 0;
+  let nextTextYield = 131_072;
   while (pending.length) {
+    if (progressive && visited && (visited % 1024 === 0 || textUnits >= nextTextYield)) {
+      yield visited;
+      nextTextYield = textUnits + 131_072;
+    }
     if (++visited > 50_000) throw new RangeError('Record search exceeds 50000 nodes');
     const { node, game, move, step } = pending.pop()!;
     const moveNumber = node.properties.MN
@@ -99,9 +123,16 @@ function* matchingNodes(
       for (const value of node.properties[key] ?? []) {
         textUnits += value.length;
         if (textUnits > 8_388_608) throw new RangeError('Record search exceeds 8 Mi text units');
-        if (value.trim() && (options.caseSensitive ? value : value.toLowerCase()).includes(query)) {
+        if (!value.trim()) continue;
+        const folded = options.caseSensitive ? value : value.toLowerCase();
+        const index = folded.indexOf(query);
+        if (index >= 0) {
           matched.push(key);
-          if (!excerpt) excerpt = value.slice(0, 160).replace(/[\uD800-\uDBFF]$/, '');
+          if (!excerpt)
+            excerpt =
+              progressive && index + query.length > 160
+                ? excerptAt(value, folded, index, query.length)
+                : value.slice(0, 160).replace(/[\uD800-\uDBFF]$/, '');
           break;
         }
       }
@@ -160,6 +191,7 @@ export function searchRecord(record: SgfRecord, options: RecordSearchOptions): R
   const budget = { remaining: 100_000 };
   let total = 0;
   for (const match of matchingNodes(record, options, properties)) {
+    if (typeof match === 'number') continue;
     if (total >= offset && hits.length < limit) hits.push(materializeHit(match, budget));
     total++;
   }
@@ -172,7 +204,13 @@ export function createRecordSearchSession(
   criteria: RecordSearchCriteria,
 ): RecordSearchSession {
   const properties = validateCriteria(record, criteria, false);
-  const matches = Array.from(matchingNodes(record, criteria, properties));
+  const matches: Match[] = [];
+  for (const match of matchingNodes(record, criteria, properties))
+    if (typeof match !== 'number') matches.push(match);
+  return sessionFor(matches);
+}
+
+function sessionFor(matches: Match[]): RecordSearchSession {
   return Object.freeze({
     total: matches.length,
     page(options: RecordSearchPage = {}) {
@@ -191,4 +229,63 @@ export function createRecordSearchSession(
       return pageResult(hits, matches.length, offset, limit);
     },
   });
+}
+
+export interface RecordSearchProgress {
+  readonly visited: number;
+  readonly matched: number;
+  /** A provisional first page, delivered once when full. */
+  readonly preview?: readonly RecordSearchHit[];
+}
+
+export interface AsyncRecordSearchOptions {
+  readonly signal?: AbortSignal;
+  readonly previewLimit?: number;
+  readonly onProgress?: (progress: RecordSearchProgress) => void;
+}
+
+async function yieldSearch() {
+  if (typeof scheduler !== 'undefined' && typeof scheduler.yield === 'function')
+    await scheduler.yield();
+  else await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
+/** Resolve with an exact, reusable session. Partial results are advisory until resolution. */
+export async function createAsyncRecordSearchSession(
+  record: SgfRecord,
+  criteria: RecordSearchCriteria,
+  { signal, previewLimit, onProgress }: AsyncRecordSearchOptions = {},
+): Promise<RecordSearchSession> {
+  signal?.throwIfAborted();
+  const properties = [...validateCriteria(record, criteria, false)];
+  if (previewLimit !== undefined && !integer(previewLimit, 1, 100))
+    throw new TypeError('Invalid search preview limit');
+  const matches: Match[] = [];
+  let previewed = false;
+  let lastYield = performance.now();
+  for (const entry of matchingNodes(record, { ...criteria }, properties, true)) {
+    if (typeof entry !== 'number') {
+      matches.push(entry);
+      continue;
+    }
+    if (
+      entry > 1024 &&
+      performance.now() - lastYield < 4 &&
+      (previewed || !previewLimit || matches.length < previewLimit)
+    )
+      continue;
+    const preview =
+      onProgress && !previewed && previewLimit && matches.length >= previewLimit
+        ? sessionFor(matches).page({ limit: previewLimit }).hits
+        : undefined;
+    if (preview) previewed = true;
+    onProgress?.(
+      Object.freeze({ visited: entry, matched: matches.length, ...(preview && { preview }) }),
+    );
+    signal?.throwIfAborted();
+    await yieldSearch();
+    lastYield = performance.now();
+    signal?.throwIfAborted();
+  }
+  return sessionFor(matches);
 }

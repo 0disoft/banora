@@ -1,5 +1,5 @@
 import type { CommentBatchPreview, ControllerState } from '@0disoft/banora/controller';
-import { createRecordSearchSession } from '@0disoft/banora/record-search';
+import { createAsyncRecordSearchSession } from '@0disoft/banora/record-search';
 import type { RecordSearchHit, RecordSearchSession } from '@0disoft/banora/record-search';
 import { describeDiagnosticFailure } from '@0disoft/banora/diagnostics';
 import type { StudioDiagnostics } from './diagnostics.js';
@@ -7,7 +7,7 @@ import { createUiMessages, formatUiMessage } from '@0disoft/banora/locale';
 import { getUiLocale, localizeUi, setUiText, subscribeUiLanguage } from '../ui-language.js';
 import { mountSelectionTools } from './selection-tools.js';
 import type { SelectedPosition } from './selection-tools.js';
-import type { StudioWorkspace } from './workspace.js';
+import type { StudioWorkspace, StudioTabTask } from './workspace.js';
 import type { StudioKataGoConnection } from './katago-connection.js';
 
 /** Uses public SDK records/previews only; no saved query or implicit authored-data logging. */
@@ -23,11 +23,13 @@ export function mountSearchControls(
     <form id="search-form" class="search-actions"><label><span>Search text</span><input id="search-query" type="search" maxlength="512"/></label>
     <label><span>Search field</span><select id="search-field"><option value="all">Record text</option><option value="comments">Comments</option></select></label>
     <label><span>Page size</span><select id="search-limit"><option value="1">1</option><option value="20" selected>20</option><option value="50">50</option></select></label>
-    <button class="button" type="submit">Search</button></form>
+    <button class="button" type="submit">Search</button><button class="button" id="search-stop" type="button" hidden>Cancel</button></form>
     <div class="search-actions"><button id="search-select-page" class="button" type="button">Select page</button><button id="search-clear" class="button" type="button">Clear selection</button>
     <span>Selected positions</span><span id="search-selected">0 / 256</span></div>
     <div id="search-results" role="list" tabindex="0" aria-label="Search results"></div>
-    <div class="search-actions"><button id="search-previous" class="button" type="button">Previous page</button><span id="search-count"></span><button id="search-next" class="button" type="button">Next page</button></div>
+    <div class="search-actions"><button id="search-previous" class="button" type="button">Previous page</button><span id="search-count" role="status"></span><button id="search-next" class="button" type="button">Next page</button>
+    <button class="button" id="search-back" type="button" disabled>Previous match</button>
+    <button class="button" id="search-forward" type="button" disabled>Next match</button></div>
     <label class="search-editor"><span>Edit comments</span><textarea id="search-comment" rows="3" maxlength="65536"></textarea></label>
     <div class="search-actions"><button id="search-preview" class="button" type="button">Preview changes</button><button id="search-apply" class="button primary" type="button" disabled>Apply changes</button><button id="search-cancel" class="button" type="button" hidden>Cancel preview</button></div>
     <div id="search-diff" role="list" tabindex="0" aria-label="Comment changes"></div><p id="search-status" role="status"></p>
@@ -59,6 +61,13 @@ export function mountSearchControls(
         search: RecordSearchSession;
       }
     | undefined;
+  let pending: StudioTabTask | undefined;
+  let pendingKey: string | undefined;
+  let activeMatch = -1;
+  const stop = find<HTMLButtonElement>('search-stop');
+  const count = find('search-count');
+  const back = find<HTMLButtonElement>('search-back');
+  const forward = find<HTMLButtonElement>('search-forward');
   let preview: CommentBatchPreview | undefined;
   let navigationClose = false;
   let disposed = false;
@@ -94,6 +103,7 @@ export function mountSearchControls(
     controls();
   }
   function closeSearch() {
+    cancelSearch();
     // Native close is queued; revoke approval before leaving the dialog.
     discardPreview();
     selectionTools.reset();
@@ -109,6 +119,27 @@ export function mountSearchControls(
     }
     for (const id of missing) selected.delete(id);
   }
+  function appendExcerpt(element: HTMLElement, value: string) {
+    const needle = query.value.toLowerCase();
+    const index = needle ? value.toLowerCase().indexOf(needle) : -1;
+    if (index < 0) {
+      element.textContent = value;
+      return;
+    }
+    // Map folded UTF-16 offsets back to the authored code points.
+    let start = 0,
+      end = 0,
+      folded = 0;
+    for (const point of value) {
+      if (folded >= index + needle.length) break;
+      folded += point.toLowerCase().length;
+      end += point.length;
+      if (folded <= index) start = end;
+    }
+    const mark = document.createElement('mark');
+    mark.textContent = value.slice(start, end);
+    element.append(value.slice(0, start), mark, value.slice(end));
+  }
   function renderResults() {
     const source = controller.getState(),
       page = hits;
@@ -120,7 +151,7 @@ export function mountSearchControls(
       );
     };
     const fragment = document.createDocumentFragment();
-    if (!hits.length) {
+    if (!hits.length && !pending) {
       const empty = document.createElement('p');
       setUiText(empty, 'No results');
       fragment.append(empty);
@@ -158,43 +189,103 @@ export function mountSearchControls(
         closeSearch();
       });
       const excerpt = document.createElement('p');
-      excerpt.textContent = hit.excerpt;
+      appendExcerpt(excerpt, hit.excerpt);
       row.append(label, go, excerpt);
       fragment.append(row);
     }
     find('search-results').replaceChildren(fragment);
     controls();
   }
-  function search() {
+  function clearResults() {
+    hits = [];
+    activeMatch = -1;
+    count.textContent = '';
+    find('search-results').replaceChildren();
+    find<HTMLButtonElement>('search-previous').disabled = true;
+    find<HTMLButtonElement>('search-next').disabled = true;
+    back.disabled = forward.disabled = true;
+    controls();
+  }
+  function cancelSearch() {
+    if (!pending) return;
+    pending.cancel();
+    pending = undefined;
+    stop.hidden = true;
+    clearResults();
+  }
+  function focusMatch(index: number, focus: boolean) {
+    activeMatch = index;
+    back.disabled = index <= 0;
+    forward.disabled = !cache || index >= cache.search.total - 1;
+    const list = find('search-results');
+    list.querySelector('[aria-current]')?.removeAttribute('aria-current');
+    const row = list.children[index - offset];
+    if (row && hits.length) {
+      row.setAttribute('aria-current', 'true');
+      if (focus) row.querySelector('button')?.focus();
+    }
+  }
+  async function search(target?: number) {
+    const { record } = controller.getState();
+    const pageSize = Number(limit.value);
+    const term = query.value;
+    const scope = field.value;
+    const key = JSON.stringify([term, scope, offset, pageSize]);
+    if (pending?.current() && pendingKey === key) return;
     const complete = diagnostics?.begin('search');
+    cancelSearch();
+    const task = workspace.beginTask('search');
     try {
-      const { record } = controller.getState();
-      const pageSize = Number(limit.value);
-      if (cache?.record !== record || cache.query !== query.value || cache.field !== field.value) {
+      if (cache?.record !== record || cache.query !== term || cache.field !== scope) {
         cache = undefined;
-        cache = {
+        pending = task;
+        pendingKey = key;
+        clearResults();
+        stop.hidden = false;
+        const session = await createAsyncRecordSearchSession(
           record,
-          query: query.value,
-          field: field.value,
-          search: createRecordSearchSession(record, {
-            query: query.value,
-            ...(field.value === 'comments' ? { properties: ['C'] } : {}),
-          }),
-        };
+          {
+            query: term,
+            ...(scope === 'comments' ? { properties: ['C'] } : {}),
+          },
+          {
+            signal: task.signal,
+            ...(offset === 0 && { previewLimit: pageSize }),
+            onProgress({ visited, matched, preview }) {
+              if (!task.current() || !dialog.open) return;
+              count.textContent = matched + '+ · ' + visited + '…';
+              if (preview) {
+                hits = preview;
+                renderResults();
+              }
+            },
+          },
+        );
+        if (!task.current() || !dialog.open) return;
+        cache = { record, query: term, field: scope, search: session };
+        pending = undefined;
+        stop.hidden = true;
       }
-      const { search: session } = cache;
+      const session = cache.search;
       if (!session.total) offset = 0;
       else if (offset >= session.total)
         offset = Math.floor((session.total - 1) / pageSize) * pageSize;
       const result = session.page({ offset, limit: pageSize });
-      hits = result.hits;
-      find('search-count').textContent =
-        `${hits.length ? offset + 1 : 0}–${offset + hits.length} / ${result.total}`;
+      count.textContent = `${result.hits.length ? offset + 1 : 0}–${offset + result.hits.length} / ${result.total}`;
       find<HTMLButtonElement>('search-previous').disabled = offset === 0;
       find<HTMLButtonElement>('search-next').disabled = !result.hasMore;
-      renderResults();
+      if (
+        hits.length === 0 ||
+        hits[0]?.nodeId !== result.hits[0]?.nodeId ||
+        hits.length !== result.hits.length
+      ) {
+        hits = result.hits;
+        renderResults();
+      }
+      focusMatch(target ?? offset, target !== undefined);
       complete?.({ status: 'success' });
     } catch (error) {
+      if (!task.current() || !dialog.open) return;
       complete?.({
         status: 'failure',
         failure: describeDiagnosticFailure(
@@ -202,22 +293,56 @@ export function mountSearchControls(
           error instanceof RangeError ? 'limit' : 'property',
         ),
       });
-      hits = [];
-      find('search-count').textContent = '';
-      find<HTMLButtonElement>('search-previous').disabled = find<HTMLButtonElement>(
-        'search-next',
-      ).disabled = true;
-      renderResults();
+      clearResults();
       setUiText(status, 'Narrow search or reduce page size.');
+    } finally {
+      if (!task.current() || !dialog.open) complete?.({ status: 'cancelled' });
+      if (pending === task) {
+        pending = undefined;
+        stop.hidden = true;
+      }
+      task.finish();
     }
   }
+  function stepMatch(delta: number) {
+    if (!cache || pending || !hits.length) return;
+    const index = activeMatch + delta;
+    if (index < 0 || index >= cache.search.total) return;
+    if (index >= offset && index < offset + hits.length) focusMatch(index, true);
+    else {
+      const size = Number(limit.value);
+      offset = Math.floor(index / size) * size;
+      void search(index);
+    }
+  }
+  back.addEventListener('click', () => stepMatch(-1), { signal });
+  forward.addEventListener('click', () => stepMatch(1), { signal });
+  stop.addEventListener('click', cancelSearch, { signal });
+  query.addEventListener(
+    'input',
+    () => {
+      if (pending) cancelSearch();
+      else clearResults();
+    },
+    { signal },
+  );
+  dialog.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key === 'F3') {
+        event.preventDefault();
+        stepMatch(event.shiftKey ? -1 : 1);
+      }
+    },
+    { signal },
+  );
   find('search-open').addEventListener(
     'click',
     () => {
       setUiText(status, '');
       pruneSelection();
-      search();
       dialog.showModal();
+      void search();
       query.focus();
     },
     { signal },
@@ -228,7 +353,7 @@ export function mountSearchControls(
       event.preventDefault();
       offset = 0;
       setUiText(status, '');
-      search();
+      void search();
     },
     { signal },
   );
@@ -238,7 +363,7 @@ export function mountSearchControls(
       () => {
         offset = 0;
         setUiText(status, '');
-        search();
+        void search();
       },
       { signal },
     );
@@ -246,7 +371,7 @@ export function mountSearchControls(
     'click',
     () => {
       offset = Math.max(0, offset - Number(limit.value));
-      search();
+      void search();
     },
     { signal },
   );
@@ -254,7 +379,7 @@ export function mountSearchControls(
     'click',
     () => {
       offset += Number(limit.value);
-      search();
+      void search();
     },
     { signal },
   );
@@ -367,7 +492,7 @@ export function mountSearchControls(
         discardPreview();
         if (result.ok) {
           selected.clear();
-          search();
+          void search();
           setUiText(status, 'Comments updated.');
         } else setUiText(status, 'Record changed. Preview again.');
         controls();
@@ -381,6 +506,7 @@ export function mountSearchControls(
   dialog.addEventListener(
     'cancel',
     () => {
+      cancelSearch();
       discardPreview();
       selectionTools.reset();
     },
@@ -389,6 +515,8 @@ export function mountSearchControls(
   dialog.addEventListener(
     'close',
     () => {
+      if (dialog.open) return;
+      cancelSearch();
       discardPreview();
       if (navigationClose)
         document.querySelector<SVGSVGElement>('#board svg[role="application"]')?.focus();
@@ -399,11 +527,15 @@ export function mountSearchControls(
     },
     { signal },
   );
+  const unsubscribeSwitch = workspace.beforeSwitch(() => {
+    if (dialog.open) closeSearch();
+  });
   const unsubscribe = controller.subscribe((state) => {
     const changed = previous.record !== state.record;
     const imported = previous.recordGeneration !== state.recordGeneration;
     previous = state;
     if (!changed && !imported) return;
+    cancelSearch();
     cache = undefined;
     selectionTools.reset();
     const hadPreview = !!preview;
@@ -416,12 +548,13 @@ export function mountSearchControls(
     } else if (selected.size && dialog.open) pruneSelection();
     discardPreview();
     if (dialog.open && !applying) {
-      search();
+      void search();
       if (hadPreview && !applying) setUiText(status, 'Record changed. Preview again.');
     }
   });
   const disposeLanguage = subscribeUiLanguage(() => {
     renderResults();
+    if (cache && hits.length) focusMatch(activeMatch, false);
     for (const position of find('search-diff').querySelectorAll<HTMLElement>(
       '[data-search-position]',
     )) {
@@ -433,6 +566,8 @@ export function mountSearchControls(
   controls();
   return () => {
     disposed = true;
+    cancelSearch();
+    unsubscribeSwitch();
     abort.abort();
     unsubscribe();
     disposeLanguage();
