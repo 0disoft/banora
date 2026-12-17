@@ -981,7 +981,13 @@ const disposePreferences = mountPreferenceControls(find('preferences-host'), pre
   playbackControls.playback.setInterval(preferences.get('playbackInterval'));
   playbackControls.playback.pause();
 });
-const disposeSearch = mountSearchControls(find('search-host'), workspace, localKataGo, diagnostics);
+const disposeSearch = mountSearchControls(
+  find('search-host'),
+  workspace,
+  localKataGo,
+  openRecord,
+  diagnostics,
+);
 const gameReview = mountGameReview(find('review-panel'), workspace, localKataGo, studyProject, {
   autosave: () => preferences.get('autosave'),
   replace: openCheckpoint,

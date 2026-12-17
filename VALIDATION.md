@@ -1,5 +1,20 @@
 # Validation
 
+## 1.10.0 Position search and local SGF library
+
+The local check passed 722 tests, the packed SDK consumer and 532 packed
+CLI checks. Chrome 158 and Firefox 159 passed the focused search scenario
+including board selection, library persistence, duplicate imports, filtering,
+navigation, replacement and deletion. The Windows 1.9.0 → 1.10.0 → 1.9.0
+installed-consumer round trip passed with the original consumer and portable files.
+
+Using the 40,000-move generator described below, a local Node 24 run built
+the synchronous position index for 40,200 nodes in 560 ms after loading the
+controller. Seven regional searches for X?/?? on that index returned 40,000
+matches each with a median of 9.6 ms. This measures SDK matching alone.
+It excludes paging through the results, IndexedDB and browser rendering.
+Other patterns and branch structures may have different costs.
+
 ## 1.9.0 Cooperative navigation
 
 The local check passed 719 tests and 520 packed CLI checks. Chrome 158

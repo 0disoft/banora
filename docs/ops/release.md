@@ -1,5 +1,12 @@
 # Release
 
+## 1.10.0 Local Candidate
+
+Use the [1.9.0 baseline](../../scripts/release-upgrade-baseline.json) for
+upgrade and rollback. Run the search smoke with Chrome and Firefox. Verify
+position queries in the installed headless SDK and CLI as well as library
+replacement, persistence and deletion in Studio.
+
 ## 1.9.0 Local Candidate
 
 Use the [1.8.0 baseline](../../scripts/release-upgrade-baseline.json) for

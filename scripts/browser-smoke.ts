@@ -370,7 +370,9 @@ async function preferencesSmoke(): Promise<void> {
     throw Error('Settings reset changed the actual downloaded checkpoint');
 }
 async function searchSmoke() {
-  await scenario('search', 'banora-search-complete');
+  await scenario('search', 'banora-search-complete', {
+    input: supports('>=1.10.0') ? 'positions' : undefined,
+  });
   const sgf = await readFile(resolve(output, 'search-edited.sgf'), 'utf8');
   if (
     !sgf.includes('XX[keep]') ||

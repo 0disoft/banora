@@ -5,6 +5,8 @@ import { describeDiagnosticFailure } from '@0disoft/banora/diagnostics';
 import type { StudioDiagnostics } from './diagnostics.js';
 import { createUiMessages, formatUiMessage } from '@0disoft/banora/locale';
 import { getUiLocale, localizeUi, setUiText, subscribeUiLanguage } from '../ui-language.js';
+import { mountPositionSearch } from './position-search.js';
+import type { OpenLibraryRecord } from './position-search.js';
 import { mountSelectionTools } from './selection-tools.js';
 import type { SelectedPosition } from './selection-tools.js';
 import type { StudioWorkspace, StudioTabTask } from './workspace.js';
@@ -15,6 +17,7 @@ export function mountSearchControls(
   host: HTMLElement,
   workspace: StudioWorkspace,
   local: StudioKataGoConnection,
+  open: OpenLibraryRecord,
   diagnostics?: StudioDiagnostics,
 ): () => void {
   const { controller } = workspace;
@@ -26,6 +29,7 @@ export function mountSearchControls(
     <button class="button" type="submit">Search</button><button class="button" id="search-stop" type="button" hidden>Cancel</button></form>
     <div class="search-actions"><button id="search-select-page" class="button" type="button">Select page</button><button id="search-clear" class="button" type="button">Clear selection</button>
     <span>Selected positions</span><span id="search-selected">0 / 256</span></div>
+    <details id="position-search"></details>
     <div id="search-results" role="list" tabindex="0" aria-label="Search results"></div>
     <div class="search-actions"><button id="search-previous" class="button" type="button">Previous page</button><span id="search-count" role="status"></span><button id="search-next" class="button" type="button">Next page</button>
     <button class="button" id="search-back" type="button" disabled>Previous match</button>
@@ -80,6 +84,12 @@ export function mountSearchControls(
   document.body.append(dialog);
   const disposeStatic = localizeUi(host);
   const disposeModalLanguage = localizeUi(dialog);
+  const positionSearch = mountPositionSearch(
+    find<HTMLDetailsElement>('position-search'),
+    workspace,
+    closeSearch,
+    open,
+  );
   const selectionTools = mountSelectionTools(find('search-selection-tools'), workspace, local);
   const title = (game: number, move: number) => {
     const ui = createUiMessages({ locale: getUiLocale() });
@@ -104,6 +114,7 @@ export function mountSearchControls(
     controls();
   }
   function closeSearch() {
+    positionSearch.reset();
     cancelSearch();
     // Native close is queued; revoke approval before leaving the dialog.
     discardPreview();
@@ -525,6 +536,7 @@ export function mountSearchControls(
   dialog.addEventListener(
     'cancel',
     () => {
+      positionSearch.reset();
       cancelSearch();
       discardPreview();
       selectionTools.reset();
@@ -535,6 +547,7 @@ export function mountSearchControls(
     'close',
     () => {
       if (dialog.open) return;
+      positionSearch.reset();
       cancelSearch();
       discardPreview();
       if (navigationClose)
@@ -554,6 +567,7 @@ export function mountSearchControls(
     const imported = previous.recordGeneration !== state.recordGeneration;
     previous = state;
     if (!changed && !imported) return;
+    positionSearch.reset(true);
     cancelSearch();
     cache = undefined;
     selectionTools.reset();
@@ -590,6 +604,7 @@ export function mountSearchControls(
     abort.abort();
     unsubscribe();
     disposeLanguage();
+    positionSearch.dispose();
     selectionTools.dispose();
     disposeStatic();
     dialog.close();

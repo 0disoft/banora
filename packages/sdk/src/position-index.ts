@@ -1,0 +1,137 @@
+import type { Position } from './core.js';
+import type { SgfNode, SgfRecord } from './sgf.js';
+import { applyRecordNode, initialRecordPosition } from './record-runtime.js';
+
+export interface PositionPattern {
+  /** Top to bottom. X black, O white, . empty, ? any. */
+  readonly rows: readonly string[];
+  readonly region?: boolean;
+  readonly rotate?: boolean;
+  readonly reflect?: boolean;
+  readonly gameIndex?: number;
+}
+
+interface Step {
+  index: number;
+  parent: Step | null;
+}
+export interface IndexedBoard {
+  nodeId: string;
+  gameIndex: number;
+  moveNumber: number;
+  step: Step | null;
+  width: number;
+  height: number;
+  cells: Uint8Array;
+}
+
+function pack(position: Position) {
+  const cells = new Uint8Array(Math.ceil(position.board.length / 4));
+  for (let i = 0; i < position.board.length; i++) {
+    const stone = position.board[i];
+    if (stone) cells[i >> 2] = cells[i >> 2]! | ((stone === 'black' ? 1 : 2) << ((i & 3) * 2));
+  }
+  return cells;
+}
+
+// Retain one replay position per pending fork. The index holds only packed
+// intersections and shared locator links, never Position or superko history.
+export function* indexBoards(record: SgfRecord): Generator<IndexedBoard> {
+  let count = 0;
+  for (const [gameIndex, root] of record.games.entries()) {
+    const stack: { node: SgfNode; before: Position; step: Step | null; prior?: Uint8Array }[] = [
+      { node: root, before: initialRecordPosition(root), step: null },
+    ];
+    while (stack.length) {
+      if (++count > 50000) throw new RangeError('Position index exceeds 50000 nodes');
+      const { node, before, step, prior } = stack.pop()!;
+      const position = applyRecordNode(before, node);
+      const cells = prior && position.board === before.board ? prior : pack(position);
+      const { width, height, moveNumber } = position;
+      yield { nodeId: node.id, gameIndex, step, width, height, moveNumber, cells };
+      for (let index = node.children.length - 1; index >= 0; index--)
+        stack.push({
+          node: node.children[index]!,
+          before: position,
+          step: { index, parent: step },
+          prior: cells,
+        });
+    }
+  }
+}
+
+export function compilePattern(pattern: PositionPattern, games: number) {
+  if (
+    !pattern ||
+    typeof pattern !== 'object' ||
+    Array.isArray(pattern) ||
+    Object.keys(pattern).some(
+      (k) => !['rows', 'region', 'rotate', 'reflect', 'gameIndex'].includes(k),
+    )
+  )
+    throw new TypeError('Invalid position criteria');
+  const { rows, region, rotate, reflect, gameIndex } = pattern;
+  if (
+    !Array.isArray(rows) ||
+    rows.length < 1 ||
+    rows.length > 52 ||
+    [region, rotate, reflect].some((flag) => flag !== undefined && typeof flag !== 'boolean') ||
+    (gameIndex !== undefined &&
+      (!Number.isSafeInteger(gameIndex) || gameIndex < 0 || gameIndex >= games))
+  )
+    throw new TypeError('Invalid position options');
+  const original: string[] = Array.from(rows);
+  if (
+    original.some(
+      (row) =>
+        typeof row !== 'string' ||
+        row.length !== original[0]!.length ||
+        !/^[XO.?]{1,52}$/.test(row),
+    ) ||
+    original.every((row) => /^\?+$/.test(row))
+  )
+    throw new TypeError('Expected rectangular X O . ? pattern with a constraint');
+  const shapes = new Map<
+    string,
+    { width: number; height: number; tests: { x: number; y: number; value: number }[] }
+  >();
+  for (const mirror of reflect ? [false, true] : [false]) {
+    let grid = mirror ? original.map((row) => [...row].reverse().join('')) : original;
+    for (let turn = 0; turn < (rotate ? 4 : 1); turn++) {
+      const width = grid[0]!.length,
+        height = grid.length;
+      const tests: { x: number; y: number; value: number }[] = [];
+      for (const [y, row] of grid.entries())
+        for (const [x, cell] of [...row].entries())
+          if (cell !== '?') tests.push({ x, y, value: '.XO'.indexOf(cell) });
+      // Try occupied points before empty space to reject sparse openings early.
+      tests.sort((a, b) => Number(a.value === 0) - Number(b.value === 0));
+      shapes.set(grid.join('/'), { width, height, tests });
+      if (rotate)
+        grid = Array.from({ length: width }, (_, x) =>
+          grid
+            .map((row) => row[x])
+            .reverse()
+            .join(''),
+        );
+    }
+  }
+  return (board: IndexedBoard) => {
+    if (gameIndex !== undefined && board.gameIndex !== gameIndex) return false;
+    for (const shape of shapes.values()) {
+      const dx = board.width - shape.width,
+        dy = board.height - shape.height;
+      if (!region && (dx !== 0 || dy !== 0)) continue;
+      for (let y = 0; y <= dy; y++) {
+        candidate: for (let x = 0; x <= dx; x++) {
+          for (const test of shape.tests) {
+            const i = (test.y + y) * board.width + x + test.x;
+            if (((board.cells[i >> 2]! >> ((i & 3) * 2)) & 3) !== test.value) continue candidate;
+          }
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+}

@@ -60,6 +60,7 @@
     "record-validation",
     "record-runtime",
     "record-search",
+    "position-index",
     "record-selection",
     "rules",
     "scoring",

@@ -472,6 +472,42 @@ uses the synchronous checkpoint validator behind the promise.
 `locateNode(id)` returns a current record locator or null without navigating
 or replaying positions.
 
+### Position search
+
+Use the root SDK or `@0disoft/banora/record-search` with a validated immutable record.
+
+```ts
+const index = await createAsyncPositionIndex(controller.getState().record, { signal });
+const session = await index.searchAsync(
+  { rows: ['XO', '.?'], region: true, rotate: true, reflect: true },
+  { signal },
+);
+const first = session.page({ limit: 10 }).hits[0];
+if (first) await controller.goToAsync(first.nodeId, { signal });
+```
+
+Use `createPositionIndex(record)` and `index.search(pattern)` for synchronous work.
+Build once per record revision. The index exposes its node count as `size`.
+It replays the root and every variation, packing each board at two bits per
+intersection. It compares all constrained points directly. Only visible stones
+matter. Turn, history and annotations are ignored when matching. Each matching
+node appears once in game and depth-first child order, including passes and
+comments with unchanged boards. Node IDs apply only to the original record.
+
+A `PositionPattern` contains 1–52 equal-width rows of 1–52 characters from
+top left. X is black, O white, dot empty and ? unconstrained. Specify at least
+one constraint. The default requires the complete board dimensions. Set
+`region` for a translated subrectangle, `rotate` for quarter turns and
+`reflect` for a left-right mirror before rotation. Rectangular shapes may
+swap dimensions. Optional `gameIndex` is zero based.
+
+The async builder accepts an optional signal and an onProgress callback for
+indexed node counts. Async queries share the text search cancellation,
+preview and progress options. Both return ordinary search sessions with the
+same page bounds and portable locators. Position hits have empty properties
+and excerpts. The index allows up to 50,000 nodes. Invalid patterns throw
+TypeError. Drop the index to release its packed data.
+
 ### Whole-Record Search and Comment Batches
 
 `searchRecord(record, options)` is exported by root and the headless

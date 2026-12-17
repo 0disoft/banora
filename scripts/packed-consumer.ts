@@ -14,6 +14,12 @@ const run = (command: string[], cwd: string) => {
   return result.stdout.toString();
 };
 const release = await releaseInput();
+const supportsPositionSearch =
+  !release ||
+  Bun.semver.satisfies(
+    (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
+    '>=1.10.0',
+  );
 const supportsAsyncSearch =
   !release ||
   Bun.semver.satisfies(
@@ -241,6 +247,17 @@ if (asyncSearch.total !== 1 || asyncSearch.page().hits[0]?.excerpt !== 'headless
     : ''
 }
 if (searchHeadless(searchController.getState().record,{query:'headless'}).total!==1 || !searchController.setComments([{nodeId:searchController.getState().node.id,text:'headless edited'}]).ok || !searchController.undo().ok) throw Error('Packed no-DOM record tools failed');
+${
+  supportsPositionSearch
+    ? `import {createAsyncPositionIndex,createPositionIndex} from '@0disoft/banora/record-search';
+const positionSource = new RecordController({sgf:'(;SZ[3:2]AB[aa]AW[ba];B[];W[])'});
+const pattern = {rows:['OX'],region:true,reflect:true};
+const positionIndex = await createAsyncPositionIndex(positionSource.getState().record);
+const matched = await positionIndex.searchAsync(pattern);
+if(matched.total!==3 || matched.page({offset:2}).hits[0]?.target.path.join(',')!=='0,0' || createPositionIndex(positionSource.getState().record).search(pattern).total!==3) throw Error('Packed position search failed');
+positionSource.dispose();`
+    : ''
+}
 searchController.dispose();
 import type {RecordCheckpoint} from '@0disoft/banora/checkpoint';
 const draftController=new RecordController({size:5});

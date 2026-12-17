@@ -1,5 +1,14 @@
 # SDK Compatibility
 
+## Upgrade from 1.9.0 to 1.10.0
+
+Install all five packages together if you use all adapters. The SDK peer range
+is `>=1.10.0 <1.11.0`. Position indexes are optional and live in memory.
+The Studio library is separate from workspace drafts. Keep original SGF files
+for transfer or rollback. Version 1.9.0 ignores the library. Remove new imports
+and CLI commands before reinstalling that package family. No portable file
+format changed.
+
 ## Upgrade from 1.8.0 to 1.9.0
 
 Update the SDK, CLI and framework adapters together. The SDK peer range is

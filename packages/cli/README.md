@@ -215,6 +215,14 @@ logical annotations, history flags, query results and SGF.
 
 ### Search and Review Multiple Comments
 
+Run `banora position-search --input game.sgf --pattern "XO/.?" --region --rotate --reflect`
+to search each game and variation for a board shape. Separate rows with a
+slash. X means black, O white, dot empty and ? unconstrained. Quote the pattern
+to avoid shell expansion. Omit `--region` for a full board. Rotation and
+reflection are optional. Use `--game`, `--offset` and `--limit` for a zero-based
+game and pagination. The response contains total, hits, offset, limit and
+hasMore. Each hit has a portable target. No SGF is written.
+
 Run `banora search --input game.sgf --query text --properties C,N,LB --limit 20`.
 `--properties` is a comma-separated list of uppercase SGF identifiers. Omit
 `--query` (or pass an empty query) to list nonblank values. Optional `--game` uses a zero-based game index;

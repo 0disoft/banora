@@ -61,6 +61,40 @@
   }
 }
 
+#position-search {
+  border-block: 1px solid var(--border);
+  padding-block: 12px;
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+#position-search summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#ps-rows {
+  font: 16px/1.3 monospace;
+  letter-spacing: 0.25em;
+  white-space: pre;
+  overflow: auto;
+}
+#position-search input,
+#ps-rows,
+#ps-list button {
+  min-width: 0;
+  max-width: 100%;
+}
+#ps-list,
+#ps-hits {
+  max-height: 32dvh;
+  overflow: auto;
+}
+#ps-list > div {
+  padding: 6px 0;
+}
+#ps-list button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 #search-dialog {
   width: min(720px, calc(100vw - 24px));
   max-width: calc(100vw - 24px);

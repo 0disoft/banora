@@ -1,3 +1,6 @@
+import { indexBoards, compilePattern } from './position-index.js';
+import type { IndexedBoard, PositionPattern } from './position-index.js';
+export type { PositionPattern } from './position-index.js';
 import { sgfMoveNumber } from './sgf-properties.js';
 import type { RecordLocator, SgfNode, SgfRecord } from './sgf.js';
 
@@ -261,25 +264,29 @@ export async function createAsyncRecordSearchSession(
 ): Promise<RecordSearchSession> {
   signal?.throwIfAborted();
   const properties = [...validateCriteria(record, criteria, false)];
+  const { query, caseSensitive, gameIndex } = criteria;
+  return collectAsync(
+    matchingNodes(record, { query, caseSensitive, gameIndex }, properties, true),
+    { signal, previewLimit, onProgress },
+  );
+}
+
+async function collectAsync(
+  entries: Iterable<Match | number>,
+  { signal, previewLimit, onProgress }: AsyncRecordSearchOptions,
+): Promise<RecordSearchSession> {
   if (previewLimit !== undefined && !integer(previewLimit, 1, 100))
     throw new TypeError('Invalid search preview limit');
   const matches: Match[] = [];
   let previewed = false;
   let lastYield = performance.now();
-  // Class accessors are valid criteria but are not enumerable own properties.
-  const { query, caseSensitive, gameIndex } = criteria;
-  for (const entry of matchingNodes(
-    record,
-    { query, caseSensitive, gameIndex },
-    properties,
-    true,
-  )) {
+  for (const entry of entries) {
     if (typeof entry !== 'number') {
       matches.push(entry);
       continue;
     }
     if (
-      entry > 1024 &&
+      entry !== 1024 &&
       performance.now() - lastYield < 4 &&
       (previewed || !previewLimit || matches.length < previewLimit)
     )
@@ -298,4 +305,77 @@ export async function createAsyncRecordSearchSession(
     signal?.throwIfAborted();
   }
   return sessionFor(matches);
+}
+
+export interface PositionSearchIndex {
+  readonly size: number;
+  search(pattern: PositionPattern): RecordSearchSession;
+  searchAsync(
+    pattern: PositionPattern,
+    options?: AsyncRecordSearchOptions,
+  ): Promise<RecordSearchSession>;
+}
+
+function* positionMatches(
+  boards: readonly IndexedBoard[],
+  matches: (board: IndexedBoard) => boolean,
+): Generator<Match | number> {
+  let visited = 0;
+  let previous: Uint8Array | undefined;
+  let matched = false;
+  for (const board of boards) {
+    // Passes and comments can share packed cells, but each node still has its own locator.
+    if (board.cells !== previous) {
+      previous = board.cells;
+      matched = matches(board);
+    }
+    if (matched) {
+      const { nodeId, gameIndex, moveNumber, step } = board;
+      yield { nodeId, gameIndex, moveNumber, step, properties: [], excerpt: '' };
+    }
+    if (++visited % 32 === 0) yield visited;
+  }
+}
+
+function positionIndex(boards: IndexedBoard[], games: number): PositionSearchIndex {
+  return Object.freeze({
+    size: boards.length,
+    search(pattern: PositionPattern) {
+      const hits: Match[] = [];
+      for (const match of positionMatches(boards, compilePattern(pattern, games)))
+        if (typeof match !== 'number') hits.push(match);
+      return sessionFor(hits);
+    },
+    async searchAsync(pattern: PositionPattern, options: AsyncRecordSearchOptions = {}) {
+      options.signal?.throwIfAborted();
+      return collectAsync(positionMatches(boards, compilePattern(pattern, games)), options);
+    },
+  });
+}
+
+export function createPositionIndex(record: SgfRecord): PositionSearchIndex {
+  return positionIndex([...indexBoards(record)], record.games.length);
+}
+
+export async function createAsyncPositionIndex(
+  record: SgfRecord,
+  { signal, onProgress }: { signal?: AbortSignal; onProgress?: (indexed: number) => void } = {},
+): Promise<PositionSearchIndex> {
+  signal?.throwIfAborted();
+  const boards: IndexedBoard[] = [];
+  let start = performance.now();
+  for (const board of indexBoards(record)) {
+    boards.push(board);
+    if (
+      boards.length % 32 === 0 &&
+      (boards.length % 1024 === 0 || performance.now() - start >= 6)
+    ) {
+      onProgress?.(boards.length);
+      signal?.throwIfAborted();
+      await yieldSearch();
+      signal?.throwIfAborted();
+      start = performance.now();
+    }
+  }
+  return positionIndex(boards, record.games.length);
 }

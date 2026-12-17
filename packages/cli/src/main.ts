@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { AUTOMATION_SCHEMA, executeAutomation } from '@0disoft/banora/automation';
+import { createPositionIndex } from '@0disoft/banora/record-search';
 import { decodeSgf, serializeSgf } from '@0disoft/banora/sgf';
 import { CliError, json, readInput, saveOutput } from './io.js';
 import metadata from '../package.json';
@@ -24,6 +25,7 @@ const commands = {
   run: ['request', 'output', 'force'],
   diagnose: ['request', 'output', 'force'],
   inspect: ['input', 'tree', 'profile'],
+  'position-search': ['input', 'pattern', 'region', 'rotate', 'reflect', 'game', 'offset', 'limit'],
   search: ['input', 'query', 'properties', 'game', 'offset', 'limit', 'case-sensitive'],
   edit: ['input', 'operations', 'output', 'force', 'profile'],
   create: ['size', 'operations', 'output', 'force', 'profile'],
@@ -53,7 +55,7 @@ const help = {
     flags: flags.map((flag) => `--${flag}`),
   })),
   usage:
-    'banora schema | recipe [--name NAME] | run --request FILE | diagnose --request FILE | inspect --input SGF | search --input SGF --query TEXT | edit --input SGF --operations JSON | create --size N | snapshot --input JSON | diagram --input SGF [--output SVG] | diagram-book --input SGF --request JSON [--output JSON] | study-export --input PROJECT [--output JSON] | course-export --input COURSE --output HTML | course-chapter --input COURSE --chapter ID --output PROJECT | course-check --input COURSE | course-publish-batch --manifest FILE [--force] | review-batch --manifest FILE [--force]',
+    'banora schema | recipe [--name NAME] | run --request FILE | diagnose --request FILE | inspect --input SGF | search --input SGF --query TEXT | position-search --input SGF --pattern XO/.? [--region] [--rotate] [--reflect] | edit --input SGF --operations JSON | create --size N | snapshot --input JSON | diagram --input SGF [--output SVG] | diagram-book --input SGF --request JSON [--output JSON] | study-export --input PROJECT [--output JSON] | course-export --input COURSE --output HTML | course-chapter --input COURSE --chapter ID --output PROJECT | course-check --input COURSE | course-publish-batch --manifest FILE [--force] | review-batch --manifest FILE [--force]',
   stdin: 'Use - instead of a filename. run and diagnose default to stdin.',
   output:
     'One JSON response on stdout. --output saves successful SGF, normalized snapshot JSON or SVG; existing files require --force. Inputs are never overwritten.',
@@ -110,6 +112,9 @@ async function main(): Promise<string> {
       name === 'force' ||
       name === 'class-summary' ||
       name === 'tree' ||
+      name === 'region' ||
+      name === 'rotate' ||
+      name === 'reflect' ||
       name === 'case-sensitive'
     )
       flags[name] = true;
@@ -253,6 +258,41 @@ async function main(): Promise<string> {
       const parsed = decodeSgf(await read(flags.input));
       if (!parsed.ok)
         throw new CliError('input', parsed.diagnostics.map((item) => item.message).join('; '));
+      if (command === 'position-search') {
+        if (typeof flags.pattern !== 'string')
+          throw new CliError('usage', 'position-search requires --pattern.');
+        for (const name of ['game', 'offset', 'limit'])
+          if (typeof flags[name] === 'string' && !/^\d+$/.test(flags[name]))
+            throw new CliError('usage', 'Expected a nonnegative decimal integer.');
+        try {
+          const session = createPositionIndex(parsed.record).search({
+            rows: flags.pattern.split('/'),
+            region: !!flags.region,
+            rotate: !!flags.rotate,
+            reflect: !!flags.reflect,
+            ...(flags.game !== undefined ? { gameIndex: Number(flags.game) } : {}),
+          });
+          const result = session.page({
+            offset: Number(flags.offset ?? 0),
+            limit: Number(flags.limit ?? 50),
+          });
+          return stringifyResponse({
+            schemaVersion: 'banora.cli/v1',
+            ok: true,
+            kind: command,
+            ...result,
+          });
+        } catch (error) {
+          if (error instanceof RangeError)
+            throw new CliError('input', 'Position search exceeded its limits. Reduce --limit.');
+          if (error instanceof TypeError)
+            throw new CliError(
+              'usage',
+              'Invalid pattern or bounds. Use X O . ? with / between rows.',
+            );
+          throw error;
+        }
+      }
       sgf = serializeSgf(parsed.record);
     }
     if (command === 'edit' && typeof flags.operations !== 'string')

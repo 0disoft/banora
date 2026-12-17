@@ -729,6 +729,26 @@ Exit durability is best-effort; Undo/presentation are not stored in backups.
 See [recovery](../sdk/recovery.md) and the
 [API contract](../sdk/public-api.md).
 
+## Position search and local SGF library
+
+Open Search record and expand Position search & local SGF library. Copy the
+current board or an optional SGF area such as aa:dd. Edit the pattern and
+search the open collection or filtered files. A library result opens its
+original file with the usual replacement approval and selects the exact node.
+
+Adding files is explicit. The browser stores metadata and original SGF files
+separately in IndexedDB. The library accepts 64 names, 5 MiB per file and
+64 MiB in total. Search by filename, player, date, result, game title or size.
+A matching name and SHA-256 digest is unchanged. A changed file with the same
+name requires approval. Each update checks the prior digest in the write
+transaction. A failed file does not discard earlier successful imports.
+Deleting a record removes its stored source and metadata together.
+
+The on-demand position cache retains at most eight library indexes and
+50,000 indexed nodes across those entries. Reloading discards the indexes.
+Queries stay local. Storage denial leaves open-record position search available.
+Keep independent copies of the original SGF files.
+
 ## SGF Preservation
 
 Initially target SGF FF4 for Go: moves/pass, setup stones, branches, comments,

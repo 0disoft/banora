@@ -1,5 +1,5 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
-async (rootPage, studioControl) => {
+async (rootPage, studioControl, version) => {
   const origin = new URL(rootPage.url()).origin;
   const context = await rootPage.context().browser().newContext({ locale: 'en-US' });
   const page = await context.newPage();
@@ -31,6 +31,85 @@ async (rootPage, studioControl) => {
   };
   try {
     await page.goto(`${origin}/studio/`);
+    if (version === 'positions') {
+      await upload('(;SZ[3:2]GN[Shapes]AB[aa]AW[ba];B[];W[])', 'Shapes');
+      await open();
+      const panel = page.locator('#position-search');
+      const expand = async () => {
+        await panel.locator('summary').click();
+        await page.locator('#ps-stop').waitFor({ state: 'hidden' });
+      };
+      await expand();
+      await page.locator('#ps-crop').fill('aa:ba');
+      await page.locator('#ps-copy').click();
+      check(
+        (await page.locator('#ps-rows').inputValue()) === 'XO' &&
+          (await page.locator('#ps-region').isChecked()),
+        'Area was not copied',
+      );
+      await page.locator('#ps-crop').fill('');
+      await page.locator('#ps-copy').click();
+      check((await page.locator('#ps-rows').inputValue()) === 'XO.\n...', 'Incorrect copied shape');
+      await page.locator('#ps-current').click();
+      await page.locator('#ps-hits strong').filter({ hasText: 'Open record · 3' }).waitFor();
+      await page.locator('#ps-hits button').last().click();
+      await page.locator('#move').filter({ hasText: 'Move 2' }).waitFor();
+      await open();
+      await expand();
+      const fixture = (name, sgf) => ({
+        name,
+        mimeType: 'application/x-go-sgf',
+        buffer: Buffer.from(sgf),
+      });
+      const file = fixture(
+        'course.sgf',
+        '(;SZ[5]GN[Library example]PB[Student]AB[bc];W[cc]C[corner])',
+      );
+      const add = async (files, text) => {
+        await page.locator('#ps-files').setInputFiles(files);
+        await page.locator('#ps-status').filter({ hasText: text }).waitFor();
+      };
+      await add(
+        [file, fixture('second.sgf', '(;SZ[9]PB[Other])'), fixture('bad.sgf', 'invalid')],
+        'Saved 2 · skipped 0 · failed 1',
+      );
+      await add([file], 'Saved 0 · skipped 1');
+      await close();
+      await page.reload();
+      await open();
+      await expand();
+      await page.locator('#ps-list').filter({ hasText: 'Student' }).waitFor();
+      await page.locator('#ps-filter').fill('student');
+      check((await page.locator('#ps-list > div').count()) === 1, 'Library filter lost metadata');
+      await page.locator('#search-query').fill('corner');
+      await page.locator('#ps-text').click();
+      await page.locator('#ps-hits strong').filter({ hasText: 'course.sgf · 1' }).waitFor();
+      await page.locator('#ps-rows').fill('OX');
+      await page.locator('#ps-region').check();
+      await page.locator('#ps-reflect').check();
+      await page.locator('#ps-all').click();
+      await page.locator('#ps-status').filter({ hasText: 'Matching positions: 1' }).waitFor();
+      await page.locator('#ps-hits button').first().click();
+      await page.locator('#game-name').filter({ hasText: 'Library example' }).waitFor();
+      await page.locator('#move').filter({ hasText: 'Move 1' }).waitFor();
+      await open();
+      await expand();
+      page.once('dialog', (dialog) => dialog.accept());
+      await add([fixture('course.sgf', '(;SZ[5]PB[Student]AB[aa])')], 'Saved 1');
+      await page.locator('#ps-all').click();
+      await page.locator('#ps-status').filter({ hasText: 'Matching positions: 0' }).waitFor();
+      page.once('dialog', (dialog) => dialog.accept());
+      await page
+        .locator('#ps-list > div')
+        .filter({ hasText: 'course.sgf' })
+        .getByText('Remove')
+        .click();
+      await page.locator('#ps-list').filter({ hasText: 'course.sgf' }).waitFor({ state: 'hidden' });
+      await close();
+      await page.locator('#search-query').evaluate((el) => {
+        el.value = '';
+      });
+    }
     await upload(
       `(;SZ[5]GN[Authored <tag>]XX[keep];B[aa]C[needle original](;W[bb]C[needle second])(;W[cc]C[needle branch]))(;SZ[9]${';B[];W[]'.repeat(300)};C[needle late]MN[700])`,
       'Authored <tag>',

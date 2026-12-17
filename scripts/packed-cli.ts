@@ -316,6 +316,47 @@ check(
   'Schema diagnostic failure was not projected',
 );
 await writeFile(resolve(directory, 'tools.sgf'), toolsSgf);
+if (
+  !release ||
+  Bun.semver.satisfies(
+    (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
+    '>=1.10.0',
+  )
+) {
+  const sgf = '(;SZ[3:2]AB[aa]AW[ba];B[];W[])';
+  const result = cli(
+    [
+      'position-search',
+      '--input',
+      '-',
+      '--pattern',
+      '.X/.O/..',
+      '--rotate',
+      '--limit',
+      '1',
+      '--offset',
+      '1',
+    ],
+    0,
+    sgf,
+  );
+  check(
+    result.total === 3 &&
+      result.hits.length === 1 &&
+      result.hasMore &&
+      result.hits[0].target.path.join(',') === '0',
+    'Position search lost transform or paging',
+  );
+  check(
+    cli(['position-search', '--input', '-', '--pattern', 'OX', '--region', '--reflect'], 0, sgf)
+      .total === 3,
+    'Position search lost reflected region',
+  );
+  check(
+    cli(['position-search', '--input', '-', '--pattern', 'X/OO'], 2, sgf).error.code === 'usage',
+    'Position search accepted ragged rows',
+  );
+}
 const searched = cli([
   'search',
   '--input',
