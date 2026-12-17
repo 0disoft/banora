@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { CourseProgressStore } from '../src/course-progress-store.js';
+import { coursePublicationScope } from '../src/course-publication.js';
 import type { CourseResultsReport } from '../src/course-results.js';
 import { compilePuzzle } from '../src/puzzle-authoring.js';
 import type { PuzzleDefinition } from '../src/puzzle-types.js';
@@ -235,6 +236,25 @@ test('queued attempts retain each puzzle and outcome when callers reuse inputs',
       incorrect: 1,
       last: { at: 201, outcome: 'incorrect', assisted: true },
     });
+  } finally {
+    store.close();
+  }
+});
+
+test('an export retains the original publication when the caller reuses its metadata', async () => {
+  const publication: { courseId: string; editionId: string; assignmentId: string | null } = {
+    courseId: scope,
+    editionId: 'b'.repeat(64),
+    assignmentId: null,
+  };
+  const original = { ...publication };
+  const store = new CourseProgressStore(coursePublicationScope(original), true, publication);
+  try {
+    await store.record(key, { type: 'hint' }, 100);
+    publication.assignmentId = 'fa4a93bf-a51a-4ef4-a4de-8f03f39a9633';
+    const file = readCourseProgress(await store.export(), store.course);
+    expect(file.publication).toEqual(original);
+    expect(progressSummary(file.items[0]).hints).toBe(1);
   } finally {
     store.close();
   }

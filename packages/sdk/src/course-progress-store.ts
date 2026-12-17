@@ -169,6 +169,7 @@ export class CourseProgressStore {
     private readonly preview = false,
     private readonly publication?: CoursePublication,
   ) {
+    if (publication) this.publication = { ...publication };
     this.#persistent = !preview;
   }
 
