@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test';
 import { RecordController } from '../src/controller.js';
-import { AnalysisError, AnalysisReview, AnalysisSession } from '../src/analysis.js';
+import {
+  AnalysisError,
+  AnalysisReviewCache,
+  AnalysisReview,
+  AnalysisSession,
+} from '../src/analysis.js';
 import { ANALYSIS_REVIEW_LIMITS, validateAnalysisReviewArchive } from '../src/analysis-review.js';
 import type { AnalysisProvider, AnalysisRequest, AnalysisSettings } from '../src/analysis.js';
 import type { AnalysisReviewMoveProvider } from '../src/analysis.js';
@@ -388,6 +393,8 @@ test('mistakes use the recorded move and the preceding player perspective across
     ['black', null, undefined],
     ['white', null, undefined],
   ]);
+  expect(review.mistakes(3)).toEqual([1, 0]);
+  expect(review.mistakes(4)).toEqual([1]);
   const rootMove = new RecordController({ sgf: '(;SZ[9]B[aa])' });
   expect(new AnalysisReview(rootMove, settings).moves).toEqual([
     {
@@ -418,4 +425,144 @@ test('review snapshots only replace moves scored by newly received candidates', 
   });
   expect(initial.map((move) => move.scoreLoss)).toEqual([null, null, null]);
   expect(review.moves.map((move) => move.alternative)).toEqual([[null], [null], [null]]);
+});
+
+test('selection intersects range, turn and priority, and resumes after scoped cancellation', async () => {
+  const c = new RecordController({ sgf: '(;SZ[9]KM[6.5];B[aa];W[bb];B[cc];W[dd])' });
+  const review = new AnalysisReview(c, settings, { maxVisits: 32 });
+  expect(
+    review.plan({ from: 1, to: 4, color: 'black', indices: [4, 1, 2, 0], budget: 63 }),
+  ).toEqual({ positions: [4], visits: 32, deferred: 1 });
+  expect(review.plan({ budget: 31 }).positions).toEqual([]);
+  for (const selection of [
+    { indices: [0, 0] },
+    { indices: [5] },
+    { from: 2, to: 1 },
+    { from: -1 },
+    { budget: 0.1 },
+  ])
+    expect(() => review.plan(selection)).toThrow();
+  const calls: number[] = [];
+  const provider: AnalysisProvider = {
+    id: 'fixture',
+    async analyze(r) {
+      calls.push(r.context.moves.length);
+      return answer(r);
+    },
+  };
+  await review.run(
+    provider,
+    engine,
+    () => {
+      if (review.readyCount === 1) review.cancel();
+    },
+    { indices: [4, 2, 0] },
+  );
+  expect(review.readyCount).toBe(1);
+  const resumed = await AnalysisReview.openProgress(c, settings, await review.saveProgress());
+  calls.length = 0;
+  await resumed.run(provider, engine, undefined, { indices: [4, 2, 0] });
+  expect(calls).toEqual([2, 0]);
+  expect(resumed.rows.map((r) => r.status)).toEqual([
+    'ready',
+    'queued',
+    'ready',
+    'queued',
+    'ready',
+  ]);
+  expect(resumed.rows[4]?.origin).toBe('file');
+  c.dispose();
+});
+
+test('cache rebinds live results only for matching engine, rules, history, komi and limits', async () => {
+  const cache = new AnalysisReviewCache();
+  let calls = 0;
+  const provider: AnalysisProvider = {
+    id: 'fixture',
+    async analyze(r) {
+      calls++;
+      return answer(r);
+    },
+  };
+  const sgf = '(;SZ[9]KM[6.5];B[aa];W[bb];B[cc])';
+  async function run(
+    text = sgf,
+    identity: typeof engine | undefined = engine,
+    visits = 32,
+    policy: AnalysisSettings = settings,
+    unverified = false,
+  ) {
+    const c = new RecordController({ sgf: text });
+    try {
+      const review = new AnalysisReview(c, policy, { maxVisits: visits });
+      await review.run(provider, unverified ? undefined : identity, undefined, {
+        indices: [3],
+        cache,
+      });
+      return review.rows[3]!;
+    } finally {
+      c.dispose();
+    }
+  }
+  const live = await run();
+  const cached = await run(sgf.replace('aa]', 'aa]C[annotation]'));
+  expect(cached.origin).toBe('cache');
+  expect(cached.result?.requestId).not.toBe(live.result?.requestId);
+  expect(cached.result?.root).toEqual(live.result?.root);
+  expect(calls).toBe(1);
+  expect((await run(sgf.replace('6.5', '7.5'))).origin).toBe('live');
+  expect((await run(sgf.replace('SZ', 'RU[Chinese]SZ'))).origin).toBe('live');
+  expect((await run(sgf.replace('aa', 'cc').replace('B[cc])', 'B[aa])'))).origin).toBe('live');
+  for (const field of ['modelSha256', 'configSha256', 'executableSha256'])
+    expect((await run(sgf, { ...engine, [field]: 'e'.repeat(64) })).origin).toBe('live');
+  expect((await run(sgf, engine, 64)).origin).toBe('live');
+  const count = cache.size;
+  expect((await run(sgf, engine, 32, settings, true)).origin).toBe('live');
+  expect(cache.size).toBe(count);
+  cache.clear();
+  expect(cache.size).toBe(0);
+  expect((await run()).origin).toBe('live');
+});
+
+test('clearing a cache discards pending writes and imported results never seed it', async () => {
+  const c = new RecordController({ sgf: '(;SZ[9]KM[6.5])' });
+  const cache = new AnalysisReviewCache();
+  const first = new AnalysisReview(c, settings);
+  const provider: AnalysisProvider = {
+    id: 'fixture',
+    async analyze(r) {
+      cache.clear();
+      return answer(r);
+    },
+  };
+  await first.run(provider, engine, undefined, { cache });
+  expect(cache.size).toBe(0);
+  const loaded = await AnalysisReview.open(c, settings, await first.save());
+  await loaded.run(provider, engine, undefined, { cache });
+  expect(cache.size).toBe(0);
+  c.dispose();
+});
+
+test('review cache bounds entries and evicts the least recently used answer', async () => {
+  const c = new RecordController({ sgf: '(;SZ[9]KM[6.5])' });
+  const cache = new AnalysisReviewCache();
+  const provider: AnalysisProvider = {
+    id: 'fixture',
+    async analyze(r) {
+      return answer(r);
+    },
+  };
+  const visit = async (maxVisits: number) => {
+    const review = new AnalysisReview(c, settings, { maxVisits });
+    await review.run(provider, engine, undefined, { cache });
+    return review.rows[0]?.origin;
+  };
+  for (let i = 16; i < 528; i++) await visit(i);
+  expect(cache.size).toBe(512);
+  expect(await visit(16)).toBe('cache');
+  expect(await visit(528)).toBe('live');
+  expect(await visit(16)).toBe('cache');
+  expect(await visit(17)).toBe('live');
+  expect(cache.size).toBe(512);
+  c.dispose();
 });

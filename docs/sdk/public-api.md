@@ -333,6 +333,9 @@ and keeps each result with its original position. See
 [selected-position analysis](analysis.md#selected-position-analysis).
 `AnalysisReview` follows the selected branch, retains completed positions on
 cancellation, and validates portable results before reopening or resuming them.
+Use `ReviewSelection` with `plan()` and the fourth argument of `run()`.
+`mistakes()` ranks eligible pre-move positions for a separate review.
+`AnalysisReviewCache` enables bounded, opt-in sharing between reviews.
 See [game review](analysis.md#game-review) for provenance and file limits.
 
 The headless [study project API](study-project.md) packages a checkpoint,

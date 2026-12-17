@@ -14,6 +14,12 @@ const run = (command: string[], cwd: string) => {
   return result.stdout.toString();
 };
 const release = await releaseInput();
+const supportsReviewPlan =
+  !release ||
+  Bun.semver.satisfies(
+    (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
+    '>=1.11.0',
+  );
 const supportsPositionSearch =
   !release ||
   Bun.semver.satisfies(
@@ -296,6 +302,22 @@ const analysisProvider:AnalysisProvider={id:'installed',async analyze(request,ca
 }};
 const analysis=new AnalysisSession(analysisRecord,analysisProvider,{profile:'japanese-territory'});
 if (analysis.getState().status!=='idle' || !(await analysis.request()).ok || analysis.getState().result?.candidates[0]?.move!==null) throw Error('Packed headless analysis failed');
+${
+  supportsReviewPlan
+    ? `import {AnalysisReview,AnalysisReviewCache,type ReviewSelection} from '@0disoft/banora/analysis';
+const cache=new AnalysisReviewCache();
+const selection:ReviewSelection={indices:[0],budget:32};
+const identity={engine:'fixture',executableSha256:'a'.repeat(64),configSha256:'b'.repeat(64),modelSha256:'c'.repeat(64)};
+for(const origin of ['live','cache']){
+ const pass=new AnalysisReview(analysisRecord,{profile:'japanese-territory'},{maxVisits:32});
+ if(pass.plan(selection).visits!==32)throw Error('Packed visit plan failed');
+ await pass.run(analysisProvider,identity,undefined,{...selection,cache});
+ if(pass.rows[0]?.origin!==origin||pass.mistakes().length)throw Error('Packed review reuse failed');
+}
+cache.clear();
+if(cache.size)throw Error('Packed cache retained answers');`
+    : ''
+}
 analysis.dispose();if (!analysisRecord.play({x:0,y:0}).ok) throw Error('Analysis disposed its borrowed record');analysisRecord.dispose();
 const kataRecord=new RecordController({size:5});
 let kataLine='';const kataTransport:KataGoTransport={sendLine(line){kataLine=line;}};

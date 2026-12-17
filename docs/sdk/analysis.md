@@ -186,6 +186,50 @@ const loaded = await AnalysisReview.open(controller, settings, text);
 await loaded.run(provider, engineIdentity); // Only unfinished and failed rows.
 ```
 
+### Select positions and reuse analysis
+
+`plan(selection)` returns ordered unfinished position indices in `positions`,
+their maximum requested `visits`, and the count `deferred` by the budget.
+Pass the same options as argument four of `run`. The inclusive `from` and
+`to` indices start at zero. They intersect with `color` (side to play) and
+the unique, priority-ordered `indices` array. The optional `budget` is a
+nonnegative integer per invocation. Each scheduled position reserves its
+full request limit even on a cache hit. A smaller remainder schedules no
+partial request. Ready rows never consume a second allocation. Selection
+and budget are caller state, so reapply them after opening progress.
+
+```ts
+import { AnalysisReview, AnalysisReviewCache } from '@0disoft/banora/analysis';
+
+const cache = new AnalysisReviewCache();
+const quick = new AnalysisReview(controller, settings, { maxVisits: 32 });
+await quick.run(provider, engineIdentity, undefined, { cache });
+const deep = new AnalysisReview(controller, settings, { maxVisits: 256 }, quick.branch);
+const selection = { indices: quick.mistakes(1), budget: 512, cache };
+const estimate = deep.plan(selection);
+if (estimate.positions.length) await deep.run(provider, engineIdentity, undefined, selection);
+```
+
+`mistakes(minimum = 1)` returns pre-move indices by descending positive
+score loss at or above the threshold, breaking ties by position index.
+Missing candidates and unsupported moves are omitted. Save the two passes
+independently. A low visit count can miss important candidates.
+
+Share a cache only between trusted providers with stable IDs and the
+same interpretation of inputs. The host supplies verified engine, binary,
+model and config identity. Lookup also requires the same provider ID,
+rules and SGF rule text, scoring, komi, handicap, setup, ordered move
+history, position and request limits. Only successful live answers enter
+the cache. A hit is validated again with the new request ID and context.
+`row.origin` distinguishes `live`, `cache` and reopened `file` results.
+`row.result.root.visits` reports actual engine visits for that answer.
+The LRU cache holds at most 512 answers and charges two bytes per code
+unit of serialized keys and payloads against 16 MiB. This budget excludes
+object overhead. `size` counts entries. `clear()` also invalidates pending
+writes. Without a proven identity the review bypasses the cache.
+
+### Branch and archive limits
+
 The selected game and path to the cursor are followed by the first-child
 continuation. Rows cover the root, moves and setup nodes. `nodeId` identifies
 the exact Studio navigation target even when displayed SGF move numbers repeat.

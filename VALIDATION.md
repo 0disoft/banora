@@ -1,5 +1,38 @@
 # Validation
 
+## 1.11.0 Selective review and session reuse
+
+The standalone check passed 727 tests, the packed public SDK consumer
+and 532 packed CLI checks. During a concurrent run the unrelated dirty
+checkout recovery test exceeded five seconds. It passed unchanged in
+1.35 seconds in the standalone run. Chrome 158 and Firefox 159 passed
+the focused review, recovery, library and practice scenarios with a
+fixture engine. Windows Node 24 passed the installed 1.10.0 → 1.11.0 →
+1.10.0 original-consumer and portable-file round trip.
+
+A local Windows CPU comparison used the KataGo executable with SHA-256
+`0c162587d3cda7369b3f521ed3270382f76550c4035799e70f68318dc0620270`,
+model `48d6754de3c4754f95bf6a5ca40957a49e5e915aaaeede133a17b9ccf8fa5fcb`,
+`examples/katago-cli/analysis.cfg`, black perspective, Japanese territory
+and the following input.
+
+```sgf
+(;SZ[9]KM[6.5];B[ee];W[cc];B[gg];W[cg];B[gc];W[de];B[ed];W[ef];B[fe];W[cf])
+```
+
+Each pass used a fresh engine. Timing covers one SDK run per pass after
+readiness, excluding engine startup, UI and storage. Full analysis took
+96.721 s for 2,816 visits. The 32-visit pass took 13.189 s for 352 visits.
+Running the two largest positive losses again at 256 visits took 22.591 s
+for 512 more visits. Both rankings started with indices 6 and 5. Repeating
+the full request with a warm session cache took 27 ms with no new analysis
+calls. Readiness probes are separate.
+
+Relative to the full pass, the mean absolute score lead difference was
+0.312 points for the quick pass and 0.330 with the two refined rows
+substituted for comparison. Both matched the top move at 4 of 11 positions.
+This single game does not establish playing strength or equivalent quality.
+
 ## 1.10.0 Position search and local SGF library
 
 The local check passed 722 tests, the packed SDK consumer and 532 packed

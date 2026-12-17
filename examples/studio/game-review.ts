@@ -32,6 +32,8 @@ import { mountReviewPractice } from './review-practice.js';
 import type { ReviewPuzzleAuthoring } from './puzzle-author-controls.js';
 import { createReviewGraph } from './review-graph.js';
 import { mountReviewDrill } from './review-drill.js';
+import { ReviewTasks, executeReview } from './review-tasks.js';
+import { reviewPlanner } from './review-planner.js';
 import './game-review.css';
 
 const text = {
@@ -112,6 +114,14 @@ const text = {
   connecting: ['Connecting to local KataGo…', '로컬 KataGo에 연결 중…'],
   analyzing: ['Waiting for an engine result…', '엔진의 첫 결과를 기다리는 중…'],
   running: ['Analyzing positions…', '국면 분석 중…'],
+  partial: [
+    'Selection complete. Other positions remain.',
+    '선택 분석 완료. 나머지 국면은 대기 중입니다.',
+  ],
+  live: ['Live', '실시간'],
+  cache: ['Cache', '캐시'],
+  file: ['File', '파일'],
+  visits: ['visits', '방문'],
   complete: ['Review complete.', '복기가 완료되었습니다.'],
   incomplete: [
     'Some positions failed. Retry unfinished positions.',
@@ -198,7 +208,7 @@ export function mountGameReview(
 ) {
   panel.innerHTML = `<div class="review-heading"><h2 id="review-title" tabindex="-1" data-review="title"></h2>
     <button type="button" class="button" id="review-close" data-review="close"></button></div>
-    <p data-review="help"></p>
+    <p data-review="help"></p><details id="review-plan"></details>
     <div class="review-actions">
       <button type="button" class="button primary" id="review-run" data-review="run"></button>
       <button type="button" class="button" id="review-cancel" data-review="cancel"></button>
@@ -259,9 +269,19 @@ export function mountGameReview(
   const lossInput = find<HTMLInputElement>('review-loss');
   const savedJobs = find<HTMLSelectElement>('review-saved-jobs');
   const charts = [find<SVGSVGElement>('review-win'), find<SVGSVGElement>('review-lead')] as const;
-  let owner: StudioTabTask | undefined;
+
+  const tasks = new ReviewTasks(workspace, render);
   let work: StudioTabTask | undefined;
-  let fileWork: StudioTabTask | undefined;
+  const planHost = find<HTMLDetailsElement>('review-plan');
+  const planner = reviewPlanner(planHost, abort.signal, render);
+  let paired:
+    | {
+        review: AnalysisReview;
+        lease?: ReviewLease;
+        restore: () => void;
+        measurements: Map<number, AnalysisReviewMeasurement>;
+      }
+    | undefined;
   let review: AnalysisReview | undefined;
   let settings: AnalysisSettings | undefined;
   let view: AnalysisView | undefined;
@@ -297,7 +317,7 @@ export function mountGameReview(
   let byIndex = new Map<number | null, AnalysisReviewMove>();
   let sorted: (AnalysisReviewMove & { positionIndex: number; scoreLoss: number })[] = [];
   const journal = new ReviewJournal((saved, message) => {
-    if (lease === saved && owner?.current() && options.autosave()) {
+    if (lease === saved && tasks.owner?.current() && options.autosave()) {
       announceStorage(message);
       if (message === 'saved' || message === 'conflict') void refreshJobs();
     }
@@ -326,20 +346,20 @@ export function mountGameReview(
       ),
     );
     if (jobs.some(({ id }) => id === previous)) savedJobs.value = previous;
-    savedJobs.disabled = Boolean(work || fileWork);
+    savedJobs.disabled = Boolean(work || tasks.file);
     find<HTMLButtonElement>('review-remove').disabled =
-      !savedJobs.value || Boolean(work || fileWork);
+      !savedJobs.value || Boolean(work || tasks.file);
   }
 
   async function refreshJobs() {
-    const task = owner;
+    const task = tasks.owner;
     try {
       const entries = await journal.list();
-      if (owner !== task || !task?.current()) return;
+      if (tasks.owner !== task || !task?.current()) return;
       jobs = entries;
       renderJobs();
     } catch {
-      if (owner === task && task?.current()) announceStorage('failed');
+      if (tasks.owner === task && task?.current()) announceStorage('failed');
     }
   }
 
@@ -356,7 +376,7 @@ export function mountGameReview(
         : formatKataGoDiagnostic(message.diagnostic);
   }
   function render() {
-    practice.update(review, owner);
+    practice.update(review, tasks.owner);
     if (measuredReview !== review) {
       measuredReview = review;
       measurements.clear();
@@ -380,24 +400,27 @@ export function mountGameReview(
       label(moveUnavailableLabel[reason]);
     const ready = rows.filter((row) => row.status === 'ready').length;
     const failed = rows.filter((row) => row.status === 'error' || row.status === 'gap').length;
-    find<HTMLButtonElement>('review-run').disabled =
-      Boolean(work || fileWork) ||
-      Boolean(
-        rows.length && ready + rows.filter((row) => row.status === 'gap').length === rows.length,
-      );
+    const busy = Boolean(work || tasks.file);
+    const available = planner.render(
+      review,
+      busy,
+      Boolean(paired),
+      review?.limits.maxVisits === 32 && ranked().length > 0,
+    );
+    find<HTMLButtonElement>('review-run').disabled = busy || !available;
     find<HTMLButtonElement>('review-cancel').disabled = !work;
-    find<HTMLButtonElement>('review-reset').disabled = Boolean(work || fileWork);
+    find<HTMLButtonElement>('review-reset').disabled = Boolean(work || tasks.file);
     find<HTMLButtonElement>('review-save').disabled =
-      !ready || !review?.engine || Boolean(fileWork);
+      !ready || !review?.engine || Boolean(tasks.file);
     find<HTMLButtonElement>('review-attach').disabled =
-      !ready || !review?.engine || !!work || !!fileWork;
+      !ready || !review?.engine || !!work || !!tasks.file;
     find<HTMLButtonElement>('review-pin').disabled = !rows[selected];
-    find<HTMLButtonElement>('review-open-file').disabled = Boolean(work || fileWork);
-    find<HTMLButtonElement>('review-restore').disabled = Boolean(work || fileWork);
-    find<HTMLButtonElement>('review-probe').disabled = Boolean(work || fileWork);
-    savedJobs.disabled = Boolean(work || fileWork);
+    find<HTMLButtonElement>('review-open-file').disabled = Boolean(work || tasks.file);
+    find<HTMLButtonElement>('review-restore').disabled = Boolean(work || tasks.file);
+    find<HTMLButtonElement>('review-probe').disabled = Boolean(work || tasks.file);
+    savedJobs.disabled = Boolean(work || tasks.file);
     find<HTMLButtonElement>('review-remove').disabled =
-      !savedJobs.value || Boolean(work || fileWork);
+      !savedJobs.value || Boolean(work || tasks.file);
     find<HTMLButtonElement>('review-disconnect').disabled = local.state === 'idle';
     const profile = find('review-engine-profile');
     profile.textContent = formatKataGoProfile(local.profile);
@@ -429,7 +452,7 @@ export function mountGameReview(
     lead(rows, previous, label('position'));
     const result = rows[previous]?.result?.root;
     find('review-metrics').textContent = result
-      ? `${label('win')} ${format.format(100 * result.winProbabilityBlack)}% · ${label('lead')} ${format.format(result.scoreLeadBlack)}`
+      ? `${label('win')} ${format.format(100 * result.winProbabilityBlack)}% · ${label('lead')} ${format.format(result.scoreLeadBlack)} · ${result.visits} ${label('visits')} · ${label(rows[previous]?.origin ?? 'live')}`
       : '';
     const filtered = moves.filter(
       ({ color }) => colorFilter.value === 'both' || colorFilter.value === color,
@@ -442,7 +465,7 @@ export function mountGameReview(
     const changes = sorted.filter(
       (move) => move.scoreLoss >= minimum && (color === 'both' || move.color === color),
     );
-    drill.update(review, owner, changes, Boolean(work || fileWork));
+    drill.update(review, tasks.owner, changes, Boolean(work || tasks.file));
     const currentMistake = byIndex.get(previous);
     const reasons = (['candidate-missing', 'incomplete', 'unsupported'] as const).flatMap(
       (reason) => {
@@ -462,12 +485,12 @@ export function mountGameReview(
     find('review-measurements').hidden = !review?.engine;
     find<HTMLButtonElement>('review-measure').disabled =
       !!work ||
-      !!fileWork ||
+      !!tasks.file ||
       !review?.canMeasure(previous) ||
       (measurements.size >= ANALYSIS_REVIEW_MEASUREMENT_LIMITS.entries && !estimate);
     find<HTMLButtonElement>('review-measures-save').disabled =
-      !measurements.size || !!work || !!fileWork;
-    find<HTMLButtonElement>('review-measures-open').disabled = !!work || !!fileWork;
+      !measurements.size || !!work || !!tasks.file;
+    find<HTMLButtonElement>('review-measures-open').disabled = !!work || !!tasks.file;
     find<HTMLButtonElement>('review-author').disabled =
       !currentMistake?.alternative?.length || !currentMistake.scoreLoss;
     const visible = new Set<HTMLLIElement>();
@@ -503,7 +526,7 @@ export function mountGameReview(
     if (!frame)
       frame = requestAnimationFrame(() => {
         frame = 0;
-        if (owner?.current()) render();
+        if (tasks.owner?.current()) render();
       });
   }
   function clearResult() {
@@ -514,9 +537,12 @@ export function mountGameReview(
   }
   function reset() {
     work?.cancel();
-    fileWork?.cancel();
+    tasks.file?.cancel();
     review?.cancel();
     clearResult();
+    paired = undefined;
+    planner.reset();
+    planner.depth.value = '256';
     review = undefined;
     settings = undefined;
     lease = undefined;
@@ -525,38 +551,103 @@ export function mountGameReview(
     render();
   }
   function ensureOwner() {
-    if (owner?.current()) return owner;
-    const task = workspace.beginTask('review');
-    owner = task;
-    task.signal.addEventListener(
-      'abort',
-      () => {
-        owner = undefined;
-        reset();
-        panel.hidden = true;
-        opener.setAttribute('aria-expanded', 'false');
-      },
-      { once: true },
-    );
-    return task;
+    return tasks.acquire(() => {
+      reset();
+      planHost.open = false;
+      panel.hidden = true;
+      opener.setAttribute('aria-expanded', 'false');
+    });
   }
   function create() {
     const { controller } = ensureOwner().target.board;
     try {
       settings = settingsFor(controller);
-      review = new AnalysisReview(controller, settings);
+      review = new AnalysisReview(controller, settings, {
+        maxVisits: Number(planner.depth.value) || 256,
+      });
       return review;
     } catch {
       announce('oversized');
       return undefined;
     }
   }
+  const ranked = () =>
+    review?.mistakes(
+      Number.isFinite(lossInput.valueAsNumber) ? Math.max(0, lossInput.valueAsNumber) : 1,
+    ) ?? [];
+  planHost.addEventListener(
+    'toggle',
+    () => {
+      if (planHost.open && !panel.hidden && !review && !tasks.file && !work) {
+        create();
+        render();
+      }
+    },
+    listener,
+  );
+  planner.depth.addEventListener(
+    'input',
+    () => {
+      if (
+        review &&
+        !review.engine &&
+        !review.readyCount &&
+        !paired &&
+        !work &&
+        !tasks.file &&
+        settings &&
+        tasks.owner?.current()
+      ) {
+        review = new AnalysisReview(
+          tasks.owner.target.board.controller,
+          settings,
+          { maxVisits: Number(planner.depth.value) },
+          review.branch,
+        );
+      }
+    },
+    listener,
+  );
+  function switchPass() {
+    if (!tasks.owner?.current() || !review || !settings || work || tasks.file) return;
+    const indices = ranked();
+    if (!paired && (!indices.length || review.limits.maxVisits !== 32)) return;
+    const next = paired ?? {
+      review: new AnalysisReview(
+        tasks.owner.target.board.controller,
+        settings,
+        { maxVisits: 256 },
+        review.branch,
+      ),
+      restore: () => planner.reset(indices),
+      measurements: new Map<number, AnalysisReviewMeasurement>(),
+      lease: undefined,
+    };
+    paired = {
+      review,
+      lease,
+      measurements: new Map(measurements),
+      restore: planner.snapshot(),
+    };
+    clearResult();
+    review = next.review;
+    lease = next.lease;
+    measuredReview = review;
+    measurements.clear();
+    for (const [i, m] of next.measurements) measurements.set(i, m);
+    next.restore();
+    announce();
+    announceStorage();
+    render();
+  }
+  find('review-refine').addEventListener('click', switchPass, listener);
+  find('review-swap').addEventListener('click', switchPass, listener);
   function select(index: number) {
-    if (!owner?.current() || !review || !settings) return;
+    if (!tasks.owner?.current() || !review || !settings) return;
     const row = review.rows[index];
     clearResult();
     if (row) {
-      const { controller } = owner.target.board;
+      const { controller } = tasks.owner.target.board;
       if (!controller.goTo(row.nodeId).ok) return;
       selected = index;
       if (row.result) {
@@ -585,7 +676,7 @@ export function mountGameReview(
     'click',
     () => {
       const row = review?.rows[selected];
-      if (owner?.current() && row) study.addPosition(owner.target.board, row.nodeId);
+      if (tasks.owner?.current() && row) study.addPosition(tasks.owner.target.board, row.nodeId);
     },
     listener,
   );
@@ -593,8 +684,8 @@ export function mountGameReview(
     'click',
     () => {
       const source = review;
-      if (owner?.current() && source && settings)
-        study.attachReview(owner.target.board, settings, () => source.save());
+      if (tasks.owner?.current() && source && settings)
+        study.attachReview(tasks.owner.target.board, settings, () => source.save());
     },
     listener,
   );
@@ -602,7 +693,7 @@ export function mountGameReview(
     'click',
     () => {
       work?.cancel();
-      fileWork?.cancel();
+      tasks.file?.cancel();
       drill.close();
       practice.reset();
       panel.hidden = true;
@@ -627,6 +718,11 @@ export function mountGameReview(
       if (!source) return;
       if (source.limits.maxVisits > 256) {
         announce('budget');
+        render();
+        return;
+      }
+      const selection = planner.selection();
+      if (!source.plan(selection).positions.length) {
         render();
         return;
       }
@@ -664,46 +760,38 @@ export function mountGameReview(
       announce('connecting');
       render();
       try {
-        const provider = await local.connect();
-        const engine = await local.identify();
-        if (!task.current()) return;
-        if (source.engine && JSON.stringify(source.engine) !== JSON.stringify(engine)) {
-          announce('mismatch');
-          return;
-        }
-        if (!progressLease && engine && settings && options.autosave()) {
-          try {
-            lease = progressLease = {
-              source: {
-                id: crypto.randomUUID(),
-                filename: board.filename,
-                checkpoint: board.controller.createCheckpoint(),
-                settings,
-              },
-              revision: undefined,
-            };
-          } catch {
+        const outcome = await executeReview(
+          task,
+          local,
+          source,
+          selection,
+          (proven) => {
+            if (!progressLease && proven && settings && options.autosave()) {
+              try {
+                lease = progressLease = {
+                  source: {
+                    id: crypto.randomUUID(),
+                    filename: board.filename,
+                    checkpoint: board.controller.createCheckpoint(),
+                    settings,
+                  },
+                  revision: undefined,
+                };
+              } catch {
+                if (!task.current()) return;
+                announceStorage('failed');
+              }
+            }
+            announce('analyzing');
+          },
+          () => {
             if (!task.current()) return;
-            announceStorage('failed');
-          }
-        }
-        announce('analyzing');
-        await source.run(provider, engine, () => {
-          if (!task.current()) return;
-          recordProgress();
-          if (notice === 'analyzing' && source.readyCount) announce('running');
-          schedule();
-        });
-        if (task.current())
-          announce(
-            local.state === 'unavailable'
-              ? 'interrupted'
-              : !source.engine && source.readyCount
-                ? 'unverified'
-                : source.rows.some((row) => row.status === 'error')
-                  ? 'incomplete'
-                  : 'complete',
-          );
+            recordProgress();
+            if (notice === 'analyzing' && source.readyCount) announce('running');
+            schedule();
+          },
+        );
+        if (outcome && task.current()) announce(outcome);
       } catch {
         if (task.current()) announce({ diagnostic: local.failure });
       } finally {
@@ -730,31 +818,15 @@ export function mountGameReview(
     action: (task: StudioTabTask) => Promise<void>,
     failure: Label,
   ): Promise<void> {
-    const task = workspace.beginTask('review-io');
-    fileWork = task;
     announce();
-    const clear = () => {
-      if (fileWork === task) {
-        fileWork = undefined;
-        render();
-      }
-    };
-    task.signal.addEventListener('abort', clear, { once: true });
-    render();
-    try {
-      await action(task);
-    } catch {
-      if (task.current()) announce(failure);
-    } finally {
-      task.finish();
-      task.signal.removeEventListener('abort', clear);
-      clear();
-    }
+    return tasks.transfer(action, () => announce(failure));
   }
   async function load(task: StudioTabTask, contents: string, policy: AnalysisSettings) {
     const loaded = await AnalysisReview.open(task.target.board.controller, policy, contents);
     if (!task.current()) return;
     clearResult();
+    paired = undefined;
+    planner.reset();
     review = loaded;
     settings = policy;
     lease = undefined;
@@ -772,6 +844,8 @@ export function mountGameReview(
         const { revision, progress, committed, ...source } = job;
         const adopt = (loaded: AnalysisReview) => {
           clearResult();
+          paired = undefined;
+          planner.reset();
           review = loaded;
           settings = job.settings;
           lease = { source, revision, committed: committed ? new Set(committed) : undefined };
@@ -817,6 +891,7 @@ export function mountGameReview(
         try {
           await journal.remove(entry);
           if (!task.current()) return;
+          if (paired?.lease?.source.id === entry.id) paired.lease = undefined;
           if (lease?.source.id === entry.id) lease = undefined;
           else if (lease && review?.engine && options.autosave()) {
             journal.schedule(lease, review);
@@ -885,10 +960,10 @@ export function mountGameReview(
       const source = review;
       const index = selected;
       if (
-        !owner?.current() ||
+        !tasks.owner?.current() ||
         !source?.canMeasure(index) ||
         work ||
-        fileWork ||
+        tasks.file ||
         (measurements.size >= ANALYSIS_REVIEW_MEASUREMENT_LIMITS.entries &&
           !measurements.has(index))
       )
@@ -900,7 +975,7 @@ export function mountGameReview(
         () => {
           if (work === task) {
             work = undefined;
-            if (owner?.current()) {
+            if (tasks.owner?.current()) {
               announce('cancelled');
               render();
             }
@@ -949,7 +1024,7 @@ export function mountGameReview(
     'click',
     () => {
       const source = review;
-      if (!source || !measurements.size || work || fileWork) return;
+      if (!source || !measurements.size || work || tasks.file) return;
       void withFile(async (task) => {
         const payload = await source.saveMeasurements([...measurements.values()]);
         if (task.current() && review === source) {
@@ -968,7 +1043,7 @@ export function mountGameReview(
       const source = review;
       const file = measurementFile.files?.[0];
       measurementFile.value = '';
-      if (!owner?.current() || !file || !source?.engine || work || fileWork) return;
+      if (!tasks.owner?.current() || !file || !source?.engine || work || tasks.file) return;
       void withFile(async (task) => {
         if (file.size > ANALYSIS_REVIEW_MEASUREMENT_LIMITS.bytes) throw RangeError();
         const loaded = await source.openMeasurements(await file.text());
@@ -989,7 +1064,7 @@ export function mountGameReview(
     () => {
       const file = input.files?.[0];
       input.value = '';
-      if (!file || !owner?.current() || work) return;
+      if (!file || !tasks.owner?.current() || work) return;
       void withFile(async (task) => {
         if (file.size > ANALYSIS_REVIEW_LIMITS.bytes) throw RangeError();
         const contents = await file.text();
@@ -1007,10 +1082,12 @@ export function mountGameReview(
     'click',
     () => {
       const move = review?.moves.find(({ positionIndex }) => positionIndex === selected);
-      if (!owner?.current() || !move?.scoreLoss || !move.alternative?.length) return;
-      if (owner.target.board.controller.getState().node.id !== review?.rows[selected]?.nodeId) {
+      if (!tasks.owner?.current() || !move?.scoreLoss || !move.alternative?.length) return;
+      if (
+        tasks.owner.target.board.controller.getState().node.id !== review?.rows[selected]?.nodeId
+      ) {
         select(selected);
-        if (!owner?.current() || selected !== move.positionIndex) return;
+        if (!tasks.owner?.current() || selected !== move.positionIndex) return;
       }
       options.author(move.alternative);
     },
@@ -1055,12 +1132,12 @@ export function mountGameReview(
   localize();
   return {
     openAttached(board: StudioBoard, attachment: { settings: AnalysisSettings; archive: string }) {
-      if (board !== workspace.active || work || fileWork) return;
+      if (board !== workspace.active || work || tasks.file) return;
       showPanel();
       void withFile((task) => load(task, attachment.archive, attachment.settings), 'invalid');
     },
     dispose() {
-      owner?.cancel();
+      tasks.owner?.cancel();
       journal.close();
       cancelAnimationFrame(frame);
       unsubscribeLocale();

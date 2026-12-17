@@ -1,5 +1,12 @@
 # Release
 
+## 1.11.0 Local Candidate
+
+Run the [1.10.0 upgrade and rollback baseline](../../scripts/release-upgrade-baseline.json)
+and the review smoke on Chrome and Firefox. Compare full and selective
+KataGo visits, time and candidate agreement. Check cache invalidation and
+review cancellation before publication.
+
 ## 1.10.0 Local Candidate
 
 Use the [1.9.0 baseline](../../scripts/release-upgrade-baseline.json) for

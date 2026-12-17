@@ -53,6 +53,13 @@ remain unchanged. Omit the flag for detailed file rejection reasons.
 
 ## Batch game reviews with local KataGo
 
+Add `--reuse-analysis` to share verified live answers between jobs in one
+invocation. The default remains independent execution. With reuse enabled,
+`reusedPositions` counts completed rows from progress and in-memory hits.
+The cache is dropped on exit. Only identical analysis contexts, request
+limits and engine identities qualify. The manifest and progress formats
+are unchanged.
+
 Run `banora review-batch --manifest reviews.json` with a local KataGo
 executable, model and analysis configuration. The declared perspective
 matches the configuration's reporting perspective (`black`, `white` or

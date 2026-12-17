@@ -173,3 +173,20 @@ test('batch preserves successes and refuses every aliased destination before lau
     await rm(env.root, { recursive: true, force: true });
   }
 }, 55_000);
+
+test('batch opt-in reuses proven requests between distinct output jobs', async () => {
+  const env = await setup();
+  try {
+    await Promise.all(
+      ['one', 'two'].map((id) => writeFile(env.file(id + '.sgf'), '(;SZ[9]KM[6.5];B[aa])')),
+    );
+    await env.manifest([job('one'), job('two')]);
+    const result = await env.finish(env.cli('--reuse-analysis'));
+    expect(result.status).toBe(0);
+    expect(result.response.jobs).toMatchObject([{ reusedPositions: 0 }, { reusedPositions: 2 }]);
+    expect((await env.queries()).filter((q) => q.id.startsWith('review-'))).toHaveLength(2);
+    expect(await env.output('one.review.json')).toEqual(await env.output('two.review.json'));
+  } finally {
+    await rm(env.root, { recursive: true, force: true });
+  }
+}, 55000);

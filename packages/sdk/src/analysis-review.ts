@@ -116,6 +116,7 @@ export interface AnalysisReviewPosition {
   readonly breakBefore: boolean;
   readonly status: 'queued' | 'running' | 'ready' | 'error' | 'gap';
   readonly result?: AnalysisResult;
+  readonly origin?: 'live' | 'cache' | 'file';
 }
 
 export interface AnalysisReviewMove {
@@ -209,6 +210,51 @@ function resultPayload(result: AnalysisResult) {
     })),
     ...(result.ownership === null ? {} : { ownership: result.ownership }),
   };
+}
+
+export interface ReviewSelection {
+  readonly from?: number;
+  readonly to?: number;
+  readonly color?: Color;
+  readonly indices?: readonly number[];
+  readonly budget?: number;
+}
+
+interface CacheState {
+  entries: Map<string, string>;
+  bytes: number;
+  generation: number;
+}
+const caches = new WeakMap<AnalysisReviewCache, CacheState>();
+
+/** Only normalized live answers are admitted. Keys and payloads are bounded together. */
+export class AnalysisReviewCache {
+  constructor() {
+    caches.set(this, { entries: new Map(), bytes: 0, generation: 0 });
+  }
+  get size() {
+    return caches.get(this)!.entries.size;
+  }
+  clear() {
+    const state = caches.get(this)!;
+    state.entries.clear();
+    state.bytes = 0;
+    state.generation++;
+  }
+}
+function remember(state: CacheState, key: string, value: string) {
+  const size = (key.length + value.length) * 2;
+  const limit = 16 * 1024 * 1024;
+  if (size > limit) return;
+  const remove = (k: string) => {
+    state.bytes -= 2 * (k.length + state.entries.get(k)!.length);
+    state.entries.delete(k);
+  };
+  if (state.entries.has(key)) remove(key);
+  while (state.entries.size >= 512 || state.bytes + size > limit)
+    remove(state.entries.keys().next().value!);
+  state.entries.set(key, value);
+  state.bytes += size;
 }
 
 let sequence = 0;
@@ -552,9 +598,14 @@ export class AnalysisReview {
       limits: this.limits,
     });
   }
-  #set(index: number, status: AnalysisReviewPosition['status'], result?: AnalysisResult): void {
+  #set(
+    index: number,
+    status: AnalysisReviewPosition['status'],
+    result?: AnalysisResult,
+    origin: AnalysisReviewPosition['origin'] = 'live',
+  ): void {
     const previous = this.#rows[index]!;
-    this.#rows[index] = Object.freeze({ ...previous, status, ...(result && { result }) });
+    this.#rows[index] = Object.freeze({ ...previous, status, ...(result && { result, origin }) });
     // A gap affects the incoming move. Candidates score the outgoing move.
     const gapChanged = (previous.status === 'gap') !== (status === 'gap');
     if (gapChanged) this.#moveAtRow[index] = undefined;
@@ -564,10 +615,68 @@ export class AnalysisReview {
     }
   }
 
+  /** Inclusive zero-based position range. Explicit index order determines priority. */
+  plan(selection: ReviewSelection = {}) {
+    const {
+      from = 0,
+      to = this.#rows.length - 1,
+      color,
+      indices,
+      budget = this.#rows.length * this.limits.maxVisits,
+    } = selection;
+    const valid = (i: number) => Number.isSafeInteger(i) && i >= 0 && i < this.#rows.length;
+    if (
+      !valid(from) ||
+      !valid(to) ||
+      from > to ||
+      (color !== undefined && color !== 'black' && color !== 'white') ||
+      !Number.isSafeInteger(budget) ||
+      budget < 0 ||
+      (indices !== undefined &&
+        (!Array.isArray(indices) ||
+          indices.length > this.#rows.length ||
+          Array.from(indices).some((i) => !valid(i)) ||
+          new Set(indices).size !== indices.length))
+    )
+      throw new RangeError('Invalid review selection');
+    const pending = (indices ?? this.#rows.map((_, i) => i)).filter((i) => {
+      const status = this.#rows[i]!.status;
+      return (
+        i >= from &&
+        i <= to &&
+        (!color || color === this.#contexts[i]?.position.toPlay) &&
+        (status === 'queued' || status === 'error')
+      );
+    });
+    const positions = pending.slice(0, Math.floor(budget / this.limits.maxVisits));
+    return {
+      positions,
+      visits: positions.length * this.limits.maxVisits,
+      deferred: pending.length - positions.length,
+    };
+  }
+
+  /** Rank only measured losses, never substitute a missing candidate with zero. */
+  mistakes(minimum = 1) {
+    if (!Number.isFinite(minimum) || minimum < 0) throw new RangeError('Invalid loss threshold');
+    return this.moves
+      .flatMap((move) =>
+        move.positionIndex !== null &&
+        move.scoreLoss !== null &&
+        move.scoreLoss > 0 &&
+        move.scoreLoss >= minimum
+          ? [{ index: move.positionIndex, loss: move.scoreLoss }]
+          : [],
+      )
+      .sort((a, b) => b.loss - a.loss || a.index - b.index)
+      .map((row) => row.index);
+  }
+
   async run(
     host: AnalysisProvider,
     identity?: AnalysisEngineIdentity,
     onProgress: () => void = () => {},
+    selection: ReviewSelection & { readonly cache?: AnalysisReviewCache } = {},
   ): Promise<void> {
     if (this.#job) throw Error('Review is already running');
     this.#assertSource();
@@ -579,6 +688,9 @@ export class AnalysisReview {
       (this.#providerId && provider.id !== this.#providerId)
     )
       throw Error('The analysis engine or its settings do not match this review');
+    const remaining = this.plan(selection).positions;
+    const cache = engine && selection.cache ? caches.get(selection.cache) : undefined;
+    const generation = cache?.generation;
     this.#providerId = provider.id;
     if (engine) this.#engine = engine;
     else this.#unprovenProvider = host;
@@ -591,15 +703,40 @@ export class AnalysisReview {
       )
         this.cancel();
     });
-    const remaining = this.#rows
-      .map(({ status }, index) => ({ status, index }))
-      .filter(({ status }) => status === 'queued' || status === 'error');
     let cursor = 0;
     const runLane = async () => {
       while (this.#job === job && cursor < remaining.length) {
-        const { index } = remaining[cursor++]!;
+        const index = remaining[cursor++]!;
         await new Promise<void>((resolve) => {
           const request = this.#request(index, provider.id);
+          const key = cache
+            ? JSON.stringify([
+                engine,
+                provider.id,
+                this.#ruleText,
+                this.limits,
+                contextSignature(request.context),
+                request.context.initial.moveNumber,
+                request.context.position.moveNumber,
+                request.context.position.previousBoard,
+                request.context.position.consecutivePasses,
+              ])
+            : '';
+          const hit = cache?.entries.get(key);
+          if (cache && hit) {
+            const result = normalizeAnalysisResult(request, {
+              ...JSON.parse(hit),
+              requestId: request.id,
+              contextKey: request.context.key,
+            });
+            if (result.ok) {
+              remember(cache, key, hit);
+              this.#set(index, 'ready', result.result, 'cache');
+              this.#notify(onProgress);
+              resolve();
+              return;
+            }
+          }
           const work = new AnalysisWork();
           job.pending.set(work, () => {
             this.#set(index, 'queued');
@@ -624,6 +761,8 @@ export class AnalysisReview {
               : completion.reason === 'unsupported' || completion.reason === 'unsupported-history'
                 ? 'gap'
                 : 'error';
+            if (completion.ok && cache && cache.generation === generation)
+              remember(cache, key, JSON.stringify(resultPayload(completion.result)));
             this.#set(index, status, completion.ok ? completion.result : undefined);
             this.#notify(onProgress);
             resolve();
@@ -884,7 +1023,7 @@ export class AnalysisReview {
       });
       if (!result.ok) throw Error('Invalid saved result');
       hasResult = true;
-      if (!verifyOnly) review.#set(index, 'ready', result.result);
+      if (!verifyOnly) review.#set(index, 'ready', result.result, 'file');
     }
     if (!progress && !hasResult) throw Error('No saved analysis results');
     review.#assertSource();

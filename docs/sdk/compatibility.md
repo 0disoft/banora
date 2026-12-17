@@ -1,5 +1,13 @@
 # SDK Compatibility
 
+## Upgrade from 1.10.0 to 1.11.0
+
+Update the five packages together. Adapter peers use `>=1.11.0 <1.12.0`.
+The three-argument review call retains its behavior. Both passes use
+independent v1 files. The cache is in memory and is never needed for recovery.
+To roll back, save each pass, remove selection and cache calls and the
+`--reuse-analysis` flag, then reinstall the 1.10.0 package family.
+
 ## Upgrade from 1.9.0 to 1.10.0
 
 Install all five packages together if you use all adapters. The SDK peer range

@@ -148,6 +148,64 @@ async (rootPage, _studioControl, launcherUrl) => {
         (await loc('review-count').textContent()) === '',
       'A closed tab applied review state to the destination',
     );
+    if (new URL(launcherUrl).searchParams.has('testPlan')) {
+      await loc('new').click();
+      await upload('budget.sgf', '(;SZ[9]KM[10.5];B[aa];W[bb])');
+      await open();
+      await page.locator('#review-plan summary').click();
+      await loc('review-depth').selectOption('32');
+      await loc('review-reuse').check();
+      await loc('review-turn').selectOption('black');
+      await loc('review-budget').fill('32');
+      verify(
+        (await loc('review-estimate').textContent()).includes(
+          '1 position · up to 32 visits · 1 deferred',
+        ),
+        'Invalid plan estimate',
+      );
+      const before = queries.length;
+      await loc('review-run').click();
+      await status('Selection complete');
+      verify(
+        queries.length === before + 1 && queries.at(-1).maxVisits === 32,
+        'Quick pass exceeded budget',
+      );
+      await loc('review-turn').selectOption('both');
+      await loc('review-budget').fill('');
+      await loc('review-run').click();
+      await status('Review complete');
+      verify(queries.length === before + 3, 'Resuming duplicated completed results');
+      await loc('review-refine').click();
+      verify((await loc('review-list').inputValue()) === '1,2', 'Incorrect loss ranking');
+      await loc('review-budget').fill('256');
+      await loc('review-run').click();
+      await status('Selection complete');
+      verify(
+        queries.length === before + 4 && queries.at(-1).maxVisits === 256,
+        'Refinement depth or budget incorrect',
+      );
+      await loc('review-swap').click();
+      verify((await loc('review-count').textContent()) === '3 / 3', 'Lost quick review');
+      await loc('review-reset').click();
+      await loc('review-depth').selectOption('32');
+      await loc('review-run').click();
+      await status('Review complete');
+      verify(
+        queries.length === before + 4 &&
+          (await loc('review-estimate').textContent()).includes('3 reused'),
+        'Cache miss',
+      );
+      await loc('review-position').selectOption('0');
+      verify(
+        (await loc('review-metrics').textContent()).includes('32 visits · Cache'),
+        'Cache attribution missing',
+      );
+      await loc('review-clear-cache').click();
+      verify(
+        (await loc('review-estimate').textContent()).includes('0 cached'),
+        'Cache not cleared',
+      );
+    }
     verify(!pageErrors.length, pageErrors.join(', '));
     return 'banora-game-review-complete';
   } catch (error) {

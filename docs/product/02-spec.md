@@ -474,6 +474,21 @@ position diagnosis and recovery guidance.
 See [running Studio with local KataGo](../../examples/katago-cli/README.md#run-studio-with-local-katago).
 See [selected-position analysis](../sdk/analysis.md#selected-position-analysis).
 
+In **Review game**, expand **Analysis budget and selection** to choose
+32 or 256 visits for a new review. Filter by the inclusive timeline numbers
+(starting at #1), side to play or an ordered comma-separated list. A visit
+cap applies to each run. The estimate shows scheduled positions, requested
+visits, deferred positions and cache counts. Retry keeps completed rows.
+After a 32-visit pass, prepare a separate 256-visit review for mistakes
+meeting the loss threshold, then check the selection and run it. Switch
+between passes during the session. Each has its own export and autosave.
+Selection controls and the pairing are not persisted. Verify the selection
+again when resuming a saved job.
+
+Optional reuse is local to the Studio session. Clear the cache in the same
+panel. Reloading also discards it. Selected results report source and actual
+visits. The launcher connection and identity check are still required.
+
 **Review game** in the Studio menu opens a separate, nonmodal review of the
 active game's selected variation. Review follows the path from the root to the
 selected node, then takes first children to the branch end. The timeline covers

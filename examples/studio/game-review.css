@@ -73,3 +73,35 @@
   aspect-ratio: 1;
   margin: auto;
 }
+
+#review-plan {
+  margin-block: 12px;
+}
+#review-plan summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#review-plan fieldset {
+  min-inline-size: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+#review-plan label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+#review-plan input[type='number'] {
+  width: 8em;
+}
+#review-plan input {
+  max-width: 100%;
+}
+#review-estimate {
+  display: block;
+  margin-block: 10px;
+  font-variant-numeric: tabular-nums;
+}

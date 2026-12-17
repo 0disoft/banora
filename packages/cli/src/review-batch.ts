@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
-import { AnalysisReview, ANALYSIS_REVIEW_LIMITS } from '@0disoft/banora/analysis';
+import {
+  AnalysisReviewCache,
+  AnalysisReview,
+  ANALYSIS_REVIEW_LIMITS,
+} from '@0disoft/banora/analysis';
 import type { AnalysisEngineIdentity } from '@0disoft/banora/analysis';
 import { RecordController } from '@0disoft/banora/controller';
 import { getRuleProfile } from '@0disoft/banora/rules';
@@ -77,6 +81,7 @@ async function runJob(
   inputs: readonly string[],
   force: boolean,
   signal: AbortSignal,
+  cache: AnalysisReviewCache | undefined,
 ): Promise<Result> {
   const row = { id: job.id, output: job.output, progress: job.progress };
   const bytes = await readInput(job.input, DEFAULT_SGF_LIMITS.maxBytes);
@@ -114,7 +119,7 @@ async function runJob(
       );
       stop.addEventListener('abort', cancel, { once: true });
       try {
-        await review.run(engine.provider, identity, checkpoint.notify);
+        await review.run(engine.provider, identity, checkpoint.notify, { cache });
       } finally {
         stop.removeEventListener('abort', cancel);
         await checkpoint.finish();
@@ -133,7 +138,12 @@ async function runJob(
     const archive = (await review.save()) + '\n';
     signal.throwIfAborted();
     verify();
-    const result = { ...row, ok: true as const, positions: review.readyCount, reusedPositions };
+    const result = {
+      ...row,
+      ok: true as const,
+      positions: review.readyCount,
+      reusedPositions: reusedPositions + review.rows.filter((row) => row.origin === 'cache').length,
+    };
     if (outputExists) {
       const existing = await readInput(job.output, ANALYSIS_REVIEW_LIMITS.bytes + 1).catch(
         () => undefined,
@@ -150,7 +160,12 @@ async function runJob(
   }
 }
 
-export async function reviewBatchCommand(path: string | boolean | undefined, force: boolean) {
+export async function reviewBatchCommand(
+  path: string | boolean | undefined,
+  force: boolean,
+  reuse = false,
+) {
+  const cache = reuse ? new AnalysisReviewCache() : undefined;
   const manifest = await readReviewManifest(path);
   const task = new AbortController();
   const signal = task.signal;
@@ -177,6 +192,7 @@ export async function reviewBatchCommand(path: string | boolean | undefined, for
               manifest.inputs,
               force,
               signal,
+              cache,
             ),
           );
         } catch (error) {

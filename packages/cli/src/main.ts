@@ -45,7 +45,7 @@ const commands = {
   'course-check': ['input', 'assignment'],
   'course-publish-batch': ['manifest', 'force'],
   'course-results': ['manifest', 'output', 'force', 'class-summary'],
-  'review-batch': ['manifest', 'force'],
+  'review-batch': ['manifest', 'force', 'reuse-analysis'],
 } as const;
 const help = {
   schemaVersion: 'banora.cli/v1',
@@ -55,7 +55,7 @@ const help = {
     flags: flags.map((flag) => `--${flag}`),
   })),
   usage:
-    'banora schema | recipe [--name NAME] | run --request FILE | diagnose --request FILE | inspect --input SGF | search --input SGF --query TEXT | position-search --input SGF --pattern XO/.? [--region] [--rotate] [--reflect] | edit --input SGF --operations JSON | create --size N | snapshot --input JSON | diagram --input SGF [--output SVG] | diagram-book --input SGF --request JSON [--output JSON] | study-export --input PROJECT [--output JSON] | course-export --input COURSE --output HTML | course-chapter --input COURSE --chapter ID --output PROJECT | course-check --input COURSE | course-publish-batch --manifest FILE [--force] | review-batch --manifest FILE [--force]',
+    'banora schema | recipe [--name NAME] | run --request FILE | diagnose --request FILE | inspect --input SGF | search --input SGF --query TEXT | position-search --input SGF --pattern XO/.? [--region] [--rotate] [--reflect] | edit --input SGF --operations JSON | create --size N | snapshot --input JSON | diagram --input SGF [--output SVG] | diagram-book --input SGF --request JSON [--output JSON] | study-export --input PROJECT [--output JSON] | course-export --input COURSE --output HTML | course-chapter --input COURSE --chapter ID --output PROJECT | course-check --input COURSE | course-publish-batch --manifest FILE [--force] | review-batch --manifest FILE [--force] [--reuse-analysis]',
   stdin: 'Use - instead of a filename. run and diagnose default to stdin.',
   output:
     'One JSON response on stdout. --output saves successful SGF, normalized snapshot JSON or SVG; existing files require --force. Inputs are never overwritten.',
@@ -110,6 +110,7 @@ async function main(): Promise<string> {
       throw new CliError('usage', 'Unknown, positional or repeated argument. Run banora --help.');
     if (
       name === 'force' ||
+      name === 'reuse-analysis' ||
       name === 'class-summary' ||
       name === 'tree' ||
       name === 'region' ||
@@ -144,7 +145,13 @@ async function main(): Promise<string> {
   if (command === 'course-impact') return stringifyResponse(await courseImpactCommand(flags));
   if (command === 'review-batch') {
     const { reviewBatchCommand } = await import('./review-batch.js');
-    return stringifyResponse(await reviewBatchCommand(flags.manifest, flags.force === true));
+    return stringifyResponse(
+      await reviewBatchCommand(
+        flags.manifest,
+        flags.force === true,
+        flags['reuse-analysis'] === true,
+      ),
+    );
   }
   if (flags.force && !flags.output) throw new CliError('usage', '--force requires --output.');
   const inputPaths: string[] = [];
