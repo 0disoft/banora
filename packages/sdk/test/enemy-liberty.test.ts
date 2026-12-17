@@ -84,3 +84,34 @@ test('a chain with no liberty is fully removed in the original capture order', (
     expect(original.captures).toEqual({ black: 0, white: 0 });
   }
 });
+
+test('one move captures two distinct chains once each and spares the third chain', () => {
+  // The L touches the center twice. It and the eastern stone share their
+  // last liberty there, while the southern stone still has a liberty below.
+  const rows = ['.BB..', 'BWWB.', 'BW.WB', '.BWB.', '.....'];
+  const stones: SetupStone[] = [];
+  for (const [y, row] of rows.entries()) {
+    for (const [x, cell] of [...row].entries()) {
+      if (cell !== '.') stones.push({ x, y, color: cell === 'B' ? 'black' : 'white' });
+    }
+  }
+  const before = successful(setup(createPosition({ width: 5 }), stones));
+  const diagram = (position: Position) =>
+    position.board
+      .map((stone) => (stone === 'black' ? 'B' : stone === 'white' ? 'W' : '.'))
+      .join('');
+  for (const action of [play, replayMove]) {
+    const result = action(before, { x: 2, y: 2 }, 'black');
+    if (!result.ok) throw Error(result.reason);
+    expect(result.captured.map(({ x, y }) => [x, y]).sort()).toEqual([
+      [1, 1],
+      [1, 2],
+      [2, 1],
+      [3, 2],
+    ]);
+    expect(result.position.captures).toEqual({ black: 4, white: 0 });
+    expect(diagram(result.position)).toBe(['.BB..', 'B..B.', 'B.B.B', '.BWB.', '.....'].join(''));
+    expect(diagram(before)).toBe(rows.join(''));
+    expect(before.captures).toEqual({ black: 0, white: 0 });
+  }
+});
