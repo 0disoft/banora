@@ -263,7 +263,14 @@ export async function createAsyncRecordSearchSession(
   const matches: Match[] = [];
   let previewed = false;
   let lastYield = performance.now();
-  for (const entry of matchingNodes(record, { ...criteria }, properties, true)) {
+  // Class accessors are valid criteria but are not enumerable own properties.
+  const { query, caseSensitive, gameIndex } = criteria;
+  for (const entry of matchingNodes(
+    record,
+    { query, caseSensitive, gameIndex },
+    properties,
+    true,
+  )) {
     if (typeof entry !== 'number') {
       matches.push(entry);
       continue;

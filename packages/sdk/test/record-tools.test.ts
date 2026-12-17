@@ -330,3 +330,39 @@ test('async excerpts include late literal matches and preserve Unicode boundarie
   expect(excerpt).not.toMatch(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/);
   expect(searchRecord(record, { query: 'needle' }).hits[0]!.excerpt).toBe(text.slice(0, 160));
 });
+
+test('async search retains accessor-backed query, case sensitivity and game scope', async () => {
+  const controller = new RecordController({ sgf: '(;C[Alpha])(;C[Alpha];B[aa]C[alpha])' });
+  try {
+    const { record } = controller.getState();
+    class Criteria {
+      get query() {
+        return 'Alpha';
+      }
+      get gameIndex() {
+        return 1;
+      }
+      get caseSensitive() {
+        return true;
+      }
+    }
+    const criteria = new Criteria();
+    const expected = createRecordSearchSession(record, criteria).page();
+    expect(expected.total).toBe(1);
+    expect(expected.hits[0]?.target.gameIndex).toBe(1);
+    expect((await createAsyncRecordSearchSession(record, criteria)).page()).toEqual(expected);
+    class Scoped {
+      readonly query = 'Alpha';
+      get gameIndex() {
+        return 1;
+      }
+      get caseSensitive() {
+        return true;
+      }
+    }
+    const scoped = new Scoped();
+    expect((await createAsyncRecordSearchSession(record, scoped)).page()).toEqual(expected);
+  } finally {
+    controller.dispose();
+  }
+});
