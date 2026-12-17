@@ -427,6 +427,8 @@ async function localStudioScenario(name: string, expected: string): Promise<void
   );
   try {
     const address = new URL(launcher.url);
+    if (name === 'review-practice' && supports('>=1.5.0'))
+      address.searchParams.set('testDrills', '1');
     if (name === 'study-project' && supports('>=0.8.0'))
       address.searchParams.set('studyDrafts', '1');
     await scenario(name, expected, { input: address.href });

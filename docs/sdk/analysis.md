@@ -220,6 +220,14 @@ verified host identity and at least one completed result.
 
 ### Practice drafts and remeasurement
 
+Filter by color and minimum loss, then choose **Practice mistakes**. Play
+one move or pass on the separate board. Retry or select **Show recommendation**
+to compare with the first move of the saved variation. Revealing it marks
+that position complete for **Unfinished only** until the review is replaced
+or its tab loses ownership. The trial does not change the SGF, request a new
+analysis or assign a score to your move. **Queue draft** sends the original
+recommended line for manual review.
+
 In Studio, check the mistakes you want to turn into puzzles. Open **Review
 draft** and confirm the answer and any scripted reply, then choose **Approve
 draft**. **Add approved drafts to study** validates and adds the selected

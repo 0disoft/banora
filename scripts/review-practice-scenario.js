@@ -55,6 +55,41 @@ async (rootPage, _studioControl, launcherUrl) => {
     await loc('review-run').click();
     await expectText('review-status', 'Review complete');
     assert((await checks.count()) === 2, 'Expected two practice candidates');
+    if (new URL(launcherUrl).searchParams.has('testDrills')) {
+      const saved = await download('review-save');
+      const mark = await page.locator('#review-win circle').first().elementHandle();
+      await loc('review-color').selectOption('black');
+      assert(await mark.evaluate((node) => node.isConnected), 'Filtering rebuilt the graph');
+      await loc('review-loss').fill('999');
+      assert(await loc('review-drill-start').isDisabled(), 'Loss threshold ignored');
+      await loc('review-loss').fill('1');
+      await loc('review-drill-unfinished').check();
+      await loc('review-drill-start').click();
+      await expectText('review-drill-title', '1 / 1');
+      await loc('review-drill-pass').click();
+      await expectText('review-drill-status', 'Pass');
+      await loc('review-drill-retry').click();
+      assert(await loc('review-drill-reveal').isDisabled(), 'Retry kept the previous move');
+      await page.locator('#review-drill-board svg[role="application"]').click();
+      await expectText('review-drill-status', 'Your move · E5');
+      await loc('review-drill-reveal').click();
+      await expectText('review-drill-status', 'Recommendation C7');
+      await loc('review-drill-draft').click();
+      await loc('review-drill-next').click();
+      assert(await checks.first().isChecked(), 'Drill did not queue the draft');
+      assert(await loc('review-drill-start').isDisabled(), 'Completed mistake still pending');
+      await loc('review-color').selectOption('both');
+      await loc('review-drill-unfinished').uncheck();
+      await loc('review-drill-start').click();
+      await expectText('review-drill-title', '1 / 2');
+      await loc('review-drill-pass').click();
+      await loc('review-drill-reveal').click();
+      await loc('review-drill-next').click();
+      await expectText('review-drill-title', '2 / 2');
+      await page.keyboard.press('Escape');
+      await loc('review-drill-dialog').waitFor({ state: 'hidden' });
+      assert((await download('review-save')) === saved, 'Practice changed review archive');
+    }
     await checks.nth(0).check();
     await checks.nth(1).check();
     assert(await loc('review-practice-add').isDisabled(), 'Unapproved drafts can be added');
@@ -98,6 +133,10 @@ async (rootPage, _studioControl, launcherUrl) => {
     assert((await download('review-save')) === before, 'Measurement changed the v1 review');
     await upload('review-file', 'same-review.json', before);
     await expectText('review-status', 'Saved review opened');
+    if (new URL(launcherUrl).searchParams.has('testDrills')) {
+      await loc('review-drill-unfinished').check();
+      await expectText('review-drill-start', '(2)');
+    }
     await loc('review-position').selectOption('2');
     await expectText('review-selected-loss', 'Recorded move absent from candidates');
     await upload('review-measures-file', 'estimates.json', sidecar);

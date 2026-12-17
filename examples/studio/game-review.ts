@@ -5,6 +5,7 @@ import {
 } from '@0disoft/banora/analysis';
 import type {
   AnalysisReviewMeasurement,
+  AnalysisReviewMove,
   AnalysisReviewPosition,
   AnalysisSettings,
 } from '@0disoft/banora/analysis';
@@ -29,6 +30,8 @@ import { DraftError } from './draft-store.js';
 import type { ReviewJobEntry } from './draft-store.js';
 import { mountReviewPractice } from './review-practice.js';
 import type { ReviewPuzzleAuthoring } from './puzzle-author-controls.js';
+import { createReviewGraph } from './review-graph.js';
+import { mountReviewDrill } from './review-drill.js';
 import './game-review.css';
 
 const text = {
@@ -155,7 +158,6 @@ const moveUnavailableLabel = {
   'candidate-missing': 'candidate-missing',
   unsupported: 'unsupportedPosition',
 } as const;
-const ns = 'http://www.w3.org/2000/svg';
 
 function settingsFor(controller: RecordController) {
   const { rules } = controller.getState().position;
@@ -168,49 +170,6 @@ function settingsFor(controller: RecordController) {
           : 'japanese-territory',
     ).scoring,
   };
-}
-
-function renderGraph(
-  svg: SVGSVGElement,
-  rows: readonly AnalysisReviewPosition[],
-  metric: 'winProbabilityBlack' | 'scoreLeadBlack',
-  selected: number,
-): void {
-  const yLimit =
-    metric === 'winProbabilityBlack'
-      ? 1
-      : Math.max(1, ...rows.map((row) => Math.abs(row.result?.root.scoreLeadBlack ?? 0)));
-  const xStep = 340 / Math.max(rows.length - 1, 1);
-  const baseline = document.createElementNS(ns, 'line');
-  baseline.setAttribute('x1', '8');
-  baseline.setAttribute('x2', '348');
-  baseline.setAttribute('y1', '42');
-  baseline.setAttribute('y2', '42');
-  baseline.setAttribute('class', 'review-guide');
-  const line = document.createElementNS(ns, 'path');
-  const marks: SVGCircleElement[] = [];
-  let continuous = false;
-  let path = '';
-  for (const [index, row] of rows.entries()) {
-    const value = row.result?.root[metric];
-    if (row.breakBefore || value === undefined) continuous = false;
-    if (value === undefined) continue;
-    const x = 8 + index * xStep;
-    const y = (metric === 'winProbabilityBlack' ? 1 - value : (1 - value / yLimit) / 2) * 68 + 8;
-    path += `${continuous ? 'L' : 'M'}${x.toFixed(2)},${y.toFixed(2)}`;
-    continuous = true;
-    const mark = document.createElementNS(ns, 'circle');
-    mark.setAttribute('cx', String(x));
-    mark.setAttribute('cy', String(y));
-    mark.setAttribute('r', index === selected ? '4' : '3');
-    mark.dataset.index = String(index);
-    const title = document.createElementNS(ns, 'title');
-    title.textContent = `${label('position')} ${index + 1} · ${metric === 'winProbabilityBlack' ? (100 * value).toFixed(1) + '%' : value.toFixed(1)}`;
-    mark.append(title);
-    marks.push(mark);
-  }
-  line.setAttribute('d', path);
-  svg.replaceChildren(baseline, line, ...marks);
 }
 
 export function mountGameReview(
@@ -275,7 +234,7 @@ export function mountGameReview(
         </label>
         <label><span data-review="loss"></span> <input type="number" id="review-loss" min="0" step="0.1" value="1"></label>
       </div>
-      <ol id="review-changes"></ol>
+      <div id="review-drill"></div><ol id="review-changes"></ol>
       <p id="review-unscored"></p>
       <button id="review-author" class="button" type="button" data-review="author"></button>
       <div id="review-practice" hidden></div>
@@ -324,6 +283,19 @@ export function mountGameReview(
     render,
     abort.signal,
   );
+  const drill = mountReviewDrill(find('review-drill'), practice, abort.signal);
+  const win = createReviewGraph(charts[0], 'winProbabilityBlack');
+  const lead = createReviewGraph(charts[1], 'scoreLeadBlack');
+  const changeList = find('review-changes');
+  const items = new WeakMap<
+    AnalysisReviewMove,
+    { item: HTMLLIElement; input?: HTMLInputElement }
+  >();
+  let lastLocale: string | undefined;
+  let lastRows: readonly AnalysisReviewPosition[] = [];
+  let lastMoves: readonly AnalysisReviewMove[] = [];
+  let byIndex = new Map<number | null, AnalysisReviewMove>();
+  let sorted: (AnalysisReviewMove & { positionIndex: number; scoreLoss: number })[] = [];
   const journal = new ReviewJournal((saved, message) => {
     if (lease === saved && owner?.current() && options.autosave()) {
       announceStorage(message);
@@ -391,7 +363,19 @@ export function mountGameReview(
     }
     const rows = review?.rows ?? [];
     const moves = review?.moves ?? [];
-    const byIndex = new Map(moves.map((move) => [move.positionIndex, move]));
+    const locale = getUiLocale();
+    const translated = locale !== lastLocale;
+    const oldIndex = byIndex;
+    if (moves !== lastMoves) {
+      byIndex = new Map(moves.map((move) => [move.positionIndex, move]));
+      sorted = moves
+        .filter(
+          (move): move is AnalysisReviewMove & { positionIndex: number; scoreLoss: number } =>
+            move.positionIndex !== null && move.scoreLoss !== null && move.scoreLoss > 0,
+        )
+        .sort((a, b) => b.scoreLoss - a.scoreLoss || a.positionIndex - b.positionIndex);
+      lastMoves = moves;
+    }
     const reasonLabel = (reason: keyof typeof moveUnavailableLabel) =>
       label(moveUnavailableLabel[reason]);
     const ready = rows.filter((row) => row.status === 'ready').length;
@@ -427,8 +411,10 @@ export function mountGameReview(
     const format = new Intl.NumberFormat(getUiLocale(), { maximumFractionDigits: 1 });
     while (choices.length > rows.length + 1) choices.remove(choices.length - 1);
     if (!choices.length) choices.add(new Option(label('position'), '-1'));
-    else choices.options[0]!.textContent = label('position');
+    else if (translated) choices.options[0]!.textContent = label('position');
     for (const [index, row] of rows.entries()) {
+      if (!translated && row === lastRows[index] && oldIndex.get(index) === byIndex.get(index))
+        continue;
       const state = row.status === 'running' ? 'working' : row.status;
       const reason = byIndex.get(index)?.unavailable;
       const caption = `#${index + 1} · ${format.format(row.moveNumber)} · ${label(state)}${reason ? ' · ' + reasonLabel(reason) : ''}`;
@@ -437,8 +423,10 @@ export function mountGameReview(
       else if (option.textContent !== caption) option.textContent = caption;
     }
     choices.value = String(previous);
-    renderGraph(charts[0], rows, 'winProbabilityBlack', previous);
-    renderGraph(charts[1], rows, 'scoreLeadBlack', previous);
+    lastRows = rows;
+    lastLocale = locale;
+    win(rows, previous, label('position'));
+    lead(rows, previous, label('position'));
     const result = rows[previous]?.result?.root;
     find('review-metrics').textContent = result
       ? `${label('win')} ${format.format(100 * result.winProbabilityBlack)}% · ${label('lead')} ${format.format(result.scoreLeadBlack)}`
@@ -450,15 +438,11 @@ export function mountGameReview(
       ? Math.max(0, lossInput.valueAsNumber)
       : 1;
     const unavailable = filtered.filter(({ scoreLoss }) => scoreLoss === null).length;
-    const changes = filtered
-      .filter(
-        (move): move is typeof move & { positionIndex: number; scoreLoss: number } =>
-          move.positionIndex !== null &&
-          move.scoreLoss !== null &&
-          move.scoreLoss > 0 &&
-          move.scoreLoss >= minimum,
-      )
-      .sort((a, b) => b.scoreLoss - a.scoreLoss || a.positionIndex - b.positionIndex);
+    const color = colorFilter.value;
+    const changes = sorted.filter(
+      (move) => move.scoreLoss >= minimum && (color === 'both' || move.color === color),
+    );
+    drill.update(review, owner, changes, Boolean(work || fileWork));
     const currentMistake = byIndex.get(previous);
     const reasons = (['candidate-missing', 'incomplete', 'unsupported'] as const).flatMap(
       (reason) => {
@@ -486,14 +470,10 @@ export function mountGameReview(
     find<HTMLButtonElement>('review-measures-open').disabled = !!work || !!fileWork;
     find<HTMLButtonElement>('review-author').disabled =
       !currentMistake?.alternative?.length || !currentMistake.scoreLoss;
-    const changeList = find('review-changes');
-    const active = document.activeElement;
-    const checkedIndex =
-      active instanceof HTMLInputElement && changeList.contains(active)
-        ? active.dataset.practiceIndex
-        : undefined;
-    changeList.replaceChildren(
-      ...changes.map((move) => {
+    const visible = new Set<HTMLLIElement>();
+    for (const move of changes) {
+      let entry = items.get(move);
+      if (!entry || entry.item.lang !== locale) {
         const { positionIndex, color, scoreLoss, moveNumber } = move;
         const item = document.createElement('li');
         const button = document.createElement('button');
@@ -502,14 +482,22 @@ export function mountGameReview(
         button.dataset.index = String(positionIndex);
         button.textContent = `${label(color)} · ${format.format(moveNumber)} · −${format.format(scoreLoss)}`;
         item.append(button);
-        if (move.alternative?.length) item.append(' ', practice.checkbox(move));
-        return item;
-      }),
-    );
-    if (checkedIndex !== undefined)
-      changeList
-        .querySelector<HTMLInputElement>(`[data-practice-index="${checkedIndex}"]`)
-        ?.focus();
+
+        item.lang = locale;
+        const input = move.alternative?.length ? practice.checkbox(move) : undefined;
+        if (input) item.append(' ', input);
+        entry = { item, input };
+        items.set(move, entry);
+      } else if (entry.input) practice.syncCheckbox(entry.input);
+      visible.add(entry.item);
+    }
+    for (const item of Array.from(changeList.children))
+      if (!visible.has(item as HTMLLIElement)) item.remove();
+    let cursor = changeList.firstElementChild;
+    for (const item of visible) {
+      if (cursor === item) cursor = cursor.nextElementSibling;
+      else changeList.insertBefore(item, cursor);
+    }
   }
   function schedule() {
     if (!frame)
@@ -615,6 +603,7 @@ export function mountGameReview(
     () => {
       work?.cancel();
       fileWork?.cancel();
+      drill.close();
       practice.reset();
       panel.hidden = true;
       opener.setAttribute('aria-expanded', 'false');

@@ -57,3 +57,19 @@
 #review-detail {
   margin-top: 16px;
 }
+
+#review-drill-dialog {
+  width: min(94vw, 520px);
+  max-height: 94dvh;
+  overflow: auto;
+  border: 1px solid currentColor;
+  border-radius: 12px;
+}
+#review-drill-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+#review-drill-board {
+  width: min(100%, 54dvh);
+  aspect-ratio: 1;
+  margin: auto;
+}

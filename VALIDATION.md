@@ -1,5 +1,29 @@
 # Validation
 
+## 1.5.0 Review updates and practice
+
+On Windows with Chrome 158.0.8127.108, both production Studio builds opened
+the same 1.4.0 review archive. The synthetic 9×9 game used komi 6.5 and
+511 alternating passes. A fixture returned one four-point loss per move,
+with C7 as the alternative. At 512 ready positions, dispatch 24 synchronous
+color changes cycling black, white and both. Discard the first cycle.
+Median handler time fell from 24.1 ms to 2.0 ms over the remaining 21 calls.
+This excludes layout, paint, engine time and file loading. In a separate
+Bun run, reading `moves` and `canMeasure(0)` on each of 1,024 progress
+notifications took 6,244 ms total before and 395 ms after. These are local
+samples on a dense synthetic workload.
+
+A separate Chrome run used local KataGo 1.18.1 and the example CPU config
+for a four-position Studio review. All four requests sent komi 6.5 and all
+four points appeared. A browser harness also verified komi 6.5 → −0.5 → 6.5
+with Undo, cancellation and delayed genuine responses. The practice smoke
+uses controlled candidates for reproducible mistakes. Chrome 158 and Firefox
+159 passed the focused review suite, including a board click, pass, retry,
+filtered practice, draft approval and archive reload. The SDK, CLI and
+adapter packages retain the same external contracts and file schemas.
+On Node 24.24.0 the installed 1.4.0 → 1.5.0 → 1.4.0 check rebuilt the
+unchanged consumer and verified portable files at each step.
+
 ## 1.4.0 Progressive record search
 
 Chrome 158.0.8127.108 on Windows ran the production Studio builds against

@@ -221,6 +221,8 @@ export class AnalysisReview {
   readonly #ruleText: readonly string[];
   readonly #contexts: (AnalysisContext | null)[] = [];
   readonly #rows: AnalysisReviewPosition[] = [];
+  readonly #moveAtRow: (AnalysisReviewMove | undefined)[] = [];
+  #moves?: readonly AnalysisReviewMove[];
   readonly #played: (Color | undefined)[] = [];
   #engine?: AnalysisEngineIdentity;
   #providerId?: string;
@@ -300,46 +302,52 @@ export class AnalysisReview {
 
   /** Score the recorded move using the candidates at its preceding position. */
   get moves(): readonly AnalysisReviewMove[] {
+    if (this.#moves) return this.#moves;
     const moves: AnalysisReviewMove[] = [];
     for (let i = 0; i < this.#rows.length; i++) {
-      const row = this.#rows[i]!;
-      const before = this.#contexts[i - 1];
-      const after = this.#contexts[i];
-      const played = after?.moves.at(-1);
-      const point = played?.move;
-      const color = this.#played[i];
-      if (!color) continue;
-      const valid =
-        !row.breakBefore &&
-        before &&
-        after &&
-        after.moves.length === before.moves.length + 1 &&
-        played?.color === color &&
-        color === before.position.toPlay;
-      const prior = this.#rows[i - 1];
-      const candidates = valid ? prior?.result?.candidates : undefined;
-      const actual =
-        point === undefined ? undefined : candidates?.find(({ move }) => sameMove(move, point));
-      const alternative = actual && candidates?.find((candidate) => candidate.scoreLoss === 0);
-      moves.push(
-        Object.freeze({
-          positionIndex: i ? i - 1 : null,
-          moveNumber: row.moveNumber,
-          color,
-          scoreLoss: actual?.scoreLoss ?? null,
-          ...(!actual && {
-            unavailable:
-              !valid || prior?.status === 'gap' || row.status === 'gap'
-                ? ('unsupported' as const)
-                : candidates
-                  ? ('candidate-missing' as const)
-                  : ('incomplete' as const),
-          }),
-          ...(alternative && { alternative: alternative.principalVariation }),
-        }),
-      );
+      if (this.#played[i]) moves.push(this.#move(i));
     }
-    return Object.freeze(moves);
+    return (this.#moves = Object.freeze(moves));
+  }
+
+  #move(i: number): AnalysisReviewMove {
+    const cached = this.#moveAtRow[i];
+    if (cached) return cached;
+    const row = this.#rows[i]!;
+    const before = this.#contexts[i - 1];
+    const after = this.#contexts[i];
+    const played = after?.moves.at(-1);
+    const point = played?.move;
+    const color = this.#played[i]!;
+    const valid =
+      !row.breakBefore &&
+      before &&
+      after &&
+      after.moves.length === before.moves.length + 1 &&
+      played?.color === color &&
+      color === before.position.toPlay;
+    const prior = this.#rows[i - 1];
+    const candidates = valid ? prior?.result?.candidates : undefined;
+    const actual =
+      point === undefined ? undefined : candidates?.find(({ move }) => sameMove(move, point));
+    const alternative = actual && candidates?.find((candidate) => candidate.scoreLoss === 0);
+    const move = Object.freeze({
+      positionIndex: i ? i - 1 : null,
+      moveNumber: row.moveNumber,
+      color,
+      scoreLoss: actual?.scoreLoss ?? null,
+      ...(!actual && {
+        unavailable:
+          !valid || prior?.status === 'gap' || row.status === 'gap'
+            ? ('unsupported' as const)
+            : candidates
+              ? ('candidate-missing' as const)
+              : ('incomplete' as const),
+      }),
+      ...(alternative && { alternative: alternative.principalVariation }),
+    });
+    this.#moveAtRow[i] = move;
+    return move;
   }
 
   /** Identify a playable review position without display text or engine results. */
@@ -353,7 +361,10 @@ export class AnalysisReview {
   }
 
   #measurementInputs(index: number) {
-    const move = this.moves.find(({ positionIndex }) => positionIndex === index);
+    const move =
+      Number.isInteger(index) && index >= 0 && this.#played[index + 1]
+        ? this.#move(index + 1)
+        : undefined;
     const context = this.#contexts[index];
     const after = this.#contexts[index + 1];
     const played = after?.moves.at(-1);
@@ -542,7 +553,15 @@ export class AnalysisReview {
     });
   }
   #set(index: number, status: AnalysisReviewPosition['status'], result?: AnalysisResult): void {
-    this.#rows[index] = Object.freeze({ ...this.#rows[index]!, status, ...(result && { result }) });
+    const previous = this.#rows[index]!;
+    this.#rows[index] = Object.freeze({ ...previous, status, ...(result && { result }) });
+    // A gap affects the incoming move. Candidates score the outgoing move.
+    const gapChanged = (previous.status === 'gap') !== (status === 'gap');
+    if (gapChanged) this.#moveAtRow[index] = undefined;
+    if (gapChanged || result) {
+      this.#moveAtRow[index + 1] = undefined;
+      this.#moves = undefined;
+    }
   }
 
   async run(

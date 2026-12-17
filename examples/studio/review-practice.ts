@@ -119,34 +119,47 @@ export function mountReviewPractice(
     }
     render();
   }
+  function syncCheckbox(input: HTMLInputElement) {
+    const index = Number(input.dataset.practiceIndex);
+    input.checked = drafts.has(index);
+    input.disabled =
+      !!submitting || (!input.checked && drafts.size >= STUDY_PROJECT_LIMITS.puzzles);
+  }
+  function canQueue(move: AnalysisReviewMove) {
+    return (
+      !submitting && !drafts.has(move.positionIndex!) && drafts.size < STUDY_PROJECT_LIMITS.puzzles
+    );
+  }
+  function toggle(move: AnalysisReviewMove, checked: boolean) {
+    const index = move.positionIndex!;
+    const source = review;
+    if (!owner?.current() || !source || submitting) return;
+    notice = undefined;
+    if (!checked) drafts.delete(index);
+    else if (canQueue(move)) {
+      const draft: Draft = { move };
+      drafts.set(index, draft);
+      void source.practiceId(index).then(
+        (id) => {
+          if (owner?.current() && review === source && drafts.get(index) === draft) {
+            draft.id = id;
+            render();
+          }
+        },
+        () => {},
+      );
+    }
+    refresh();
+  }
   function checkbox(move: AnalysisReviewMove): HTMLInputElement {
     const input = document.createElement('input');
     const index = move.positionIndex!;
     input.type = 'checkbox';
     input.dataset.practiceIndex = String(index);
-    input.checked = drafts.has(index);
-    input.disabled =
-      !!submitting || (!input.checked && drafts.size >= STUDY_PROJECT_LIMITS.puzzles);
+    syncCheckbox(input);
     input.setAttribute('aria-label', t('check') + ' · ' + caption(move));
     input.addEventListener('change', () => {
-      const source = review;
-      if (!owner?.current() || !source || submitting) return;
-      notice = undefined;
-      if (!input.checked) drafts.delete(index);
-      else if (drafts.size < STUDY_PROJECT_LIMITS.puzzles) {
-        const draft: Draft = { move };
-        drafts.set(index, draft);
-        void source.practiceId(index).then(
-          (id) => {
-            if (owner?.current() && review === source && drafts.get(index) === draft) {
-              draft.id = id;
-              render();
-            }
-          },
-          () => {},
-        );
-      }
-      refresh();
+      toggle(move, input.checked);
     });
     return input;
   }
@@ -236,5 +249,12 @@ export function mountReviewPractice(
     },
     { signal },
   );
-  return { checkbox, update, reset };
+  return {
+    checkbox,
+    syncCheckbox,
+    canQueue,
+    queue: (move: AnalysisReviewMove) => toggle(move, true),
+    update,
+    reset,
+  };
 }

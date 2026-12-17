@@ -399,3 +399,23 @@ test('mistakes use the recorded move and the preceding player perspective across
     },
   ]);
 });
+
+test('review snapshots only replace moves scored by newly received candidates', async () => {
+  const review = new AnalysisReview(
+    new RecordController({ sgf: '(;SZ[9];B[];W[];B[])' }),
+    settings,
+  );
+  const initial = review.moves;
+  expect(Object.isFrozen(initial)).toBe(true);
+  let previous = initial;
+  await review.run({ id: 'fixture', analyze: async (request) => answer(request) }, engine, () => {
+    const current = review.moves;
+    expect(review.moves).toBe(current);
+    for (const [i, move] of current.entries()) {
+      if (previous[i]?.scoreLoss === move.scoreLoss) expect(move).toBe(previous[i]);
+    }
+    previous = current;
+  });
+  expect(initial.map((move) => move.scoreLoss)).toEqual([null, null, null]);
+  expect(review.moves.map((move) => move.alternative)).toEqual([[null], [null], [null]]);
+});

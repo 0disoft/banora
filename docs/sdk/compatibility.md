@@ -1,5 +1,13 @@
 # SDK Compatibility
 
+## Upgrade from 1.4.0 to 1.5.0
+
+Upgrade the SDK, CLI and installed adapters together. The SDK peer range is
+`>=1.5.0 <1.6.0`. Review moves are still immutable snapshots. Repeated reads
+may share the array and unchanged move objects. Review archives, measurements,
+study files and CLI commands keep their existing formats. Reinstall the
+1.4.0 family for rollback. Drill progress only lives in the open review.
+
 ## Upgrade from 1.3.0 to 1.4.0
 
 Upgrade the CLI and installed adapters with the SDK. Their SDK peer range is

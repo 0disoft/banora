@@ -1,5 +1,12 @@
 # Release
 
+## 1.5.0 Local Candidate
+
+Run the installed-consumer check against the [1.4.0 baseline](../../scripts/release-upgrade-baseline.json)
+and run the focused review smoke in Chrome and Firefox. The 1.5.0 scenario
+requires the practice board, recommendation and draft flow. Older release
+bundles still run their original draft checks.
+
 ## 1.4.0 Local Candidate
 
 The installed-consumer gate uses the 1.3.0 source revision recorded in

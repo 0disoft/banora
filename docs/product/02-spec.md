@@ -479,6 +479,10 @@ played move's loss from the preceding position. Filter it by player and
 minimum points lost. Missing candidates report unavailable loss. Selecting a
 mistake opens the preceding SGF position and its candidates. A recommended
 principal variation can seed an ungraded draft in the puzzle author.
+Practice the filtered mistakes in descending loss order on an isolated board.
+Show the saved recommendation after a legal trial or pass. Allow retries and
+skip previously revealed positions on request. Only scored mistakes with
+a recommendation qualify. Completion is local to the current review.
 Select several scored mistakes to queue practice drafts. Each proposed answer
 and scripted reply needs approval in the existing editor. Add the approved
 drafts together to the current study, within its puzzle and file limits.
