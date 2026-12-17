@@ -78,3 +78,29 @@ test('sessions resume the remaining exact keys, never advance on hint and surviv
   expect(local.start('today', 5, new Map())).toHaveLength(5);
   expect(local.persistent).toBe(false);
 });
+
+test('stale players preserve unrelated review queue, mastery and policy updates', () => {
+  const storage = store();
+  const open = () => new CourseReviewSession('shared', keys, storage);
+  const first = open(),
+    second = open();
+  const pending = first.start('today', 10, new Map());
+  second.policy = 'adaptive';
+  expect(open().pending).toEqual(pending);
+  const answer = (session: CourseReviewSession, index: number) => {
+    const key = keys[index]!;
+    const item = progressEvent(key, undefined, 'a'.repeat(32), correct, 100);
+    session.record(key, correct, undefined, item);
+    return item;
+  };
+  const item = answer(first, 0);
+  expect(open().policy).toBe('adaptive');
+  expect(open().pending).toEqual(pending.slice(1));
+  answer(second, 15);
+  const restored = open();
+  expect(restored.mastery(keys[0]!, item).streak).toBe(1);
+  expect(restored.pending).toEqual(pending.slice(1));
+  restored.clear();
+  answer(first, 1);
+  expect(open().pending).toEqual([]);
+});

@@ -30,6 +30,65 @@ function stamp(item?: PuzzleProgress) {
 }
 const initial = { streak: 0, stage: 0 };
 
+interface Snapshot {
+  policy: ReviewPolicy;
+  mode: ReviewMode;
+  size: ReviewSize;
+  queue: string[];
+  mastery: Map<string, State>;
+}
+
+function readState(raw: string | null | undefined, ids: ReadonlySet<string>): Snapshot | undefined {
+  if (!raw || raw.length > 1024 * 1024) return;
+  const state: Snapshot = {
+    policy: 'classic',
+    mode: 'today',
+    size: 5,
+    queue: [],
+    mastery: new Map(),
+  };
+  try {
+    const saved = JSON.parse(raw);
+    if (['today', 'mistakes', 'hints'].includes(saved.mode)) state.mode = saved.mode;
+    if ([5, 10, 20].includes(saved.size)) state.size = saved.size;
+    if (saved.policy === 'adaptive') state.policy = 'adaptive';
+    if (
+      Array.isArray(saved.queue) &&
+      saved.queue.length <= state.size &&
+      saved.queue.every((id: unknown) => typeof id === 'string' && ids.has(id)) &&
+      new Set(saved.queue).size === saved.queue.length
+    )
+      state.queue = saved.queue;
+    if (Array.isArray(saved.mastery) && saved.mastery.length <= ids.size)
+      for (const pair of saved.mastery) {
+        if (!Array.isArray(pair)) continue;
+        const [id, m] = pair;
+        if (
+          ids.has(id) &&
+          Number.isSafeInteger(m?.streak) &&
+          m.streak >= 0 &&
+          m.stage === Math.min(4, m.streak) &&
+          typeof m.stamp === 'string' &&
+          m.stamp.length < 256 &&
+          (m.independentAt === undefined
+            ? m.streak === 0
+            : Number.isSafeInteger(m.independentAt) && m.independentAt >= 0)
+        ) {
+          state.mastery.set(id, {
+            stage: m.stage,
+            streak: m.streak,
+            stamp: m.stamp,
+            independentAt: m.independentAt,
+          });
+        }
+      }
+
+    return state;
+  } catch {
+    return;
+  }
+}
+
 /** Local scheduling hints never change portable progress or prove learner identity. */
 export class CourseReviewSession {
   readonly #mastery = new Map<string, State>();
@@ -58,42 +117,13 @@ export class CourseReviewSession {
     this.#key = 'banora.review/v1/' + scope;
     this.#persistent = !!storage;
     try {
-      const raw = storage?.getItem(this.#key);
-      if (raw && raw.length <= 1024 * 1024) {
-        const saved = JSON.parse(raw);
-        if (['today', 'mistakes', 'hints'].includes(saved.mode)) this.#mode = saved.mode;
-        if ([5, 10, 20].includes(saved.size)) this.#size = saved.size;
-        if (saved.policy === 'adaptive') this.#policy = 'adaptive';
-        if (
-          Array.isArray(saved.queue) &&
-          saved.queue.length <= this.#size &&
-          saved.queue.every((id: unknown) => typeof id === 'string' && this.#ids.has(id)) &&
-          new Set(saved.queue).size === saved.queue.length
-        )
-          this.#queue = saved.queue;
-        if (Array.isArray(saved.mastery) && saved.mastery.length <= this.#ids.size)
-          for (const pair of saved.mastery) {
-            if (!Array.isArray(pair)) continue;
-            const [id, m] = pair;
-            if (
-              this.#ids.has(id) &&
-              Number.isSafeInteger(m?.streak) &&
-              m.streak >= 0 &&
-              m.stage === Math.min(4, m.streak) &&
-              typeof m.stamp === 'string' &&
-              m.stamp.length < 256 &&
-              (m.independentAt === undefined
-                ? m.streak === 0
-                : Number.isSafeInteger(m.independentAt) && m.independentAt >= 0)
-            ) {
-              this.#mastery.set(id, {
-                stage: m.stage,
-                streak: m.streak,
-                stamp: m.stamp,
-                independentAt: m.independentAt,
-              });
-            }
-          }
+      const saved = readState(storage?.getItem(this.#key), this.#ids);
+      if (saved) {
+        this.#mode = saved.mode;
+        this.#size = saved.size;
+        this.#policy = saved.policy;
+        this.#queue = saved.queue;
+        this.#mastery = saved.mastery;
       }
     } catch {
       this.#persistent = false;
@@ -113,7 +143,7 @@ export class CourseReviewSession {
   set policy(value: ReviewPolicy) {
     if (value !== 'classic' && value !== 'adaptive') throw new TypeError('Invalid review policy');
     this.#policy = value;
-    this.#save();
+    this.#save('policy');
   }
   get pending(): readonly string[] {
     return [...this.#queue];
@@ -163,8 +193,9 @@ export class CourseReviewSession {
       independentAt: success ? last.at : old.independentAt,
       stamp: stamp(after),
     });
-    if (event.type !== 'hint' && this.#queue[0] === id) this.#queue.shift();
-    this.#save();
+    const consumed = event.type !== 'hint' && this.#queue[0] === id;
+    if (consumed) this.#queue.shift();
+    this.#save({ id, consumed });
   }
   start(
     mode: ReviewMode,
@@ -205,25 +236,44 @@ export class CourseReviewSession {
       .sort((a, b) => a.rank - b.rank || a.at - b.at)
       .slice(0, size)
       .map((row) => row.id);
-    this.#save();
+    this.#save('queue');
     return this.pending;
   }
   clear() {
     this.#queue = [];
-    this.#save();
+    this.#save('queue');
   }
-  #save() {
+  #save(change: 'policy' | 'queue' | { id: string; consumed: boolean }) {
+    if (!this.#storage) return;
     try {
-      this.#storage?.setItem(
-        this.#key,
-        JSON.stringify({
-          policy: this.#policy,
-          mode: this.#mode,
-          size: this.#size,
-          queue: this.#queue,
-          mastery: [...this.#mastery],
-        }),
-      );
+      // Another player may have changed unrelated fields since we mounted.
+      const latest = readState(this.#storage.getItem(this.#key), this.#ids);
+      const state = latest ?? {
+        policy: this.#policy,
+        mode: this.#mode,
+        size: this.#size,
+        queue: this.#queue,
+        mastery: this.#mastery,
+      };
+      if (change === 'policy') state.policy = this.#policy;
+      else if (change === 'queue') {
+        state.mode = this.#mode;
+        state.size = this.#size;
+        state.queue = this.#queue;
+      } else {
+        state.mastery.set(change.id, this.#mastery.get(change.id)!);
+        if (
+          latest &&
+          change.consumed &&
+          latest.mode === this.#mode &&
+          latest.size === this.#size &&
+          latest.queue[0] === change.id &&
+          latest.queue.length === this.#queue.length + 1 &&
+          this.#queue.every((key, i) => key === latest.queue[i + 1])
+        )
+          latest.queue.shift();
+      }
+      this.#storage.setItem(this.#key, JSON.stringify({ ...state, mastery: [...state.mastery] }));
     } catch {
       this.#persistent = false;
     }
