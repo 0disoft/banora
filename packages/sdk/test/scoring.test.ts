@@ -183,3 +183,45 @@ test('invalid selections, options, missing pass history and malformed positions 
   expect(model.getState().dirty).toBe(false);
   model.dispose();
 });
+
+test('AGA territory counts captures, dead stones and passes once while area excludes prisoners', () => {
+  let board = createPosition({ width: 3, rules: getRuleProfile('aga-territory').play });
+  // White captures the upper left. Both players agree the lower right is dead.
+  const dead = { x: 2, y: 2 };
+  for (const move of [{ x: 0, y: 0 }, { x: 1, y: 0 }, dead, { x: 0, y: 1 }])
+    board = position(play(board, move));
+  board = position(pass(position(pass(board))));
+  const options = { komi: -8.5, deadStones: [dead] };
+  const territory = score(scorePosition(board, { ...options, profile: 'aga-territory' }));
+  const area = score(scorePosition(board, { ...options, profile: 'aga-area' }));
+  for (const result of [territory, area]) {
+    expect(result.white).toMatchObject({
+      stones: 2,
+      territory: 7,
+      captures: 1,
+      deadPrisoners: 1,
+      passPrisoners: 1,
+      prisoners: 3,
+    });
+    expect(result.black).toMatchObject({
+      stones: 0,
+      territory: 0,
+      captures: 0,
+      deadPrisoners: 0,
+      passPrisoners: 1,
+      prisoners: 1,
+    });
+    expect(result).toMatchObject({
+      passSequenceComplete: true,
+      warnings: [],
+      winner: 'white',
+      difference: -0.5,
+      margin: 0.5,
+    });
+  }
+  // Territory: 7 + 3 - 8.5 vs 1. Area: 7 + 2 - 8.5 vs 0.
+  expect([territory.white.total, territory.black.total]).toEqual([1.5, 1]);
+  expect([area.white.total, area.black.total]).toEqual([0.5, 0]);
+  expect(board.board[8]).toBe('black');
+  expect(board.captures).toEqual({ black: 0, white: 1 });
+});
