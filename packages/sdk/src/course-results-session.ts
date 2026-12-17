@@ -40,6 +40,11 @@ export function resultSession<T extends Report>(
         if (
           old &&
           old.files.length === learner.submissions.length &&
+          // Another read of the same Blob can succeed after this row failed.
+          old.row.submissions.every((entry) => {
+            const status = typeof entry === 'string' ? entry : entry.status;
+            return status !== 'invalid' && status !== 'limit';
+          }) &&
           learner.submissions.every((f, i) => f === old.files[i] && files.has(f))
         )
           next.set(learner.id, old);

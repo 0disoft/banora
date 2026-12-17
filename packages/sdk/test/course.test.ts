@@ -830,6 +830,31 @@ test('incremental reports match full collection for 32 learners and 256 submissi
   one.clear();
   await expect(pending).rejects.toThrow('superseded');
   expect((await many.update([])).learners).toEqual([]);
+  class Transient extends Blob {
+    private first = true;
+    override async arrayBuffer() {
+      if (this.first) {
+        this.first = false;
+        throw Error('Transient read error');
+      }
+      return super.arrayBuffer();
+    }
+  }
+  for (const session of [one, many]) {
+    const shared = new Transient([backup(3)]);
+    const roster = [
+      { id: 'First', submissions: [shared] },
+      { id: 'Second', submissions: [shared] },
+    ];
+    const failed = await session.update(roster);
+    expect(failed.learners[0]!.submissions).not.toEqual(failed.learners[1]!.submissions);
+    const recovered = await session.update(roster);
+    const expectedReport =
+      session === one
+        ? await reportCourseProgress(prepared, roster)
+        : await reportAssignmentProgress(assignments, roster);
+    expect(recovered).toEqual(expectedReport);
+  }
 }, 30000);
 
 test('assignment-only preparation reuses verified material and rebuilds publication references', async () => {
