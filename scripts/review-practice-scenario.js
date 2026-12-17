@@ -40,6 +40,7 @@ async (rootPage, _studioControl, launcherUrl) => {
         commands.push(command);
     }),
   );
+  const personal = new URL(launcherUrl).searchParams.has('personal');
   const checks = page.locator('#review-changes input[type=checkbox]');
   const edit = page.locator('#review-practice-list [data-edit]');
   try {
@@ -120,6 +121,33 @@ async (rootPage, _studioControl, launcherUrl) => {
     await expectText('review-selected-loss', 'Recorded move absent from candidates');
     await loc('review-measure').click();
     await expectText('review-selected-loss', 'Restricted KataGo estimate');
+    if (personal) {
+      await page.locator('#personal-training > summary').click();
+      const candidates = page.locator('#training-lines input');
+      await candidates.first().waitFor();
+      assert(await loc('training-add').isDisabled(), 'Implicit approval');
+      await candidates.first().check();
+      await loc('training-wrong').check();
+      await loc('training-tag').fill('pass mistake');
+      await loc('training-add').click();
+      await expectText('training-notice', 'Saved for practice');
+      await expectText('training-list', 'pass mistake');
+      await loc('training-add').click();
+      await expectText('training-notice', 'Already saved');
+      assert((await page.locator('#training-list li').count()) === 1, 'Duplicate mistake');
+      await loc('training-list')
+        .getByRole('button', { name: 'Practice', exact: true })
+        .first()
+        .click();
+      await page.locator('#training-dialog [data-puzzle-pass]').click();
+      await expectText('training-result', 'Attempt recorded');
+      await loc('training-close').click();
+      await loc('training-sort').selectOption('failure');
+      await loc('training-list').getByRole('button', { name: 'Open source' }).first().click();
+      await expectText('move', 'Move 2');
+      assert((await download('review-save')) === before, 'Personal training altered the review');
+      await page.locator('#personal-training > summary').click();
+    }
     const queries = commands.filter(({ allowMoves }) => allowMoves);
     assert(
       queries.length === 2 &&
@@ -184,6 +212,37 @@ async (rootPage, _studioControl, launcherUrl) => {
     await open('review');
     await upload('review-file', 'matching-review.json', before);
     await expectText('review-status', 'Saved review opened');
+    if (personal) {
+      await loc('review-position').selectOption('2');
+      await upload('review-measures-file', 'measurements.json', sidecar);
+      await expectText('review-selected-loss', 'Restricted KataGo estimate');
+      await page.locator('#personal-training > summary').click();
+      await page.locator('#training-lines input').first().check();
+      await loc('training-add').click();
+      await expectText('training-notice', 'Already saved');
+      await loc('review-position').selectOption('0');
+      const boxes = page.locator('#training-lines input');
+      await boxes.nth(1).waitFor();
+      await boxes.first().check();
+      await boxes.nth(1).check();
+      assert(await loc('training-wrong').isDisabled(), 'Conflicting approval allowed');
+      await page.locator('#training-lines select').first().selectOption('3');
+      await loc('training-tag').fill('opening');
+      await loc('training-add').click();
+      await expectText('training-notice', 'Saved for practice');
+      await expectText('training-list', 'opening');
+      assert(
+        (await page.locator('#training-list li').count()) === 2,
+        'Missing cross-game exercise',
+      );
+      await loc('training-sort').selectOption('failure');
+      assert(
+        (await page.locator('#training-list li').first().textContent()).includes('pass mistake'),
+        'Recent failure not retained',
+      );
+      await page.locator('#personal-training > summary').click();
+    }
+
     await checks.nth(0).check();
     await edit.first().click();
     await loc('puzzle-author-dialog').waitFor();
@@ -219,6 +278,29 @@ async (rootPage, _studioControl, launcherUrl) => {
       (await page.locator('#study-puzzles li').count()) === 0,
       'The delayed practice batch was committed after switching tabs',
     );
+    if (personal) {
+      await page.reload();
+      await upload('file', 'practice.sgf', '(;SZ[9]KM[6.5]GN[Changed];B[aa])');
+      await expectText('status', 'Opened practice.sgf.');
+      await open('review');
+      await page.locator('#personal-training > summary').click();
+      await expectText('training-list', 'Source mismatch');
+      assert(
+        (await page.locator('#training-list li').count()) === 2,
+        'Training did not survive reload',
+      );
+      const first = page.locator('#training-list li').filter({ hasText: 'pass mistake' });
+      page.once('dialog', (d) => d.accept());
+      await first.getByRole('button', { name: 'Delete' }).click();
+      await first.waitFor({ state: 'detached' });
+      assert((await page.locator('#training-list li').count()) === 1, 'Wrong training deletion');
+      await loc('training-list').getByRole('button', { name: 'Open source' }).click();
+      await expectText('status', 'Opened second-practice.sgf.');
+      assert(
+        (await loc('game-name').textContent()) === 'Second source',
+        'Wrong saved source opened',
+      );
+    }
     assert(!errors.length, errors.join(', '));
     return 'banora-review-practice-complete';
   } catch (error) {

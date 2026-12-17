@@ -228,6 +228,23 @@ unit of serialized keys and payloads against 16 MiB. This budget excludes
 object overhead. `size` counts entries. `clear()` also invalidates pending
 writes. Without a proven identity the review bypasses the cache.
 
+### Personal practice evidence
+
+`await review.practiceSource(index, measurement?)` requires an identified
+engine, an available result and a positive loss. For an absent candidate
+pass the corresponding restricted measurement. The method verifies its
+fingerprint and recomputes the loss. A changed controller source rejects
+the operation, including during asynchronous hashing.
+
+The returned ID is based on the position context, ordered move history
+and recorded move. File names, collection order, labels and engine choice
+do not distinguish duplicate mistakes. Keep the returned locator and
+rules with the source SGF. The result also exposes the played move, loss,
+move number, candidates, provider and engine identity, request limits,
+visits, origin and whether the loss came from a separate measurement.
+The caller chooses the answer lines to approve. See
+[practice puzzles](public-api.md#curated-puzzle-sessions).
+
 ### Branch and archive limits
 
 The selected game and path to the cursor are followed by the first-child

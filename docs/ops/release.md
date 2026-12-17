@@ -1,5 +1,13 @@
 # Release
 
+## 1.12.0 Local Candidate
+
+Use the [1.11.0 upgrade baseline](../../scripts/release-upgrade-baseline.json).
+Run focused review scenarios in Chrome and Firefox, including approval,
+duplicate detection across saves, restricted measurements, source mismatch,
+reloading and deletion. Verify adaptive scheduling against course progress
+and exercise installed puzzle exports.
+
 ## 1.11.0 Local Candidate
 
 Run the [1.10.0 upgrade and rollback baseline](../../scripts/release-upgrade-baseline.json)

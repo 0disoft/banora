@@ -1,5 +1,14 @@
 # SDK Compatibility
 
+## Upgrade from 1.11.0 to 1.12.0
+
+Install the SDK, CLI and adapters together. Adapter peer range is
+`>=1.12.0 <1.13.0`. Personal training uses separate local storage.
+Existing review, puzzle, SGF, assignment and progress formats are unchanged.
+To roll back, remove uses of the new practice APIs and reinstall 1.11.0.
+That version ignores the training database. Keep independent copies of
+source files. Clearing site data also removes personal training.
+
 ## Upgrade from 1.10.0 to 1.11.0
 
 Update the five packages together. Adapter peers use `>=1.11.0 <1.12.0`.

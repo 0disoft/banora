@@ -14,6 +14,12 @@ const run = (command: string[], cwd: string) => {
   return result.stdout.toString();
 };
 const release = await releaseInput();
+const supportsTraining =
+  !release ||
+  Bun.semver.satisfies(
+    (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
+    '>=1.12.0',
+  );
 const supportsReviewPlan =
   !release ||
   Bun.semver.satisfies(
@@ -294,6 +300,14 @@ puzzle.onEvent(event => puzzleEvents.push(event));puzzle.pass();
 if (puzzle.getState().status!=='correct' || puzzle.getState().position.passPrisoners.white!==1 || puzzleEvents[0]?.type!=='answer') throw Error('Packed headless puzzle transition failed');
 puzzle.restart();if (puzzle.getState().attempts!==0 || puzzle.getState().position.moveNumber!==0) throw Error('Packed puzzle restart failed');
 puzzle.dispose();
+${
+  supportsTraining
+    ? `import {createPracticePuzzle,recordPracticeAttempt} from '@0disoft/banora/puzzle';
+const training=new PuzzleSession(createPracticePuzzle({sgf:'(;SZ[9])',title:'Test',id:'practice',prompt:''},[[null],[{x:1,y:1}]]));
+if(!training.pass().ok||training.getState().status!=='correct'||recordPracticeAttempt(undefined,'correct',50).stage!==1)throw Error('Installed practice exports failed');
+training.dispose();`
+    : ''
+}
 const analysisRecord=new RecordController({size:5});
 const analysisProvider:AnalysisProvider={id:'installed',async analyze(request,cancellation:AnalysisCancellation) {
   if (cancellation.cancelled || request.context.moves.length!==0) throw Error('Unexpected installed analysis context');

@@ -1,3 +1,5 @@
+import { advanceMastery, reviewDue } from './review-policy.js';
+import type { MasteryState } from './review-policy.js';
 import { pass, play } from './core.js';
 import type { Point } from './core.js';
 import { compilePuzzle } from './puzzle-authoring.js';
@@ -5,6 +7,7 @@ import type { CompiledPuzzle, CompiledPuzzleNode } from './puzzle-authoring.js';
 import type {
   PuzzleAnswer,
   PuzzleDefinition,
+  PuzzleNode,
   PuzzleEvent,
   PuzzleFailure,
   PuzzleLineMove,
@@ -12,6 +15,77 @@ import type {
   PuzzleState,
 } from './puzzle-types.js';
 export type * from './puzzle-types.js';
+
+export interface PracticeProgress extends MasteryState {
+  readonly due: number;
+  readonly lastFailure?: number;
+  readonly lastAttempt: number;
+}
+export function recordPracticeAttempt(
+  before: PracticeProgress | undefined,
+  outcome: 'correct' | 'incorrect',
+  at = Date.now(),
+): PracticeProgress {
+  if (
+    !Number.isSafeInteger(at) ||
+    at < 0 ||
+    at > 8640000000000000 ||
+    (outcome !== 'correct' && outcome !== 'incorrect') ||
+    (before &&
+      (!Number.isSafeInteger(before.streak) ||
+        before.streak < 0 ||
+        before.stage !== Math.min(4, before.streak) ||
+        at < before.lastAttempt))
+  )
+    throw new RangeError('Invalid practice attempt');
+  const mastery = advanceMastery(
+    before ?? { streak: 0, stage: 0 },
+    outcome === 'correct' ? at : undefined,
+  );
+  return {
+    ...mastery,
+    due: reviewDue({ at, outcome, assisted: false }, -1, mastery)!,
+    lastAttempt: at,
+    lastFailure: outcome === 'incorrect' ? at : before?.lastFailure,
+  };
+}
+
+/** Only caller-approved lines are graded. Other legal moves stay unlisted. */
+export function createPracticePuzzle(
+  source: Omit<PuzzleDefinition, 'tree' | 'schemaVersion'>,
+  approved: readonly (readonly (Point | null)[])[],
+  incorrect?: Point | null,
+): PuzzleDefinition {
+  if (!Array.isArray(approved) || !approved.length || approved.length > 32)
+    throw new RangeError('Approve one to 32 answer lines');
+  const children: PuzzleNode[] = [];
+  for (const [branch, line] of approved.entries()) {
+    if (!Array.isArray(line) || !line.length || line.length > 31)
+      throw new RangeError('Invalid practice answer length');
+    let child: PuzzleNode | undefined;
+    for (let i = line.length - 1; i >= 0; i--) {
+      const move = line[i];
+      if (move === undefined) throw new TypeError('Missing practice move');
+      child = {
+        id: 'line-' + branch + '-' + i,
+        move: move === null ? null : { x: move.x, y: move.y },
+        ...(child
+          ? { children: [child], ...(i % 2 === 0 ? { response: child.id } : {}) }
+          : { result: 'correct' as const }),
+      };
+    }
+    children.push(child!);
+  }
+  if (incorrect !== undefined)
+    children.push({ id: 'played', move: incorrect, result: 'incorrect' });
+  const definition: PuzzleDefinition = {
+    ...source,
+    schemaVersion: 'banora.puzzle/v1',
+    tree: { id: 'root', children },
+  };
+  compilePuzzle(definition);
+  return definition;
+}
 
 /** A deterministic headless session over an explicitly authored answer tree. */
 export class PuzzleSession {

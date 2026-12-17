@@ -430,6 +430,8 @@ async function localStudioScenario(name: string, expected: string): Promise<void
   try {
     const address = new URL(launcher.url);
     if (name === 'game-review' && supports('>=1.11.0')) address.searchParams.set('testPlan', '1');
+    if (name === 'review-practice' && supports('>=1.12.0'))
+      address.searchParams.set('personal', '1');
     if (name === 'review-practice' && supports('>=1.5.0'))
       address.searchParams.set('testDrills', '1');
     if (name === 'study-project' && supports('>=0.8.0'))

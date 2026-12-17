@@ -1,3 +1,4 @@
+import { reviewDue } from './review-policy.js';
 export const COURSE_PROGRESS_LIMITS = Object.freeze({
   bytes: 512 * 1024,
   items: 192,
@@ -322,12 +323,7 @@ export function progressSummary(item: PuzzleProgress | undefined) {
     last = latest(last, replica.last);
     hintAt = Math.max(hintAt, replica.hintAt ?? -1);
   }
-  const due =
-    hintAt > (last?.at ?? -1)
-      ? hintAt
-      : last
-        ? last.at + (last.outcome === 'incorrect' ? 0 : last.assisted ? day : 3 * day)
-        : undefined;
+  const due = reviewDue(last, hintAt);
   return { correct, incorrect, hints, last, hintAt, due };
 }
 import { coursePublicationScope, isCoursePublication } from './course-publication.js';

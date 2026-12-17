@@ -189,6 +189,21 @@ the same headless calculator, but do not yet include this panel.
 
 ### Curated Puzzle Sessions
 
+Use `createPracticePuzzle(source, approved, incorrect?)` from
+`@0disoft/banora/puzzle` or the root to build a checked v1 definition.
+Supply the ordinary definition fields except the tree and schema version.
+Approve 1–32 distinct first moves, each with a legal line of 1–31 moves.
+Use null for a pass. Each opponent reply is scripted and each approved
+line ends in success. A separate optional incorrect first move must
+not overlap the approved choices. No unlisted move receives a grade.
+
+`recordPracticeAttempt(previous, outcome, at?)` returns a new
+`PracticeProgress` with streak, stage, due time and attempt timestamps.
+Start with undefined, use correct or incorrect terminal outcomes and
+nondecreasing Unix milliseconds. Storage belongs to the caller. This
+function shares adaptive scheduling with courses without writing any
+course data.
+
 `@0disoft/banora/puzzle` and root exports provide headless `PuzzleSession` and the
 `PuzzleDefinition`, `PuzzleNode`, `PuzzleHint`, `PuzzleState`, `PuzzleLineMove`,
 `PuzzleAnswer`, `PuzzleOutcome`, `PuzzleEvent`, `PuzzleResult` and `PuzzleFailure`

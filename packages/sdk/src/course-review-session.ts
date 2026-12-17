@@ -1,3 +1,4 @@
+import { advanceMastery, reviewDue } from './review-policy.js';
 import { progressKey, progressSummary } from './course-progress.js';
 import type { PuzzleProgress, PuzzleProgressKey, ProgressEvent } from './course-progress.js';
 
@@ -14,8 +15,6 @@ export interface ReviewStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
-const day = 86400000;
-const intervals = [3, 3, 7, 14, 30];
 function stamp(item?: PuzzleProgress) {
   const { last, hintAt, correct, incorrect, hints } = progressSummary(item);
   return JSON.stringify([
@@ -156,16 +155,8 @@ export class CourseReviewSession {
   }
   schedule(key: PuzzleProgressKey, item?: PuzzleProgress): ReturnType<typeof progressSummary> {
     const info = progressSummary(item);
-    if (
-      this.#policy === 'adaptive' &&
-      info.last?.outcome === 'correct' &&
-      !info.last.assisted &&
-      info.hintAt <= info.last.at
-    ) {
-      const mastery = this.mastery(key, item);
-      if (mastery.independentAt === info.last.at)
-        info.due = Math.min(8640000000000000, info.last.at + intervals[mastery.stage]! * day);
-    }
+    if (this.#policy === 'adaptive')
+      info.due = reviewDue(info.last, info.hintAt, this.mastery(key, item));
     return info;
   }
   /** Call after the corresponding progress write succeeds. */
@@ -186,11 +177,8 @@ export class CourseReviewSession {
       last?.outcome === 'correct' &&
       !last.assisted &&
       last.at >= hintAt;
-    const streak = success ? Math.min(Number.MAX_SAFE_INTEGER, old.streak + 1) : 0;
     this.#mastery.set(id, {
-      streak,
-      stage: Math.min(4, streak),
-      independentAt: success ? last.at : old.independentAt,
+      ...advanceMastery(old, success ? last.at : undefined),
       stamp: stamp(after),
     });
     const consumed = event.type !== 'hint' && this.#queue[0] === id;

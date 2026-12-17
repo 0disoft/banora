@@ -110,6 +110,14 @@ test('a missing move is measured as a separate, position-bound estimate with can
     referenceScore: 2,
     maxVisits: 64,
   });
+  expect(await review.practiceSource(0, estimate)).toMatchObject({
+    loss: 5,
+    measured: true,
+    played: { move: null },
+  });
+  await expect(
+    review.practiceSource(0, { ...estimate, fingerprint: 'f'.repeat(64) }),
+  ).rejects.toThrow();
   expect(calls.map(({ move }) => move)).toEqual([null, reference]);
   expect(calls[0]?.request.context).toBe(calls[1]?.request.context);
   expect(calls[0]?.request.limits).toEqual(calls[1]?.request.limits);

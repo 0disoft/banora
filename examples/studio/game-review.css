@@ -105,3 +105,44 @@
   margin-block: 10px;
   font-variant-numeric: tabular-nums;
 }
+
+#personal-training {
+  margin-block: 1rem;
+  padding: 12px;
+  border: 1px solid var(--line, #c4cec0);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+#personal-training summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#training-lines label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-block: 0.65rem;
+}
+#training-lines select {
+  max-width: 100%;
+}
+#training-list li {
+  margin-block: 1em;
+}
+#training-list .review-actions {
+  margin-top: 0.45rem;
+}
+#training-dialog {
+  width: min(94vw, 540px);
+  max-height: 94dvh;
+  overflow: auto;
+  border: 1px solid currentColor;
+  border-radius: 12px;
+}
+#training-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+#training-close {
+  margin-bottom: 0.5rem;
+}

@@ -1,5 +1,20 @@
 # Validation
 
+## 1.12.0 Personal training
+
+The local check passed 730 tests across 114 files, the installed SDK
+consumer and 532 packed CLI checks. The Windows Node 24 installed consumer
+and portable-file checks passed through 1.11.0 → 1.12.0 → 1.11.0.
+
+Chrome 158 and Firefox 159 passed the focused review suite with the
+fixture engine. The practice scenario saves a restricted estimate, rejects
+implicit and conflicting grades, records an incorrect pass, rejects a
+duplicate under a different filename, approves two lines, reloads, detects
+a changed source, deletes one item and opens the other saved game.
+Chrome 158 also passed the focused offline course suite. SDK tests exercise
+both approved branches, an automatic reply, unlisted moves, provenance,
+and independent progress with the same adaptive schedule as a course.
+
 ## 1.11.0 Selective review and session reuse
 
 The standalone check passed 727 tests, the packed public SDK consumer

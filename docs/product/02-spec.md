@@ -510,6 +510,37 @@ drafts together to the current study, within its puzzle and file limits.
 The queue shows positions already added and belongs to the live review and
 its tab. Approved puzzles use the ordinary study and offline course formats.
 
+### Personal training across reviews
+
+Open **Personal training** in Review game. Select a positive-loss position
+with an identified engine, including a move with a verified restricted
+estimate. Compare the SGF coordinates, loss, visits and black lead of
+the analyzed candidates. Choose at least one answer explicitly. The
+default is one move. Approving a longer displayed principal variation
+also approves its scripted opponent replies. The recorded move is graded
+incorrect only when the separate option is selected. A move cannot be
+both correct and incorrect. Other legal moves remain unlisted.
+
+Save a tagged mistake to retain the approved tree, played move, analysis
+identity, limits, loss and a snapshot of the **entire SGF**, including
+other games and comments. The browser-local IndexedDB database
+`banora.studio.personal-training` stores up to 128 items and 32 MiB
+of SGF snapshots. Repeated mistakes keep the first approval. Delete an
+entry to replace its answers. Deletion removes its local copy and history.
+This storage is independent of workspace autosave and course progress.
+
+Sort by due date, loss, latest failure or tag. Practice uses a separate
+puzzle board and records only the first terminal answer per opening.
+Independent solves advance the next review by 3, 7, 14 and then 30 days.
+An explicit incorrect answer resets the streak and is due immediately.
+Open source navigates to the saved position if the active SGF matches.
+A different SGF with the same filename shows a mismatch warning. Opening
+a saved copy follows Studio's usual replacement approval. Studio does
+not watch files on disk. The training list is local to this browser
+and is not included in course, review or SGF exports.
+
+### Review measurements and recovery
+
 For unavailable losses, show whether the recorded move is absent from the
 candidates, the analysis is incomplete, or the position is unsupported.
 With the original local KataGo engine, remeasure a selected missing move

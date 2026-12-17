@@ -34,6 +34,8 @@ import { createReviewGraph } from './review-graph.js';
 import { mountReviewDrill } from './review-drill.js';
 import { ReviewTasks, executeReview } from './review-tasks.js';
 import { reviewPlanner } from './review-planner.js';
+import { mountTraining } from './personal-training.js';
+import type { OpenTrainingRecord } from './personal-training.js';
 import './game-review.css';
 
 const text = {
@@ -196,6 +198,7 @@ export function mountGameReview(
     ): Promise<'added' | 'duplicate' | 'full' | 'invalid'>;
   },
   options: {
+    openRecord: OpenTrainingRecord;
     autosave(): boolean;
     replace(
       preview: RecordCheckpointPreview,
@@ -229,6 +232,7 @@ export function mountGameReview(
       <span id="review-count"></span></div>
     <p id="review-engine-profile" hidden></p><p id="review-status" role="status"></p>
     <p id="review-storage-status" role="status"></p>
+    <details id="personal-training"></details>
     <div id="review-timeline" hidden>
       <div class="review-plots">
         <figure><figcaption data-review="win"></figcaption><svg viewBox="0 0 356 84" id="review-win" aria-hidden="true"></svg></figure>
@@ -301,6 +305,11 @@ export function mountGameReview(
     options.author,
     select,
     render,
+    abort.signal,
+  );
+  const training = mountTraining(
+    find<HTMLDetailsElement>('personal-training'),
+    options.openRecord,
     abort.signal,
   );
   const drill = mountReviewDrill(find('review-drill'), practice, abort.signal);
@@ -477,6 +486,7 @@ export function mountGameReview(
       ? `${label('unscored')} · ${reasons.join(' · ')}`
       : '';
     const estimate = measurements.get(previous);
+    training.update(tasks.owner, review, previous, estimate, busy);
     find('review-selected-loss').textContent = estimate
       ? `${label('measured')} · ${format.format(estimate.scoreLoss ? -estimate.scoreLoss : 0)} · ${estimate.maxVisits} ${label('measureVisits')}`
       : currentMistake?.unavailable
@@ -667,6 +677,7 @@ export function mountGameReview(
   function showPanel() {
     ensureOwner();
     panel.hidden = false;
+    render();
     opener.setAttribute('aria-expanded', 'true');
     find('review-title').focus();
     void refreshJobs();
@@ -694,6 +705,7 @@ export function mountGameReview(
     () => {
       work?.cancel();
       tasks.file?.cancel();
+      training.close();
       drill.close();
       practice.reset();
       panel.hidden = true;

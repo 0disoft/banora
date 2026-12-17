@@ -406,6 +406,52 @@ export class AnalysisReview {
     return 'review-' + digest!.slice(0, 48);
   }
 
+  /** Stable across file names and collection order. Includes the recorded mistake. */
+  async practiceSource(index: number, measurement?: AnalysisReviewMeasurement) {
+    this.#assertSource();
+    const row = this.#rows[index],
+      context = this.#contexts[index];
+    const played = this.#contexts[index + 1]?.moves.at(-1);
+    const move = this.moves.find((m) => m.positionIndex === index);
+    const locator = row && this.controller.locateNode(row.nodeId);
+    if (
+      !Number.isInteger(index) ||
+      !context ||
+      !row?.result ||
+      !this.#engine ||
+      !locator ||
+      !played ||
+      !move
+    )
+      throw Error('A verified reviewed move is required');
+    let loss = move.scoreLoss;
+    if (measurement) {
+      if (measurement.positionIndex !== index) throw Error('Measurement position mismatch');
+      const [verified] = await this.openMeasurements(
+        JSON.stringify({ schemaVersion: measurementSchema, entries: [measurement] }),
+      );
+      loss = verified!.scoreLoss;
+    }
+    if (!loss || loss <= 0) throw Error('A positive measured loss is required');
+    const hash = await fingerprint(context, JSON.stringify(['practice-v1', played]));
+    this.#assertSource();
+    return {
+      id: 'mistake-' + hash!.slice(0, 48),
+      locator,
+      played,
+      loss,
+      moveNumber: move.moveNumber,
+      engine: this.#engine,
+      providerId: row.result.providerId,
+      limits: this.limits,
+      visits: row.result.root.visits,
+      rules: context.position.rules,
+      candidates: row.result.candidates,
+      origin: row.origin,
+      measured: Boolean(measurement),
+    };
+  }
+
   #measurementInputs(index: number) {
     const move =
       Number.isInteger(index) && index >= 0 && this.#played[index + 1]

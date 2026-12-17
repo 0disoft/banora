@@ -989,6 +989,7 @@ const disposeSearch = mountSearchControls(
   diagnostics,
 );
 const gameReview = mountGameReview(find('review-panel'), workspace, localKataGo, studyProject, {
+  openRecord,
   autosave: () => preferences.get('autosave'),
   replace: openCheckpoint,
   author: (pv, queued) => puzzleAuthor.open(pv, queued),
