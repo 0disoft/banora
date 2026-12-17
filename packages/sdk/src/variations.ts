@@ -1,3 +1,4 @@
+import { sgfMoveNumber } from './sgf-properties.js';
 import type { ControllerState } from './controller.js';
 import type { SgfNode } from './sgf.js';
 import { isSgfPass, pointFromSgf } from './sgf.js';
@@ -124,7 +125,7 @@ function visibleRowCursor(state: ControllerState, focused: boolean) {
     row.indent = indent;
     row.parentMove = parentMove;
     row.branch = branch;
-    row.moveNumber = props.MN ? Number(props.MN[0]) : parentMove + (props.B || props.W ? 1 : 0);
+    row.moveNumber = sgfMoveNumber(parentMove, Boolean(props.B || props.W), props.MN);
     row.collapsed =
       focused && branch && node.children.length > 0 && !(path ??= new Set(state.path)).has(node.id);
   }

@@ -1,3 +1,4 @@
+import { sgfMoveNumber } from './sgf-properties.js';
 import { isOnBoard } from './core.js';
 import { validBoardDimensions } from './board-dimensions.js';
 import type { Point } from './core.js';
@@ -350,8 +351,7 @@ function validateGame(root: SgfNode, budget: { remaining: number }): void {
       fail('property', 'Move and setup properties cannot share a node');
     }
     const move = props.B?.[0] ?? props.W?.[0];
-    // MN overrides the number on this node, including on a move or pass.
-    const moveNumber = props.MN ? Number(props.MN[0]) : parentNumber + (move === undefined ? 0 : 1);
+    const moveNumber = sgfMoveNumber(parentNumber, move !== undefined, props.MN);
     if (!Number.isSafeInteger(moveNumber)) fail('property', 'Invalid move number');
     if (move !== undefined && !isSgfPass(move, width, height)) {
       pointFromSgf(move, width, height);

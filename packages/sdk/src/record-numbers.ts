@@ -1,3 +1,4 @@
+import { sgfMoveNumber } from './sgf-properties.js';
 import { DEFAULT_SGF_LIMITS, expandSgfPoints, isSgfPass, pointFromSgf } from './sgf.js';
 import type { SgfNode } from './sgf.js';
 
@@ -20,8 +21,7 @@ export function numberNode(
       for (const point of points) numbers.delete(point.y * width + point.x);
     }
   const value = node.properties.B?.[0] ?? node.properties.W?.[0];
-  if (value !== undefined) number++;
-  if (node.properties.MN) number = Number(node.properties.MN[0]);
+  number = sgfMoveNumber(number, value !== undefined, node.properties.MN);
   if (value !== undefined && !isSgfPass(value, width, height)) {
     const point = pointFromSgf(value, width, height);
     numbers.set(point.y * width + point.x, number);

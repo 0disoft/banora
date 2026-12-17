@@ -1,3 +1,4 @@
+import { sgfMoveNumber } from './sgf-properties.js';
 import type { RecordLocator, SgfNode, SgfRecord } from './sgf.js';
 
 export interface RecordSearchCriteria {
@@ -114,9 +115,11 @@ function* matchingNodes(
     }
     if (++visited > 50_000) throw new RangeError('Record search exceeds 50000 nodes');
     const { node, game, move, step } = pending.pop()!;
-    const moveNumber = node.properties.MN
-      ? Number(node.properties.MN[0])
-      : move + (node.properties.B || node.properties.W ? 1 : 0);
+    const moveNumber = sgfMoveNumber(
+      move,
+      Boolean(node.properties.B || node.properties.W),
+      node.properties.MN,
+    );
     const matched: string[] = [];
     let excerpt = '';
     for (const key of properties) {
