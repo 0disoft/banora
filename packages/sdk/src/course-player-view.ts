@@ -78,6 +78,9 @@ export async function showLesson(
     invalid: ko
       ? '풀이 기록을 열 수 없습니다. 같은 수업의 기록 파일인지 확인하세요.'
       : 'Could not import progress. Check that the file belongs to this course.',
+    refreshFailed: ko
+      ? '풀이 기록을 새로 불러오지 못했습니다. 이전 기록을 표시합니다.'
+      : 'Could not refresh progress. Showing previous results.',
     writeFailed: ko ? '풀이 기록을 저장하지 못했습니다.' : 'Could not save this attempt.',
     tooLarge: ko
       ? '이 수업의 풀이 기록 저장 한도에 도달했습니다.'
@@ -686,16 +689,25 @@ export async function showLesson(
   itemSelect.addEventListener('change', showItem);
   const timer = setInterval(renderProgress, 60_000);
 
+  let refreshWarning: Text | undefined;
+  async function refreshOnFocus() {
+    try {
+      await learner.refresh(historical);
+    } catch (error) {
+      if (signal.aborted) return;
+      refreshWarning = document.createTextNode(
+        error instanceof RangeError ? text.tooLarge : text.refreshFailed,
+      );
+      notice.replaceChildren(refreshWarning);
+      return;
+    }
+    if (signal.aborted) return;
+    refreshWarning?.remove();
+    refreshWarning = undefined;
+    renderProgress();
+  }
   if (all.length && !preview)
-    window.addEventListener(
-      'focus',
-      () => {
-        void learner.refresh(historical).then(renderProgress, () => {
-          notice.textContent = text.tooLarge;
-        });
-      },
-      { signal },
-    );
+    window.addEventListener('focus', () => void refreshOnFocus(), { signal });
   signal.addEventListener(
     'abort',
     () => {
