@@ -1,5 +1,5 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
-async (page, studioControl) => {
+async (page, studioControl, mode) => {
   const result = await page.evaluate(async () => {
     const { RecordController, mountViewer } = await import('/sdk/index.js');
     const controller = new RecordController({
@@ -447,6 +447,24 @@ async (page, studioControl) => {
         (await expanded.locator('#open').textContent()).trim() !== open
       )
         throw Error(`Studio locale was not applied: ${locale}`);
+      if (mode === 'features') {
+        const labels = await expanded.evaluate(() =>
+          ['#course-title', '#ps-title', '[data-plan="title"]', '[data-training="title"]'].map(
+            (selector) => document.querySelector(selector)?.textContent,
+          ),
+        );
+        const expected =
+          locale === 'ko'
+            ? ['수업 교재', '국면 검색 · 로컬 기보함', '분석 예산과 국면 선택', '개인 훈련']
+            : [
+                'Course lessons',
+                'Position search & local SGF library',
+                'Analysis budget and selection',
+                'Personal training',
+              ];
+        if (labels.some((label, i) => label !== expected[i]))
+          throw Error('Feature translation mismatch for ' + locale + ' ' + JSON.stringify(labels));
+      }
       if (
         (await expanded.locator('#game-name').textContent()) !== 'Authored <tag> title' ||
         (await expanded.locator('#black-name').textContent()) !== 'Player Black' ||

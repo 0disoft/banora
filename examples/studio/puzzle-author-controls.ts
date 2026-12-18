@@ -5,10 +5,9 @@ import type { PuzzleView } from '@0disoft/banora/puzzle-view';
 import { createBoardLabels } from '@0disoft/banora/locale';
 import { pointToSgf } from '@0disoft/banora/sgf';
 import type { ControllerState, RecordController } from '@0disoft/banora/controller';
-import { getUiLocale, subscribeUiLanguage } from '../ui-language.js';
+import { featureText, getUiLocale, subscribeUiLanguage } from '../ui-language.js';
 import { coordinateTitle } from './setup-editing.js';
-import { authorMessages } from './puzzle-author-language.js';
-import type { AuthorMessages } from './puzzle-author-language.js';
+import type { AuthorMessages } from '../locales/puzzle-author.js';
 import {
   createPuzzleDraft,
   exportPuzzleDraft,
@@ -95,12 +94,13 @@ export function mountPuzzleAuthorControls(
   let selected = 'root',
     message: keyof AuthorMessages | undefined;
   let board: ControlledBoardView | undefined, preview: PuzzleView | undefined;
-  const text = () => authorMessages[getUiLocale()];
+  const text = featureText('author');
+  const study = featureText('puzzleStudy');
   const studyButton = find<HTMLButtonElement>('study');
   let review: ReviewPuzzleAuthoring | undefined;
   function announce(key?: keyof AuthorMessages) {
     message = key;
-    status.textContent = key ? text()[key] : '';
+    status.textContent = key ? text(key) : '';
   }
   function disposeViews() {
     preview?.dispose();
@@ -138,14 +138,13 @@ export function mountPuzzleAuthorControls(
     if (dialog.open) dialog.close();
   }
   function rowLabel(node: PuzzleDraftNode): string {
-    const t = text();
-    if (!node.parent) return t.initial;
+    if (!node.parent) return text('initial');
     const at = node.unsupported
-      ? t.positionEdit
+      ? text('positionEdit')
       : node.move === null
-        ? t.pass
+        ? text('pass')
         : coordinateTitle(pointToSgf(node.move!), draft!.position.height);
-    return `${node.depth} · ${node.color ? `${node.color === 'black' ? '●' : '○'} ${t[node.color]} ` : ''}${at} · ${t[edits.get(node.id)!.kind]}`;
+    return `${node.depth} · ${node.color ? `${node.color === 'black' ? '●' : '○'} ${text(node.color)} ` : ''}${at} · ${text(edits.get(node.id)!.kind)}`;
   }
   function refreshRows() {
     if (!draft) return;
@@ -210,7 +209,7 @@ export function mountPuzzleAuthorControls(
         node.unsupported && option.value !== 'continue' && option.value !== 'exclude';
     feedback.value = value.feedback;
     hint.value = value.hint;
-    const replyOptions = [new Option(text().choose, '')];
+    const replyOptions = [new Option(text('choose'), '')];
     for (const child of node.children)
       if (edits.get(child)!.kind !== 'exclude')
         replyOptions.push(new Option(rowLabel(nodes.get(child)!), child));
@@ -255,12 +254,12 @@ export function mountPuzzleAuthorControls(
   }
   function language() {
     for (const element of [opener, ...dialog.querySelectorAll<HTMLElement>('[data-author-text]')])
-      element.textContent = text()[element.dataset.authorText as keyof AuthorMessages];
-    if (source) find('player').textContent = text()[source.position.toPlay];
+      element.textContent = text(element.dataset.authorText as keyof AuthorMessages);
+    if (source) find('player').textContent = text(source.position.toPlay);
     refreshRows();
     if (draft) {
       const selectedReply = edits.get(selected)!.response;
-      reply.options[0]!.textContent = text().choose;
+      reply.options[0]!.textContent = text('choose');
       for (const option of [...reply.options].slice(1))
         option.textContent = rowLabel(nodes.get(option.value)!);
       reply.value = selectedReply;
@@ -281,7 +280,7 @@ export function mountPuzzleAuthorControls(
     question.value = queued?.prompt ?? source.node.properties.C?.join('\n') ?? '';
     download.hidden = !!queued;
     localizeStudyButton();
-    find('player').textContent = text()[source.position.toPlay];
+    find('player').textContent = text(source.position.toPlay);
     try {
       draft = createPuzzleDraft(source, suggested);
       edits = initialPuzzleEdits(draft);
@@ -445,14 +444,7 @@ export function mountPuzzleAuthorControls(
     if (source && state !== source) close();
   });
   function localizeStudyButton() {
-    studyButton.textContent =
-      getUiLocale() === 'ko'
-        ? review
-          ? '초안 승인'
-          : '학습 프로젝트에 추가'
-        : review
-          ? 'Approve draft'
-          : 'Add to study project';
+    studyButton.textContent = study(review ? 'approve' : 'add');
   }
   const localize = () => {
     language();

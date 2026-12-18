@@ -3,16 +3,31 @@ import type { BanoraLocale } from '@0disoft/banora/locale';
 import { SUPPORTED_LOCALES, createUiMessages, formatUiFailure } from '@0disoft/banora/locale';
 import { createTranslator, parseCatalog } from '@0disoft/saylo-core';
 import { uiCatalogs, uiPatterns, localizedTitles } from './ui-catalogs.js';
+import { englishFeatures, type FeatureCatalogs } from './locales/features-en.js';
+import { koreanFeatures } from './locales/features-ko.js';
+import { authorMessages, type AuthorMessages } from './locales/puzzle-author.js';
+
+type Features = FeatureCatalogs & { author: AuthorMessages };
+export type FeatureKey<N extends keyof Features> = keyof Features[N] & string;
+
+export function featureText<N extends keyof Features>(namespace: N) {
+  return (key: FeatureKey<N>, values?: Record<string, string>, code: BanoraLocale = locale) =>
+    translator(code).t(namespace + ':' + key, values);
+}
+
 let locale: BanoraLocale = 'en';
 const listeners = new Set<() => void>();
 function catalogs(code: BanoraLocale) {
   const { move, game } = createUiMessages({ locale: code });
+  const features: Partial<FeatureCatalogs> =
+    code === 'en' ? englishFeatures : code === 'ko' ? koreanFeatures : {};
+  const parse = (namespace: string, messages: Record<string, string>) =>
+    parseCatalog(JSON.stringify(messages), { namespace, locale: code });
   return [
-    parseCatalog(JSON.stringify(uiCatalogs[code]), { namespace: 'studio', locale: code }),
-    parseCatalog(
-      JSON.stringify({ ...uiPatterns[code], move, game, title: localizedTitles[code] }),
-      { namespace: 'status', locale: code },
-    ),
+    parse('studio', uiCatalogs[code]),
+    parse('status', { ...uiPatterns[code], move, game, title: localizedTitles[code] }),
+    parse('author', authorMessages[code]),
+    ...Object.entries(features).map(([namespace, messages]) => parse(namespace, messages)),
   ];
 }
 const baseCatalogs = catalogs('en');

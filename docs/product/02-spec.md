@@ -238,7 +238,10 @@ dynamic status messages. The English source keys bind only owned text and
 attributes. Filenames and other values enter messages as literal arguments.
 Authored SGF data stays outside translation. Switching languages uses bundled
 catalogs and never fetches remote translations. The SDK retains its own
-locale API. Feature-specific dictionaries retain their existing coverage.
+locale API. The puzzle editor uses keyed Saylo messages in all twelve languages.
+Course, class, study, selection, KataGo, search, training and review controls
+use feature namespaces with English as the fallback for missing translations.
+The offline lesson export still accepts English or Korean.
 
 Studio restores language, display size/theme, move-number visibility, rotation/
 reflection, touch mode/magnifier, animation enablement/duration, playback interval

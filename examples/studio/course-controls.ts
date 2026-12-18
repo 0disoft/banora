@@ -7,7 +7,13 @@ import {
 } from '@0disoft/banora/course';
 import type { CourseRevisionComparison, CourseRevisionImpact } from '@0disoft/banora/course';
 import type { StudyProject } from '@0disoft/banora/study-project';
-import { getUiLocale, setUiText, subscribeUiLanguage } from '../ui-language.js';
+import {
+  featureText,
+  type FeatureKey,
+  getUiLocale,
+  setUiText,
+  subscribeUiLanguage,
+} from '../ui-language.js';
 import { CourseAutosave } from './course-autosave.js';
 import { renderCourseImpact } from './course-impact-view.js';
 import type { CourseDraft, CourseDraftChapter } from './course-jobs.js';
@@ -17,180 +23,8 @@ import { StudyCourseInputError, StudyJobClient } from './study-project-client.js
 import type { StudyCourseIssue } from './study-project-jobs.js';
 import './course.css';
 
-const text = {
-  batchReady: [
-    'Supplements ready. Download the files in the class panel.',
-    '보충 교재 준비 완료. 학급 분석에서 파일을 받으세요.',
-  ],
-  partialBatch: [
-    'Check the individual publication results in the class panel.',
-    '학급 분석에서 항목별 발행 결과를 확인하세요.',
-  ],
-  title: ['Course lessons', '수업 교재'],
-  name: ['Course title', '수업 제목'],
-  open: ['Open course file', '수업 파일 열기'],
-  new: ['New course', '새 수업'],
-  recover: ['Restore local course', '이 브라우저의 수업 복구'],
-  library: ['Local course library', '로컬 교재 보관함'],
-  untitled: ['Untitled course', '제목 없는 수업'],
-  deleteLocal: ['Delete saved draft', '저장된 초안 삭제'],
-  confirmDelete: ['Delete this saved course draft?', '저장된 수업 초안을 삭제할까요?'],
-  deletedLocal: ['Saved course draft deleted.', '저장된 수업 초안을 삭제했습니다.'],
-  failedDelete: [
-    'Could not delete the selected draft. Refresh the library and try again.',
-    '선택한 초안을 삭제할 수 없습니다. 보관함을 새로 불러오고 다시 시도하세요.',
-  ],
-  fullLocal: [
-    'The local course library is full. Delete a draft or download this course.',
-    '로컬 교재 보관함이 가득 찼습니다. 초안을 삭제하거나 이 수업을 다운로드하세요.',
-  ],
-  unreadableLegacy: [
-    'The previous recovery copy could not be read.',
-    '이전 복구본을 읽을 수 없습니다.',
-  ],
-  overwrite: ['Replace local recovery copy', '로컬 복구본 교체'],
-  add: ['Add study files', '학습 파일 추가'],
-  current: ['Add current study', '현재 학습 프로젝트 추가'],
-  save: ['Download course', '수업 파일 다운로드'],
-  legacySave: ['Download v0.20 copy', 'v0.20용 사본 다운로드'],
-  assignment: ['Assignment ID (blank for practice)', '과제 ID (비우면 연습용)'],
-  issueAssignment: ['Generate assignment ID', '과제 ID 생성'],
-  invalidAssignment: [
-    'Enter a valid assignment ID or generate one.',
-    '올바른 과제 ID를 입력하거나 새 ID를 생성하세요.',
-  ],
-  publish: ['Download offline lesson', '오프라인 수업 다운로드'],
-  legacyPublish: ['Download v0.20 lesson', 'v0.20용 오프라인 수업 다운로드'],
-  legacyOptions: ['v0.20 compatibility', 'v0.20 호환 내보내기'],
-  preview: ['Preview as learner', '학습자 화면 미리보기'],
-  closePreview: ['Close learner preview', '학습자 미리보기 닫기'],
-  close: ['Close', '닫기'],
-  chapter: ['Chapter', '장'],
-  source: ['Download source study', '원본 학습 파일 다운로드'],
-  replace: ['Replace source and reselect', '출처 교체 후 다시 선택'],
-  matches: ['Select matching puzzles', '일치하는 퍼즐 선택'],
-  compare: ['Compare previous edition', '이전 개정판과 비교'],
-  updates: ['Course updates', '교재 변경분'],
-  createDelta: ['Choose base and download update', '기준 교재를 선택해 변경분 다운로드'],
-  applyDelta: ['Choose base and update', '기준 교재와 변경분 선택'],
-  applyDeltaHelp: [
-    'Select both files together to download a verified copy of the updated course.',
-    '두 파일을 함께 선택하면 검증된 개정 교재 사본을 다운로드합니다.',
-  ],
-  'invalid-delta': [
-    'Choose one valid update and its base course.',
-    '올바른 변경분 하나와 기준 교재를 선택하세요.',
-  ],
-  'wrong-base': [
-    'This update requires a different base manifest.',
-    '이 변경분이 요구하는 기준 매니페스트와 다릅니다.',
-  ],
-  'different-course': [
-    'The update and base must have the same course ID.',
-    '변경분과 기준 교재의 교재 ID가 같아야 합니다.',
-  ],
-  importHistory: ['Import publication history', '발행 이력 가져오기'],
-  exportHistory: ['Download publication history', '발행 이력 다운로드'],
-  historyImported: ['Publication history imported.', '발행 이력을 가져왔습니다.'],
-  historyTemporary: [
-    'Publication history is available for this session. Download a copy to keep it.',
-    '이번 세션에서 발행 이력을 사용할 수 있습니다. 보관하려면 사본을 다운로드하세요.',
-  ],
-  historyInvalid: ['Could not read the publication history.', '발행 이력을 읽을 수 없습니다.'],
-  comparison: ['Puzzle changes between editions', '개정판 사이의 퍼즐 변경'],
-  retained: ['Same grading', '동일한 채점'],
-  reset: ['Grading changed', '채점 변경'],
-  'edition-only': ['Depends on exact edition', '동일한 판본에서만 이어짐'],
-  addedPuzzle: ['Added', '추가'],
-  removedPuzzle: ['Removed', '제거'],
-  differentCourse: ['The files have different course IDs.', '두 파일의 수업 ID가 다릅니다.'],
-  editionOnly: [
-    'A file has no course ID. Its progress is tied to the exact published edition.',
-    '수업 ID가 없는 파일의 기록은 동일한 배포 판본에 연결됩니다.',
-  ],
-  noComparedPuzzles: ['No selected puzzles to compare.', '비교할 선택 퍼즐이 없습니다.'],
-  up: ['Move chapter up', '장을 위로 이동'],
-  down: ['Move chapter down', '장을 아래로 이동'],
-  remove: ['Remove chapter', '장 제거'],
-  positions: ['Positions to publish', '배포할 국면'],
-  puzzles: ['Puzzles to publish', '배포할 퍼즐'],
-  none: ['No items in this source.', '이 출처에 항목이 없습니다.'],
-  select: ['Select all material', '자료 모두 선택'],
-  clear: ['Clear selection', '선택 해제'],
-  move: ['Move', '수'],
-  busy: ['Preparing course…', '수업을 준비하는 중…'],
-  invalid: [
-    'Could not read or publish the course. Check the sources, selections and file limits.',
-    '수업을 열거나 내보낼 수 없습니다. 출처·선택 항목·파일 한도를 확인하세요.',
-  ],
-  'invalid-course': ['Choose a valid Banora course file.', '올바른 Banora 수업 파일을 선택하세요.'],
-  'course-limit': [
-    'The course is too large. Shorten its title or reduce the material.',
-    '수업 파일 한도를 초과했습니다. 제목을 줄이거나 자료를 덜어내세요.',
-  ],
-  'source-limit': [
-    'Choose a study file no larger than 32 MiB.',
-    '32 MiB 이하의 학습 파일을 선택하세요.',
-  ],
-  'source-changed': [
-    'The source differs from the saved chapter. Replace it and select the material again.',
-    '저장된 장과 원본이 다릅니다. 출처를 교체하고 자료를 다시 선택하세요.',
-  ],
-  'invalid-study': ['Choose a valid Banora study file.', '올바른 Banora 학습 파일을 선택하세요.'],
-  'invalid-selection': [
-    'Some selected positions or puzzles are missing from the source.',
-    '선택한 국면이나 퍼즐이 원본에 없습니다.',
-  ],
-  'empty-selection': [
-    'Select at least one position or puzzle in this chapter.',
-    '이 장에서 국면이나 퍼즐을 하나 이상 선택하세요.',
-  ],
-  'lesson-limit': [
-    'The lesson is too large. Deselect some material and try again.',
-    '오프라인 수업이 너무 큽니다. 일부 자료를 선택 해제한 뒤 다시 시도하세요.',
-  ],
-  saved: ['Download started.', '다운로드를 시작했습니다.'],
-  reopened: ['Course opened.', '수업을 열었습니다.'],
-  added: [
-    'Choose the material to publish from each chapter.',
-    '각 장에서 배포할 자료를 골라 주세요.',
-  ],
-  replaced: [
-    'Choose the material again for the new source.',
-    '새 출처에서 배포할 자료를 다시 골라 주세요.',
-  ],
-  discard: [
-    'Replace the unsaved course with the chosen file?',
-    '저장하지 않은 수업을 선택한 파일로 교체할까요?',
-  ],
-  discardForRecovery: [
-    'Replace the unsaved course with the local recovery copy?',
-    '저장하지 않은 수업을 로컬 복구본으로 교체할까요?',
-  ],
-  discardForNew: [
-    'Start a new course and replace the unsaved draft?',
-    '저장하지 않은 초안을 교체하고 새 수업을 시작할까요?',
-  ],
-  confirmOverwrite: [
-    'Replace the local recovery copy with the course in this window?',
-    '로컬 복구본을 현재 창의 수업으로 교체할까요?',
-  ],
-  savingLocal: ['Saving course draft locally…', '수업 초안을 이 브라우저에 저장하는 중…'],
-  savedLocal: ['Course draft saved on this browser.', '이 브라우저에 수업 초안을 저장했습니다.'],
-  restoredLocal: ['Local course restored.', '로컬 수업을 복구했습니다.'],
-  noLocal: ['No local course recovery copy.', '로컬 수업 복구본이 없습니다.'],
-  conflictLocal: [
-    'Another window saved a course. Restore it or download your own course before replacing the recovery copy.',
-    '다른 창에서 수업을 저장했습니다. 복구본을 열거나, 복구본을 교체하기 전에 이 창의 수업을 다운로드하세요.',
-  ],
-  failedLocal: [
-    'Could not save the local course draft. Download the course to keep your changes.',
-    '로컬 수업 초안을 저장할 수 없습니다. 변경 사항을 보관하려면 수업을 다운로드하세요.',
-  ],
-  failedRestore: ['Could not restore the local course.', '로컬 수업을 복구할 수 없습니다.'],
-} as const;
-type Label = keyof typeof text;
-const label = (key: Label) => text[key][getUiLocale() === 'ko' ? 1 : 0];
+type Label = FeatureKey<'course'>;
+const label = featureText('course');
 
 export function mountCourseControls(
   dialog: HTMLDialogElement,
@@ -693,9 +527,7 @@ export function mountCourseControls(
         ...choices(
           current.details.positions.map(({ caption, moveNumber }, value) => ({
             value,
-            name:
-              caption ||
-              (getUiLocale() === 'ko' ? moveNumber + '수' : label('move') + ' ' + moveNumber),
+            name: caption || label('move', { number: String(moveNumber) }),
           })),
           current.positions,
           (positions) => update(active(), positions, active().puzzles),

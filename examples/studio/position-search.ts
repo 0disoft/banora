@@ -19,9 +19,9 @@ import {
   removeRecord,
 } from './record-library.js';
 import type { LibraryEntry } from './record-library.js';
-import { getUiLocale, subscribeUiLanguage } from '../ui-language.js';
+import { featureText, type FeatureKey, subscribeUiLanguage } from '../ui-language.js';
 
-const t = (en: string, ko: string) => (getUiLocale() === 'ko' ? ko : en);
+const t = featureText('search');
 export type OpenLibraryRecord = (
   bytes: Uint8Array,
   name: string,
@@ -39,31 +39,31 @@ export function mountPositionSearch(
   let entries: LibraryEntry[] = [];
   let work: AbortController | undefined;
   let revision = 0;
-  const labels: [string, string, string][] = [];
-  const label = (id: string, en: string, ko: string) => {
-    labels.push([id, en, ko]);
+  const labels: [string, FeatureKey<'search'>][] = [];
+  const label = (id: string, key: FeatureKey<'search'>) => {
+    labels.push([id, key]);
     return '<span id="ps-' + id + '"></span>';
   };
-  host.innerHTML = `<summary>${label('title', 'Position search & local SGF library', '국면 검색 · 로컬 기보함')}</summary>
- <p>${label('legend', 'X black · O white · . empty · ? any. One row per line, starting at the top left.', 'X 흑 · O 백 · . 빈칸 · ? 무관. 왼쪽 위부터 한 줄씩 입력하세요.')}</p>
- <label class="search-editor">${label('shape', 'Pattern', '국면 모양')}<textarea id="ps-rows" rows="5" maxlength="2756" spellcheck="false">XO\n.?</textarea></label>
+  host.innerHTML = `<summary>${label('title', 'title')}</summary>
+ <p>${label('legend', 'legend')}</p>
+ <label class="search-editor">${label('shape', 'shape')}<textarea id="ps-rows" rows="5" maxlength="2756" spellcheck="false">XO\n.?</textarea></label>
  <div class="search-actions">
- <label>${label('crop-label', 'SGF area (optional)', 'SGF 영역 (선택)')}<input id="ps-crop" placeholder="aa:cc" maxlength="5" size="7" spellcheck="false"></label>
- <button type="button" class="button" id="ps-copy">${label('use', 'Use current board', '현재 판 가져오기')}</button>
- <label><input type="checkbox" id="ps-region" checked>${label('any', 'Anywhere', '부분 일치')}</label>
- <label><input type="checkbox" id="ps-rotate">${label('turn', 'Rotate', '회전')}</label>
- <label><input type="checkbox" id="ps-reflect">${label('mirror', 'Reflect', '반사')}</label>
- <button type="button" class="button primary" id="ps-current">${label('here', 'Find in open record', '현재 기보에서 찾기')}</button>
+ <label>${label('crop-label', 'crop')}<input id="ps-crop" placeholder="aa:cc" maxlength="5" size="7" spellcheck="false"></label>
+ <button type="button" class="button" id="ps-copy">${label('use', 'use')}</button>
+ <label><input type="checkbox" id="ps-region" checked>${label('any', 'any')}</label>
+ <label><input type="checkbox" id="ps-rotate">${label('turn', 'turn')}</label>
+ <label><input type="checkbox" id="ps-reflect">${label('mirror', 'mirror')}</label>
+ <button type="button" class="button primary" id="ps-current">${label('here', 'here')}</button>
  </div>
- <hr><p>${label('local', 'Added SGFs stay in this browser. Up to 64 files, 5 MiB each, 64 MiB total.', '직접 추가한 기보는 이 브라우저에 저장됩니다. 최대 64개, 개별 5 MiB, 합계 64 MiB.')}</p>
- <div class="search-actions"><label>${label('add', 'Add SGF files', '기보 추가')}<input type="file" multiple accept=".sgf" id="ps-files"></label>
- <button type="button" class="button" id="ps-refresh">${label('reload', 'Refresh', '새로고침')}</button></div>
- <label class="search-editor">${label('filter-label', 'Filter by name, players, date, result or size', '파일명 · 대국자 · 날짜 · 결과 · 크기 필터')}<input type="search" id="ps-filter"></label>
+ <hr><p>${label('local', 'local')}</p>
+ <div class="search-actions"><label>${label('add', 'add')}<input type="file" multiple accept=".sgf" id="ps-files"></label>
+ <button type="button" class="button" id="ps-refresh">${label('reload', 'reload')}</button></div>
+ <label class="search-editor">${label('filter-label', 'filter')}<input type="search" id="ps-filter"></label>
  <div id="ps-list"></div>
  <div class="search-actions">
- <button type="button" class="button" id="ps-all">${label('all-label', 'Find pattern in filtered files', '필터된 기보에서 국면 찾기')}</button>
- <button type="button" class="button" id="ps-text">${label('text-label', 'Search filtered files using text above', '위 검색어로 필터된 기보 찾기')}</button>
- <button type="button" class="button" id="ps-stop" hidden>${label('cancel', 'Cancel', '취소')}</button>
+ <button type="button" class="button" id="ps-all">${label('all-label', 'all')}</button>
+ <button type="button" class="button" id="ps-text">${label('text-label', 'text')}</button>
+ <button type="button" class="button" id="ps-stop" hidden>${label('cancel', 'cancel')}</button>
  </div><p id="ps-status" role="status"></p><div id="ps-hits"></div>`;
   const find = (id: string) => host.querySelector<HTMLElement>('#ps-' + id)!;
   const input = (id: string) => host.querySelector<HTMLInputElement>('#ps-' + id)!;
@@ -97,13 +97,7 @@ export function mountPositionSearch(
     void action(job.signal)
       .catch((error) => {
         if (!job.signal.aborted)
-          status.textContent =
-            error instanceof TypeError
-              ? t('Check the pattern or file.', '국면 모양 또는 파일을 확인하세요.')
-              : t(
-                  'Operation failed. Refresh the library and check browser storage.',
-                  '작업 실패. 기보함을 새로고침하고 브라우저 저장소를 확인하세요.',
-                );
+          status.textContent = error instanceof TypeError ? t('invalid') : t('failed');
       })
       .finally(() => {
         if (work === job) {
@@ -135,11 +129,8 @@ export function mountPositionSearch(
       line.append(
         button(entry.name, () => openEntry(entry)),
         document.createTextNode(' ' + entry.games + ' · ' + entry.metadata.slice(0, 220) + ' '),
-        button(t('Remove', '삭제'), () => {
-          if (
-            !confirm(t('Remove from this browser? ', '이 브라우저에서 삭제할까요? ') + entry.name)
-          )
-            return;
+        button(t('remove'), () => {
+          if (!confirm(t('confirmRemove') + entry.name)) return;
           run(async (signal) => {
             await removeRecord(entry, signal);
             indexes.forget(entry.digest);
@@ -149,7 +140,7 @@ export function mountPositionSearch(
       );
       list.append(line);
     }
-    if (!list.childElementCount) list.textContent = t('No matching files', '일치하는 기보 없음');
+    if (!list.childElementCount) list.textContent = t('empty');
   }
   async function reload(signal: AbortSignal) {
     const all = await listRecords();
@@ -165,12 +156,12 @@ export function mountPositionSearch(
     function page(offset: number) {
       group.replaceChildren();
       const title = document.createElement('strong');
-      title.textContent = (entry?.name ?? t('Open record', '현재 기보')) + ' · ' + session.total;
+      title.textContent = (entry?.name ?? t('open')) + ' · ' + session.total;
       group.append(title);
       const links = document.createElement('div');
       links.className = 'search-actions';
       const end = Math.min(offset + 10, session.total);
-      if (offset) links.append(button('← ' + t('Previous', '이전'), () => page(offset - 10)));
+      if (offset) links.append(button('← ' + t('previous'), () => page(offset - 10)));
       // Individual locators also work for very deep SGF paths.
       for (let i = offset; i < end; i++) {
         const hit = session.page({ offset: i, limit: 1 }).hits[0]!;
@@ -178,10 +169,10 @@ export function mountPositionSearch(
           '#' +
             (i + 1) +
             ' · ' +
-            t('Game ', '대국 ') +
+            t('game') +
             (hit.target.gameIndex + 1) +
             ' · ' +
-            t('Move ', '수 ') +
+            t('move') +
             hit.moveNumber,
           () => {
             if (revision !== token) return;
@@ -198,7 +189,7 @@ export function mountPositionSearch(
         link.title = hit.excerpt;
         links.append(link);
       }
-      if (end < session.total) links.append(button(t('Next', '다음') + ' →', () => page(end)));
+      if (end < session.total) links.append(button(t('next') + ' →', () => page(end)));
       group.append(links);
     }
     page(0);
@@ -217,7 +208,7 @@ export function mountPositionSearch(
         ...(field.value === 'comments' ? { properties: ['C'] } : {}),
       };
       const progress = (n: number) => {
-        status.textContent = t('Positions: ', '국면 수 ') + n;
+        status.textContent = t('positions') + n;
       };
       const options = {
         signal,
@@ -252,7 +243,7 @@ export function mountPositionSearch(
         if (session.total) show(session, entry);
         total += session.total;
       }
-      status.textContent = t('Matching positions: ', '일치 국면 ') + total;
+      status.textContent = t('matching') + total;
     });
   }
   find('copy').onclick = () => {
@@ -267,7 +258,7 @@ export function mountPositionSearch(
         start = points[0]!;
         end = points.at(-1)!;
       } catch {
-        status.textContent = t('Invalid SGF area. Try aa:bb.', '잘못된 SGF 영역입니다. 예: aa:bb');
+        status.textContent = t('invalidArea');
         return;
       }
     }
@@ -299,9 +290,7 @@ export function mountPositionSearch(
       for (const file of files) {
         signal.throwIfAborted();
         try {
-          const state = await addRecord(file, signal, (name) =>
-            confirm(t('Replace the stored copy of ', '저장된 기보를 교체할까요? ') + name + '?'),
-          );
+          const state = await addRecord(file, signal, (name) => confirm(t('replace') + name + '?'));
           if (state === 'saved') saved++;
           else skipped++;
         } catch {
@@ -311,11 +300,11 @@ export function mountPositionSearch(
       }
       await reload(signal);
       status.textContent =
-        t('Saved ', '저장 ') +
+        t('saved') +
         saved +
-        t(' · skipped ', ' · 건너뜀 ') +
+        t('skipped') +
         skipped +
-        t(' · failed ', ' · 실패 ') +
+        t('failedCount') +
         failed.length +
         ' ' +
         failed.join(', ');
@@ -328,7 +317,7 @@ export function mountPositionSearch(
     else cancel();
   };
   function language() {
-    for (const [id, en, ko] of labels) find(id).textContent = t(en, ko);
+    for (const [id, key] of labels) find(id).textContent = t(key);
     draw();
   }
   language();

@@ -1,7 +1,7 @@
 import { COURSE_RESULTS_LIMITS as limits, isCourseLearnerId } from '@0disoft/banora/course';
-import { getUiLocale } from '../ui-language.js';
+import { featureText } from '../ui-language.js';
 
-const t = (en: string, ko: string) => (getUiLocale() === 'ko' ? ko : en);
+const t = featureText('roster');
 const schemaVersion = 'banora.course-roster/v1';
 const maxBytes = 512 * 1024;
 const validName = (name: unknown): name is string =>
@@ -77,22 +77,16 @@ export function mountRoster(
   }
   function update(busy: boolean) {
     host.disabled = busy;
-    host.querySelector('legend')!.textContent = t('Class roster', '학급 명단');
-    host.querySelector('p')!.textContent = t(
-      'Exports contain labels and filenames only. Check each suggested match. Names do not verify identity.',
-      '명단에는 이름표와 파일명만 저장됩니다. 파일명은 신원을 증명하지 않으므로 연결 후보를 확인하세요.',
-    );
-    find('open').textContent = t('Merge roster', '명단 가져와 합치기');
-    find('save').textContent = t('Export roster', '명단 내보내기');
-    find('match').textContent = t('Match files', '파일 연결 미리보기');
-    confirm.textContent = t('Confirm file matches', '파일 연결 확인');
+    host.querySelector('legend')!.textContent = t('title');
+    host.querySelector('p')!.textContent = t('help');
+    find('open').textContent = t('merge');
+    find('save').textContent = t('export');
+    find('match').textContent = t('match');
+    confirm.textContent = t('confirm');
     find('save').disabled = find('match').disabled = !roster.size;
   }
   function fail() {
-    status.textContent = t(
-      'Check the roster, file sizes and submission limits.',
-      '명단 형식, 파일 크기와 제출 한도를 확인하세요.',
-    );
+    status.textContent = t('invalid');
   }
   find('save').onclick = () => {
     const learners = Array.from(roster, ([id, entries]) => ({
@@ -126,7 +120,7 @@ export function mountRoster(
         remembered.set(id, names);
       }
       changed();
-      status.textContent = t('Roster merged', '명단 합치기 완료') + ' · ' + labels.size;
+      status.textContent = t('merged') + ' · ' + labels.size;
     } catch {
       if (token === epoch) fail();
     }
@@ -157,7 +151,7 @@ export function mountRoster(
         if (token !== epoch) return;
         const label = document.createElement('label'),
           select = document.createElement('select');
-        select.add(new Option(t('Skip', '건너뛰기'), ''));
+        select.add(new Option(t('skip'), ''));
         const candidates = [];
         for (const [id, entries] of roster) {
           select.add(new Option(id, id));
@@ -168,10 +162,7 @@ export function mountRoster(
         if (!repeated && candidates.length === 1) select.value = candidates[0]!;
         seen.add(key);
         label.className = 'course-field';
-        label.append(
-          file.name + (repeated ? t(' · Duplicate content', ' · 중복 내용') : ''),
-          select,
-        );
+        label.append(file.name + (repeated ? t('duplicate') : ''), select);
         fragment.append(label);
         matches.push({ file, select });
       }
@@ -214,7 +205,7 @@ export function mountRoster(
         if (!items[i]!.isConnected) return;
         const key = await hash(file).catch(() => undefined);
         if (!key) continue;
-        if (seen.has(key)) items[i]!.append(t(' · Duplicate content', ' · 중복 내용'));
+        if (seen.has(key)) items[i]!.append(t('duplicate'));
         seen.add(key);
       }
     },

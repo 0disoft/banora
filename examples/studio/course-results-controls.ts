@@ -13,47 +13,10 @@ import type {
 import { mountRoster } from './course-roster.js';
 import { mountCourseClass } from './course-class.js';
 import type { Supplement } from './course-class.js';
-import { getUiLocale } from '../ui-language.js';
+import { featureText, type FeatureKey } from '../ui-language.js';
 
-const text = {
-  removeFile: ['Remove submission', '제출 파일 삭제'],
-  title: ['Learner submissions', '학습 진도 제출'],
-  learner: ['Learner label', '학습자 이름표'],
-  add: ['Add learner', '학습자 추가'],
-  select: ['Selected learner', '선택한 학습자'],
-  files: ['Add progress files', '진도 파일 추가'],
-  remove: ['Remove learner', '학습자 제거'],
-  report: ['Compare submissions', '제출 결과 대조'],
-  download: ['Download results', '결과 다운로드'],
-  assignmentChoose: ['Add published course files', '발행한 교재 파일 추가'],
-  assignmentId: ['Assignment ID override (optional)', '과제 ID 지정 (선택)'],
-  assignmentClear: ['Clear course files', '교재 파일 비우기'],
-  assignmentRun: ['Compare across assignments', '여러 과제 비교'],
-  assignmentDownload: ['Download assignment results', '과제 비교 결과 다운로드'],
-  assignmentGuide: [
-    'Add two or more published course files. Use the exact assignment IDs issued to learners.',
-    '발행한 교재 파일을 두 개 이상 추가하세요. 학습자에게 발급한 과제 ID를 사용하세요.',
-  ],
-  'other-publication': ['Other publication', '다른 발행본'],
-  grading: ['Grading fingerprint', '채점 지문'],
-  label: ['Provide a unique learner label.', '중복되지 않는 학습자 이름표를 입력하세요.'],
-  limit: ['The submission limits have been reached.', '제출 한도에 도달했습니다.'],
-  accepted: ['Accepted', '가져옴'],
-  historical: ['Previous progress', '이전 진도'],
-  'other-assignment': ['Other assignment', '다른 과제'],
-  'other-edition': ['Other edition', '다른 판본'],
-  'other-course': ['Other course or edition', '다른 교재 또는 판본'],
-  invalid: ['Unreadable progress file', '읽을 수 없는 진도 파일'],
-  matched: ['Matched', '일치한 기록'],
-  changed: ['Different grading in earlier submission', '채점이 달라진 이전 기록'],
-  unattempted: ['No matching attempts', '일치하는 풀이 없음'],
-  removed: ['Removed puzzles with progress', '진도가 있는 삭제된 문제'],
-  correct: ['Correct', '정답'],
-  incorrect: ['Incorrect', '오답'],
-  hints: ['Hints', '힌트'],
-} as const;
-type Label = keyof typeof text;
-const translate = (key: Label) => text[key][getUiLocale() === 'ko' ? 1 : 0];
+type Label = FeatureKey<'results'>;
+const translate = featureText('results');
 
 export function attachCourseResults(
   panel: HTMLDetailsElement,
@@ -290,7 +253,7 @@ export function attachCourseResults(
           `${translate('hints')} ${history.hints}`,
         ].join(' · ')
       : status;
-    list('submissions', row?.submissions.map(translate) ?? []);
+    list('submissions', row?.submissions.map((status) => translate(status)) ?? []);
     list(
       'puzzles',
       row?.results.map(({ status, correct, incorrect, hints }, index) => {

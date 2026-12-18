@@ -6,76 +6,14 @@ import { getRuleProfile } from '@0disoft/banora/rules';
 import { recordLocatorFor, recordNodeAt } from '@0disoft/banora/sgf';
 import type { RecordLocator } from '@0disoft/banora/sgf';
 import type { RecordController } from '@0disoft/banora/controller';
-import { getUiLocale, subscribeUiLanguage } from '../ui-language.js';
+import { featureText, type FeatureKey, getUiLocale, subscribeUiLanguage } from '../ui-language.js';
 import type { StudioKataGoConnection } from './katago-connection.js';
-import {
-  formatKataGoDiagnostic,
-  formatKataGoProfile,
-  kataGoDiagnostics,
-} from './katago-diagnostics.js';
+import { formatKataGoDiagnostic, formatKataGoProfile } from './katago-diagnostics.js';
 import type { KataGoDiagnostic } from './katago-diagnostics.js';
 import type { StudioTabTask, StudioWorkspace } from './workspace.js';
 
-const labels = {
-  book: ['Diagram book', '교재용 도해'],
-  title: ['Book title', '교재 제목'],
-  perPage: ['Diagrams per page', '페이지당 도해 수'],
-  first: ['First move number', '첫 수 번호'],
-  last: ['Last move number', '마지막 수 번호'],
-  puzzle: ['Attach puzzle JSON', '퍼즐 JSON 첨부'],
-  build: ['Prepare SVG pages', 'SVG 페이지 만들기'],
-  caption: ['Caption', '캡션'],
-  analysis: ['Batch analysis', '선택 국면 일괄 분석'],
-  engine: ['KataGo connection', 'KataGo 연결 방식'],
-  local: ['Local engine', '로컬 엔진'],
-  manualMode: ['Manual JSON Lines', 'JSON Lines 수동 입력'],
-  localIdle: [
-    'Start analysis to connect to the local engine.',
-    '분석을 시작하면 로컬 엔진에 연결합니다.',
-  ],
-  connecting: ['Connecting to local KataGo…', '로컬 KataGo에 연결 중…'],
-  connected: ['Local KataGo connected.', '로컬 KataGo에 연결되었습니다.'],
-  unavailable: kataGoDiagnostics.launcher,
-  probe: kataGoDiagnostics.probe,
-  disconnect: ['Disconnect engine', '엔진 연결 끊기'],
-  manual: [
-    'Copy the outgoing KataGo JSON lines to your engine and paste its responses below.',
-    '보낼 KataGo JSON을 엔진에 입력하고 응답을 아래에 붙여 넣으세요.',
-  ],
-  start: ['Analyze selected positions', '선택 국면 분석'],
-  cancel: ['Cancel analysis', '분석 취소'],
-  outgoing: ['Outgoing KataGo JSON', '보낼 KataGo JSON'],
-  incoming: ['Incoming KataGo JSON', '받은 KataGo JSON'],
-  clearOutgoing: ['Clear sent lines', '보낸 줄 지우기'],
-  receive: ['Process responses', '응답 처리'],
-  position: ['Position', '국면'],
-  status: ['Status', '상태'],
-  win: ['Black win probability', '흑 승률'],
-  lead: ['Black score lead', '흑 점수 차'],
-  visits: ['Visits', '탐색 수'],
-  queued: ['Queued', '대기 중'],
-  running: ['Analyzing', '분석 중'],
-  ready: ['Ready', '완료'],
-  error: ['Failed', '실패'],
-  cancelled: ['Cancelled', '취소됨'],
-  stale: [
-    'The source changed. Select positions again.',
-    '기보가 변경되었습니다. 국면을 다시 선택하세요.',
-  ],
-  invalid: [
-    'Check the selected positions, options or puzzle and try again.',
-    '선택 국면, 옵션 또는 퍼즐을 확인해 주세요.',
-  ],
-  badResponse: ['Enter valid KataGo JSON responses.', '유효한 KataGo JSON 응답을 입력해 주세요.'],
-  count: [
-    'Select at most 32 positions for these tools.',
-    '이 도구에서는 국면을 최대 32개까지 선택할 수 있습니다.',
-  ],
-  manifest: ['Download manifest', '목록 다운로드'],
-} as const;
-
-type Label = keyof typeof labels;
-const message = (key: Label) => labels[key][getUiLocale() === 'ko' ? 1 : 0];
+type Label = FeatureKey<'selection'>;
+const message = featureText('selection');
 const LINE_LIMIT = 1_048_576;
 const CONSOLE_LIMIT = 4 * LINE_LIMIT;
 
@@ -178,9 +116,10 @@ export function mountSelectionTools(
   }
   function positionTitle(item: SelectedPosition): string {
     const format = new Intl.NumberFormat(getUiLocale(), { useGrouping: false });
-    return getUiLocale() === 'ko'
-      ? `대국 ${format.format(item.gameIndex + 1)} · ${format.format(item.moveNumber)}수`
-      : `Game ${format.format(item.gameIndex + 1)} · Move ${format.format(item.moveNumber)}`;
+    return message('positionTitle', {
+      game: format.format(item.gameIndex + 1),
+      move: format.format(item.moveNumber),
+    });
   }
   function controls() {
     const enabled = selected.length > 0 && selected.length <= DIAGRAM_BOOK_LIMITS.positions;

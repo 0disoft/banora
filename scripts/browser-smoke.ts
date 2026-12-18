@@ -310,7 +310,9 @@ async function controlledConsumers(): Promise<void> {
   }
 }
 async function localeSmoke(): Promise<void> {
-  await scenario('locale', 'banora-locale-complete');
+  await scenario('locale', 'banora-locale-complete', {
+    input: supports('>=1.14.0') ? 'features' : undefined,
+  });
   await scenario('touch-labels', 'banora-touch-labels-complete');
   await scenario('board-notices', 'banora-board-notices-complete');
   const passes = await readFile(resolve(output, 'localized-pass-preserved.sgf'), 'utf8');

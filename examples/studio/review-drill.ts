@@ -4,11 +4,11 @@ import type { ControlledBoardView } from '@0disoft/banora/controlled-board';
 import { pass, play } from '@0disoft/banora/core';
 import type { Point, Position } from '@0disoft/banora/core';
 import { createBoardLabels } from '@0disoft/banora/locale';
-import { getUiLocale } from '../ui-language.js';
+import { featureText, getUiLocale } from '../ui-language.js';
 import type { StudioTabTask } from './workspace.js';
 import type { mountReviewPractice } from './review-practice.js';
 
-const t = (en: string, ko: string) => (getUiLocale() === 'ko' ? ko : en);
+const t = featureText('drill');
 export function mountReviewDrill(
   host: HTMLElement,
   practice: ReturnType<typeof mountReviewPractice>,
@@ -52,7 +52,7 @@ export function mountReviewDrill(
   function count() {
     const size = eligible().length;
     start.disabled = busy || !size;
-    start.textContent = t('Practice mistakes', '실수 연습') + ' (' + size + ')';
+    start.textContent = t('title') + ' (' + size + ')';
   }
   function close() {
     if (dialog.open) dialog.close();
@@ -76,7 +76,7 @@ export function mountReviewDrill(
     task = owner;
     available = moves;
     busy = blocked;
-    unfinished.nextElementSibling!.textContent = t('Unfinished only', '미완료만');
+    unfinished.nextElementSibling!.textContent = t('unfinished');
     count();
   }
   function draw(position: Position, lastMove: Point | null) {
@@ -127,28 +127,28 @@ export function mountReviewDrill(
       ' / ' +
       queue.length +
       ' · ' +
-      (move.color === 'black' ? t('Black', '흑') : t('White', '백')) +
+      (move.color === 'black' ? t('black') : t('white')) +
       ' · #' +
       move.moveNumber;
-    status.textContent = t('Play one move or pass.', '한 수 두거나 패스하세요.');
-    next.textContent = index + 1 === queue.length ? t('Finish', '마치기') : t('Next', '다음');
+    status.textContent = t('prompt');
+    next.textContent = index + 1 === queue.length ? t('finish') : t('next');
     draw(original, null);
   }
   const vertex = (point: Point | null) =>
     point
       ? ('ABCDEFGHJKLMNOPQRSTUVWXYZ'[point.x] ?? String(point.x + 1)) +
         String(original!.height - point.y)
-      : t('Pass', '패스');
+      : t('pass');
   function tryMove(point: Point | null) {
     if (!original || !task?.current() || shown || attempt !== undefined) return;
     const result = point ? play(original, point) : pass(original);
     if (!result.ok) {
-      status.textContent = t('Illegal move. Try again.', '둘 수 없는 곳입니다. 다시 두세요.');
+      status.textContent = t('illegal');
       return;
     }
     attempt = point;
     draw(result.position, point);
-    status.textContent = t('Your move', '내 수') + ' · ' + vertex(point);
+    status.textContent = t('yourMove') + ' · ' + vertex(point);
   }
   const listener = { signal };
   unfinished.addEventListener('change', count, listener);
@@ -159,11 +159,11 @@ export function mountReviewDrill(
       queue = eligible();
       index = 0;
       if (!queue.length) return;
-      find('close').textContent = t('Close', '닫기');
-      retry.textContent = t('Retry', '다시 두기');
-      skip.textContent = t('Pass', '패스');
-      reveal.textContent = t('Show recommendation', '추천수 보기');
-      draft.textContent = t('Queue draft', '초안에 담기');
+      find('close').textContent = t('close');
+      retry.textContent = t('retry');
+      skip.textContent = t('pass');
+      reveal.textContent = t('reveal');
+      draft.textContent = t('queue');
       dialog.showModal();
       begin();
     },
@@ -180,20 +180,14 @@ export function mountReviewDrill(
         return;
       const result = point ? play(original, point) : pass(original);
       if (!result.ok) {
-        status.textContent = t('Recommendation unavailable.', '추천수를 표시할 수 없습니다.');
+        status.textContent = t('unavailable');
         return;
       }
       shown = true;
       completed.add(move.positionIndex!);
       draw(result.position, point);
       status.textContent =
-        t('Your move', '내 수') +
-        ' ' +
-        vertex(attempt) +
-        ' · ' +
-        t('Recommendation', '추천수') +
-        ' ' +
-        vertex(point);
+        t('yourMove') + ' ' + vertex(attempt) + ' · ' + t('recommendation') + ' ' + vertex(point);
     },
     listener,
   );
@@ -203,7 +197,7 @@ export function mountReviewDrill(
       if (shown && task?.current() && queue[index]) {
         practice.queue(queue[index]!);
         draft.disabled = true;
-        status.textContent += ' · ' + t('Draft queued', '초안에 담았습니다');
+        status.textContent += ' · ' + t('queued');
       }
     },
     listener,

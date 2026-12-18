@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test';
 import { SUPPORTED_LOCALES } from '../packages/sdk/src/locale.js';
 import { uiCatalogs, uiPatterns, localizedTitles } from '../examples/ui-catalogs.js';
-import { translateUi, studioTitle } from '../examples/ui-language.js';
+import { englishFeatures, type FeatureCatalogs } from '../examples/locales/features-en.js';
+import { koreanFeatures } from '../examples/locales/features-ko.js';
+import { featureText, type FeatureKey, translateUi, studioTitle } from '../examples/ui-language.js';
 
 test('all twelve Studio catalogs cover the same owned UI and dynamic placeholders', () => {
   expect(Object.keys(uiCatalogs).sort()).toEqual([...SUPPORTED_LOCALES].sort());
@@ -59,4 +61,27 @@ test('Saylo preserves every Studio label, surrounding whitespace and literal arg
       uiPatterns[locale].captures.replace('{black}', '123').replace('{white}', '4'),
     );
   }
+});
+
+test('feature namespaces preserve all labels, ICU values and English fallback across languages', () => {
+  const literal = "O'Brien <tag> $& {other}";
+  function verify<N extends keyof FeatureCatalogs>(ns: N) {
+    const render = featureText(ns);
+    const english: Record<string, string> = englishFeatures[ns];
+    const korean: Record<string, string> = koreanFeatures[ns];
+    const keys = Object.keys(english) as FeatureKey<N>[];
+    expect(Object.keys(koreanFeatures[ns]).sort()).toEqual([...keys].sort());
+    for (const key of keys) {
+      const en = english[key]!;
+      const ko = korean[key]!;
+      const tokens = (s: string) => s.match(/\{\w+\}/g)?.sort() ?? [];
+      expect(tokens(ko)).toEqual(tokens(en));
+      const args = Object.fromEntries(tokens(en).map((token) => [token.slice(1, -1), literal]));
+      for (const locale of SUPPORTED_LOCALES) {
+        const expected = (locale === 'ko' ? ko : en).replace(/\{\w+\}/g, () => literal);
+        expect(render(key, args, locale)).toBe(expected);
+      }
+    }
+  }
+  for (const ns of Object.keys(englishFeatures) as (keyof FeatureCatalogs)[]) verify(ns);
 });

@@ -5,7 +5,7 @@ import type { PuzzleView } from '@0disoft/banora/puzzle-view';
 import { pointToSgf, serializeSgf, recordNodeAt } from '@0disoft/banora/sgf';
 import type { RecordLocator } from '@0disoft/banora/sgf';
 import type { Point } from '@0disoft/banora/core';
-import { getUiLocale } from '../ui-language.js';
+import { featureText, type FeatureKey, getUiLocale } from '../ui-language.js';
 import type { StudioTabTask } from './workspace.js';
 import {
   addTraining,
@@ -16,43 +16,11 @@ import {
 } from './training-store.js';
 import type { TrainingItem } from './training-store.js';
 
-const t = (en: string, ko: string) => (getUiLocale() === 'ko' ? ko : en);
-const vertex = (point: Point | null) => (point ? pointToSgf(point) : t('Pass', '패스'));
-const labels = {
-  title: ['Personal training', '개인 훈련'],
-  help: [
-    'Select a mistake on the timeline. Approve each correct line in SGF coordinates. Saving keeps a local copy of the whole SGF, including comments.',
-    '복기 목록에서 실수를 선택한 뒤 SGF 좌표로 표시된 정답 수순을 각각 승인하세요. 저장하면 주석을 포함한 전체 SGF 사본을 이 브라우저에 보관합니다.',
-  ],
-  tag: ['Tag', '태그'],
-  add: ['Approve and save', '승인하고 저장'],
-  wrong: ['Grade the recorded move as incorrect', '실전 착수를 오답으로 채점'],
-  sort: ['Sort', '정렬'],
-  due: ['Due date', '복습 예정일'],
-  loss: ['Largest loss', '손실 큰 순'],
-  failure: ['Latest failure', '최근 실패'],
-  tags: ['Tag', '태그순'],
-  refresh: ['Refresh', '새로고침'],
-  close: ['Close', '닫기'],
-  saved: ['Saved for practice.', '개인 훈련에 저장했습니다.'],
-  duplicate: ['Already saved.', '이미 등록한 실수입니다.'],
-  full: ['Training storage limit reached.', '개인 훈련 저장 한도에 도달했습니다.'],
-  error: [
-    'Could not verify or save the item. Refresh and try again.',
-    '출처 확인이나 저장에 실패했습니다. 새로고침 후 다시 시도하세요.',
-  ],
-  choose: [
-    'Select a verified mistake with a positive loss.',
-    '출처가 확인된 손실이 있는 실수를 선택하세요.',
-  ],
-  empty: ['No saved mistakes yet.', '저장한 실수가 없습니다.'],
-  mismatch: [
-    'Source mismatch. Practice uses the saved copy.',
-    '원본 불일치. 저장한 사본으로 훈련합니다.',
-  ],
-} as const;
-type Label = keyof typeof labels;
-const label = (key: Label) => t(labels[key][0], labels[key][1]);
+const t = featureText('training');
+const vertex = (point: Point | null) => (point ? pointToSgf(point) : t('pass'));
+
+type Label = FeatureKey<'training'>;
+
 type Evidence = Awaited<ReturnType<AnalysisReview['practiceSource']>>;
 export type OpenTrainingRecord = (
   sgf: string,
@@ -104,7 +72,7 @@ export function mountTraining(
     sgf = '';
   const current = () => Boolean(owner?.current() && host.open && !signal.aborted);
   const notice = (key?: Label) => {
-    find('notice').textContent = key ? label(key) : '';
+    find('notice').textContent = key ? t(key) : '';
   };
   const checked = () => Array.from(lines.querySelectorAll<HTMLInputElement>('input:checked'));
   function enable() {
@@ -151,7 +119,7 @@ export function mountTraining(
       if (sort.value === 'loss') return b.loss - a.loss;
       return (a.progress?.due ?? 0) - (b.progress?.due ?? 0);
     });
-    if (!sorted.length) list.textContent = label('empty');
+    if (!sorted.length) list.textContent = t('empty');
     for (const item of sorted) {
       const li = document.createElement('li');
       const info = document.createElement('details'),
@@ -162,19 +130,17 @@ export function mountTraining(
         '#' + item.moveNumber,
         '−' + item.loss.toFixed(2),
         item.tag,
-        t('Stage ', '단계 ') + (item.progress?.stage ?? 0),
-        due && due > Date.now()
-          ? new Date(due).toLocaleDateString(getUiLocale())
-          : t('Due now', '지금 복습'),
+        t('stage') + (item.progress?.stage ?? 0),
+        due && due > Date.now() ? new Date(due).toLocaleDateString(getUiLocale()) : t('dueNow'),
       ]
         .filter(Boolean)
         .join(' · ');
       const detail = document.createElement('p');
       detail.textContent = [
-        t('Played ', '실전 ') + vertex(item.played.move),
-        t('Recommendation ', '추천 ') + vertex(item.recommendation.move),
-        item.measured ? t('Remeasured', '재측정') : t('Candidate loss', '후보 손실'),
-        t('Approved ', '승인 ') +
+        t('played') + vertex(item.played.move),
+        t('recommendation') + vertex(item.recommendation.move),
+        item.measured ? t('remeasured') : t('candidateLoss'),
+        t('approved') +
           item.approved
             .map(
               (c) =>
@@ -183,7 +149,7 @@ export function mountTraining(
             .join(', '),
         item.providerId,
         item.engine.engine,
-        item.visits + ' / ' + item.limits.maxVisits + t(' visits', '회'),
+        item.visits + ' / ' + item.limits.maxVisits + t('visits'),
         'SHA-256 · ' +
           [item.engine.executableSha256, item.engine.modelSha256, item.engine.configSha256].join(
             ' / ',
@@ -194,18 +160,18 @@ export function mountTraining(
       const mismatch = item.filename === owner?.target.board.filename && item.digest !== digest;
       if (mismatch) {
         const note = document.createElement('p');
-        note.textContent = label('mismatch');
+        note.textContent = t('mismatch');
         li.append(note);
       }
       const actions = document.createElement('div');
       actions.className = 'review-actions';
       actions.append(
-        action(t('Practice', '훈련'), async () => {
+        action(t('practice'), async () => {
           const task = owner;
           const saved = await readTrainingSource(item);
           if (task?.current() && current() && !dialog.open) play(item, saved, task);
         }),
-        action(t('Open source', '원본 열기'), async () => {
+        action(t('openSource'), async () => {
           const task = owner;
           const saved = await readTrainingSource(item);
           if (!task?.current() || !current()) return;
@@ -213,19 +179,11 @@ export function mountTraining(
           if (item.digest === digest) {
             const node = recordNodeAt(controller.getState().record, item.locator);
             if (!node || !controller.goTo(node.id).ok) throw Error('Unavailable position');
-          } else if (
-            !mismatch ||
-            window.confirm(label('mismatch') + ' ' + t('Open saved copy?', '저장한 사본을 열까요?'))
-          )
+          } else if (!mismatch || window.confirm(t('mismatch') + ' ' + t('openCopy')))
             await open(saved, item.filename, { locator: item.locator, signal: task.signal });
         }),
-        action(t('Delete', '삭제'), async () => {
-          if (
-            !window.confirm(
-              t('Delete this mistake and its practice history?', '실수와 훈련 기록을 삭제할까요?'),
-            )
-          )
-            return;
+        action(t('delete'), async () => {
+          if (!window.confirm(t('confirmDelete'))) return;
           const task = owner;
           await changeTraining(item, 'delete', () => !!task?.current() && current());
           if (task?.current()) await refresh();
@@ -261,7 +219,7 @@ export function mountTraining(
         schemaVersion: 'banora.puzzle/v1',
         id: item.id,
         title: item.filename.slice(0, 200),
-        prompt: t('Play the approved line.', '승인된 수순을 두세요.'),
+        prompt: t('prompt'),
         sgf: saved,
         initial: item.locator,
         rules: item.rules,
@@ -280,17 +238,13 @@ export function mountTraining(
         void changeTraining(item, event.state.status, () => task.current() && !signal.aborted).then(
           () => {
             if (!task.current()) return;
-            if (active === view)
-              message.textContent = t(
-                'Attempt recorded. Reopen for a new attempt.',
-                '기록했습니다. 새 시도는 다시 열어 시작하세요.',
-              );
+            if (active === view) message.textContent = t('attempt');
             void refresh();
           },
           () => {
             if (task.current()) {
               notice('error');
-              if (active === view) message.textContent = label('error');
+              if (active === view) message.textContent = t('error');
             }
           },
         );
@@ -306,7 +260,7 @@ export function mountTraining(
     tag.value = '';
     notice();
     enable();
-    find('evidence').textContent = label('choose');
+    find('evidence').textContent = t('choose');
     if (!review || !current() || index < 0 || !review.engine) return;
     const move = review.moves.find((m) => m.positionIndex === index);
     if (!(measurement?.scoreLoss || move?.scoreLoss)) return;
@@ -315,7 +269,7 @@ export function mountTraining(
       if (token !== version || !current()) return;
       evidence = data;
       find('evidence').textContent =
-        t('Recorded move', '실전 착수') +
+        t('recordedMove') +
         ' ' +
         vertex(data.played.move) +
         ' · −' +
@@ -323,7 +277,7 @@ export function mountTraining(
         ' · ' +
         data.engine.engine +
         ' · ' +
-        t('Recommendation ', '추천 ') +
+        t('recommendation') +
         vertex(data.candidates.find((c) => c.scoreLoss === 0)!.move);
       data.candidates.forEach((candidate, i) => {
         if (!candidate.visits) return;
@@ -335,10 +289,7 @@ export function mountTraining(
           ? candidate.principalVariation.slice(0, 31)
           : [candidate.move];
         const depth = document.createElement('select');
-        depth.setAttribute(
-          'aria-label',
-          t('Approved length', '승인 수순 길이') + ' ' + vertex(candidate.move),
-        );
+        depth.setAttribute('aria-label', t('approvedLength') + ' ' + vertex(candidate.move));
         for (let n = 1; n <= pv.length; n++)
           depth.add(new Option(pv.slice(0, n).map(vertex).join(' → '), String(n)));
         row.append(
@@ -349,9 +300,9 @@ export function mountTraining(
             candidate.scoreLoss.toFixed(2) +
             ' · ' +
             candidate.visits +
-            t(' visits', '회') +
+            t('visits') +
             ' · ' +
-            t('Black lead ', '흑 기준 ') +
+            t('blackLead') +
             candidate.scoreLeadBlack.toFixed(2) +
             ' ',
           depth,
@@ -434,7 +385,7 @@ export function mountTraining(
     if (translated) {
       locale = getUiLocale();
       for (const el of host.querySelectorAll<HTMLElement>('[data-training]'))
-        el.textContent = label(el.dataset.training as Label);
+        el.textContent = t(el.dataset.training as Label);
     }
     const changed = owner !== task;
     if (changed) {

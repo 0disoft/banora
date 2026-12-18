@@ -1,36 +1,12 @@
 import { AnalysisReviewCache } from '@0disoft/banora/analysis';
 import type { AnalysisReview, ReviewSelection } from '@0disoft/banora/analysis';
-import { getUiLocale } from '../ui-language.js';
+import { featureText, type FeatureKey } from '../ui-language.js';
 
-const labels = {
-  title: ['Analysis budget and selection', '분석 예산과 국면 선택'],
-  depth: ['Visits per position', '국면당 방문 수'],
-  from: ['First position (#1 = start)', '시작 번호 (처음 1)'],
-  to: ['Last position', '끝 번호'],
-  color: ['To play', '둘 차례'],
-  both: ['Both', '전체'],
-  black: ['Black', '흑'],
-  white: ['White', '백'],
-  list: ['Position numbers (e.g. 1,3,6)', '국면 번호 (예 1,3,6)'],
-  budget: ['Visit cap per run', '실행당 총 방문 수 한도'],
-  reuse: ['Reuse verified answers in this session', '이번 세션의 검증된 결과 재사용'],
-  clear: ['Clear cache', '캐시 삭제'],
-  refine: ['Prepare 256 visits for mistakes', '실수 국면 256회 정밀 분석 준비'],
-  swap: ['Switch review pass', '빠른 복기와 정밀 복기 전환'],
-  help: [
-    'Leave fields blank for all positions. After a 32-visit pass, use the loss filter below to prepare a separate review, largest loss first. Save each pass separately.',
-    '빈칸은 전체입니다. 32회 분석 후 아래 손실 기준으로 실수가 큰 순서대로 별도 복기를 준비합니다. 두 복기는 각각 저장하세요.',
-  ],
-  invalid: [
-    'Check the range, indices and visit cap.',
-    '구간, 국면 번호와 방문 수 한도를 확인하세요.',
-  ],
-} as const;
-const t = (key: keyof typeof labels) => labels[key][getUiLocale() === 'ko' ? 1 : 0];
+const t = featureText('planner');
 
 export function reviewPlanner(host: HTMLElement, signal: AbortSignal, change: () => void) {
   const cache = new AnalysisReviewCache();
-  const tag = (key: keyof typeof labels) => '<span data-plan="' + key + '"></span>';
+  const tag = (key: FeatureKey<'planner'>) => '<span data-plan="' + key + '"></span>';
   const number = (key: 'from' | 'to' | 'budget') =>
     `<label>${tag(key)} <input type="number" min="${key === 'budget' ? 0 : 1}" id="review-${key}"></label>`;
   host.innerHTML = `<summary>${tag('title')}</summary>
@@ -105,7 +81,7 @@ export function reviewPlanner(host: HTMLElement, signal: AbortSignal, change: ()
     },
     render(source: AnalysisReview | undefined, busy: boolean, paired: boolean, canRefine: boolean) {
       for (const el of host.querySelectorAll<HTMLElement>('[data-plan]'))
-        el.textContent = t(el.dataset.plan as keyof typeof labels);
+        el.textContent = t(el.dataset.plan as FeatureKey<'planner'>);
       host.querySelector('fieldset')!.disabled = busy;
       depth.disabled = Boolean(source && (source.engine || source.readyCount || paired));
       if (source) {
@@ -125,10 +101,13 @@ export function reviewPlanner(host: HTMLElement, signal: AbortSignal, change: ()
       try {
         const plan = source.plan(selection());
         const hits = source.rows.filter((r) => r.origin === 'cache').length;
-        estimate.textContent =
-          getUiLocale() === 'ko'
-            ? `국면 ${plan.positions.length}개 · 최대 ${plan.visits}회 · 보류 ${plan.deferred}개 · 캐시 ${cache.size}개 (재사용 ${hits}개)`
-            : `${plan.positions.length} ${plan.positions.length === 1 ? 'position' : 'positions'} · up to ${plan.visits} visits · ${plan.deferred} deferred · ${cache.size} cached (${hits} reused)`;
+        estimate.textContent = t(plan.positions.length === 1 ? 'estimateOne' : 'estimateMany', {
+          positions: String(plan.positions.length),
+          visits: String(plan.visits),
+          deferred: String(plan.deferred),
+          cached: String(cache.size),
+          hits: String(hits),
+        });
         return plan.positions.length > 0;
       } catch {
         estimate.textContent = t('invalid');

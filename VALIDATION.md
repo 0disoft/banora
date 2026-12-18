@@ -1,5 +1,14 @@
 # Validation
 
+## Studio feature translations
+
+The feature catalog test checks 503 keys across 17 English/Korean namespaces
+in all twelve Studio locales. It checks parameter parity, literal argument
+handling and English fallback. Puzzle authoring uses a separate twelve-locale
+Saylo namespace with named keys for every field and validation message.
+The locale browser scenario checks live updates to course, position search,
+review planning and training labels alongside the authored record checks.
+
 ## Studio translations with Saylo Core 2.48.0
 
 The Windows Node 24 check passed 743 tests and 543 packed CLI checks.

@@ -1,7 +1,7 @@
 import type { AnalysisReview, AnalysisReviewMove } from '@0disoft/banora/analysis';
 import type { Point } from '@0disoft/banora/core';
 import { STUDY_PROJECT_LIMITS } from '@0disoft/banora/study-project';
-import { getUiLocale } from '../ui-language.js';
+import { featureText } from '../ui-language.js';
 import type { ReviewPuzzleAuthoring } from './puzzle-author-controls.js';
 import type { StudioBoard, StudioTabTask, StudioWorkspace } from './workspace.js';
 
@@ -12,35 +12,7 @@ interface Draft {
   approved?: string;
 }
 
-const messages = {
-  title: ['Practice drafts', '연습 문제 초안'],
-  check: ['Select practice draft', '연습 문제 초안 선택'],
-  edit: ['Review draft', '초안 검토'],
-  approved: ['Approved', '승인됨'],
-  existing: ['Already added', '이미 추가됨'],
-  add: ['Add approved drafts to study', '승인한 초안을 학습 프로젝트에 추가'],
-  remove: ['Remove draft', '초안 제거'],
-  added: [
-    'Approved puzzles added to the study project.',
-    '승인한 문제를 학습 프로젝트에 추가했습니다.',
-  ],
-  duplicate: [
-    'A selected puzzle is already in the study project.',
-    '선택한 문제가 이미 학습 프로젝트에 있습니다.',
-  ],
-  full: [
-    'The study project puzzle limit was reached.',
-    '학습 프로젝트의 문제 한도에 도달했습니다.',
-  ],
-  invalid: [
-    'The study project or review changed. Check the draft and try again.',
-    '학습 프로젝트나 복기가 변경되었습니다. 초안을 확인하고 다시 시도하세요.',
-  ],
-  prompt: ['Find a better move for this position.', '이 국면에서 더 나은 수를 찾아보세요.'],
-  black: ['Black', '흑'],
-  white: ['White', '백'],
-} as const;
-const t = (key: keyof typeof messages) => messages[key][getUiLocale() === 'ko' ? 1 : 0];
+const t = featureText('practice');
 
 export function mountReviewPractice(
   host: HTMLElement,

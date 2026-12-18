@@ -15,14 +15,16 @@ import { RecordController } from '@0disoft/banora/controller';
 import type { RecordCheckpointPreview } from '@0disoft/banora/controller';
 import type { Point } from '@0disoft/banora/core';
 import { getRuleProfile } from '@0disoft/banora/rules';
-import { getUiLocale, setUiText, subscribeUiLanguage } from '../ui-language.js';
+import {
+  featureText,
+  type FeatureKey,
+  getUiLocale,
+  setUiText,
+  subscribeUiLanguage,
+} from '../ui-language.js';
 import type { StudioKataGoConnection } from './katago-connection.js';
 import type { KataGoDiagnostic } from './katago-diagnostics.js';
-import {
-  formatKataGoDiagnostic,
-  formatKataGoProfile,
-  kataGoDiagnostics,
-} from './katago-diagnostics.js';
+import { formatKataGoDiagnostic, formatKataGoProfile } from './katago-diagnostics.js';
 import type { StudioBoard, StudioTabTask, StudioWorkspace } from './workspace.js';
 import { ReviewJournal } from './review-journal.js';
 import type { ReviewLease } from './review-journal.js';
@@ -38,133 +40,8 @@ import { mountTraining } from './personal-training.js';
 import type { OpenTrainingRecord } from './personal-training.js';
 import './game-review.css';
 
-const text = {
-  title: ['Review game', '대국 복기'],
-  help: [
-    'Review follows the selected variation, then its first-child continuation. With autosave on, this browser keeps up to four local reviews.',
-    '선택한 분기까지 따라간 뒤 첫 번째 가지를 이어서 복기합니다. 자동 저장이 켜져 있으면 이 브라우저에 복기를 최대 네 건 보관합니다.',
-  ],
-  run: ['Analyze / retry unfinished', '분석 / 미완료 다시 시도'],
-  cancel: ['Cancel analysis', '분석 취소'],
-  reset: ['Review current branch', '현재 분기로 새 복기'],
-  save: ['Download review', '복기 파일 다운로드'],
-  open: ['Open review file', '복기 파일 열기'],
-  pin: ['Add position to study', '국면을 학습 프로젝트에 추가'],
-  attach: ['Attach review to study', '복기를 학습 프로젝트에 첨부'],
-  close: ['Close', '닫기'],
-  restore: ['Restore local review', '로컬 복기 복원'],
-  savedReviews: ['Saved local reviews', '저장된 로컬 복기'],
-  recent: ['Most recent review', '가장 최근 복기'],
-  remove: ['Delete recovery copy', '복구본 삭제'],
-  confirmRemove: ['Delete this local review recovery copy?', '이 로컬 복기 복구본을 삭제할까요?'],
-  removed: ['Local review recovery copy deleted.', '로컬 복기 복구본을 삭제했습니다.'],
-  game: ['Game', '대국'],
-  full: [
-    'Local review storage is full or this review exceeds its size limit. Download the current review or delete an older recovery copy.',
-    '로컬 복기 보관함이 가득 찼거나 복기가 용량 한도를 초과했습니다. 현재 복기를 다운로드하거나 이전 복구본을 삭제하세요.',
-  ],
-  restored: [
-    'Local review restored. Resume unfinished positions when ready.',
-    '로컬 복기를 복원했습니다. 미완료 국면을 이어서 분석할 수 있습니다.',
-  ],
-  missing: ['No saved local review.', '저장된 로컬 복기가 없습니다.'],
-  saved: ['Review progress saved on this browser.', '이 브라우저에 복기 진행 상황을 저장했습니다.'],
-  saving: ['Saving review progress…', '복기 진행 상황을 저장하는 중…'],
-  conflict: [
-    'Another window updated the saved review. Restore it to continue saving.',
-    '다른 창에서 저장된 복기를 갱신했습니다. 복원한 뒤 다시 저장할 수 있습니다.',
-  ],
-  failed: [
-    'Review progress could not be saved on this browser.',
-    '이 브라우저에 복기 진행 상황을 저장할 수 없습니다.',
-  ],
-  interrupted: [
-    'The engine stopped. Completed results are available.',
-    '엔진이 중단되었습니다. 완료한 국면은 계속 볼 수 있습니다.',
-  ],
-  probe: kataGoDiagnostics.probe,
-  disconnect: ['Disconnect KataGo', 'KataGo 연결 끊기'],
-  position: ['Review position', '복기 국면'],
-  win: ['Black win probability', '흑 승률'],
-  lead: ['Black score lead', '흑 점수 차'],
-  changes: ['Mistakes by score loss', '손실이 큰 실수'],
-  color: ['Player', '선수'],
-  both: ['Both players', '전체'],
-  black: ['Black', '흑'],
-  white: ['White', '백'],
-  loss: ['Minimum score loss', '최소 집 손실'],
-  unscored: ['Loss unavailable', '손실 미산출'],
-  'candidate-missing': ['Recorded move absent from candidates', '실제 착수가 후보에 없음'],
-  unsupportedPosition: ['Unsupported position', '지원하지 않는 국면'],
-  pendingLoss: ['Analysis incomplete', '분석 미완료'],
-  measure: ['Remeasure selected move', '선택한 수 다시 측정'],
-  measureVisits: ['visits per move', '착수당 탐색 횟수'],
-  measured: ['Restricted KataGo estimate', '착수를 제한한 KataGo 추정치'],
-  measuring: ['Evaluating the actual and reference moves…', '실제 착수와 기준 후보를 평가하는 중…'],
-  measureFailed: [
-    'Could not verify the restricted estimate with the original engine.',
-    '원래 엔진으로 제한 탐색 추정치를 검증하지 못했습니다.',
-  ],
-  saveMeasures: ['Download estimates', '재측정 파일 다운로드'],
-  openMeasures: ['Open estimates', '재측정 파일 열기'],
-  estimatesOpened: ['Matching estimates loaded.', '이 복기와 일치하는 재측정 결과를 열었습니다.'],
-  invalidMeasures: [
-    'The estimates do not match this review.',
-    '재측정 파일이 이 복기와 일치하지 않습니다.',
-  ],
-  author: ['Create practice draft', '연습 퍼즐 초안 만들기'],
-  connecting: ['Connecting to local KataGo…', '로컬 KataGo에 연결 중…'],
-  analyzing: ['Waiting for an engine result…', '엔진의 첫 결과를 기다리는 중…'],
-  running: ['Analyzing positions…', '국면 분석 중…'],
-  partial: [
-    'Selection complete. Other positions remain.',
-    '선택 분석 완료. 나머지 국면은 대기 중입니다.',
-  ],
-  live: ['Live', '실시간'],
-  cache: ['Cache', '캐시'],
-  file: ['File', '파일'],
-  visits: ['visits', '방문'],
-  complete: ['Review complete.', '복기가 완료되었습니다.'],
-  incomplete: [
-    'Some positions failed. Retry unfinished positions.',
-    '실패한 국면이 있습니다. 미완료 국면만 다시 시도할 수 있습니다.',
-  ],
-  cancelled: [
-    'Analysis cancelled. Completed positions are available.',
-    '분석이 취소되었습니다. 완료한 국면은 계속 볼 수 있습니다.',
-  ],
-  unavailable: kataGoDiagnostics.launcher,
-  mismatch: [
-    'The engine, model, or configuration differs from the saved review.',
-    '저장한 복기와 엔진·모델·설정이 다릅니다.',
-  ],
-  budget: [
-    'This review exceeds the local launcher’s 256-visit limit.',
-    '이 복기의 탐색 예산은 로컬 실행기의 256회 한도를 초과합니다.',
-  ],
-  invalid: [
-    'The review file is invalid or the current SGF does not match.',
-    '복기 파일이 올바르지 않거나 현재 SGF와 일치하지 않습니다.',
-  ],
-  oversized: [
-    'This branch exceeds the 512-position review limit.',
-    '이 분기는 복기 한도인 512국면을 초과합니다.',
-  ],
-  filesaved: ['Review download started.', '복기 파일 다운로드를 시작했습니다.'],
-  loaded: ['Saved review opened.', '저장한 복기를 열었습니다.'],
-  unverified: [
-    'The engine identity is unavailable. Results can be used in this session.',
-    '엔진 출처를 확인할 수 없습니다. 이 세션에서 결과를 볼 수 있습니다.',
-  ],
-  saveError: ['Could not save the review file.', '복기 파일을 저장할 수 없습니다.'],
-  gap: ['Unavailable context', '분석할 수 없는 국면'],
-  error: ['Failed', '실패'],
-  queued: ['Pending', '대기'],
-  working: ['Analyzing', '분석 중'],
-  ready: ['Ready', '완료'],
-} as const;
-type Label = keyof typeof text;
-const label = (key: Label) => text[key][getUiLocale() === 'ko' ? 1 : 0];
+type Label = FeatureKey<'review'>;
+const label = featureText('review');
 const moveUnavailableLabel = {
   incomplete: 'pendingLoss',
   'candidate-missing': 'candidate-missing',

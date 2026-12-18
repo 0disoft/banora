@@ -6,7 +6,13 @@ import type { PreparedStudyProject, StudyProject } from '@0disoft/banora/study-p
 import { recordNodeAt } from '@0disoft/banora/sgf';
 import type { RecordLocator, SgfRecord } from '@0disoft/banora/sgf';
 import { PuzzleSession } from '@0disoft/banora/puzzle';
-import { getUiLocale, setUiText, subscribeUiLanguage, translateUi } from '../ui-language.js';
+import {
+  featureText,
+  type FeatureKey,
+  setUiText,
+  subscribeUiLanguage,
+  translateUi,
+} from '../ui-language.js';
 import type { StudioBoard, StudioTabTask, StudioWorkspace } from './workspace.js';
 import type { StudyDraftSnapshot } from './draft-store.js';
 import { runStudyJob } from './study-project-client.js';
@@ -36,54 +42,8 @@ interface StudyDraft {
   review?: StudyReview;
 }
 
-const labels = {
-  title: ['Study project', '학습 프로젝트'],
-  name: ['Project title', '프로젝트 제목'],
-  help: [
-    'Keep a local file of this board, study positions, authored puzzles and an optional saved review.',
-    '이 보드와 학습 국면, 직접 만든 퍼즐, 선택한 복기를 로컬 파일에 저장합니다.',
-  ],
-  open: ['Open project', '프로젝트 열기'],
-  save: ['Download project', '프로젝트 다운로드'],
-  publish: ['Publish materials', '교재 내보내기'],
-  pin: ['Add current position', '현재 국면 추가'],
-  puzzle: ['Attach puzzle file', '퍼즐 파일 첨부'],
-  close: ['Close', '닫기'],
-  positions: ['Study positions', '학습 국면'],
-  puzzles: ['Authored puzzles', '직접 만든 퍼즐'],
-  caption: ['Diagram caption', '도해 설명'],
-  move: ['Move', '수'],
-  go: ['Go to position', '이 국면으로 이동'],
-  author: ['Create puzzle here', '이 국면에서 퍼즐 만들기'],
-  up: ['Move up', '위로 이동'],
-  down: ['Move down', '아래로 이동'],
-  remove: ['Remove', '제거'],
-  review: ['Open attached review', '첨부한 복기 열기'],
-  detach: ['Remove attached review', '첨부한 복기 제거'],
-  added: ['Position added to the study.', '학습 프로젝트에 국면을 추가했습니다.'],
-  attached: ['Review attached.', '복기를 첨부했습니다.'],
-  puzzleAdded: ['Puzzle attached.', '퍼즐을 첨부했습니다.'],
-  duplicate: ['This entry already exists.', '이미 추가한 항목입니다.'],
-  full: ['This project has reached its attachment limit.', '프로젝트 첨부 한도에 도달했습니다.'],
-  missing: [
-    'A study position no longer exists. Undo the edit or remove the position.',
-    '학습 국면이 삭제되었습니다. 편집을 실행 취소하거나 해당 항목을 제거하세요.',
-  ],
-  invalid: [
-    'Project validation failed. Check the title, references and attached review or puzzles.',
-    '프로젝트 검증에 실패했습니다. 제목, 국면, 첨부한 복기와 퍼즐을 확인하세요.',
-  ],
-  opened: ['Study project opened.', '학습 프로젝트를 열었습니다.'],
-  opening: ['Opening study project…', '학습 프로젝트를 여는 중…'],
-  publishing: ['Preparing teaching materials…', '교재를 만드는 중…'],
-  saving: ['Preparing project download…', '프로젝트 다운로드를 준비하는 중…'],
-  saved: ['Project download started.', '프로젝트 다운로드를 시작했습니다.'],
-  published: ['Materials are ready to download.', '교재를 다운로드할 수 있습니다.'],
-  bundle: ['Download all materials (JSON)', '전체 교재 다운로드 (JSON)'],
-  embed: ['Download web embed data (JSON)', '웹 임베드 데이터 다운로드 (JSON)'],
-} as const;
-type Label = keyof typeof labels;
-const label = (key: Label) => labels[key][getUiLocale() === 'ko' ? 1 : 0];
+type Label = FeatureKey<'study'>;
+const label = featureText('study');
 
 const decode = async (file: File, bytes: number) => {
   if (file.size > bytes) throw RangeError('Study attachment too large');
