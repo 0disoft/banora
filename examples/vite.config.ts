@@ -18,6 +18,13 @@ export default defineConfig({
       generateBundle() {
         this.emitFile({
           type: 'asset',
+          fileName: 'saylo-NOTICE.txt',
+          source: readFileSync(
+            resolve(import.meta.dirname, '../node_modules/@0disoft/saylo-core/NOTICE'),
+          ),
+        });
+        this.emitFile({
+          type: 'asset',
           fileName: 'banora.global.js',
           source: readFileSync(browserArtifact),
         });
@@ -34,9 +41,20 @@ export default defineConfig({
   base: './',
   server: { host: '127.0.0.1', port: 4317, strictPort: true },
   build: {
+    license: { fileName: 'third-party-licenses.md' },
     outDir: output,
     emptyOutDir: true,
     rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'studio-language',
+              test: /(?:examples[\\/]ui-catalogs\.ts|@0disoft[\\/]saylo-core[\\/])/,
+            },
+          ],
+        },
+      },
       input: {
         index: resolve(import.meta.dirname, 'index.html'),
         studio: resolve(import.meta.dirname, 'studio/index.html'),

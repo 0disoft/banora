@@ -1,4 +1,4 @@
-import { localizeUi, setUiText, setUiFailure } from './ui-language.js';
+import { englishControls, type ControlLanguage } from './control-language.js';
 import { prepareStoneTexture } from '@0disoft/banora';
 import type { Color, StoneTexture, StoneTextures } from '@0disoft/banora';
 import './texture-controls.css';
@@ -33,10 +33,12 @@ function demoBlob(color: Color): Promise<Blob> {
 export function mountTextureControls(
   host: HTMLElement,
   options: {
+    readonly language?: ControlLanguage;
     readonly initial?: StoneTextures | null;
     readonly onChange: (color: Color, texture: StoneTexture | null) => void;
   },
 ): () => void {
+  const { localizeUi, setUiText, setUiFailure } = options.language ?? englishControls;
   const abort = new AbortController(),
     pending: Partial<Record<Color, AbortController>> = {};
   const current = { black: options.initial?.black ?? null, white: options.initial?.white ?? null };

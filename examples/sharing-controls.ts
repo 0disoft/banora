@@ -1,4 +1,4 @@
-import { localizeUi, setUiText, setUiFailure } from './ui-language.js';
+import { englishControls, type ControlLanguage } from './control-language.js';
 import { createShareLink, decodeShareLink } from '@0disoft/banora/share';
 import type { ShareKind, SharedRecord } from '@0disoft/banora/share';
 import type { RecordController, SgfRecord } from '@0disoft/banora';
@@ -7,6 +7,7 @@ import './sharing-controls.css';
 // One initial address per document, not every controller swap/widget remount.
 let initialHandled = false;
 export interface SharingOptions {
+  readonly language?: ControlLanguage;
   readonly replace?: (
     record: SharedRecord,
     signal: AbortSignal,
@@ -20,6 +21,7 @@ export function mountSharing(
   controller: RecordController,
   options: SharingOptions = {},
 ): () => void {
+  const { localizeUi, setUiText, setUiFailure } = options.language ?? englishControls;
   const abort = new AbortController(),
     { signal } = abort;
   const panel = document.createElement('section');

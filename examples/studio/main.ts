@@ -2,9 +2,11 @@ import { createUiMessages, createBoardLabels, formatUiFailure } from '@0disoft/b
 import type { BanoraLocale } from '@0disoft/banora/locale';
 import {
   getUiLocale,
+  studioTitle,
   setUiLocale,
   localizeUi,
   setUiText,
+  setUiFailure,
   subscribeUiLanguage,
   translateUi,
 } from '../ui-language.js';
@@ -927,7 +929,9 @@ document.addEventListener('drop', (event) => {
   document.body.classList.remove('dragging');
   void openFile(event.dataTransfer?.files[0]);
 });
+const controlLanguage = { localizeUi, setUiText, setUiFailure };
 const disposeTextures = mountTextureControls(find('texture-host'), {
+  language: controlLanguage,
   initial: stoneTextures,
   onChange: (color, texture) => {
     const next = { ...stoneTextures, [color]: texture };
@@ -937,6 +941,7 @@ const disposeTextures = mountTextureControls(find('texture-host'), {
   },
 });
 const disposeSharing = mountSharing(find('sharing-host'), controller, {
+  language: controlLanguage,
   replace: (shared, signal, feedback) =>
     openRecord(
       shared.sgf,
@@ -1003,24 +1008,10 @@ const puzzleAuthor = mountPuzzleAuthorControls(
 const disposeSupport = mountSupportControls(find('support-host'), diagnostics);
 const disposeBoardMenu = mountBoardMenu();
 
-const localizedTitles: Record<BanoraLocale, string> = {
-  en: 'Banora Studio — Go record workspace',
-  ko: 'Banora Studio — 바둑 기보 작업 공간',
-  zh: 'Banora Studio — 围棋棋谱工作区',
-  ja: 'Banora Studio — 囲碁棋譜ワークスペース',
-  hi: 'Banora Studio — गो रिकॉर्ड कार्यक्षेत्र',
-  es: 'Banora Studio — Espacio de partidas de go',
-  fr: 'Banora Studio — Espace de parties de go',
-  ru: 'Banora Studio — Рабочее пространство партий го',
-  id: 'Banora Studio — Ruang kerja catatan Go',
-  vi: 'Banora Studio — Không gian kỳ phổ cờ vây',
-  th: 'Banora Studio — พื้นที่ทำงานบันทึกหมากล้อม',
-  ms: 'Banora Studio — Ruang kerja rekod Go',
-};
 const disposeLanguage = subscribeUiLanguage(() => {
   const locale = getUiLocale();
   document.documentElement.lang = locale;
-  document.title = localizedTitles[locale];
+  document.title = studioTitle();
   ui = createUiMessages({ locale });
   variationTree.reset();
   games.dataset.record = '';
@@ -1030,7 +1021,7 @@ const disposeLanguage = subscribeUiLanguage(() => {
   renderState(controller.getState());
   updateToolHint();
 });
-document.title = localizedTitles[initialLanguage];
+document.title = studioTitle();
 language.addEventListener('change', () => {
   const locale = language.value as BanoraLocale;
   setUiLocale(locale);

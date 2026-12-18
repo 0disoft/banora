@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { SUPPORTED_LOCALES } from '../packages/sdk/src/locale.js';
-import { uiCatalogs, uiPatterns } from '../examples/ui-catalogs.js';
-import { translateUi } from '../examples/ui-language.js';
+import { uiCatalogs, uiPatterns, localizedTitles } from '../examples/ui-catalogs.js';
+import { translateUi, studioTitle } from '../examples/ui-language.js';
 
 test('all twelve Studio catalogs cover the same owned UI and dynamic placeholders', () => {
   expect(Object.keys(uiCatalogs).sort()).toEqual([...SUPPORTED_LOCALES].sort());
@@ -43,4 +43,20 @@ test('new locales translate dynamic counters and results while preserving litera
     ).not.toContain('Choose the second');
   }
   expect(() => translateUi('Open SGF', '__proto__' as never)).toThrow('Unsupported UI locale');
+});
+
+test('Saylo preserves every Studio label, surrounding whitespace and literal arguments across locale switches', () => {
+  for (const locale of [...SUPPORTED_LOCALES, 'ko', 'en'] as const) {
+    expect(studioTitle(locale)).toBe(localizedTitles[locale]);
+    for (const [key, label] of Object.entries(uiCatalogs[locale])) {
+      expect(translateUi('  ' + key + '  ', locale)).toBe('  ' + label + '  ');
+    }
+    const filename = "O'Brien {name} <b> $& $1.sgf";
+    expect(translateUi('Opened ' + filename + '.', locale)).toBe(
+      uiPatterns[locale].opened.replace('{name}', () => filename),
+    );
+    expect(translateUi('Captures  ● 123  ○ 4', locale)).toBe(
+      uiPatterns[locale].captures.replace('{black}', '123').replace('{white}', '4'),
+    );
+  }
 });

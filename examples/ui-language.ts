@@ -1,17 +1,35 @@
+import { controlText } from './control-language.js';
 import type { BanoraLocale } from '@0disoft/banora/locale';
-import {
-  SUPPORTED_LOCALES,
-  createUiMessages,
-  formatUiMessage,
-  formatUiFailure,
-} from '@0disoft/banora/locale';
-import { koreanUi } from './ui-korean.js';
-import { uiCatalogs, uiPatterns } from './ui-catalogs.js';
+import { SUPPORTED_LOCALES, createUiMessages, formatUiFailure } from '@0disoft/banora/locale';
+import { createTranslator, parseCatalog } from '@0disoft/saylo-core';
+import { uiCatalogs, uiPatterns, localizedTitles } from './ui-catalogs.js';
 let locale: BanoraLocale = 'en';
 const listeners = new Set<() => void>();
-const sdkMessages = Object.fromEntries(
-  SUPPORTED_LOCALES.map((code) => [code, createUiMessages({ locale: code })]),
-) as Record<BanoraLocale, ReturnType<typeof createUiMessages>>;
+function catalogs(code: BanoraLocale) {
+  const { move, game } = createUiMessages({ locale: code });
+  return [
+    parseCatalog(JSON.stringify(uiCatalogs[code]), { namespace: 'studio', locale: code }),
+    parseCatalog(
+      JSON.stringify({ ...uiPatterns[code], move, game, title: localizedTitles[code] }),
+      { namespace: 'status', locale: code },
+    ),
+  ];
+}
+const baseCatalogs = catalogs('en');
+const translators = new Map<BanoraLocale, ReturnType<typeof createTranslator>>();
+function translator(code: BanoraLocale) {
+  let result = translators.get(code);
+  if (!result) {
+    result = createTranslator({
+      locale: code,
+      baseCatalogs,
+      translations: code === 'en' ? [] : catalogs(code),
+    });
+    translators.set(code, result);
+  }
+  return result;
+}
+export const studioTitle = (code: BanoraLocale = locale) => translator(code).t('status:title');
 export const getUiLocale = () => locale;
 export function subscribeUiLanguage(listener: () => void): () => void {
   listeners.add(listener);
@@ -21,57 +39,53 @@ export function subscribeUiLanguage(listener: () => void): () => void {
 }
 export function translateUi(text: string, activeLocale: BanoraLocale = locale): string {
   if (!SUPPORTED_LOCALES.includes(activeLocale)) throw new TypeError('Unsupported UI locale');
-  if (activeLocale === 'en') return text;
-  const catalog = uiCatalogs[activeLocale];
-  const templates = uiPatterns[activeLocale];
-  const sdk = sdkMessages[activeLocale];
   const value = text.trim();
-  if (Object.hasOwn(catalog, value))
-    return text.replace(value, catalog[value as keyof typeof catalog]);
-  const format = (template: string, values: Record<string, string | number> = {}) =>
-    formatUiMessage(template, values);
-  const errorPrefixes: Readonly<Record<string, string>> = {
-    'Export failed': templates.exportFailed,
-    'Could not open file': templates.couldNotOpenFile,
-    'Diagram export failed': templates.diagramExportFailed,
-    'Texture unchanged': templates.textureUnchanged,
-    'Cannot calculate': templates.cannotCalculate,
+  const { t } = translator(activeLocale);
+  if (Object.hasOwn(uiCatalogs.en, value)) return text.replace(value, () => t('studio:' + value));
+  if (activeLocale === 'en') return text;
+  const format = (
+    key: keyof typeof uiPatterns.en | 'move' | 'game',
+    values?: Record<string, string>,
+  ) => t('status:' + key, values);
+  const errorPrefixes: Readonly<Record<string, keyof typeof uiPatterns.en>> = {
+    'Export failed': 'exportFailed',
+    'Could not open file': 'couldNotOpenFile',
+    'Diagram export failed': 'diagramExportFailed',
+    'Texture unchanged': 'textureUnchanged',
+    'Cannot calculate': 'cannotCalculate',
   };
   const patterns: [RegExp, (...values: string[]) => string][] = [
-    [/^Move (\d+)$/, (number) => format(sdk.move, { number })],
-    [/^Game (\d+)$/, (number) => format(sdk.game, { number })],
-    [/^Board (\d+)$/, (number) => format(templates.board, { number })],
-    [/^Opened (.+)\.$/, (name) => format(templates.opened, { name })],
-    [/^(\d+) strokes? on this node$/, (number) => format(templates.strokes, { number })],
-    [
-      /^Captures  ● (\d+)  ○ (\d+)$/,
-      (black, white) => format(templates.captures, { black, white }),
-    ],
-    [/^● Black to play$/, () => templates.blackToPlay],
-    [/^○ White to play$/, () => templates.whiteToPlay],
+    [/^Move (\d+)$/, (number) => format('move', { number })],
+    [/^Game (\d+)$/, (number) => format('game', { number })],
+    [/^Board (\d+)$/, (number) => format('board', { number })],
+    [/^Opened (.+)\.$/, (name) => format('opened', { name })],
+    [/^(\d+) strokes? on this node$/, (number) => format('strokes', { number })],
+    [/^Captures  ● (\d+)  ○ (\d+)$/, (black, white) => format('captures', { black, white })],
+    [/^● Black to play$/, () => format('blackToPlay')],
+    [/^○ White to play$/, () => format('whiteToPlay')],
     [
       /^Choose the second point for this (line|arrow)\. Escape cancels\.$/,
-      (kind) => (kind === 'line' ? templates.secondLine : templates.secondArrow),
+      (kind) => (kind === 'line' ? format('secondLine') : format('secondArrow')),
     ],
     [
       /^(Arrow|Line) (removed|added)\. Choose two points to draw another\.$/,
       (kind, action) =>
         kind === 'Line'
           ? action === 'added'
-            ? templates.lineAdded
-            : templates.lineRemoved
+            ? format('lineAdded')
+            : format('lineRemoved')
           : action === 'added'
-            ? templates.arrowAdded
-            : templates.arrowRemoved,
+            ? format('arrowAdded')
+            : format('arrowRemoved'),
     ],
     [
       /^Provisional: (.+) · (\d+) dead stones · (\d+) seki stones · (\d+) neutral points$/,
       (winner, dead, seki, neutral) =>
-        format(templates.provisional, {
+        format('provisional', {
           winner: winner
-            .replace('Black', catalog.Black)
-            .replace('White', catalog.White)
-            .replace('Draw', templates.draw),
+            .replace('Black', t('studio:Black'))
+            .replace('White', t('studio:White'))
+            .replace('Draw', format('draw')),
           dead,
           seki,
           neutral,
@@ -79,7 +93,7 @@ export function translateUi(text: string, activeLocale: BanoraLocale = locale): 
     ],
     [
       /^(Export failed|Could not open file|Diagram export failed|Texture unchanged|Cannot calculate): (.*)$/,
-      (prefix, detail) => errorPrefixes[prefix] + ': ' + detail,
+      (prefix, detail) => format(errorPrefixes[prefix]!) + ': ' + detail,
     ],
   ];
   for (const [pattern, render] of patterns) {
@@ -89,17 +103,9 @@ export function translateUi(text: string, activeLocale: BanoraLocale = locale): 
   return text;
 }
 /** Call only on SDK/example-owned UI text, never on authored SGF fields or inputs. */
-export function setUiText(element: HTMLElement, english: string): void {
-  delete element.dataset.uiFailure;
-  element.dataset.uiText = english;
-  element.textContent = translateUi(english);
-}
-/** Keep the machine code separate from displayed feedback so language changes remain live. */
-export function setUiFailure(element: HTMLElement, code: string): void {
-  delete element.dataset.uiText;
-  element.dataset.uiFailure = code;
-  element.textContent = formatUiFailure(code, { locale });
-}
+export const { setUiText, setUiFailure } = controlText(translateUi, (code) =>
+  formatUiFailure(code, { locale }),
+);
 /** Bind initial static UI once, before authored fields are populated. No DOM observer. */
 export function localizeUi(root: Element): () => void {
   const texts: { node: Text; english: string }[] = [];
@@ -113,12 +119,13 @@ export function localizeUi(root: Element): () => void {
       )
     )
       continue;
-    if (Object.hasOwn(koreanUi, node.data.trim())) texts.push({ node, english: node.data });
+    if (Object.hasOwn(uiCatalogs.en, node.data.trim())) texts.push({ node, english: node.data });
   }
   for (const element of [root, ...root.querySelectorAll('*')]) {
     for (const name of ['aria-label', 'title', 'placeholder']) {
       const english = element.getAttribute(name);
-      if (english && Object.hasOwn(koreanUi, english)) attributes.push({ element, name, english });
+      if (english && Object.hasOwn(uiCatalogs.en, english))
+        attributes.push({ element, name, english });
     }
   }
   const update = () => {

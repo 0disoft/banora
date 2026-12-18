@@ -233,6 +233,13 @@ Escape also returns to the menu trigger when the final Undo disables its focused
 button and the browser moves focus to the document body. An independently focused
 dialog or outside control retains ownership of its keyboard interaction.
 
+Studio uses Saylo Core 2 for its twelve local UI catalogs, page title and
+dynamic status messages. The English source keys bind only owned text and
+attributes. Filenames and other values enter messages as literal arguments.
+Authored SGF data stays outside translation. Switching languages uses bundled
+catalogs and never fetches remote translations. The SDK retains its own
+locale API. Feature-specific dictionaries retain their existing coverage.
+
 Studio restores language, display size/theme, move-number visibility, rotation/
 reflection, touch mode/magnifier, animation enablement/duration, playback interval
 and autosave from validated per-field local preferences. Each interaction writes

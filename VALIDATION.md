@@ -1,5 +1,16 @@
 # Validation
 
+## Studio translations with Saylo Core 2.48.0
+
+The Windows Node 24 check passed 743 tests and 543 packed CLI checks.
+The localization tests compare 338 static keys across all twelve catalogs,
+including surrounding whitespace, title changes and literal filename arguments.
+Chrome 158 and Firefox 162 passed the locale scope including reload, live
+updates and SGF preservation. Chrome also passed framework, texture and
+sharing scopes. Only Studio imports the production studio-language chunk.
+Keep the generated third-party license file and Saylo NOTICE with the
+examples. No additional package is required by SDK consumers.
+
 ## 1.14.0 Dependency refresh
 
 Windows Node 24 and Bun 1.4.5 passed frozen installation, lint, formatting,

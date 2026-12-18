@@ -490,6 +490,8 @@ async (page, studioControl) => {
       }
     }
     await expanded.reload();
+    if ((await expanded.title()) !== 'Banora Studio — Ruang kerja rekod Go')
+      throw Error('Studio title did not restore its locale');
     if ((await expanded.locator('#language').inputValue()) !== 'ms')
       throw Error('New language preference did not survive reload');
     await expanded.locator('#tool').selectOption('good-move');

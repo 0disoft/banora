@@ -135,6 +135,7 @@ export async function checkReleaseUpgrade(
   const dependencies: Record<string, string> = {};
   for (const name of Object.keys(previousMetadata.devDependencies)) {
     if (
+      name === '@0disoft/saylo-core' ||
       name.startsWith('@fontsource') ||
       /^(?:@phosphor-icons\/core|@sveltejs\/vite-plugin-svelte|@types\/react(?:-dom)?|react(?:-dom)?|svelte|typescript|vite|vue)$/.test(
         name,

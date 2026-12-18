@@ -52,6 +52,7 @@
     "@0disoft/banora-react": "workspace:*",
     "@0disoft/banora-svelte": "workspace:*",
     "@0disoft/banora-vue": "workspace:*",
+    "@0disoft/saylo-core": "2.48.0",
     "@fontsource-variable/noto-sans": "5.x",
     "@fontsource-variable/noto-sans-devanagari": "5.x",
     "@fontsource-variable/noto-sans-jp": "5.x",
