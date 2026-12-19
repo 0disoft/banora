@@ -299,3 +299,64 @@ test('only direct main-line moves count after branch promotion, undo and redo', 
     c.dispose();
   }
 });
+
+test('translated rectangular continuations map all eight orientations to the same player and point', async () => {
+  // The 3x2 crop starts at bc. Each white reply occupies the original bottom right (cb).
+  const games = [
+    '(;SZ[7]AB[bc][bd]AW[cc]RE[W+R];W[dd])',
+    '(;SZ[7]AB[cc][bc]AW[cd]RE[B+R];W[be])',
+    '(;SZ[7]AB[dd][dc]AW[cd]RE[W+R];W[bc])',
+    '(;SZ[7]AB[be][ce]AW[bd]RE[B+R];W[cc])',
+    '(;SZ[7]AB[dc][dd]AW[cc]RE[W+R];W[bd])',
+    '(;SZ[7]AB[ce][be]AW[cd]RE[B+R];W[bc])',
+    '(;SZ[7]AB[bd][bc]AW[cd]RE[W+R];W[dc])',
+    '(;SZ[7]AB[bc][cc]AW[bd]RE[B+R];W[ce])',
+  ];
+  const c = new RecordController({ sgf: games.join('') });
+  try {
+    const record = c.getState().record;
+    const index = createPositionIndex(record);
+    const pattern = { rows: ['XO.', 'X..'], region: true, rotate: true, reflect: true };
+    for (const session of [
+      index.search(pattern),
+      await decodePositionIndex(encodePositionIndex(index)).searchAsync(pattern),
+    ]) {
+      expect(session.continuations).toEqual([
+        { color: 'W', move: 'cb', samples: 8, decided: 8, wins: 4, offset: 0 },
+      ]);
+      const examples = selectContinuation(session, { color: 'W', move: 'cb' });
+      expect(examples.page().hits.map((hit) => hit.target)).toEqual(
+        games.map((_, gameIndex) => ({ gameIndex, path: [] })),
+      );
+      expect(examples.page().hits.map((hit) => hit.nodeId)).toEqual(
+        record.games.map((root) => root.id),
+      );
+    }
+  } finally {
+    c.dispose();
+  }
+});
+
+test('first orientation then row and column choose a single sample even if a later match contains the move', () => {
+  // Mirrored at aa. Unmirrored at fc, jc and be. Only fc determines the move.
+  const setup = '(;SZ[12]AB[ca][cb][fc][fd][jc][jd][be][bf]AW[ba][gc][kc][ce]';
+  const c = new RecordController({ sgf: setup + ';W[hd])' + setup + ';W[ld])' });
+  try {
+    const session = createPositionIndex(c.getState().record).search({
+      rows: ['XO.', 'X..'],
+      region: true,
+      rotate: true,
+      reflect: true,
+    });
+    expect(session.total).toBe(4);
+    expect(session.continuations).toEqual([
+      { color: 'W', move: 'cb', samples: 1, decided: 0, wins: 0, offset: 0 },
+      { color: 'W', move: 'outside', samples: 1, decided: 0, wins: 0, offset: 2 },
+    ]);
+    expect(
+      selectContinuation(session, { color: 'W', move: 'outside' }).page().hits[0]?.target,
+    ).toEqual({ gameIndex: 1, path: [] });
+  } finally {
+    c.dispose();
+  }
+});
