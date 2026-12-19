@@ -1,3 +1,4 @@
+import { encodeLibraryFailure, decodeLibraryFailure } from '../examples/studio/library-query.js';
 import { expect, test } from 'bun:test';
 import { searchLibrary, type FetchPage } from '../examples/studio/library-search.js';
 import type { Query, LibraryPage } from '../examples/studio/library-query.js';
@@ -63,4 +64,16 @@ test('cancelled lanes never publish late pages or start queued files', async () 
   await expect(result).rejects.toThrow('cancel');
   expect(started).toEqual(['a', 'b']);
   expect(published).toEqual([]);
+});
+
+test('worker errors retain the original payload and library retry classification', () => {
+  const invalid = encodeLibraryFailure(new TypeError('bad pattern'));
+  const missing = encodeLibraryFailure(new UnavailableSourceError());
+  const failed = encodeLibraryFailure(new Error('read failed'));
+  expect(invalid).toEqual({ invalid: true, unavailable: false });
+  expect(missing).toEqual({ invalid: false, unavailable: true });
+  expect(failed).toEqual({ invalid: false, unavailable: false });
+  expect(decodeLibraryFailure(structuredClone(invalid))).toBeInstanceOf(TypeError);
+  expect(decodeLibraryFailure(structuredClone(missing))).toBeInstanceOf(UnavailableSourceError);
+  expect(decodeLibraryFailure(structuredClone(failed)).constructor).toBe(Error);
 });

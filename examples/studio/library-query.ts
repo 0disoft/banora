@@ -7,7 +7,13 @@ import {
   type RecordSearchSession,
   type RecordSearchHit,
 } from '@0disoft/banora/record-search';
-import { LibraryIndexes, readSource, parseSource, type LibraryEntry } from './record-library.js';
+import {
+  UnavailableSourceError,
+  LibraryIndexes,
+  readSource,
+  parseSource,
+  type LibraryEntry,
+} from './record-library.js';
 export type Selection = Pick<Continuation, 'color' | 'move'>;
 export interface Query {
   selection?: Selection;
@@ -28,6 +34,25 @@ export function sliceResults(session: RecordSearchSession, offset: number, selec
   };
 }
 export type LibraryPage = ReturnType<typeof sliceResults>;
+
+// Keep the existing structured-clone format for workers loaded by earlier Studio tabs.
+interface LibraryFailure {
+  invalid: boolean;
+  unavailable: boolean;
+}
+export type LibraryReply = { page: LibraryPage } | { transportError: true } | LibraryFailure;
+
+export function encodeLibraryFailure(error: unknown): LibraryFailure {
+  return {
+    invalid: error instanceof TypeError,
+    unavailable: error instanceof UnavailableSourceError,
+  };
+}
+export function decodeLibraryFailure(reply: LibraryFailure): Error {
+  if (reply?.unavailable) return new UnavailableSourceError();
+  return reply?.invalid ? new TypeError() : Error('Library search failed');
+}
+
 export class LibraryQuery {
   private indexes = new LibraryIndexes();
   private last?: { key: string; session: RecordSearchSession };
