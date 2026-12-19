@@ -493,6 +493,8 @@ export const features = {
     duplicate: ' · 二重コンテンツ',
   },
   search: {
+    continuations: '本譜の次の一手 · 各局面の最初の一致 · 件数 · 勝率（勝敗判明分）',
+    outside: '範囲外',
     title: '局面検索とローカル棋譜庫 (SGF)',
     legend: 'X 黒 · O 白 · . 空 · ? どの 行に 1 行、左上から始まる。',
     shape: '配石パターン',

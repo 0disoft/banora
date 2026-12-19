@@ -500,6 +500,9 @@ export const features = {
     duplicate: ' · Contenu dupliqué',
   },
   search: {
+    continuations:
+      'Suite principale · première occurrence par nœud · échantillons · victoires sur résultats connus',
+    outside: 'Hors zone',
     title: 'Recherche de positions et bibliothèque SGF locale',
     legend:
       "X noir · O blanc · . vide · ? n'importe quel. Une ligne par ligne, en commençant par le haut à gauche.",

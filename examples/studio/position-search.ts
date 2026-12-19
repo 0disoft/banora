@@ -1,26 +1,18 @@
-import {
-  createAsyncPositionIndex,
-  createAsyncRecordSearchSession,
-} from '@0disoft/banora/record-search';
+import { createAsyncPositionIndex, type RecordSearchHit } from '@0disoft/banora/record-search';
 import type {
   PositionPattern,
   PositionSearchIndex,
-  RecordSearchSession,
+  Continuation,
 } from '@0disoft/banora/record-search';
 import { expandSgfPoints } from '@0disoft/banora/sgf';
 import type { RecordLocator, SgfRecord } from '@0disoft/banora/sgf';
 import type { StudioWorkspace } from './workspace.js';
-import {
-  addRecord,
-  LibraryIndexes,
-  listRecords,
-  parseSource,
-  readSource,
-  removeRecord,
-} from './record-library.js';
+import { addRecord, listRecords, readSource, removeRecord } from './record-library.js';
 import type { LibraryEntry } from './record-library.js';
 import { featureText, type FeatureKey, subscribeUiLanguage } from '../ui-language.js';
 
+import { LibraryLane } from './library-lane.js';
+import { sliceResults, type LibraryPage } from './library-query.js';
 const t = featureText('search');
 export type OpenLibraryRecord = (
   bytes: Uint8Array,
@@ -34,7 +26,7 @@ export function mountPositionSearch(
   close: () => void,
   open: OpenLibraryRecord,
 ) {
-  const indexes = new LibraryIndexes();
+  const lanes = [new LibraryLane(), new LibraryLane()];
   let currentIndex: { record: SgfRecord; index: PositionSearchIndex } | undefined;
   let entries: LibraryEntry[] = [];
   let work: AbortController | undefined;
@@ -64,13 +56,14 @@ export function mountPositionSearch(
  <button type="button" class="button" id="ps-all">${label('all-label', 'all')}</button>
  <button type="button" class="button" id="ps-text">${label('text-label', 'text')}</button>
  <button type="button" class="button" id="ps-stop" hidden>${label('cancel', 'cancel')}</button>
- </div><p id="ps-status" role="status"></p><div id="ps-hits"></div>`;
+ </div><p id="ps-status" role="status"></p><div id="ps-stats"></div><div id="ps-hits"></div>`;
   const find = (id: string) => host.querySelector<HTMLElement>('#ps-' + id)!;
   const input = (id: string) => host.querySelector<HTMLInputElement>('#ps-' + id)!;
   const rows = host.querySelector<HTMLTextAreaElement>('#ps-rows')!;
   const stop = find('stop'),
     status = find('status'),
     list = find('list'),
+    stats = find('stats'),
     hits = find('hits');
   const query = document.querySelector<HTMLInputElement>('#search-query')!;
   const field = document.querySelector<HTMLSelectElement>('#search-field')!;
@@ -87,6 +80,7 @@ export function mountPositionSearch(
     work?.abort();
     work = undefined;
     stop.hidden = true;
+    stats.replaceChildren();
     hits.replaceChildren();
     status.textContent = '';
   }
@@ -101,7 +95,6 @@ export function mountPositionSearch(
       })
       .finally(() => {
         if (work === job) {
-          work = undefined;
           stop.hidden = true;
         }
       });
@@ -133,7 +126,7 @@ export function mountPositionSearch(
           if (!confirm(t('confirmRemove') + entry.name)) return;
           run(async (signal) => {
             await removeRecord(entry, signal);
-            indexes.forget(entry.digest);
+            for (const lane of lanes) lane.stop();
             await reload(signal);
           });
         }),
@@ -146,54 +139,113 @@ export function mountPositionSearch(
     const all = await listRecords();
     signal.throwIfAborted();
     const active = new Set(all.map((e) => e.digest));
-    for (const old of entries) if (!active.has(old.digest)) indexes.forget(old.digest);
+    if (entries.some((old) => !active.has(old.digest))) for (const lane of lanes) lane.stop();
     entries = all;
     draw();
   }
-  function show(session: RecordSearchSession, entry?: LibraryEntry) {
-    const token = revision;
-    const group = document.createElement('section');
-    function page(offset: number) {
-      group.replaceChildren();
+  type FetchPage = (offset: number) => Promise<LibraryPage>;
+  function show(first: LibraryPage, fetch: FetchPage, group: HTMLElement, entry?: LibraryEntry) {
+    const token = revision,
+      total = first.total;
+    function navigate(hit: RecordSearchHit) {
+      if (revision !== token) return;
+      if (entry) {
+        openEntry(entry, hit.target);
+        return;
+      }
+      run(async (signal) => {
+        const result = await workspace.active.controller.goToAsync(hit.nodeId, { signal });
+        if (!signal.aborted && result.ok) close();
+      });
+    }
+    function failed() {
+      if (revision === token) status.textContent = t('failed');
+    }
+    function page(result: LibraryPage, offset: number) {
+      if (revision !== token) return;
+      const jump = (at: number) => void fetch(at).then((next) => page(next, at), failed);
       const title = document.createElement('strong');
-      title.textContent = (entry?.name ?? t('open')) + ' · ' + session.total;
-      group.append(title);
+      title.textContent = (entry?.name ?? t('open')) + ' · ' + total;
       const links = document.createElement('div');
       links.className = 'search-actions';
-      const end = Math.min(offset + 10, session.total);
-      if (offset) links.append(button('← ' + t('previous'), () => page(offset - 10)));
-      // Individual locators also work for very deep SGF paths.
-      for (let i = offset; i < end; i++) {
-        const hit = session.page({ offset: i, limit: 1 }).hits[0]!;
+      if (offset) links.append(button('← ' + t('previous'), () => jump(offset - 10)));
+      for (const [i, hit] of result.hits.entries()) {
         const link = button(
           '#' +
-            (i + 1) +
+            (i + offset + 1) +
             ' · ' +
             t('game') +
             (hit.target.gameIndex + 1) +
             ' · ' +
             t('move') +
             hit.moveNumber,
-          () => {
-            if (revision !== token) return;
-            if (entry) {
-              openEntry(entry, hit.target);
-              return;
-            }
-            run(async (signal) => {
-              const result = await workspace.active.controller.goToAsync(hit.nodeId, { signal });
-              if (!signal.aborted && result.ok) close();
-            });
-          },
+          () => navigate(hit),
         );
         link.title = hit.excerpt;
         links.append(link);
       }
-      if (end < session.total) links.append(button(t('next') + ' →', () => page(end)));
-      group.append(links);
+      if (offset + 10 < total) links.append(button(t('next') + ' →', () => jump(offset + 10)));
+      group.replaceChildren(title, links);
     }
-    page(0);
-    hits.append(group);
+    page(first, 0);
+    return (at: number) => void fetch(at).then((result) => navigate(result.hits[0]!), failed);
+  }
+  function summarize(
+    sources: { moves: readonly Continuation[]; visit: (offset: number) => void }[],
+  ) {
+    const byMove = new Map<
+      string,
+      { samples: number; wins: number; decided: number; visit: () => void }
+    >();
+    for (const { moves, visit } of sources) {
+      for (const row of moves) {
+        const key =
+          (row.color === 'B' ? '● ' : '○ ') +
+          (row.move === 'outside'
+            ? t('outside')
+            : row.move === 'pass'
+              ? featureText('drill')('pass')
+              : row.move);
+        const item = byMove.get(key) ?? {
+          samples: 0,
+          wins: 0,
+          decided: 0,
+          visit: () => visit(row.offset),
+        };
+        item.samples += row.samples;
+        item.wins += row.wins;
+        item.decided += row.decided;
+        byMove.set(key, item);
+      }
+    }
+    if (!byMove.size) return;
+    const title = document.createElement('p');
+    title.textContent = t('continuations');
+    const links = document.createElement('div');
+    links.className = 'search-actions';
+    const sorted = [...byMove].sort((a, b) => b[1].samples - a[1].samples);
+    function more(start: number) {
+      for (const [key, item] of sorted.slice(start, start + 10)) {
+        const rate = item.decided
+          ? Math.round((item.wins * 1000) / item.decided) / 10 +
+            '% (' +
+            item.wins +
+            '/' +
+            item.decided +
+            ')'
+          : '—';
+        links.append(button(key + ' × ' + item.samples + ' · ' + rate, item.visit));
+      }
+      if (start + 10 < sorted.length) {
+        const next = button(t('next') + ' →', () => {
+          next.remove();
+          more(start + 10);
+        });
+        links.append(next);
+      }
+    }
+    more(0);
+    stats.replaceChildren(title, links);
   }
   function search(mode: 'current' | 'all' | 'text') {
     run(async (signal) => {
@@ -223,27 +275,75 @@ export function mountPositionSearch(
         }
         const session = await currentIndex.index.searchAsync(pattern, options);
         signal.throwIfAborted();
-        show(session);
+        const group = document.createElement('section');
+        hits.append(group);
+        const visit = show(
+          sliceResults(session, 0),
+          async (offset) => sliceResults(session, offset),
+          group,
+        );
+        summarize([{ moves: session.continuations ?? [], visit }]);
         status.textContent = '';
         return;
       }
       await reload(signal);
       const files = filtered();
-      let total = 0;
+      const batches = new Map<string, LibraryEntry[]>();
+      const groups = new Map<LibraryEntry, HTMLElement>();
       for (const entry of files) {
-        signal.throwIfAborted();
-        const read = async () => parseSource(await readSource(entry), signal);
-        const session =
-          mode === 'text'
-            ? await createAsyncRecordSearchSession(await read(), criteria, options)
-            : await (
-                await indexes.get(entry.digest, read, signal, progress)
-              ).searchAsync(pattern, options);
-        signal.throwIfAborted();
-        if (session.total) show(session, entry);
-        total += session.total;
+        const batch = batches.get(entry.digest) ?? [];
+        batch.push(entry);
+        batches.set(entry.digest, batch);
+        const group = document.createElement('section');
+        groups.set(entry, group);
+        hits.append(group);
       }
-      status.textContent = t('matching') + total;
+      const queue = batches.values();
+      let total = 0,
+        done = 0,
+        failed = 0;
+      const summaries = new Map<LibraryEntry, Parameters<typeof summarize>[0][number]>();
+      const scan = async (lane: LibraryLane) => {
+        for (const batch of queue) {
+          signal.throwIfAborted();
+          const fetch = (offset: number) =>
+            lane.run(
+              { entry: batch[0]!, offset, ...(mode === 'text' ? { criteria } : { pattern }) },
+              signal,
+            );
+          try {
+            const first = await fetch(0);
+            signal.throwIfAborted();
+            total += first.total * batch.length;
+            if (first.total)
+              for (const entry of batch) {
+                const visit = show(first, fetch, groups.get(entry)!, entry);
+                if (first.continuations)
+                  summaries.set(entry, { moves: first.continuations, visit });
+              }
+          } catch (error) {
+            signal.throwIfAborted();
+            if (error instanceof TypeError) throw error;
+            failed += batch.length;
+            for (const entry of batch)
+              groups.get(entry)!.textContent = entry.name + ' · ' + t('failed');
+          }
+          done += batch.length;
+          status.textContent = done + ' / ' + files.length + ' · ' + t('matching') + total;
+        }
+      };
+      try {
+        await Promise.all(lanes.map(scan));
+      } catch (error) {
+        if (!signal.aborted) {
+          status.textContent = error instanceof TypeError ? t('invalid') : t('failed');
+          work?.abort();
+        }
+        return;
+      }
+      signal.throwIfAborted();
+      summarize(files.flatMap((entry) => summaries.get(entry) ?? []));
+      status.textContent = t('matching') + total + (failed ? t('failedCount') + failed : '');
     });
   }
   find('copy').onclick = () => {
@@ -331,7 +431,7 @@ export function mountPositionSearch(
     dispose() {
       cancel();
       currentIndex = undefined;
-      indexes.clear();
+      for (const lane of lanes) lane.stop();
       languageStop();
       for (const control of controls) control.removeEventListener('input', cancel);
       host.ontoggle = null;

@@ -1,5 +1,29 @@
 # Validation
 
+## 1.16.0 Local position research
+
+Chrome 159 and Firefox 162 passed the focused search scenario including
+reload reuse, corrupt bytes, replacement and deletion, digest grouping,
+cancel and restart, paging, statistics navigation and simulated worker
+construction and cache quota failures. The original consumer and portable
+files passed 1.15.0 → 1.16.0 → 1.15.0 on Windows with Node 24.
+
+Windows, Node 24, median of five measured iterations after warm-up. Parse a
+19×19 SGF with one black setup stone at aa and 40,000 alternating passes.
+Search for X anywhere and require 40,001 hits. In 1.15 fresh parse, index
+and search took 724 ms. In 1.16 SHA-256 verification, decode and search took
+73 ms on an already loaded 1,846,847-byte cache. In-memory searches were
+6 ms and 5 ms respectively. These figures exclude disk reads and initial writes.
+
+A headless Chrome 159 Studio run used 64 distinct 19×19 files (numbered GN,
+AB at aa, 1,000 alternating passes each, trailing spaces to 1 MiB each).
+After import, both searches returned 64,064 hits. From click to first frame
+after completion, 1.15 took 15,414 / 14,658 ms for first / repeat and the
+1.16 development build took 3,659 / 146 ms. Maximum animation frame gaps
+were 87 / 42 ms and 27 / 20 ms. Peak sampled page JS heap was about 43 / 55
+and 19 / 20 MB. Worker heaps and native allocations are not included.
+These single-run synthetic timings do not predict tournament workloads.
+
 ## 1.15.0 Studio and offline lesson languages
 
 The 503 feature keys and 81 player labels in each new language have

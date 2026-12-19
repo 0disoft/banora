@@ -488,6 +488,8 @@ export const koreanFeatures = {
     duplicate: ' · 중복 내용',
   },
   search: {
+    continuations: '실전 본선 다음 수 · 국면당 첫 일치 · 표본 수 · 승률(승패 확인분)',
+    outside: '영역 밖',
     title: '국면 검색 · 로컬 기보함',
     legend: 'X 흑 · O 백 · . 빈칸 · ? 무관. 왼쪽 위부터 한 줄씩 입력하세요.',
     shape: '국면 모양',

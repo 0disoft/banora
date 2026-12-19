@@ -498,6 +498,9 @@ export const features = {
     duplicate: ' · Contenido duplicado',
   },
   search: {
+    continuations:
+      'Siguiente jugada principal · primera coincidencia por nodo · muestras · victorias con resultado conocido',
+    outside: 'Fuera del área',
     title: 'Buscar posiciones y biblioteca SGF local',
     legend:
       'X negro · O blanco · . vacío · ? cualquier. Una fila por fila, comenzando en la parte superior izquierda.',

@@ -29,7 +29,18 @@ export interface RecordSearchResult {
   readonly limit: number;
   readonly hasMore: boolean;
 }
+export { POSITION_INDEX_VERSION } from './position-cache.js';
+import { packIndex, unpackIndex } from './position-cache.js';
+export interface Continuation {
+  readonly color: 'B' | 'W';
+  readonly move: string;
+  readonly samples: number;
+  readonly decided: number;
+  readonly wins: number;
+  readonly offset: number;
+}
 export interface RecordSearchSession {
+  readonly continuations?: readonly Continuation[];
   readonly total: number;
   page(options?: RecordSearchPage): RecordSearchResult;
 }
@@ -216,8 +227,10 @@ export function createRecordSearchSession(
   return sessionFor(matches);
 }
 
-function sessionFor(matches: Match[]): RecordSearchSession {
+type Counts = Map<string, { -readonly [K in keyof Continuation]: Continuation[K] }>;
+function sessionFor(matches: Match[], counts?: Counts): RecordSearchSession {
   return Object.freeze({
+    ...(counts && { continuations: Object.freeze(Array.from(counts, (v) => Object.freeze(v[1]))) }),
     total: matches.length,
     page(options: RecordSearchPage = {}) {
       if (
@@ -274,6 +287,7 @@ export async function createAsyncRecordSearchSession(
 async function collectAsync(
   entries: Iterable<Match | number>,
   { signal, previewLimit, onProgress }: AsyncRecordSearchOptions,
+  counts?: Counts,
 ): Promise<RecordSearchSession> {
   if (previewLimit !== undefined && !integer(previewLimit, 1, 100))
     throw new TypeError('Invalid search preview limit');
@@ -304,7 +318,7 @@ async function collectAsync(
     lastYield = performance.now();
     signal?.throwIfAborted();
   }
-  return sessionFor(matches);
+  return sessionFor(matches, counts);
 }
 
 export interface PositionSearchIndex {
@@ -318,11 +332,13 @@ export interface PositionSearchIndex {
 
 function* positionMatches(
   boards: readonly IndexedBoard[],
-  matches: (board: IndexedBoard) => boolean,
+  matches: ReturnType<typeof compilePattern>,
+  counts: Counts,
 ): Generator<Match | number> {
   let visited = 0;
   let previous: Uint8Array | undefined;
-  let matched = false;
+  let matched: ReturnType<typeof matches> = false;
+  let offset = 0;
   for (const board of boards) {
     // Passes and comments can share packed cells, but each node still has its own locator.
     if (board.cells !== previous) {
@@ -330,6 +346,22 @@ function* positionMatches(
       matched = matches(board);
     }
     if (matched) {
+      if (board.next) {
+        const color = board.next[0] === 'B' ? 'B' : 'W';
+        const move = board.next.length === 1 ? 'pass' : matched(board.next.slice(1));
+        const key = board.next.length === 1 ? color : color + move;
+        let count = counts.get(key);
+        if (!count) {
+          count = { color, move, samples: 0, wins: 0, decided: 0, offset };
+          counts.set(key, count);
+        }
+        count.samples++;
+        if (board.winner) {
+          count.decided++;
+          if (board.winner === color) count.wins++;
+        }
+      }
+      offset++;
       const { nodeId, gameIndex, moveNumber, step } = board;
       yield { nodeId, gameIndex, moveNumber, step, properties: [], excerpt: '' };
     }
@@ -337,20 +369,38 @@ function* positionMatches(
   }
 }
 
+const snapshots = new WeakMap<PositionSearchIndex, IndexedBoard[]>();
+export function encodePositionIndex(index: PositionSearchIndex) {
+  const boards = snapshots.get(index);
+  if (!boards) throw new TypeError('Expected SDK position index');
+  return packIndex(boards);
+}
+export function decodePositionIndex(bytes: Uint8Array): PositionSearchIndex {
+  const boards = unpackIndex(bytes);
+  return positionIndex(boards, boards.at(-1)!.gameIndex + 1);
+}
 function positionIndex(boards: IndexedBoard[], games: number): PositionSearchIndex {
-  return Object.freeze({
+  const index = Object.freeze({
     size: boards.length,
     search(pattern: PositionPattern) {
       const hits: Match[] = [];
-      for (const match of positionMatches(boards, compilePattern(pattern, games)))
+      const counts: Counts = new Map();
+      for (const match of positionMatches(boards, compilePattern(pattern, games), counts))
         if (typeof match !== 'number') hits.push(match);
-      return sessionFor(hits);
+      return sessionFor(hits, counts);
     },
     async searchAsync(pattern: PositionPattern, options: AsyncRecordSearchOptions = {}) {
       options.signal?.throwIfAborted();
-      return collectAsync(positionMatches(boards, compilePattern(pattern, games)), options);
+      const counts: Counts = new Map();
+      return collectAsync(
+        positionMatches(boards, compilePattern(pattern, games), counts),
+        options,
+        counts,
+      );
     },
   });
+  snapshots.set(index, boards);
+  return index;
 }
 
 export function createPositionIndex(record: SgfRecord): PositionSearchIndex {

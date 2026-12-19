@@ -1,5 +1,13 @@
 # Release
 
+## 1.16.0 Local Candidate
+
+Use the [1.15.0 baseline](../../scripts/release-upgrade-baseline.json).
+Include the hashed library search worker. Run the search smoke on Chromium
+and Firefox, including cache recovery, paging and continuation navigation.
+The disposable banora.studio.position-index database can be removed without
+touching banora.studio.sgf-library.
+
 ## 1.15.0 Local Candidate
 
 Use the [1.14.0 baseline](../../scripts/release-upgrade-baseline.json).

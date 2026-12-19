@@ -31,10 +31,23 @@ async (rootPage, studioControl, version) => {
   };
   try {
     await page.goto(`${origin}/studio/`);
-    if (version === 'positions') {
+    if (version === 'positions' || version === 'indexed') {
       await upload('(;SZ[3:2]GN[Shapes]AB[aa]AW[ba];B[];W[])', 'Shapes');
       await open();
       const panel = page.locator('#position-search');
+      const expectSingle = async (stage) => {
+        await page.locator('#ps-stop').waitFor({ state: 'hidden' });
+        const status = await page.locator('#ps-status').textContent();
+        check(
+          status.includes('Matching positions: 1'),
+          stage +
+            ' · ' +
+            status +
+            ' · ' +
+            (await page.locator('#ps-list > div').count()) +
+            ' files',
+        );
+      };
       const expand = async () => {
         await panel.locator('summary').click();
         await page.locator('#ps-stop').waitFor({ state: 'hidden' });
@@ -52,6 +65,12 @@ async (rootPage, studioControl, version) => {
       check((await page.locator('#ps-rows').inputValue()) === 'XO.\n...', 'Incorrect copied shape');
       await page.locator('#ps-current').click();
       await page.locator('#ps-hits strong').filter({ hasText: 'Open record · 3' }).waitFor();
+      if (version === 'indexed')
+        await page
+          .locator('#ps-stats button')
+          .first()
+          .filter({ hasText: 'Pass × 1 · —' })
+          .waitFor();
       await page.locator('#ps-hits button').last().click();
       await page.locator('#move').filter({ hasText: 'Move 2' }).waitFor();
       await open();
@@ -88,7 +107,55 @@ async (rootPage, studioControl, version) => {
       await page.locator('#ps-region').check();
       await page.locator('#ps-reflect').check();
       await page.locator('#ps-all').click();
-      await page.locator('#ps-status').filter({ hasText: 'Matching positions: 1' }).waitFor();
+      await expectSingle('initial');
+      const inspectCache = (action) =>
+        page.evaluate(
+          (action) =>
+            new Promise((resolve, reject) => {
+              const request = indexedDB.open('banora.studio.position-index');
+              request.onerror = () => reject(request.error);
+              request.onsuccess = () => {
+                const db = request.result;
+                const tx = db.transaction('indexes', 'readwrite');
+                const store = tx.objectStore('indexes');
+                const read = store.getAll();
+                tx.oncomplete = () => {
+                  db.close();
+                  resolve(read.result.map((row) => row.mark ?? 'fresh'));
+                };
+                tx.onabort = () => reject(tx.error);
+                read.onsuccess = () => {
+                  if (action === 'list') return;
+                  for (const row of read.result) {
+                    row.mark = action;
+                    if (action === 'corrupt') row.bytes[0] ^= 1;
+                    store.put(row, row.key);
+                  }
+                };
+              };
+            }),
+          action,
+        );
+      if (version === 'indexed') {
+        const repeat = async () => {
+          await close();
+          await page.reload();
+          await open();
+          await expand();
+          await page.locator('#ps-filter').fill('student');
+          await page.locator('#ps-rows').fill('OX');
+          await page.locator('#ps-region').check();
+          await page.locator('#ps-reflect').check();
+          await page.locator('#ps-all').click();
+          await expectSingle('reload');
+        };
+        check((await inspectCache('keep')).length === 1, 'Position index missing');
+        await repeat();
+        check((await inspectCache('list')).join() === 'keep', 'Rebuilt valid index');
+        await inspectCache('corrupt');
+        await repeat();
+        check((await inspectCache('list')).join() === 'fresh', 'Corrupt index was reused');
+      }
       await page.locator('#ps-hits button').first().click();
       await page.locator('#game-name').filter({ hasText: 'Library example' }).waitFor();
       await page.locator('#move').filter({ hasText: 'Move 1' }).waitFor();
@@ -98,6 +165,8 @@ async (rootPage, studioControl, version) => {
       await add([fixture('course.sgf', '(;SZ[5]PB[Student]AB[aa])')], 'Saved 1');
       await page.locator('#ps-all').click();
       await page.locator('#ps-status').filter({ hasText: 'Matching positions: 0' }).waitFor();
+      if (version === 'indexed')
+        check((await inspectCache('list')).length === 1, 'Stale index after replacement');
       page.once('dialog', (dialog) => dialog.accept());
       await page
         .locator('#ps-list > div')
@@ -105,6 +174,72 @@ async (rootPage, studioControl, version) => {
         .getByText('Remove')
         .click();
       await page.locator('#ps-list').filter({ hasText: 'course.sgf' }).waitFor({ state: 'hidden' });
+      if (version === 'indexed') {
+        check(!(await inspectCache('list')).length, 'Stale index after remove');
+        const sgf = '(;SZ[5]GN[Examples]RE[B+R]AB[aa];B[ba]' + ';W[];B[]'.repeat(6) + ')';
+        await add(
+          [fixture('z.sgf', sgf), fixture('a.sgf', sgf), fixture('b.sgf', sgf.replace('B+R', '?'))],
+          'Saved 3',
+        );
+        await page.locator('#ps-filter').fill('Examples');
+        await page.locator('#ps-rows').fill('X?');
+        await page.evaluate(() => {
+          document.querySelector('#ps-all').click();
+          document.querySelector('#ps-stop').click();
+        });
+        await page.locator('#ps-all').click();
+        await page.locator('#ps-status').filter({ hasText: 'Matching positions: 42' }).waitFor();
+        check((await inspectCache('list')).length === 2, 'Digest grouping failed');
+        check(
+          (await page.locator('#ps-hits strong').allTextContents()).join() ===
+            'a.sgf · 14,b.sgf · 14,z.sgf · 14',
+          'File order changed',
+        );
+        await page.locator('#ps-hits section').first().getByText('Next →').click();
+        await page.locator('#ps-hits button').filter({ hasText: '#14 ·' }).waitFor();
+        await page.locator('#ps-stats button').filter({ hasText: 'ba × 3 · 100% (2/2)' }).click();
+        await page.locator('#game-name').filter({ hasText: 'Examples' }).waitFor();
+        await page.reload();
+        await open();
+        await expand();
+        await page.locator('#ps-filter').fill('second.sgf');
+        await page.locator('#ps-rows').fill('.');
+        await page.locator('#ps-region').check();
+        await page.evaluate(() => {
+          const Worker = window.Worker;
+          window.addEventListener(
+            'restore-workers',
+            () => {
+              window.Worker = Worker;
+            },
+            { once: true },
+          );
+          window.Worker = class {
+            constructor() {
+              throw Error('Worker unavailable');
+            }
+          };
+          const put = IDBObjectStore.prototype.put;
+          IDBObjectStore.prototype.put = function (...args) {
+            if (this.transaction.db.name === 'banora.studio.position-index') {
+              document.body.dataset.quota = 'hit';
+              throw new DOMException('Full', 'QuotaExceededError');
+            }
+            return put.apply(this, args);
+          };
+        });
+        await page.locator('#ps-all').click();
+        await expectSingle('quota');
+        check(
+          (await page.locator('body[data-quota="hit"]').count()) === 1,
+          'Missing cache quota fallback',
+        );
+        await page.evaluate(() => window.dispatchEvent(new Event('restore-workers')));
+        await page.locator('#ps-hits button').first().click();
+        await page.locator('#search-dialog').waitFor({ state: 'hidden' });
+        await page.reload();
+        await open();
+      }
       await close();
       await page.locator('#search-query').evaluate((el) => {
         el.value = '';

@@ -1,7 +1,12 @@
 import { RecordController } from '@0disoft/banora/controller';
 import { DEFAULT_SGF_LIMITS, sgfBoardSize } from '@0disoft/banora/sgf';
 import type { SgfRecord } from '@0disoft/banora/sgf';
-import { createAsyncPositionIndex } from '@0disoft/banora/record-search';
+import {
+  createAsyncPositionIndex,
+  POSITION_INDEX_VERSION,
+  encodePositionIndex,
+  decodePositionIndex,
+} from '@0disoft/banora/record-search';
 import type { PositionSearchIndex } from '@0disoft/banora/record-search';
 
 export interface LibraryEntry {
@@ -69,7 +74,12 @@ export async function readSource(entry: LibraryEntry) {
 export async function parseSource(bytes: Uint8Array, signal: AbortSignal) {
   const reader = new RecordController();
   try {
-    const result = await reader.prepareImportAsync(bytes, { signal });
+    const result = await reader.prepareImportAsync(bytes, { signal }).catch((error) => {
+      signal.throwIfAborted();
+      if (typeof document === 'undefined' || typeof Worker === 'undefined') throw error;
+      // Worker construction or loading can fail even when the API exists.
+      return reader.prepareImport(bytes);
+    });
     if (!result.ok) throw Error('Invalid SGF');
     return result.preview.record;
   } finally {
@@ -83,33 +93,42 @@ async function change(
   signal: AbortSignal,
   next?: { entry: LibraryEntry; file: File },
 ) {
-  await transaction<void>('readwrite', (tx, finish) => {
-    const entries = tx.objectStore('entries'),
-      sources = tx.objectStore('sources');
-    const request = entries.getAll();
-    request.onsuccess = () => {
-      const all: LibraryEntry[] = request.result;
-      const prior = all.find((e) => e.name === name);
-      if (signal.aborted || prior?.digest !== expected) {
-        tx.abort();
-        return;
-      }
-      if (next) {
-        const bytes =
-          all.reduce((sum, e) => sum + e.bytes, 0) - (prior?.bytes ?? 0) + next.entry.bytes;
-        if ((!prior && all.length >= 64) || bytes > 64 * 1024 * 1024) {
+  const save = () =>
+    transaction<void>('readwrite', (tx, finish) => {
+      const entries = tx.objectStore('entries'),
+        sources = tx.objectStore('sources');
+      const request = entries.getAll();
+      request.onsuccess = () => {
+        const all: LibraryEntry[] = request.result;
+        const prior = all.find((e) => e.name === name);
+        if (signal.aborted || prior?.digest !== expected) {
           tx.abort();
           return;
         }
-        entries.put(next.entry);
-        sources.put(next.file, name);
-      } else {
-        entries.delete(name);
-        sources.delete(name);
-      }
-      finish();
-    };
-  });
+        if (next) {
+          const bytes =
+            all.reduce((sum, e) => sum + e.bytes, 0) - (prior?.bytes ?? 0) + next.entry.bytes;
+          if ((!prior && all.length >= 64) || bytes > 64 * 1024 * 1024) {
+            tx.abort();
+            return;
+          }
+          entries.put(next.entry);
+          sources.put(next.file, name);
+        } else {
+          entries.delete(name);
+          sources.delete(name);
+        }
+        finish();
+      };
+    });
+  try {
+    await save();
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === 'QuotaExceededError')) throw error;
+    await cache('clear');
+    await save();
+  }
+  if (expected && expected !== next?.entry.digest) await cache('delete', expected);
 }
 
 export function removeRecord(entry: LibraryEntry, signal: AbortSignal) {
@@ -149,30 +168,84 @@ export async function addRecord(
   return 'saved';
 }
 
+// Keep quota failures and cache format upgrades independent of the source transaction.
+async function cache(
+  action: 'read' | 'write' | 'delete' | 'clear',
+  digest = '',
+  bytes?: Uint8Array<ArrayBuffer>,
+) {
+  let db: IDBDatabase | undefined;
+  try {
+    const key = POSITION_INDEX_VERSION + ':' + digest;
+    const checksum = bytes ? await fingerprint(bytes) : undefined;
+    db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('banora.studio.position-index', POSITION_INDEX_VERSION);
+      request.onupgradeneeded = () => {
+        if (request.result.objectStoreNames.contains('indexes'))
+          request.result.deleteObjectStore('indexes');
+        request.result.createObjectStore('indexes');
+      };
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => {
+        request.onsuccess = () => request.result.close();
+        reject(Error('blocked'));
+      };
+      request.onsuccess = () => resolve(request.result);
+    });
+    const tx = db.transaction('indexes', action === 'read' ? 'readonly' : 'readwrite');
+    const store = tx.objectStore('indexes');
+    const request =
+      action === 'read'
+        ? store.get(key)
+        : action === 'write'
+          ? store.put({ key, checksum, bytes }, key)
+          : action === 'delete'
+            ? store.delete(key)
+            : store.clear();
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+    if (action === 'read') {
+      const value = request.result;
+      if (
+        value?.key === key &&
+        value.bytes instanceof Uint8Array &&
+        value.bytes.length <= 64 * 1024 * 1024 &&
+        value.checksum === (await fingerprint(value.bytes))
+      )
+        return decodePositionIndex(value.bytes);
+    }
+  } catch {
+    // Missing, malformed or unavailable cache: use the verified original.
+  } finally {
+    db?.close();
+  }
+  return undefined;
+}
+
 // Disposable derived data. File bytes and metadata stay in separate stores.
 export class LibraryIndexes {
   #items = new Map<string, PositionSearchIndex>();
-  clear() {
-    this.#items.clear();
-  }
-  forget(digest: string) {
-    this.#items.delete(digest);
-  }
-  async get(
-    digest: string,
-    read: () => Promise<SgfRecord>,
-    signal: AbortSignal,
-    onProgress: (n: number) => void,
-  ) {
+  async get(digest: string, read: () => Promise<SgfRecord>, signal: AbortSignal) {
     signal.throwIfAborted();
     let index = this.#items.get(digest);
-    if (!index) index = await createAsyncPositionIndex(await read(), { signal, onProgress });
+    index ??= await cache('read', digest);
+    signal.throwIfAborted();
+    if (!index) {
+      index = await createAsyncPositionIndex(await read(), { signal });
+      signal.throwIfAborted();
+      await cache('write', digest, encodePositionIndex(index));
+      // Another tab may have removed or replaced the source during replay.
+      const active = await listRecords().catch(() => undefined);
+      if (active && !active.some((e) => e.digest === digest)) await cache('delete', digest);
+    }
     signal.throwIfAborted();
     this.#items.delete(digest);
     this.#items.set(digest, index);
     let size = 0;
     for (const value of this.#items.values()) size += value.size;
-    while (size > 50000 || this.#items.size > 8) {
+    while (this.#items.size > 1 && (size > 25000 || this.#items.size > 4)) {
       const oldest = this.#items.entries().next().value!;
       this.#items.delete(oldest[0]);
       size -= oldest[1].size;

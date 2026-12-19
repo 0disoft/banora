@@ -1,5 +1,12 @@
 # SDK Compatibility
 
+## Upgrade from 1.15.0 to 1.16.0
+
+Update all five packages together (SDK range `>=1.16.0 <1.17.0`). Existing
+search calls and locators still work. Roll back the family and Studio assets
+together. Older clients ignore the separate position cache. The library,
+drafts and portable formats are unchanged.
+
 ## Upgrade from 1.14.0 to 1.15.0
 
 Update all five packages together. The CLI and adapters use the SDK peer

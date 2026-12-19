@@ -490,6 +490,9 @@ export const features = {
     duplicate: ' · Duplicate Content',
   },
   search: {
+    continuations:
+      'Nước tiếp theo ở nhánh chính · lần khớp đầu mỗi nút · số mẫu · tỷ lệ thắng khi rõ kết quả',
+    outside: 'Ngoài vùng',
     title: 'Tìm thế cờ và thư viện SGF cục bộ',
     legend:
       'X đen · O trắng · . trống · ? bất kỳ. Một hàng mỗi dòng, bắt đầu từ phía trên bên trái.',

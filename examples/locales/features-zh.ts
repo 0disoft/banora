@@ -481,6 +481,8 @@ export const features = {
     duplicate: ' · 重复内容',
   },
   search: {
+    continuations: '实战下一手 · 每个局面首次匹配 · 样本数 · 胜率（已知胜负）',
+    outside: '区域外',
     title: '局面搜索与本地棋谱库 (SGF)',
     legend: 'X 黑色 · O 白色 · . 空 · ? 任何 一行每行,从左上方开始。',
     shape: '棋形',

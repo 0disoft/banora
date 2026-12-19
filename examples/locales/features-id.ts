@@ -491,6 +491,9 @@ export const features = {
     duplicate: ' · Duplikasi konten',
   },
   search: {
+    continuations:
+      'Langkah lanjutan utama · kecocokan pertama tiap simpul · sampel · tingkat menang dari hasil yang diketahui',
+    outside: 'Di luar area',
     title: 'Pencarian posisi dan pustaka SGF lokal',
     legend:
       'X hitam · O putih · . kosong · ? apa pun. Satu baris per baris, dimulai dari kiri atas.',

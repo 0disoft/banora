@@ -548,6 +548,22 @@ same page bounds and portable locators. Position hits have empty properties
 and excerpts. The index allows up to 50,000 nodes. Invalid patterns throw
 TypeError. Drop the index to release its packed data.
 
+Position sessions also expose frozen `continuations` rows. Each row gives the
+next player's `color` (B/W), `move` (SGF point relative to the original pattern,
+`pass` or `outside`), `samples`, `wins`, `decided` and zero-based `offset` of
+the first matching parent in the session. Count only direct main-line moves.
+Choose the first match in unmirrored then mirrored order, clockwise rotations
+starting at zero and row-major placement. Undo those transforms on the move.
+Use wins / decided only when decided is positive. Recognized root RE wins
+include numeric margins, resignation, time, forfeit and bare B+ or W+.
+Other results contribute samples only. These are observations, not AI scores.
+
+Cache SDK indexes with `encodePositionIndex(index)` and restore with
+`decodePositionIndex(bytes)`. Key by `POSITION_INDEX_VERSION` and exact source
+digest, verify storage integrity before decoding and rebuild on failure.
+The byte format is disposable and version-specific. It cannot restore an SGF.
+Use portable locators when opening a new controller.
+
 ### Whole-Record Search and Comment Batches
 
 `searchRecord(record, options)` is exported by root and the headless

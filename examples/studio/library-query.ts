@@ -1,0 +1,43 @@
+import {
+  createAsyncRecordSearchSession,
+  type PositionPattern,
+  type RecordSearchCriteria,
+  type RecordSearchSession,
+  type RecordSearchHit,
+} from '@0disoft/banora/record-search';
+import { LibraryIndexes, readSource, parseSource, type LibraryEntry } from './record-library.js';
+export interface Query {
+  entry: LibraryEntry;
+  pattern?: PositionPattern;
+  criteria?: RecordSearchCriteria;
+  offset: number;
+}
+export function sliceResults(session: RecordSearchSession, offset: number) {
+  const hits: RecordSearchHit[] = [];
+  for (let i = offset; i < Math.min(session.total, offset + 10); i++)
+    hits.push(session.page({ offset: i, limit: 1 }).hits[0]!);
+  return {
+    hits,
+    total: session.total,
+    continuations: offset === 0 ? session.continuations : undefined,
+  };
+}
+export type LibraryPage = ReturnType<typeof sliceResults>;
+export class LibraryQuery {
+  private indexes = new LibraryIndexes();
+  private last?: { key: string; session: RecordSearchSession };
+  async run({ entry, pattern, criteria, offset }: Query, signal: AbortSignal) {
+    const key = JSON.stringify([entry.digest, pattern, criteria]);
+    if (this.last?.key !== key) {
+      const read = async () => parseSource(await readSource(entry), signal);
+      const session = criteria
+        ? await createAsyncRecordSearchSession(await read(), criteria, { signal })
+        : await (
+            await this.indexes.get(entry.digest, read, signal)
+          ).searchAsync(pattern!, { signal });
+      signal.throwIfAborted();
+      this.last = { key, session };
+    }
+    return sliceResults(this.last.session, offset);
+  }
+}

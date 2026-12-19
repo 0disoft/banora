@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test';
 import { RecordController } from '../src/controller.js';
-import { createPositionIndex, createAsyncPositionIndex } from '../src/record-search.js';
+import {
+  decodePositionIndex,
+  encodePositionIndex,
+  createPositionIndex,
+  createAsyncPositionIndex,
+} from '../src/record-search.js';
 import { recordNodeAt } from '../src/sgf.js';
 
 test('every indexed board matches direct replay through capture, setup, variation, pass, MN and game boundaries', async () => {
@@ -12,6 +17,7 @@ test('every indexed board matches direct replay through capture, setup, variatio
       record = state.record;
     const index = createPositionIndex(record),
       asyncIndex = await createAsyncPositionIndex(record);
+    const restored = decodePositionIndex(encodePositionIndex(index));
     const expected = [];
     const pending = [...record.games].reverse();
     while (pending.length) {
@@ -35,6 +41,7 @@ test('every indexed board matches direct replay through capture, setup, variatio
       );
       for (const hit of session.page().hits)
         expect(recordNodeAt(record, hit.target)?.id).toBe(hit.nodeId);
+      expect(restored.search({ rows }).page()).toEqual(session.page());
       expect((await asyncIndex.searchAsync({ rows })).page()).toEqual(session.page());
     }
     expect(c.getState()).toBe(state);
@@ -96,6 +103,34 @@ test('cancellation interrupts build and search without poisoning the reusable in
     rows[0] = 'O';
     expect((await pending).total).toBe(2201);
     expect(index.search({ rows, region: true }).total).toBe(0);
+  } finally {
+    c.dispose();
+  }
+});
+
+test('continuations normalize main-line moves and use only known winners', async () => {
+  const c = new RecordController({
+    sgf: '(;SZ[3:2]RE[B+R]AB[aa]AW[ba](;B[ca])(;B[ab];W[]))(;SZ[2:3]RE[W+0.5]AB[ba]AW[bb];B[bc])(;SZ[3:2]RE[?]AB[ca]AW[ba];B[aa])(;SZ[3:2]AB[aa]AW[ba];W[])',
+  });
+  try {
+    const index = createPositionIndex(c.getState().record);
+    const pattern = { rows: ['XO.', '...'], rotate: true, reflect: true };
+    const result = index.search(pattern);
+    expect(result.continuations).toEqual([
+      { color: 'B', move: 'ca', samples: 3, decided: 2, wins: 1, offset: 0 },
+      { color: 'W', move: 'pass', samples: 1, decided: 0, wins: 0, offset: 3 },
+    ]);
+    expect(index.search({ rows: ['XO'], region: true, gameIndex: 0 }).continuations).toEqual([
+      { color: 'B', move: 'outside', samples: 1, decided: 1, wins: 1, offset: 0 },
+    ]);
+    const bytes = encodePositionIndex(index);
+    const restored = await decodePositionIndex(bytes).searchAsync(pattern);
+    expect(restored.continuations).toEqual(result.continuations);
+    expect(restored.page()).toEqual(result.page());
+    expect(() => decodePositionIndex(bytes.slice(0, -1))).toThrow();
+    const invalid = JSON.parse(new TextDecoder().decode(bytes));
+    invalid[1][1][5] = 1;
+    expect(() => decodePositionIndex(new TextEncoder().encode(JSON.stringify(invalid)))).toThrow();
   } finally {
     c.dispose();
   }

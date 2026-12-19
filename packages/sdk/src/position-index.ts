@@ -1,3 +1,4 @@
+import { isSgfPass, pointFromSgf, pointToSgf } from './sgf.js';
 import type { Position } from './core.js';
 import type { SgfNode, SgfRecord } from './sgf.js';
 import { applyRecordNode, initialRecordPosition } from './record-runtime.js';
@@ -23,6 +24,8 @@ export interface IndexedBoard {
   width: number;
   height: number;
   cells: Uint8Array;
+  next?: string;
+  winner?: string;
 }
 
 function pack(position: Position) {
@@ -39,6 +42,11 @@ function pack(position: Position) {
 export function* indexBoards(record: SgfRecord): Generator<IndexedBoard> {
   let count = 0;
   for (const [gameIndex, root] of record.games.entries()) {
+    const result = root.properties.RE?.[0]?.trim() ?? '';
+    const winner = /^[BW]\+(?:R(?:esign)?|T(?:ime)?|F(?:orfeit)?|\d+(?:\.\d+)?)?$/i.test(result)
+      ? result[0]!.toUpperCase()
+      : undefined;
+    let main: SgfNode | undefined = root;
     const stack: { node: SgfNode; before: Position; step: Step | null; prior?: Uint8Array }[] = [
       { node: root, before: initialRecordPosition(root), step: null },
     ];
@@ -48,7 +56,15 @@ export function* indexBoards(record: SgfRecord): Generator<IndexedBoard> {
       const position = applyRecordNode(before, node);
       const cells = prior && position.board === before.board ? prior : pack(position);
       const { width, height, moveNumber } = position;
-      yield { nodeId: node.id, gameIndex, step, width, height, moveNumber, cells };
+      let next: string | undefined;
+      if (node === main) {
+        main = node.children[0];
+        const props = main?.properties;
+        const color = props?.B ? 'B' : 'W';
+        const move = props?.[color]?.[0];
+        if (move !== undefined) next = color + (isSgfPass(move, width, height) ? '' : move);
+      }
+      yield { nodeId: node.id, gameIndex, step, width, height, moveNumber, cells, next, winner };
       for (let index = node.children.length - 1; index >= 0; index--)
         stack.push({
           node: node.children[index]!,
@@ -93,7 +109,13 @@ export function compilePattern(pattern: PositionPattern, games: number) {
     throw new TypeError('Expected rectangular X O . ? pattern with a constraint');
   const shapes = new Map<
     string,
-    { width: number; height: number; tests: { x: number; y: number; value: number }[] }
+    {
+      turn: number;
+      mirror: boolean;
+      width: number;
+      height: number;
+      tests: { x: number; y: number; value: number }[];
+    }
   >();
   for (const mirror of reflect ? [false, true] : [false]) {
     let grid = mirror ? original.map((row) => [...row].reverse().join('')) : original;
@@ -106,7 +128,8 @@ export function compilePattern(pattern: PositionPattern, games: number) {
           if (cell !== '?') tests.push({ x, y, value: '.XO'.indexOf(cell) });
       // Try occupied points before empty space to reject sparse openings early.
       tests.sort((a, b) => Number(a.value === 0) - Number(b.value === 0));
-      shapes.set(grid.join('/'), { width, height, tests });
+      if (!shapes.has(grid.join('/')))
+        shapes.set(grid.join('/'), { width, height, tests, turn, mirror });
       if (rotate)
         grid = Array.from({ length: width }, (_, x) =>
           grid
@@ -128,7 +151,19 @@ export function compilePattern(pattern: PositionPattern, games: number) {
             const i = (test.y + y) * board.width + x + test.x;
             if (((board.cells[i >> 2]! >> ((i & 3) * 2)) & 3) !== test.value) continue candidate;
           }
-          return true;
+          return (move: string) => {
+            const point = pointFromSgf(move, board.width, board.height);
+            let a = point.x - x,
+              b = point.y - y,
+              w = shape.width,
+              h = shape.height;
+            if (a < 0 || b < 0 || a >= w || b >= h) return 'outside';
+            for (let i = 0; i < shape.turn; i++) {
+              [a, b] = [b, w - 1 - a];
+              [w, h] = [h, w];
+            }
+            return pointToSgf({ x: shape.mirror ? w - 1 - a : a, y: b });
+          };
         }
       }
     }

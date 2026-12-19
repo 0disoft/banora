@@ -489,6 +489,9 @@ export const englishFeatures = {
     duplicate: ' · Duplicate content',
   },
   search: {
+    continuations:
+      'Main-line next moves · first match per node · samples · win rate (known results)',
+    outside: 'Elsewhere',
     title: 'Position search & local SGF library',
     legend: 'X black · O white · . empty · ? any. One row per line, starting at the top left.',
     shape: 'Pattern',

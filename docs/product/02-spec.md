@@ -823,8 +823,17 @@ name requires approval. Each update checks the prior digest in the write
 transaction. A failed file does not discard earlier successful imports.
 Deleting a record removes its stored source and metadata together.
 
-The on-demand position cache retains at most eight library indexes and
-50,000 indexed nodes across those entries. Reloading discards the indexes.
+Two workers search filtered files, grouping identical source digests. Results
+appear in library order as files finish. Each lane keeps one session and up
+to four indexes totaling 25,000 nodes or a single larger index up to 50,000.
+A separate IndexedDB cache survives reload. A checksum or format miss triggers
+replay. Source writes can reclaim this cache on quota failure. Worker startup
+failure falls back to local search. Canceling stops active work.
+
+Next moves show frequency and known-result win rate for the player moving.
+Each matching main-line node with a direct continuation contributes once per
+file. Coordinates start at the pattern's top left after reversing symmetry.
+Select a row to open its first matching position. These are historical samples.
 Queries stay local. Storage denial leaves open-record position search available.
 Keep independent copies of the original SGF files.
 
