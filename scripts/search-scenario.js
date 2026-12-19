@@ -361,6 +361,37 @@ async (rootPage, studioControl, version) => {
         await page.locator('#search-dialog').waitFor({ state: 'hidden' });
         await page.reload();
         await open();
+        if (research) {
+          await expand();
+          await page.locator('#ps-filter').fill('Examples');
+          await page.locator('#search-query').fill('Examples');
+          await page.evaluate(() => {
+            const send = Worker.prototype.postMessage;
+            let failures = 0;
+            Worker.prototype.postMessage = function (data, ...args) {
+              if (!data?.entry) return send.call(this, data, ...args);
+              document.body.dataset.transport = String(++failures);
+              if (failures === 1) throw new DOMException('Cannot clone', 'DataCloneError');
+              queueMicrotask(() => this.dispatchEvent(new MessageEvent('messageerror')));
+            };
+          });
+          await page.locator('#ps-text').click();
+          await page.locator('#ps-stop').waitFor({ state: 'hidden' });
+          check(
+            (await page.locator('body[data-transport="2"]').count()) === 1,
+            'Expected two failed worker transports',
+          );
+          check(
+            (await page.locator('#ps-hits strong').count()) === 4,
+            'Worker transport failure lost results',
+          );
+          await page.locator('#ps-rows').fill('X?');
+          await page.locator('#ps-region').check();
+          await page.locator('#ps-all').click();
+          await page.locator('#ps-status').filter({ hasText: 'Matching positions: 43' }).waitFor();
+          await page.reload();
+          await open();
+        }
       }
       await close();
       await page.locator('#search-query').evaluate((el) => {

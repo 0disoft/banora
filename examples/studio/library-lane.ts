@@ -31,20 +31,39 @@ export class LibraryLane {
       const worker = this.worker;
       if (!worker) return (this.local ??= new LibraryQuery()).run(query, signal);
       return new Promise<LibraryPage>((resolve, reject) => {
-        this.reject = reject;
-        worker.onmessage = ({ data }) => {
+        const detach = () => {
+          worker.onmessage = null;
+          worker.onerror = null;
+          worker.removeEventListener('messageerror', fallback);
           this.reject = undefined;
-          if (data.page) resolve(data.page);
-          else reject(data.invalid ? new TypeError() : Error('Library search failed'));
         };
-        worker.onerror = (event) => {
-          event.preventDefault();
-          this.reject = undefined;
+        const fallback = () => {
+          if (this.worker !== worker || signal.aborted) return;
+          detach();
           this.stop();
           const local = (this.local = new LibraryQuery());
           resolve(local.run(query, signal));
         };
-        worker.postMessage(query);
+        this.reject = (error) => {
+          detach();
+          reject(error);
+        };
+        worker.onmessage = ({ data }) => {
+          if (data?.transportError) return fallback();
+          detach();
+          if (data?.page) resolve(data.page);
+          else reject(data?.invalid ? new TypeError() : Error('Library search failed'));
+        };
+        worker.onerror = (event) => {
+          event.preventDefault();
+          fallback();
+        };
+        worker.addEventListener('messageerror', fallback);
+        try {
+          worker.postMessage(query);
+        } catch {
+          fallback();
+        }
       });
     });
     this.pending = result
