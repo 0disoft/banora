@@ -248,9 +248,11 @@ export function mountScoringControls(
     dead = [];
     seki = [];
     const game = state.record.games[state.gameIndex]!;
-    find<HTMLInputElement>('score-komi').value = game.properties.KM?.[0] ?? '0';
+    // SGF permits a leading plus, which HTML number inputs discard as invalid.
+    const numericInput = (value = '0') => value.replace(/^\+(?=\d+(?:\.\d+)?$)/, '');
+    find<HTMLInputElement>('score-komi').value = numericInput(game.properties.KM?.[0]);
     const handicap = find<HTMLInputElement>('score-handicap');
-    handicap.value = game.properties.HA?.[0] ?? '0';
+    handicap.value = numericInput(game.properties.HA?.[0]);
     handicap.max = String(state.position.board.length);
     find<HTMLInputElement>('score-black-adjust').value = '0';
     find<HTMLInputElement>('score-white-adjust').value = '0';

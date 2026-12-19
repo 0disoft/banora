@@ -45,6 +45,22 @@ async (page, studioControl) => {
   let mobileContext;
   try {
     await page.goto(`${origin}/studio/`);
+    await open(page, archive.replace('KM[6.5]HA[4]', 'KM[+6.5]HA[+4]'), 'signed.sgf');
+    await studioControl(page, '#score-open', 'scoring', () => page.locator('#score-open').click());
+    verify(
+      (await page.locator('#score-komi').inputValue()) === '6.5' &&
+        (await page.locator('#score-handicap').inputValue()) === '4' &&
+        (await component('komi', 'white')) === 6.5 &&
+        (await page.locator('#score-save').isEnabled()),
+      'Explicit positive signs prevented scoring',
+    );
+    await page.locator('#game-info-open').click();
+    verify(
+      (await page.locator('#game-info-komi').inputValue()) === '+6.5',
+      'Scoring changed signed komi',
+    );
+    await page.locator('#game-info-cancel').click();
+    await page.goto(origin + '/studio/');
     await open(
       page,
       '(;SZ[5]GN[Short game]KM[6.5];B[aa];W[bb])(;SZ[5]GN[Unrelated passes]' +
