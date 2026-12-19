@@ -7,16 +7,11 @@ import type {
 import { expandSgfPoints } from '@0disoft/banora/sgf';
 import type { RecordLocator, SgfRecord } from '@0disoft/banora/sgf';
 import type { StudioWorkspace } from './workspace.js';
-import {
-  addRecord,
-  listRecords,
-  readSource,
-  removeRecord,
-  UnavailableSourceError,
-} from './record-library.js';
+import { addRecord, listRecords, readSource, removeRecord } from './record-library.js';
 import type { LibraryEntry } from './record-library.js';
 import { featureText, type FeatureKey, subscribeUiLanguage } from '../ui-language.js';
 
+import { searchLibrary, type FetchPage } from './library-search.js';
 import { LibraryLane } from './library-lane.js';
 import {
   readSearches,
@@ -270,7 +265,6 @@ export function mountPositionSearch(
     entries = all;
     draw();
   }
-  type FetchPage = (offset: number, selection?: Selection) => Promise<LibraryPage>;
   function show(first: LibraryPage, fetch: FetchPage, group: HTMLElement, entry?: LibraryEntry) {
     const token = revision,
       total = first.total;
@@ -471,62 +465,33 @@ export function mountPositionSearch(
       }
       await reload(signal);
       const files = filtered();
-      const batches = new Map<string, LibraryEntry[]>();
       const groups = new Map<LibraryEntry, HTMLElement>();
       for (const entry of files) {
-        const batch = batches.get(entry.digest) ?? [];
-        batch.push(entry);
-        batches.set(entry.digest, batch);
         const group = document.createElement('section');
         groups.set(entry, group);
         hits.append(group);
       }
-      const pending = [...batches.values()];
-      const queue = pending.values();
-      let total = 0,
-        done = 0,
-        failed = 0;
       const summaries = new Map<LibraryEntry, Parameters<typeof summarize>[0][number]>();
-      const scan = async (lane: LibraryLane) => {
-        for (const batch of queue) {
-          signal.throwIfAborted();
-          const fetch: FetchPage = (offset, selection) =>
-            lane.run(
-              {
-                entry: batch[0]!,
-                offset,
-                selection,
-                ...(mode === 'text' ? { criteria } : { pattern }),
-              },
-              signal,
-            );
-          try {
-            const first = await fetch(0);
-            signal.throwIfAborted();
-            total += first.total * batch.length;
-            if (first.total)
-              for (const entry of batch) {
-                const visit = show(first, fetch, groups.get(entry)!, entry);
-                if (first.continuations)
-                  summaries.set(entry, { moves: first.continuations, visit, fetch, entry });
-              }
-          } catch (error) {
-            signal.throwIfAborted();
-            if (error instanceof TypeError) throw error;
-            // Only the representative source was read. Try the remaining copies
-            // under their own names if it disappeared after the list snapshot.
-            if (error instanceof UnavailableSourceError && batch.length > 1)
-              pending.push(batch.splice(1));
-            failed += batch.length;
-            for (const entry of batch)
-              groups.get(entry)!.textContent = entry.name + ' · ' + t('failed');
-          }
-          done += batch.length;
-          status.textContent = done + ' / ' + files.length + ' · ' + t('matching') + total;
-        }
-      };
+      let result;
       try {
-        await Promise.all(lanes.map(scan));
+        result = await searchLibrary(
+          files,
+          lanes,
+          mode === 'text' ? { criteria } : { pattern },
+          signal,
+          ({ entries, page, fetch, done, total }) => {
+            for (const entry of entries) {
+              const group = groups.get(entry)!;
+              if (!page) group.textContent = entry.name + ' · ' + t('failed');
+              else if (page.total) {
+                const visit = show(page, fetch, group, entry);
+                if (page.continuations)
+                  summaries.set(entry, { moves: page.continuations, visit, fetch, entry });
+              }
+            }
+            status.textContent = done + ' / ' + files.length + ' · ' + t('matching') + total;
+          },
+        );
       } catch (error) {
         if (!signal.aborted) {
           status.textContent = error instanceof TypeError ? t('invalid') : t('failed');
@@ -535,6 +500,7 @@ export function mountPositionSearch(
         return;
       }
       signal.throwIfAborted();
+      const { total, failed } = result;
       if (!failed && files.length && (mode !== 'text' || criteria.query.trim())) ready(request);
       summarize(files.flatMap((entry) => summaries.get(entry) ?? []));
       status.textContent = t('matching') + total + (failed ? t('failedCount') + failed : '');
