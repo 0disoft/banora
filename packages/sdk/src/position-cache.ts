@@ -18,13 +18,22 @@ export function packIndex(boards: IndexedBoard[]) {
         height,
         parent,
         step?.index ?? -1,
-        boards[parent]?.cells === cells ? null : btoa(String.fromCharCode(...cells)),
+        boards[parent]?.cells === cells
+          ? null
+          : btoa(Reflect.apply(String.fromCharCode, undefined, cells)),
         next,
         winner,
       ];
     },
   );
   return new TextEncoder().encode(JSON.stringify([POSITION_INDEX_VERSION, rows]));
+}
+
+function decodeCells(encoded: string) {
+  const binary = atob(encoded);
+  const cells = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) cells[i] = binary.charCodeAt(i);
+  return cells;
 }
 
 function valid(condition: unknown): asserts condition {
@@ -74,8 +83,7 @@ export function unpackIndex(bytes: Uint8Array) {
       if (next.length > 1) pointFromSgf(next.slice(1), width, height);
     }
     valid(encoded === null || (typeof encoded === 'string' && encoded.length <= 904));
-    const cells =
-      encoded === null ? prior?.cells : Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
+    const cells = encoded === null ? prior?.cells : decodeCells(encoded);
     valid(cells && cells.length === Math.ceil((width * height) / 4));
     boards.push({
       nodeId,

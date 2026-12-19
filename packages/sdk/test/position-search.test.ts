@@ -412,3 +412,25 @@ test('regional search preserves row boundaries and first coordinates across pack
     c.dispose();
   }
 });
+
+test('cache preserves packed byte order, high bits and shared pass boards at maximum width', () => {
+  const c = new RecordController({ sgf: '(;SZ[52]AB[aa][ca]AW[ba][da][ZZ];B[])' });
+  try {
+    const bytes = encodePositionIndex(createPositionIndex(c.getState().record));
+    const [, rows] = JSON.parse(new TextDecoder().decode(bytes));
+    // Low to high: B W B W. The last intersection is W in bits 6-7.
+    const binary = String.fromCharCode(0x99) + '\0'.repeat(674) + String.fromCharCode(0x80);
+    expect(rows[0][7]).toBe(btoa(binary));
+    expect(rows[1][7]).toBeNull();
+    const restored = decodePositionIndex(bytes);
+    const pattern = [
+      'XOXO' + '.'.repeat(48),
+      ...Array<string>(50).fill('.'.repeat(52)),
+      '.'.repeat(51) + 'O',
+    ];
+    expect(restored.search({ rows: pattern }).total).toBe(2);
+    expect(encodePositionIndex(restored)).toEqual(bytes);
+  } finally {
+    c.dispose();
+  }
+});
