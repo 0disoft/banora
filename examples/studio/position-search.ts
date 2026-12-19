@@ -597,7 +597,8 @@ export function mountPositionSearch(
   for (const control of controls) control.addEventListener('input', cancel);
   host.ontoggle = () => {
     if (host.open) {
-      run(reload);
+      // The queued toggle may arrive after a user action has already started.
+      if (!work) run(reload);
       refreshSearches();
     } else cancel();
   };

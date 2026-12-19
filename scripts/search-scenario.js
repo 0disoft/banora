@@ -100,7 +100,28 @@ async (rootPage, studioControl, version) => {
       await page.locator('#ps-hits button').last().click();
       await page.locator('#move').filter({ hasText: 'Move 2' }).waitFor();
       await open();
-      await expand();
+      if (research) {
+        await panel.evaluate(async (el) => {
+          const toggled = new Promise((resolve) =>
+            el.addEventListener('toggle', resolve, { once: true }),
+          );
+          el.querySelector('summary').click();
+          const files = new DataTransfer();
+          files.items.add(new File(['(;SZ[9]GN[Immediate])'], 'immediate.sgf'));
+          const input = el.querySelector('#ps-files');
+          input.files = files.files;
+          input.dispatchEvent(new Event('change'));
+          await toggled;
+        });
+        await page.locator('#ps-stop').waitFor({ state: 'hidden' });
+        check(
+          (await page.locator('#ps-status').textContent()).includes(
+            'Saved 1 · skipped 0 · failed 0',
+          ),
+          'Opening panel cancelled the import',
+        );
+        await page.locator('#ps-list > div').filter({ hasText: 'immediate.sgf' }).waitFor();
+      } else await expand();
       const fixture = (name, sgf) => ({
         name,
         mimeType: 'application/x-go-sgf',
@@ -150,6 +171,8 @@ async (rootPage, studioControl, version) => {
       await open();
       await expand();
       await page.locator('#ps-list').filter({ hasText: 'Student' }).waitFor();
+      if (research)
+        await page.locator('#ps-list > div').filter({ hasText: 'immediate.sgf' }).waitFor();
       await page.locator('#ps-filter').fill('student');
       check((await page.locator('#ps-list > div').count()) === 1, 'Library filter lost metadata');
       await page.locator('#search-query').fill('corner');
