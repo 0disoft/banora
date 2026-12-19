@@ -3,6 +3,7 @@ import type { BanoraLocale } from '@0disoft/banora/locale';
 import {
   getUiLocale,
   studioTitle,
+  statusText,
   setUiLocale,
   localizeUi,
   setUiText,
@@ -89,8 +90,15 @@ boardSize.addEventListener('change', () => {
   find('board').dataset.displaySize = boardSize.value;
 });
 const language = find<HTMLSelectElement>('language');
-const initialLanguage = preferences.get('locale');
-setUiLocale(initialLanguage);
+const requestedLanguage = preferences.get('locale');
+let failedLanguage = false;
+try {
+  await setUiLocale(requestedLanguage);
+} catch {
+  failedLanguage = true;
+  await setUiLocale('en');
+}
+const initialLanguage = getUiLocale();
 language.value = initialLanguage;
 const disposeStaticLanguage = localizeUi(document.documentElement);
 let ui = createUiMessages({ locale: initialLanguage });
@@ -292,11 +300,11 @@ const renderState = (state: ControllerState) => {
     `${state.position.width} × ${state.position.height} / ${root.properties.KM?.[0] ?? translateUi('not specified')}`,
   );
   setUiText(find('turn'), `${state.position.toPlay === 'black' ? '● Black' : '○ White'} to play`);
-  setUiText(
-    find('captures'),
-    `Captures  ● ${state.position.captures.black}  ○ ${state.position.captures.white}`,
-  );
-  setUiText(find('move'), `Move ${state.position.moveNumber}`);
+  find('captures').textContent = statusText('captures', {
+    black: String(state.position.captures.black),
+    white: String(state.position.captures.white),
+  });
+  find('move').textContent = statusText('move', { number: String(state.position.moveNumber) });
   setUiText(find('dirty'), state.dirty ? 'Unsaved changes' : 'No changes');
   find('dirty').classList.toggle('changed', state.dirty);
   find<HTMLButtonElement>('undo').disabled = !state.canUndo;
@@ -327,7 +335,8 @@ const renderState = (state: ControllerState) => {
         const option = document.createElement('option');
         option.value = String(index);
         const authoredName = root.properties.GN?.[0];
-        if (authoredName === undefined) setUiText(option, `Game ${index + 1}`);
+        if (authoredName === undefined)
+          option.textContent = statusText('game', { number: String(index + 1) });
         else option.textContent = authoredName;
         return option;
       }),
@@ -501,7 +510,8 @@ async function importRecord(
       safeDraftFilename(name),
       (source) => source.applyImport(prepared.preview, { discardChanges: true }),
       () => {
-        showStatus(`Opened ${target.board.filename}.`);
+        const filename = target.board.filename;
+        showStatus(() => statusText('opened', { name: filename }));
         feedback?.(true);
       },
     );
@@ -1022,7 +1032,16 @@ const disposeLanguage = subscribeUiLanguage(() => {
   updateToolHint();
 });
 document.title = studioTitle();
-language.addEventListener('change', () => {
-  const locale = language.value as BanoraLocale;
-  setUiLocale(locale);
+function languageFailure() {
+  language.value = getUiLocale();
+  showStatus('Could not load language. Reload to retry.');
+}
+if (failedLanguage) languageFailure();
+language.addEventListener('change', async () => {
+  const next = language.value as BanoraLocale;
+  try {
+    if (await setUiLocale(next)) preferences.set('locale', next);
+  } catch {
+    languageFailure();
+  }
 });

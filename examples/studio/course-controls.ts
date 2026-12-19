@@ -10,7 +10,7 @@ import type { StudyProject } from '@0disoft/banora/study-project';
 import {
   featureText,
   type FeatureKey,
-  getUiLocale,
+  lessonLanguage,
   setUiText,
   subscribeUiLanguage,
 } from '../ui-language.js';
@@ -206,7 +206,7 @@ export function mountCourseControls(
               input: {
                 selections,
                 source: source ?? { ...draft(), title: name.value.trim() },
-                locale: getUiLocale() === 'ko' ? 'ko' : 'en',
+                ...lessonLanguage(),
               },
             },
             signal,
@@ -232,7 +232,7 @@ export function mountCourseControls(
               input: {
                 selection,
                 source: source ?? { ...draft(), title: name.value.trim() },
-                locale: getUiLocale() === 'ko' ? 'ko' : 'en',
+                ...lessonLanguage(),
               },
             },
             signal,
@@ -1039,7 +1039,7 @@ export function mountCourseControls(
               kind: 'course-publish',
               input: {
                 draft: snapshot,
-                locale: getUiLocale() === 'ko' ? 'ko' : 'en',
+                ...lessonLanguage(),
                 legacy: id === 'legacy-publish',
               },
             },
@@ -1067,7 +1067,7 @@ export function mountCourseControls(
           kind: 'course-preview',
           input: {
             draft: { ...draft(), title: name.value.trim() },
-            locale: getUiLocale() === 'ko' ? 'ko' : 'en',
+            ...lessonLanguage(),
           },
         },
         signal,

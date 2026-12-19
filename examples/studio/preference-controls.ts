@@ -48,7 +48,8 @@ export function mountPreferenceControls(
     input.addEventListener(
       'change',
       () => {
-        if (resetting || (key === 'boardSize' && input.value === 'custom')) return;
+        if (key === 'locale' || resetting || (key === 'boardSize' && input.value === 'custom'))
+          return;
         const previous = preferences.get(key);
         const value =
           typeof previous === 'boolean'

@@ -1,0 +1,52 @@
+import { frUi as ui, frPatterns as patterns } from './fr.js';
+import type { LanguagePack } from '../ui-catalogs.js';
+import { features, lesson } from './features-fr.js';
+export default {
+  ui,
+  patterns,
+  features,
+  lesson,
+  title: 'Banora Studio — Espace de parties de go',
+  author: {
+    create: 'Créer un problème de vie et de mort',
+    id: 'ID du problème',
+    title: 'Titre',
+    question: 'Énoncé',
+    player: 'Joueur à résoudre',
+    answers: 'Variantes de réponse',
+    outcome: 'Résultat du coup',
+    continue: 'Continuer',
+    correct: 'Correct',
+    incorrect: 'Incorrect',
+    exclude: 'Exclure la variante',
+    reply: 'Réponse automatique adverse',
+    choose: 'Choisir une réponse',
+    feedback: 'Explication',
+    hint: 'Indice',
+    test: 'Tester le problème',
+    edit: 'Modifier les réponses',
+    download: 'Télécharger le problème JSON',
+    close: 'Fermer',
+    board: 'Aperçu du goban',
+    initial: 'Position initiale',
+    positionEdit: 'Modification de position',
+    intro:
+      'Définissez les résultats et les réponses adverses. La solution de vie et de mort n’est pas vérifiée automatiquement.',
+    sourceNote:
+      'L’historique est inclus, les autres parties et variantes sans rapport sont exclues. Le fichier original ne change pas. Cette fenêtre n’est pas enregistrée automatiquement.',
+    valid: 'Le problème est valide.',
+    downloadError: 'Impossible de télécharger le problème.',
+    black: 'Noir',
+    white: 'Blanc',
+    pass: 'Passer',
+    limits:
+      'Choisissez une variante plus courte. Limites : 1000 nœuds, profondeur 128 et JSON de 8 MiB.',
+    metadata: 'Saisissez un ID ASCII, un titre et un énoncé respectant les limites.',
+    setup: 'Excluez les modifications de position ou choisissez un départ après celles-ci.',
+    turn: 'Les coups doivent alterner depuis le joueur initial. Corrigez ou excluez cette variante.',
+    grade: 'Marquez chaque fin correcte ou incorrecte, ou excluez la variante.',
+    response: 'Choisissez une réponse automatique pour chaque tour adverse non final.',
+    solution: 'Les réponses choisies doivent mener à au moins une fin correcte.',
+    invalid: 'Un coup est illégal ou le texte est invalide. Vérifiez l’arbre de réponses.',
+  },
+} satisfies LanguagePack;

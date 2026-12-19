@@ -240,8 +240,11 @@ Authored SGF data stays outside translation. Switching languages uses bundled
 catalogs and never fetches remote translations. The SDK retains its own
 locale API. The puzzle editor uses keyed Saylo messages in all twelve languages.
 Course, class, study, selection, KataGo, search, training and review controls
-use feature namespaces with English as the fallback for missing translations.
-The offline lesson export still accepts English or Korean.
+use keyed translations in all twelve languages. English ships in the initial
+Studio bundle. Load other languages on demand from the same deployment and
+keep the last successful selection if loading fails. Studio embeds the selected
+lesson messages when publishing, previewing or generating a supplement.
+Learners can use the downloaded HTML without fetching a language pack.
 
 Studio restores language, display size/theme, move-number visibility, rotation/
 reflection, touch mode/magnifier, animation enablement/duration, playback interval

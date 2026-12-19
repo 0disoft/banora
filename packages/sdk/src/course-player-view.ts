@@ -1,3 +1,5 @@
+import type { BanoraLocale } from './locale-codes.js';
+import { courseText, type CourseMessages } from './course-messages.js';
 import type { CourseLearning, CourseLesson } from './course.js';
 import { isCourseLineage } from './course-lineage.js';
 import { coursePublicationScope, isCoursePublication } from './course-publication.js';
@@ -25,7 +27,8 @@ import type {
 } from './course-review-session.js';
 import type { CoursePublication } from './course-publication.js';
 export interface CoursePlayerSettings {
-  readonly locale?: 'en' | 'ko';
+  readonly locale?: BanoraLocale;
+  readonly messages?: CourseMessages;
   readonly preview?: boolean;
   readonly reviewPolicy?: ReviewPolicy;
   readonly reviewStore?: ReviewStorage;
@@ -53,47 +56,35 @@ export async function showLesson(
 ) {
   const { preview = false, locale = 'en' } = settings;
   if (signal.aborted) return;
-  const ko = locale === 'ko';
+  const t = courseText(locale, settings.messages);
   const text = {
-    chapter: ko ? '장' : 'Chapter',
-    item: ko ? '자료' : 'Material',
-    diagram: ko ? '도해' : 'Diagram',
-    puzzle: ko ? '퍼즐' : 'Puzzle',
-    move: ko ? '수' : 'Move',
-    unable: ko ? '수업 자료를 열 수 없습니다.' : 'Could not open the lesson.',
-    local: ko
-      ? '이 페이지를 여는 동안에만 풀이 기록을 보관합니다. 계속 사용하려면 기록을 다운로드하세요.'
-      : 'Progress is kept while this page is open. Download a copy to keep it.',
-    preview: ko
-      ? '미리보기를 닫으면 이 풀이 기록이 사라집니다.'
-      : 'Progress is cleared when you close the preview.',
-    solved: ko ? '정답' : 'Solved',
-    incorrect: ko ? '오답' : 'Incorrect',
-    hints: ko ? '힌트' : 'Hints',
-    review: ko ? '복습 목록' : 'Review list',
-    due: ko ? '복습 가능' : 'ready to review',
-    mistake: ko ? '오답 복습' : 'Review mistake',
-    assisted: ko ? '힌트 사용' : 'Hint used',
-    unseen: ko ? '새 문제' : 'New puzzle',
-    historical: ko ? '이전 풀이 기록' : 'Previous progress',
-    import: ko ? '풀이 기록 가져오기' : 'Import progress',
-    export: ko ? '풀이 기록 다운로드' : 'Download progress',
-    archive: ko ? '모든 개정판 기록 다운로드' : 'Download all editions',
-    invalid: ko
-      ? '풀이 기록을 열 수 없습니다. 같은 수업의 기록 파일인지 확인하세요.'
-      : 'Could not import progress. Check that the file belongs to this course.',
-    refreshFailed: ko
-      ? '풀이 기록을 새로 불러오지 못했습니다. 이전 기록을 표시합니다.'
-      : 'Could not refresh progress. Showing previous results.',
-    writeFailed: ko ? '풀이 기록을 저장하지 못했습니다.' : 'Could not save this attempt.',
-    tooLarge: ko
-      ? '이 수업의 풀이 기록 저장 한도에 도달했습니다.'
-      : 'This course has reached its progress storage limit.',
-    exportFailed: ko ? '풀이 기록을 내보내지 못했습니다.' : 'Could not export progress.',
-    downloadFailed: ko
-      ? '풀이 기록 다운로드를 시작하지 못했습니다.'
-      : 'Could not start the progress download.',
-    exported: ko ? '풀이 기록 다운로드를 시작했습니다.' : 'Progress download started.',
+    chapter: t('Chapter'),
+    item: t('Material'),
+    diagram: t('Diagram'),
+    puzzle: t('Puzzle'),
+    move: t('Move'),
+    unable: t('Could not open the lesson.'),
+    local: t('Progress is kept while this page is open. Download a copy to keep it.'),
+    preview: t('Progress is cleared when you close the preview.'),
+    solved: t('Solved'),
+    incorrect: t('Incorrect'),
+    hints: t('Hints'),
+    review: t('Review list'),
+    due: t('ready to review'),
+    mistake: t('Review mistake'),
+    assisted: t('Hint used'),
+    unseen: t('New puzzle'),
+    historical: t('Previous progress'),
+    import: t('Import progress'),
+    export: t('Download progress'),
+    archive: t('Download all editions'),
+    invalid: t('Could not import progress. Check that the file belongs to this course.'),
+    refreshFailed: t('Could not refresh progress. Showing previous results.'),
+    writeFailed: t('Could not save this attempt.'),
+    tooLarge: t('This course has reached its progress storage limit.'),
+    exportFailed: t('Could not export progress.'),
+    downloadFailed: t('Could not start the progress download.'),
+    exported: t('Progress download started.'),
   };
 
   const digest = /^[a-f0-9]{64}$/;
@@ -286,26 +277,26 @@ export async function showLesson(
   actions.append(exportButton, ...(publication ? [] : [archiveButton]), importButton, upload);
   const practice = element('section');
   practice.id = 'lesson-practice';
-  const policy = selector('lesson-policy', ko ? '복습 주기 ' : 'Schedule ');
-  policy.select.add(new Option(ko ? '기본' : 'Classic', 'classic'));
-  policy.select.add(new Option(ko ? '숙련도별' : 'Adaptive', 'adaptive'));
+  const policy = selector('lesson-policy', t('Schedule '));
+  policy.select.add(new Option(t('Classic'), 'classic'));
+  policy.select.add(new Option(t('Adaptive'), 'adaptive'));
   policy.select.value = session.policy;
-  const mode = selector('lesson-mode', ko ? '복습 대상 ' : 'Review ');
+  const mode = selector('lesson-mode', t('Review '));
   for (const [value, title] of [
-    ['today', ko ? '오늘의 복습' : 'Today'],
-    ['mistakes', ko ? '오답만' : 'Mistakes'],
-    ['hints', ko ? '힌트 사용' : 'Hinted'],
+    ['today', t('Today')],
+    ['mistakes', t('Mistakes')],
+    ['hints', t('Hinted')],
   ] as const)
     mode.select.add(new Option(title, value));
-  const size = selector('lesson-size', ko ? '문제 수 ' : 'Puzzles ');
+  const size = selector('lesson-size', t('Puzzles '));
   for (const n of [5, 10, 20]) size.select.add(new Option(String(n), String(n)));
   size.select.value = String(session.size);
   mode.select.value = session.mode;
-  const start = element('button', ko ? '시작' : 'Start');
+  const start = element('button', t('Start'));
   start.id = 'lesson-start';
-  const resume = element('button', ko ? '이어하기' : 'Resume');
+  const resume = element('button', t('Resume'));
   resume.id = 'lesson-resume';
-  const end = element('button', ko ? '세션 종료' : 'End session');
+  const end = element('button', t('End session'));
   end.id = 'lesson-end';
   const status = element('p');
   status.id = 'lesson-session';
@@ -319,10 +310,8 @@ export async function showLesson(
     element(
       'p',
       publication.assignmentId
-        ? `${ko ? '과제 ID' : 'Assignment ID'} ${publication.assignmentId}`
-        : ko
-          ? '개인 연습'
-          : 'Private practice',
+        ? `${t('Assignment ID')} ${publication.assignmentId}`
+        : t('Private practice'),
     );
   if (identity) identity.style.overflowWrap = 'anywhere';
   main.replaceChildren(
@@ -352,7 +341,8 @@ export async function showLesson(
         session,
         learner,
         publication,
-        ko,
+        t,
+        locale,
         signal,
         () => settings.reviewStore ?? (settings.progressStore ? undefined : localStorage),
         (reviewChanged) => {
@@ -403,23 +393,13 @@ export async function showLesson(
     mode.select.disabled = size.select.disabled = !!pending.length;
     resume.hidden = end.hidden = !pending.length;
     resume.textContent =
-      active && pending[0] === progressKey(active)
-        ? ko
-          ? '현재 문제 다시 시작'
-          : 'Restart current puzzle'
-        : ko
-          ? '이어하기'
-          : 'Resume';
+      active && pending[0] === progressKey(active) ? t('Restart current puzzle') : t('Resume');
     status.textContent = pending.length
-      ? (ko ? '남은 문제 ' : 'Remaining ') + pending.length
+      ? t('Remaining ') + pending.length
       : completed
-        ? ko
-          ? '복습 완료'
-          : 'Session complete'
+        ? t('Session complete')
         : empty
-          ? ko
-            ? '복습할 문제가 없습니다.'
-            : 'No puzzles to review.'
+          ? t('No puzzles to review.')
           : '';
     mastery.textContent = '';
 
@@ -485,10 +465,7 @@ export async function showLesson(
       if (session.policy === 'adaptive') {
         const state = session.mastery(active, item);
         mastery.textContent =
-          (ko ? '독립 해결 연속 ' : 'Independent streak ') +
-          state.streak +
-          (ko ? ' · 단계 ' : ' · Stage ') +
-          state.stage;
+          t('Independent streak ') + state.streak + t(' · Stage ') + state.stage;
       }
       score.textContent =
         text.solved +
@@ -513,9 +490,7 @@ export async function showLesson(
         ? text.local
         : session.persistent
           ? ''
-          : ko
-            ? '복습 단계와 세션은 현재 페이지에서만 유지됩니다.'
-            : 'Review stages and sessions are kept only while this page is open.';
+          : t('Review stages and sessions are kept only while this page is open.');
     if (learningTools)
       storage.textContent = [storage.textContent, learningTools()].filter(Boolean).join(' · ');
   }
@@ -632,7 +607,7 @@ export async function showLesson(
         ({ caption, moveNumber }) =>
           new Option(
             caption ||
-              (ko
+              (locale === 'ko'
                 ? moveNumber + text.move + ' ' + text.diagram
                 : text.diagram + ' · ' + text.move + ' ' + moveNumber),
           ),
@@ -703,9 +678,7 @@ export async function showLesson(
           historySummary.textContent = `${text.solved} ${totals.correct} · ${text.incorrect} ${totals.incorrect} · ${text.hints} ${totals.hints}`;
           history.hidden = false;
           history.open = true;
-          notice.textContent = ko
-            ? '이전 기록을 따로 표시했습니다. 이 과제의 집계에는 포함되지 않습니다.'
-            : 'Previous progress is shown separately from this assignment.';
+          notice.textContent = t('Previous progress is shown separately from this assignment.');
           return;
         }
       }
@@ -716,13 +689,13 @@ export async function showLesson(
       const incoming = archived ? payload.items : compatible;
       if (incoming.length) await learner.merge(incoming);
       const skipped = payload.items.length - compatible.length;
-      notice.textContent = archived
-        ? ko
-          ? `일치한 문제 ${compatible.length}개 · 다른 개정판 문제 ${skipped}개 보관`
-          : `${compatible.length} matching puzzles · ${skipped} kept for other editions`
-        : ko
-          ? `일치한 문제 ${compatible.length}개 · 건너뛴 문제 ${skipped}개`
-          : `${compatible.length} matching puzzles · ${skipped} skipped`;
+      notice.textContent = (
+        archived
+          ? t('{count} matching puzzles · {skipped} kept for other editions')
+          : t('{count} matching puzzles · {skipped} skipped')
+      )
+        .replace('{count}', String(compatible.length))
+        .replace('{skipped}', String(skipped));
       renderProgress();
     } catch (error) {
       notice.textContent = error instanceof RangeError ? text.tooLarge : text.invalid;

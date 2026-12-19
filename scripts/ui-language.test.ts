@@ -1,9 +1,24 @@
 import { expect, test } from 'bun:test';
 import { SUPPORTED_LOCALES } from '../packages/sdk/src/locale.js';
-import { uiCatalogs, uiPatterns, localizedTitles } from '../examples/ui-catalogs.js';
+import type { LanguagePack } from '../examples/ui-catalogs.js';
+import { prepareLanguage } from '../examples/ui-language.js';
+import type { BanoraLocale } from '../packages/sdk/src/locale.js';
 import { englishFeatures, type FeatureCatalogs } from '../examples/locales/features-en.js';
 import { koreanFeatures } from '../examples/locales/features-ko.js';
 import { featureText, type FeatureKey, translateUi, studioTitle } from '../examples/ui-language.js';
+
+const packs = Object.fromEntries(
+  await Promise.all(SUPPORTED_LOCALES.map(async (code) => [code, await prepareLanguage(code)])),
+) as Record<BanoraLocale, LanguagePack>;
+function field<K extends keyof LanguagePack>(key: K) {
+  return Object.fromEntries(SUPPORTED_LOCALES.map((code) => [code, packs[code][key]])) as Record<
+    BanoraLocale,
+    LanguagePack[K]
+  >;
+}
+const uiCatalogs = field('ui'),
+  uiPatterns = field('patterns'),
+  localizedTitles = field('title');
 
 test('all twelve Studio catalogs cover the same owned UI and dynamic placeholders', () => {
   expect(Object.keys(uiCatalogs).sort()).toEqual([...SUPPORTED_LOCALES].sort());
@@ -63,7 +78,7 @@ test('Saylo preserves every Studio label, surrounding whitespace and literal arg
   }
 });
 
-test('feature namespaces preserve all labels, ICU values and English fallback across languages', () => {
+test('feature namespaces preserve all labels, ICU values and translated catalogs across languages', () => {
   const literal = "O'Brien <tag> $& {other}";
   function verify<N extends keyof FeatureCatalogs>(ns: N) {
     const render = featureText(ns);
@@ -78,10 +93,39 @@ test('feature namespaces preserve all labels, ICU values and English fallback ac
       expect(tokens(ko)).toEqual(tokens(en));
       const args = Object.fromEntries(tokens(en).map((token) => [token.slice(1, -1), literal]));
       for (const locale of SUPPORTED_LOCALES) {
-        const expected = (locale === 'ko' ? ko : en).replace(/\{\w+\}/g, () => literal);
+        const local: Record<string, string> = packs[locale].features[ns];
+        const source = local[key]!;
+        expect(tokens(source)).toEqual(tokens(en));
+        for (const token of en.match(
+          /studio:katago|KataGo|SGF|Banora|JSON|SVG|MiB|v0\.20|aa:bb|\d+/g,
+        ) ?? [])
+          if (locale === 'ko' && token === 'SGF') expect(source).toMatch(/SGF|기보/);
+          else expect(source).toContain(token);
+        if (locale !== 'en') expect(source.trim()).not.toBe(en.trim());
+        const expected = source.replace(/\{\w+\}/g, () => literal);
         expect(render(key, args, locale)).toBe(expected);
       }
     }
   }
   for (const ns of Object.keys(englishFeatures) as (keyof FeatureCatalogs)[]) verify(ns);
+});
+
+test('all additional player translations preserve keys and placeholders', () => {
+  const reference = Object.keys(packs.ja.lesson!).sort();
+  for (const code of SUPPORTED_LOCALES) {
+    if (code === 'en' || code === 'ko') continue;
+    const entries = Object.entries(packs[code].lesson!);
+    const features = packs[code].features;
+    expect(features.kataGo.launcher).toContain('studio:katago');
+    expect(features.course['source-limit']).toContain('32 MiB');
+    expect(features.search.title).toContain('SGF');
+    expect(features.course.assignment).toContain('ID');
+    expect(entries.map(([key]) => key).sort()).toEqual(reference);
+    for (const [key, value] of entries) {
+      for (const token of key.match(/\d+/g) ?? []) expect(value).toContain(token);
+      expect(value.trim()).not.toBe('');
+      expect(value.trim()).not.toBe(key.trim());
+      expect(value.match(/\{\w+\}/g)?.sort() ?? []).toEqual(key.match(/\{\w+\}/g)?.sort() ?? []);
+    }
+  }
 });

@@ -1,5 +1,12 @@
 # Release
 
+## 1.15.0 Local Candidate
+
+Use the [1.14.0 baseline](../../scripts/release-upgrade-baseline.json).
+Ship all hashed language packs alongside Studio. Check a delayed and failed
+language switch, stored preferences and the offline Japanese lesson on both
+browser engines. Retain the previous assets while old tabs are active.
+
 ## 1.14.0 Local Candidate
 
 Use the [1.13.0 baseline](../../scripts/release-upgrade-baseline.json).

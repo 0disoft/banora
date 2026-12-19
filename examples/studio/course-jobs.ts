@@ -1,3 +1,5 @@
+import type { BanoraLocale } from '@0disoft/banora/locale';
+import type { CourseMessages } from '@0disoft/banora/course';
 import {
   COURSE_LIMITS,
   CourseDeltaError,
@@ -47,7 +49,12 @@ export interface CourseRecoveryDraft {
   readonly assignmentId?: string;
 }
 
-type LessonInput = { draft: CourseDraft; locale: 'en' | 'ko'; legacy?: boolean };
+type LessonInput = {
+  draft: CourseDraft;
+  locale: BanoraLocale;
+  messages?: CourseMessages;
+  legacy?: boolean;
+};
 
 type Roster = {
   learners: readonly CourseResultLearner[];
@@ -62,7 +69,8 @@ export type CourseJobInputs = {
   'course-supplement-batch': {
     source: CourseDraft | Blob;
     selections: readonly Selection[];
-    locale: 'ko' | 'en';
+    locale: BanoraLocale;
+    messages?: CourseMessages;
   };
   'course-open': File;
   'course-restore': CourseRecoveryDraft;
@@ -82,7 +90,8 @@ export type CourseJobInputs = {
   'course-supplement': {
     source: CourseDraft | Blob;
     selection: import('./course-class.js').Supplement;
-    locale: 'ko' | 'en';
+    locale: BanoraLocale;
+    messages?: CourseMessages;
   };
   'course-results': Roster & { draft: CourseDraft };
   'course-assignment-results': Roster & {
@@ -331,7 +340,7 @@ export function createCourseJobs() {
     const { exportCourseLesson, exportCoursePreview } =
       await import('@0disoft/banora/course-lesson');
     if (job.kind === 'course-supplement' || job.kind === 'course-supplement-batch') {
-      const { source, locale } = job.input;
+      const { source, locale, messages } = job.input;
       const selections =
         job.kind === 'course-supplement' ? [job.input.selection] : job.input.selections;
       if (!selections.length || selections.length > 8)
@@ -365,7 +374,7 @@ export function createCourseJobs() {
           courseId: original.courseId ?? crypto.randomUUID(),
           assignmentId: crypto.randomUUID(),
         });
-        const html = new Blob([await exportCourseLesson(prepared, locale)], {
+        const html = new Blob([await exportCourseLesson(prepared, locale, messages)], {
           type: 'text/html;charset=utf-8',
         });
         return { html, record: coursePublicationRecord(prepared)! };
@@ -391,7 +400,7 @@ export function createCourseJobs() {
       job.input.legacy ? { ...draft, courseId: undefined, assignmentId: undefined } : draft,
     );
     const exportHtml = job.kind === 'course-preview' ? exportCoursePreview : exportCourseLesson;
-    const html = new Blob([await exportHtml(prepared, job.input.locale)], {
+    const html = new Blob([await exportHtml(prepared, job.input.locale, job.input.messages)], {
       type: 'text/html;charset=utf-8',
     });
     return job.kind === 'course-preview'

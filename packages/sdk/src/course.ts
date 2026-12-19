@@ -1,3 +1,6 @@
+import { SUPPORTED_LOCALES, type BanoraLocale } from './locale-codes.js';
+import { courseText, type CourseMessages } from './course-messages.js';
+export type { CourseMessages } from './course-messages.js';
 import { CourseInspection, courseDiagram, describePosition } from './course-inspection.js';
 import type { ChapterOptions } from './course-inspection.js';
 export { clearCourseMaterialCache } from './course-inspection.js';
@@ -1115,10 +1118,11 @@ async function courseOutput(
 export async function renderCourseLessonHtml(
   input: string | Blob | PreparedCourseLesson,
   runtime: string,
-  locale: 'en' | 'ko' = 'en',
-  { preview = false }: { preview?: boolean } = {},
+  locale: BanoraLocale = 'en',
+  { preview = false, messages }: { preview?: boolean; messages?: CourseMessages } = {},
 ): Promise<string> {
-  if (locale !== 'en' && locale !== 'ko') throw new TypeError('Unsupported course lesson language');
+  if (!SUPPORTED_LOCALES.includes(locale))
+    throw new TypeError('Unsupported course lesson language');
   const output = await courseOutput(input);
   if (!output) throw new TypeError('Invalid prepared course lesson');
   const { lesson, learning } = output;
@@ -1132,7 +1136,15 @@ export async function renderCourseLessonHtml(
     "default-src 'none'; script-src 'sha256-" +
     hash +
     "'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
-  const label = locale === 'ko' ? '바둑 수업' : 'Go lesson';
+  const label = courseText(
+    locale,
+    messages,
+  )('Go lesson')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('"', '&quot;');
+  const translations = messages ? JSON.stringify(messages).replaceAll('<', '\\u003c') : '';
+  bounded(translations, 65536);
   return (
     '<!doctype html>\n<html lang="' +
     locale +
@@ -1148,6 +1160,9 @@ export async function renderCourseLessonHtml(
     ' aria-label="' +
     label +
     '"></main>' +
+    (translations
+      ? '<script type="application/json" id="lesson-messages">' + translations + '</script>'
+      : '') +
     '<script type="application/json" id="lesson-data">' +
     payload +
     '</script>' +

@@ -183,6 +183,7 @@ async (page, studioControl, mode) => {
     ['ja', ['1 · 黒 パス', '9 · 白 パス'], '5 × 5 / 未指定'],
   ]) {
     await page.locator('#language').selectOption(locale);
+    await page.locator('html[lang="' + locale + '"]').waitFor({ state: 'attached' });
     for (const label of labels)
       if (
         (await page.locator('#tree').getByRole('button', { name: label, exact: true }).count()) !==
@@ -203,6 +204,7 @@ async (page, studioControl, mode) => {
   await (await passDownload).saveAs('output/playwright/localized-pass-preserved.sgf');
   await studioControl(page, '#sample', 'record', () => page.locator('#sample').click());
   await page.locator('#language').selectOption('ko');
+  await page.locator('html[lang="ko"]').waitFor({ state: 'attached' });
   if ((await page.locator('html').getAttribute('lang')) !== 'ko')
     throw Error('Studio language missing');
   await page.getByRole('button', { name: '다음 수', exact: true }).click();
@@ -224,6 +226,7 @@ async (page, studioControl, mode) => {
   )
     throw Error('Studio variation untranslated');
   await page.locator('#language').selectOption('en');
+  await page.locator('html[lang="en"]').waitFor({ state: 'attached' });
   if (
     (await page.locator('#comment').inputValue()) !== 'Authored English <tag> note' ||
     (await page.locator('#move').textContent()) !== 'Move 1' ||
@@ -231,6 +234,7 @@ async (page, studioControl, mode) => {
   )
     throw Error('Studio language switch lost state');
   await page.locator('#language').selectOption('ko');
+  await page.locator('html[lang="ko"]').waitFor({ state: 'attached' });
   await studioControl(page, '[data-share="create"]', 'share', () =>
     page.getByRole('button', { name: '링크 만들기', exact: true }).click(),
   );
@@ -241,6 +245,7 @@ async (page, studioControl, mode) => {
     throw Error('Korean scoring result untranslated');
   await page.getByRole('button', { name: '계가 닫기', exact: true }).click();
   await page.locator('#language').selectOption('zh');
+  await page.locator('html[lang="zh"]').waitFor({ state: 'attached' });
   if (
     (await page.locator('html').getAttribute('lang')) !== 'zh' ||
     (await page.locator('#language option[value="zh"]').textContent()) !== '中文' ||
@@ -268,6 +273,7 @@ async (page, studioControl, mode) => {
     throw Error('Scoring result untranslated');
   await page.getByRole('button', { name: '关闭计分', exact: true }).click();
   await page.locator('#language').selectOption('ja');
+  await page.locator('html[lang="ja"]').waitFor({ state: 'attached' });
   if (
     (await page.locator('html').getAttribute('lang')) !== 'ja' ||
     (await page.locator('#language option[value="ja"]').textContent()) !== '日本語' ||
@@ -317,10 +323,12 @@ async (page, studioControl, mode) => {
     () => document.querySelector('#game-name').textContent === 'Opening study',
   );
   await page.locator('#language').selectOption('en');
+  await page.locator('html[lang="en"]').waitFor({ state: 'attached' });
   await page.locator('#board-menu').click();
   await page.locator('[data-board-menu-section="textures"]').click();
   for (const locale of ['ko', 'zh', 'ja', 'en']) {
     await page.locator('#language').selectOption(locale);
+    await page.locator('html[lang="' + locale + '"]').waitFor({ state: 'attached' });
     if (
       (await page.locator('#board-menu-panel input[data-texture-file]').count()) !== 2 ||
       !(await page
@@ -369,6 +377,7 @@ async (page, studioControl, mode) => {
     )
       throw Error('Chinese browser detection failed or translated authored title');
     await chinesePage.locator('#language').selectOption('ko');
+    await chinesePage.locator('html[lang="ko"]').waitFor({ state: 'attached' });
     await chinesePage.reload();
     if ((await chinesePage.locator('#language').inputValue()) !== 'ko')
       throw Error('Saved selection did not override Chinese browser language');
@@ -390,6 +399,7 @@ async (page, studioControl, mode) => {
     )
       throw Error('Japanese browser detection failed or translated authored title');
     await japanesePage.locator('#language').selectOption('zh');
+    await japanesePage.locator('html[lang="zh"]').waitFor({ state: 'attached' });
     await japanesePage.reload();
     if ((await japanesePage.locator('#language').inputValue()) !== 'zh')
       throw Error('Saved selection did not override Japanese browser language');
@@ -442,26 +452,80 @@ async (page, studioControl, mode) => {
       throw Error('Studio language selector is incomplete');
     for (const [locale, open] of cases) {
       await expanded.locator('#language').selectOption(locale);
+      await expanded.locator('html[lang="' + locale + '"]').waitFor({ state: 'attached' });
       if (
         (await expanded.locator('html').getAttribute('lang')) !== locale ||
         (await expanded.locator('#open').textContent()).trim() !== open
       )
         throw Error(`Studio locale was not applied: ${locale}`);
-      if (mode === 'features') {
+      if (mode === 'features' || mode === 'translated') {
         const labels = await expanded.evaluate(() =>
           ['#course-title', '#ps-title', '[data-plan="title"]', '[data-training="title"]'].map(
             (selector) => document.querySelector(selector)?.textContent,
           ),
         );
+        const translated = {
+          ja: ['講座教材', '局面検索とローカル棋譜庫 (SGF)', '解析予算と局面選択', '個人練習'],
+          zh: ['课程教材', '局面搜索与本地棋谱库 (SGF)', '分析预算和局面选择', '个人训练'],
+          es: [
+            'Lecciones del curso',
+            'Buscar posiciones y biblioteca SGF local',
+            'Presupuesto de análisis y selección',
+            'Entrenamiento personal',
+          ],
+          fr: [
+            'Leçons du cours',
+            'Recherche de positions et bibliothèque SGF locale',
+            'Budget et sélection des positions',
+            'Entraînement personnel',
+          ],
+          ru: [
+            'Уроки курса',
+            'Поиск позиций и локальная библиотека SGF',
+            'Бюджет анализа и выбор позиций',
+            'Личная тренировка',
+          ],
+          id: [
+            'Materi kursus',
+            'Pencarian posisi dan pustaka SGF lokal',
+            'Anggaran analisis dan pilihan posisi',
+            'Latihan pribadi',
+          ],
+          vi: [
+            'Bài học trong khóa',
+            'Tìm thế cờ và thư viện SGF cục bộ',
+            'Ngân sách phân tích và chọn thế cờ',
+            'Luyện tập cá nhân',
+          ],
+          ms: [
+            'Pelajaran kursus',
+            'Carian posisi dan pustaka SGF setempat',
+            'Bajet analisis dan pilihan posisi',
+            'Latihan peribadi',
+          ],
+          hi: [
+            'पाठ्यक्रम के पाठ',
+            'स्थिति खोज और स्थानीय SGF संग्रह',
+            'विश्लेषण बजट और स्थिति चयन',
+            'व्यक्तिगत अभ्यास',
+          ],
+          th: [
+            'บทเรียนในหลักสูตร',
+            'ค้นหาตำแหน่งและคลัง SGF ในเครื่อง',
+            'งบการวิเคราะห์และการเลือกตำแหน่ง',
+            'ฝึกส่วนตัว',
+          ],
+        };
         const expected =
-          locale === 'ko'
+          (mode === 'translated' && translated[locale]) ||
+          (locale === 'ko'
             ? ['수업 교재', '국면 검색 · 로컬 기보함', '분석 예산과 국면 선택', '개인 훈련']
             : [
                 'Course lessons',
                 'Position search & local SGF library',
                 'Analysis budget and selection',
                 'Personal training',
-              ];
+              ]);
         if (labels.some((label, i) => label !== expected[i]))
           throw Error('Feature translation mismatch for ' + locale + ' ' + JSON.stringify(labels));
       }
@@ -522,6 +586,7 @@ async (page, studioControl, mode) => {
     await expanded.waitForTimeout(1800);
     await rejectUnrecordedPoint();
     await expanded.locator('#language').selectOption('ko');
+    await expanded.locator('html[lang="ko"]').waitFor({ state: 'attached' });
     await expanded.waitForTimeout(1800);
     if (!(await expanded.locator('#status').isVisible()))
       throw Error('The previous notice timer dismissed newer feedback');
@@ -533,10 +598,12 @@ async (page, studioControl, mode) => {
       },
     );
     await expanded.locator('#language').selectOption('ms');
+    await expanded.locator('html[lang="ms"]').waitFor({ state: 'attached' });
     if (await expanded.locator('#status').isVisible())
       throw Error('Changing language revived expired feedback');
     await expanded.setViewportSize({ width: 1440, height: 1000 });
     await expanded.locator('#language').selectOption('en');
+    await expanded.locator('html[lang="en"]').waitFor({ state: 'attached' });
     await expanded.locator('#tool').selectOption('play');
     await expanded.locator('#board svg').focus();
     await expanded.keyboard.press('Enter');
@@ -551,6 +618,7 @@ async (page, studioControl, mode) => {
       );
     for (const [locale] of cases) {
       await expanded.locator('#language').selectOption(locale);
+      await expanded.locator('html[lang="' + locale + '"]').waitFor({ state: 'attached' });
       const expected = await failureText('occupied', locale);
       if ((await expanded.locator('#status').textContent()) !== expected)
         throw Error(`Visible move rejection did not follow the language: ${locale}`);
@@ -564,6 +632,7 @@ async (page, studioControl, mode) => {
     }
     await expanded.waitForFunction(() => document.querySelector('#status').textContent === '');
     await expanded.locator('#language').selectOption('ko');
+    await expanded.locator('html[lang="ko"]').waitFor({ state: 'attached' });
     if (
       (await expanded.locator('#status').isVisible()) ||
       (await expanded.locator('#dirty').textContent()) !== '저장하지 않은 변경'
@@ -573,6 +642,7 @@ async (page, studioControl, mode) => {
     // Invalid imports must leave the record untouched and translate the SGF category.
     for (const [locale] of cases) {
       await expanded.locator('#language').selectOption(locale);
+      await expanded.locator('html[lang="' + locale + '"]').waitFor({ state: 'attached' });
       await expanded.locator('#file').setInputFiles({
         name: 'invalid.sgf',
         mimeType: 'application/x-go-sgf',
@@ -611,6 +681,7 @@ async (page, studioControl, mode) => {
     );
     for (const [locale] of cases) {
       await expanded.locator('#language').selectOption(locale);
+      await expanded.locator('html[lang="' + locale + '"]').waitFor({ state: 'attached' });
       for (const [selector, code] of [
         ['[data-texture-status="black"]', 'texture'],
         ['[data-share="status"]', 'share-invalid-url'],
@@ -681,6 +752,47 @@ async (page, studioControl, mode) => {
         throw Error(`Browser locale detection failed: ${language}`);
     } finally {
       await detectedContext.close();
+    }
+  }
+  if (mode === 'translated') {
+    const ctx = await page.context().browser().newContext({ locale: 'en-US' });
+    try {
+      const tab = await ctx.newPage();
+      let release;
+      const gate = new Promise((resolve) => {
+        release = resolve;
+      });
+      let blocked;
+      const started = new Promise((resolve) => {
+        blocked = resolve;
+      });
+      await tab.route('**/pack-fr-*.js', async (route) => {
+        blocked();
+        await gate;
+        await route.continue();
+      });
+      await tab.route('**/pack-es-*.js', (route) => route.abort());
+      await tab.goto(origin + '/studio/');
+      await tab.locator('#board svg').waitFor();
+      const select = tab.locator('#language');
+      await select.selectOption('fr');
+      await started;
+      await select.selectOption('ja');
+      await tab.locator('html[lang="ja"]').waitFor({ state: 'attached' });
+      release();
+      await tab.waitForLoadState('networkidle');
+      await select.selectOption('es');
+      await tab.waitForFunction(() => document.querySelector('#language').value === 'ja');
+      if (
+        (await tab.locator('html').getAttribute('lang')) !== 'ja' ||
+        (await tab.locator('#course-title').textContent()) !== '講座教材' ||
+        (await tab.evaluate(
+          () => JSON.parse(localStorage.getItem('banora.studio.preferences.locale')).value,
+        )) !== 'ja'
+      )
+        throw Error('Late or failed language load overwrote the active language');
+    } finally {
+      await ctx.close();
     }
   }
   return 'banora-locale-complete';

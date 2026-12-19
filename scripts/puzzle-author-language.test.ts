@@ -1,8 +1,16 @@
 import { expect, test } from 'bun:test';
 import { SUPPORTED_LOCALES } from '@0disoft/banora/locale';
-import { authorMessages, englishAuthorMessages } from '../examples/locales/puzzle-author.js';
+import { type AuthorMessages, englishAuthorMessages } from '../examples/locales/puzzle-author.js';
 import { puzzleDraftErrors } from '../examples/studio/puzzle-draft.js';
+import type { BanoraLocale } from '@0disoft/banora/locale';
+import { prepareLanguage } from '../examples/ui-language.js';
 import { featureText, translateUi } from '../examples/ui-language.js';
+
+const authorMessages = Object.fromEntries(
+  await Promise.all(
+    SUPPORTED_LOCALES.map(async (code) => [code, (await prepareLanguage(code)).author]),
+  ),
+) as Record<BanoraLocale, AuthorMessages>;
 
 test('all twelve authoring catalogs cover every field, action and safe validation error', () => {
   expect(Object.keys(authorMessages).sort()).toEqual([...SUPPORTED_LOCALES].sort());

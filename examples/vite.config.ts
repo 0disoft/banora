@@ -50,7 +50,7 @@ export default defineConfig({
           groups: [
             {
               name: 'studio-language',
-              test: /(?:examples[\\/](?:ui-catalogs|locales[\\/](?:features-en|features-ko|puzzle-author))\.ts|@0disoft[\\/]saylo-core[\\/])/,
+              test: /(?:examples[\\/](?:ui-catalogs|locales[\\/](?:features-en|puzzle-author))\.ts|@0disoft[\\/]saylo-core[\\/])/,
             },
           ],
         },

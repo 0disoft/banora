@@ -1,5 +1,29 @@
 # Validation
 
+## 1.15.0 Studio and offline lesson languages
+
+The 503 feature keys and 81 player labels in each new language have
+machine-assisted translations. Tests check catalog membership, placeholders,
+literal substitutions, technical terms and unchanged English strings.
+These checks do not establish native fluency or Go terminology accuracy.
+
+On Windows the original installed 1.14.0 consumer and its portable files
+passed 1.14.0 → 1.15.0 → 1.14.0 on Node 24. Chrome 159 and Firefox 162
+passed the full course scope and the language scenario including delayed
+and failed chunk requests.
+Chrome also passed preferences and puzzle authoring. The course preview
+test checks a downloaded Japanese lesson with HTTP blocked, preserves the
+authored title and verifies the result of a correct answer. Bring Studio
+back to the foreground after testing the pupil tab. During diagnosis a
+background preview frame received no pointer events during a Playwright
+click and the score wait timed out.
+
+The 1.14.0 Studio language chunk measured 93.48 kB gzip. The local
+1.15.0 production build uses 31.71 kB gzip for the base language chunk
+and one on-demand language chunk of approximately 15–19 kB for a
+non-English locale. These are Vite compressed asset sizes, not total page
+downloads or elapsed startup times.
+
 ## Studio feature translations
 
 The feature catalog test checks 503 keys across 17 English/Korean namespaces

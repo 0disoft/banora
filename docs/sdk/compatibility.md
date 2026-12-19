@@ -1,5 +1,13 @@
 # SDK Compatibility
 
+## Upgrade from 1.14.0 to 1.15.0
+
+Update all five packages together. The CLI and adapters use the SDK peer
+range `>=1.15.0 <1.16.0`. Existing English and Korean exports and player
+options remain valid. Course packages, learner progress and Studio preference
+formats are unchanged. For rollback, use the previous package family and
+original course sources. Downloaded lessons carry their own runtime.
+
 ## Upgrade from 1.13.0 to 1.14.0
 
 Existing assignments, progress, rosters and default result formats are

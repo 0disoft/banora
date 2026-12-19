@@ -1,5 +1,5 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
-async (page) => {
+async (page, _control, mode) => {
   const loc = (id) => page.locator('#course-' + id);
   const frame = page.frameLocator('#course-preview-frame');
   const lesson = (view, id) => view.locator('#lesson-' + id);
@@ -104,11 +104,51 @@ async (page) => {
   const url = 'file:///' + path.replaceAll('\\', '/').replace(/^\/+/, '');
   const pupil = await page.context().newPage();
   try {
+    if (mode === 'translated') {
+      const change = async (code) => {
+        await page.locator('#language').evaluate((el, value) => {
+          el.value = value;
+          el.dispatchEvent(new Event('change'));
+        }, code);
+        await page.locator('html[lang="' + code + '"]').waitFor({ state: 'attached' });
+      };
+      await change('ja');
+      const file = page.waitForEvent('download');
+      await loc('publish').click();
+      const translated = await file;
+      const dest = path.replace('banora-preview-course.html', 'banora-preview-ja.html');
+      await translated.saveAs(dest);
+      const isolated = await page.context().browser().newContext();
+      try {
+        const student = await isolated.newPage();
+        await student.route(/^https?:/, (route) => route.abort());
+        await student.goto('file:///' + dest.replaceAll('\\', '/').replace(/^\/+/, ''));
+        await student.locator('#lesson-chapter').waitFor();
+        verify(
+          (await student.title()) === 'Preview course' &&
+            (await student.locator('html').getAttribute('lang')) === 'ja' &&
+            (await student.locator('#lesson').getAttribute('aria-label')) === '囲碁の授業' &&
+            (
+              await student
+                .locator('#lesson-chapter')
+                .evaluate((el) => el.parentElement.textContent)
+            ).startsWith('章'),
+          'Offline Japanese lesson labels missing',
+        );
+        await student.locator('#lesson-item').selectOption({ index: 1 });
+        await student.locator('[data-puzzle-pass]').click();
+        await student.locator('#lesson-score').filter({ hasText: '解決済み 1' }).waitFor();
+      } finally {
+        await isolated.close();
+      }
+      await change('en');
+    }
     await pupil.goto(url);
     const puzzle = (view) => lesson(view, 'item').selectOption({ index: 1 });
     await puzzle(pupil);
     await pupil.locator('[data-puzzle-pass]').click();
     await score(pupil, 1);
+    await page.bringToFront();
     await loc('preview').click();
     await frame.getByRole('heading', { name: 'Preview course' }).waitFor();
     verify(
@@ -138,7 +178,12 @@ async (page) => {
       (await frame.locator('[id^="lesson-progress-"]').count()) === 0,
       'Preview exposed persistent progress controls',
     );
-    await frame.locator('[data-puzzle-pass]').click();
+    await loc('preview-frame').evaluate((el) =>
+      el.scrollIntoView({ block: 'center', behavior: 'instant' }),
+    );
+    const pass = frame.locator('[data-puzzle-pass]');
+    await pass.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await pass.click();
     await score(frame, 1);
     await loc('close-preview').click();
     verify(!(await loc('preview-frame').getAttribute('src')), 'Close retained the preview URL');

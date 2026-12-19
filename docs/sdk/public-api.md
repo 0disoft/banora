@@ -379,6 +379,9 @@ feeds the existing Viewer and Puzzle View interfaces.
 The selective [course entrypoint](course.md) validates multi-project bundles
 and builds selected learner data. `@0disoft/banora/course-lesson` generates
 standalone HTML using the existing board and puzzle views.
+Both export and preview accept an optional third `CourseMessages` argument.
+The player accepts the same overrides through `options.messages`.
+See [lesson language](course.md#lesson-language) for defaults and bounds.
 The selective headless `@0disoft/banora/katago` entrypoint supplies host-owned JSON-line
 integration; see [KataGo integration](katago.md) for transport and supported contexts.
 `@0disoft/banora/analysis-view` supplies an isolated interactive display; see the

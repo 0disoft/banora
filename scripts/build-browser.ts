@@ -65,12 +65,12 @@ await writeFile(
   resolve(output, 'course-lesson.js'),
   "import { renderCourseLessonHtml } from './course.js';\n" +
     `const player = ${JSON.stringify(runtime)};\n` +
-    'export function exportCourseLesson(input, locale) { return renderCourseLessonHtml(input, player, locale); }\n' +
-    'export function exportCoursePreview(input, locale) { return renderCourseLessonHtml(input, player, locale, { preview: true }); }\n',
+    'export function exportCourseLesson(input, locale,messages) { return renderCourseLessonHtml(input, player, locale,{messages}); }\n' +
+    'export function exportCoursePreview(input, locale,messages) { return renderCourseLessonHtml(input, player, locale, { preview: true,messages }); }\n',
 );
 await writeFile(
   resolve(output, 'course-lesson.d.ts'),
-  "import type { PreparedCourseLesson } from './course.js';\n" +
-    "export declare function exportCourseLesson(input: string | Blob | PreparedCourseLesson, locale?: 'en' | 'ko'): Promise<string>;\n" +
-    "export declare function exportCoursePreview(input: string | Blob | PreparedCourseLesson, locale?: 'en' | 'ko'): Promise<string>;\n",
+  "import type { PreparedCourseLesson,CourseMessages } from './course.js'; import type {BanoraLocale} from './locale-codes.js';\n" +
+    'export declare function exportCourseLesson(input: string | Blob | PreparedCourseLesson, locale?: BanoraLocale,messages?:CourseMessages): Promise<string>;\n' +
+    'export declare function exportCoursePreview(input: string | Blob | PreparedCourseLesson, locale?: BanoraLocale,messages?:CourseMessages): Promise<string>;\n',
 );

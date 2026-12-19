@@ -436,6 +436,19 @@ test('courses preserve native sources and publish ordered selected chapters with
       .version,
   ).not.toBe(lesson.version);
   const html = await renderCourseLessonHtml(serialized, 'void 0;');
+  const literal = '</script><img src=x>"&';
+  const localized = await renderCourseLessonHtml(serialized, 'void 0;', 'fr', {
+    messages: { 'Go lesson': literal, Chapter: 'Chapitre' },
+  });
+  expect(localized).toContain('<html lang="fr">');
+  expect(localized).not.toContain('<img');
+  expect(JSON.parse(localized.match(/id="lesson-messages">([^<]*)</)![1]!)).toEqual({
+    'Go lesson': literal,
+    Chapter: 'Chapitre',
+  });
+  await expect(
+    renderCourseLessonHtml(serialized, 'void 0;', 'fr', { messages: { Chapter: '{unknown}' } }),
+  ).rejects.toThrow('Invalid course message');
   expect(html).toContain("default-src 'none'");
   expect(html).toContain('sha256-');
   expect(html).not.toContain(escaped);

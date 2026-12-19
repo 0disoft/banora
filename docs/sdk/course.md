@@ -44,6 +44,51 @@ streak. Portable progress has no reliable multi-attempt order. Importing a
 backup on a new device starts mastery at zero. Storage restrictions may
 limit resumption to this page. Preview never persists progress or mastery.
 
+## Lesson language
+
+Studio exports the selected language, including the progress, backup and
+review controls. Lesson titles, chapters, comments and questions remain
+as authored. The HTML file requires no language server.
+
+The SDK accepts a Banora locale and optional plain-text overrides. For
+example, a host can use the same messages for export and embedding.
+
+```ts
+import { exportCourseLesson } from '@0disoft/banora/course-lesson';
+import { mountCoursePlayer } from '@0disoft/banora/course-player';
+import type { CourseMessages } from '@0disoft/banora/course';
+
+const messages = { Chapter: 'Chapitre', 'Go lesson': 'Leçon de go' } satisfies CourseMessages;
+const html = await exportCourseLesson(courseFile, 'fr', messages);
+const lesson = mountCoursePlayer(host, { course: courseFile, locale: 'fr', messages });
+```
+
+The locale selects the SDK board and puzzle labels. For course controls,
+omitted overrides use Korean for ko and English otherwise. Studio supplies
+the complete additional catalogs. The typed keys include significant
+spaces. Keep the count and skipped placeholders in import summaries.
+Each override is limited to 2,048 UTF-16 code units and the escaped JSON
+block in an exported document to 64 KiB. The existing CLI locale choices
+remain English and Korean.
+
+### Translation glossary
+
+Use the same terms across Studio actions, diagram labels and lessons.
+The keys below distinguish a move from a board position, a practice
+attempt from a solve, and a published assignment from a course.
+
+| Concept         | English    | Localized reference key |
+| --------------- | ---------- | ----------------------- |
+| Board state     | Position   | selection.position      |
+| Played action   | Move       | study.move              |
+| Skip a turn     | Pass       | training.pass           |
+| Graded exercise | Puzzle     | classroom.puzzle        |
+| Issued work     | Assignment | classroom.assignment    |
+| Repeat error    | Relapsed   | followup.relapsed       |
+
+Keep SGF, KataGo, assignment IDs, filenames and the command `studio:katago`
+literal. Keep a clear distinction between scores and engine search visits.
+
 ## Embed a course
 
 ```ts
@@ -333,7 +378,7 @@ editable draft and works with both file generations. Keep the same immutable
 source Blob across edits to reuse source proofs and bounded diagram caches.
 `checkCourse(blob, { assignmentId })` returns publication identity, selection
 counts and a prepared lesson, or an issue with a chapter ID when applicable.
-`exportCoursePreview(input, locale?)` accepts the same inputs as the exporter.
+`exportCoursePreview(input, locale?, messages?)` accepts the same inputs as the exporter.
 
 Use `coursePublicationRecord(prepared)` to capture verified dependencies of a
 portable publication. `serializeCourseHistory(records)` and `readCourseHistory`

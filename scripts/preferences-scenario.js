@@ -126,6 +126,7 @@ async (rootPage, studioControl) => {
     const second = await context.newPage();
     await second.goto(`${origin}/studio/`);
     await page.locator('#language').selectOption('ko');
+    await page.locator('html[lang="ko"]').waitFor({ state: 'attached' });
     await studioControl(second, '#theme', 'view', () =>
       second.locator('#theme').selectOption('wood'),
     );
@@ -139,6 +140,7 @@ async (rootPage, studioControl) => {
     );
     await second.close();
     await page.locator('#language').selectOption('en');
+    await page.locator('html[lang="en"]').waitFor({ state: 'attached' });
     await studioControl(page, '#drafts-open', 'drafts', () => page.locator('#drafts-open').click());
     await studioControl(page, '#draft-autosave', 'drafts', () =>
       page.locator('#draft-autosave').check(),
@@ -211,6 +213,7 @@ async (rootPage, studioControl) => {
       ['en', 'Reset saved settings'],
     ]) {
       await page.locator('#language').selectOption(locale);
+      await page.locator('html[lang="' + locale + '"]').waitFor({ state: 'attached' });
       check(
         (await page.locator('#settings-reset').textContent()) === text,
         'Reset label not translated',
@@ -296,6 +299,7 @@ async (rootPage, studioControl) => {
       'Denied preference read enabled retention',
     );
     await denied.locator('#language').selectOption('en');
+    await denied.locator('html[lang="en"]').waitFor({ state: 'attached' });
     await studioControl(denied, '#theme', 'view', () =>
       denied.locator('#theme').selectOption('flat'),
     );
