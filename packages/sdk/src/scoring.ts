@@ -118,6 +118,24 @@ function validPosition(position: Position): boolean {
     count(position.consecutivePasses)
   );
 }
+// Sum the decimal inputs before rounding to a JS number. An epsilon would
+// erase real small margins, including those supplied in exponent notation.
+function scoreSum(...values: number[]): number {
+  if (values.every((value) => Number.isInteger(value * 2)))
+    return values.reduce((a, b) => a + b, 0);
+  const terms = values.map((value) => {
+    const [mantissa, exponent = '0'] = String(value).split('e');
+    const [whole, fraction = ''] = mantissa!.split('.');
+    return { units: BigInt(whole! + fraction), scale: fraction.length - Number(exponent) };
+  });
+  const scale = Math.max(0, ...terms.map((term) => term.scale));
+  const sum = terms.reduce(
+    (total, term) => total + term.units * 10n ** BigInt(scale - term.scale),
+    0n,
+  );
+  return Number(String(sum) + 'e-' + scale);
+}
+
 function pointsFor(indices: Set<number>, width: number): readonly Readonly<Point>[] {
   return Object.freeze(
     [...indices]
@@ -218,7 +236,7 @@ export function scorePosition(position: Position, options: ScoreOptions): ScoreR
     if (owner) territory[owner] += region.length;
     else neutral += region.length;
   }
-  function breakdown(color: Color): ScoreBreakdown {
+  function breakdown(color: Color): { points: number; summary: ScoreBreakdown } {
     const captures = position.captures[color],
       passPrisoners = profile.play.passStones ? position.passPrisoners[color] : 0,
       prisoners = captures + passPrisoners + deadPrisoners[color],
@@ -228,28 +246,30 @@ export function scorePosition(position: Position, options: ScoreOptions): ScoreR
           ? Math.max(0, handicap - 1)
           : 0,
       adjustment = color === 'black' ? blackAdjustment : whiteAdjustment,
-      total =
+      points =
         territory[color] +
         (profile.scoring.method === 'area' ? stones[color] : prisoners) +
-        komiValue +
-        handicapCompensation +
-        adjustment;
-    return Object.freeze({
-      stones: stones[color],
-      territory: territory[color],
-      captures,
-      deadPrisoners: deadPrisoners[color],
-      passPrisoners,
-      prisoners,
-      komi: komiValue,
-      handicapCompensation,
-      adjustment,
-      total,
-    });
+        handicapCompensation,
+      total = scoreSum(points, komiValue, adjustment);
+    return {
+      points,
+      summary: Object.freeze({
+        stones: stones[color],
+        territory: territory[color],
+        captures,
+        deadPrisoners: deadPrisoners[color],
+        passPrisoners,
+        prisoners,
+        komi: komiValue,
+        handicapCompensation,
+        adjustment,
+        total,
+      }),
+    };
   }
-  const black = breakdown('black'),
-    white = breakdown('white'),
-    difference = black.total - white.total;
+  const { points: blackPoints, summary: black } = breakdown('black'),
+    { points: whitePoints, summary: white } = breakdown('white'),
+    difference = scoreSum(blackPoints - whitePoints, blackAdjustment, -komi, -whiteAdjustment);
   const passSequenceComplete =
     position.consecutivePasses >= 2 &&
     (!profile.scoring.whiteLastPass || position.toPlay === 'black');

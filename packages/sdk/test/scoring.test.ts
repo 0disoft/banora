@@ -225,3 +225,26 @@ test('AGA territory counts captures, dead stones and passes once while area excl
   expect(board.board[8]).toBe('black');
   expect(board.captures).toEqual({ black: 0, white: 1 });
 });
+
+test('decimal adjustments preserve exact draws and tiny nonzero winning margins', () => {
+  const board = createPosition({ width: 9 });
+  const calculate = (komi: number, black: number, white: number) =>
+    score(
+      scorePosition(board, { profile: 'japanese-territory', komi, adjustments: { black, white } }),
+    );
+  const draw = calculate(0.1, 0.3, 0.2);
+  expect(draw).toMatchObject({
+    black: { total: 0.3 },
+    white: { total: 0.3 },
+    winner: 'draw',
+    margin: 0,
+    difference: 0,
+  });
+  expect(calculate(-0.1, -0.3, -0.2).winner).toBe('draw');
+  expect(calculate(0.1, 0.3, 0)).toMatchObject({ difference: 0.2, winner: 'black' });
+  expect(calculate(1e-7, 3e-7, 2e-7).winner).toBe('draw');
+  expect(calculate(Number.MIN_VALUE, 1e9, 1e9)).toMatchObject({
+    winner: 'white',
+    margin: Number.MIN_VALUE,
+  });
+});

@@ -30,6 +30,7 @@ async (page, studioControl) => {
     await page.goto(`${origin}/studio/`);
     await page.setViewportSize({ width: 1280, height: 920 });
     await page.locator('#language').selectOption('en');
+    await page.locator('html[lang="' + 'en' + '"]').waitFor({ state: 'attached' });
     await page.locator('#file').setInputFiles({
       name: 'score-result.sgf',
       mimeType: 'application/x-go-sgf',
@@ -86,6 +87,23 @@ async (page, studioControl) => {
     );
     await page.locator('#score-save-confirm').click();
     verify((await result()) === '0', 'Draw result did not persist');
+    await page.evaluate(() => {
+      for (const [id, number] of [
+        ['komi', '3.1'],
+        ['black-adjust', '0.3'],
+        ['white-adjust', '0.2'],
+      ]) {
+        const input = document.querySelector('#score-' + id);
+        input.value = number;
+        input.dispatchEvent(new Event('input'));
+      }
+    });
+    await action('#score-save');
+    verify(
+      (await page.locator('#score-result-new').innerText()) === '0',
+      'Decimal draw became a win',
+    );
+    await page.locator('#score-save-cancel').click();
     await studioControl(page, '#undo', 'record', () => page.locator('#undo').click());
     await action('#score-save');
     await page.evaluate(() => {
@@ -120,6 +138,7 @@ async (page, studioControl) => {
     await action('#score-save');
     for (const locale of ['zh', 'hi', 'es', 'fr', 'ru', 'id', 'ja', 'vi', 'ko', 'th', 'ms', 'en']) {
       await page.locator('#language').selectOption(locale, { force: true });
+      await page.locator('html[lang="' + locale + '"]').waitFor({ state: 'attached' });
       if (locale !== 'en')
         verify(
           (await page.locator('#score-save-confirm').innerText()) !== 'Confirm result',
@@ -132,6 +151,7 @@ async (page, studioControl) => {
     }
     await page.setViewportSize({ width: 390, height: 780 });
     await page.locator('#language').selectOption('ko', { force: true });
+    await page.locator('html[lang="' + 'ko' + '"]').waitFor({ state: 'attached' });
     await page.screenshot({ path: 'output/playwright/scoring-result-mobile.png' });
     await page.keyboard.press('Escape');
     verify(
@@ -139,6 +159,7 @@ async (page, studioControl) => {
       'Escape did not cancel scoring confirmation',
     );
     await page.locator('#language').selectOption('en');
+    await page.locator('html[lang="' + 'en' + '"]').waitFor({ state: 'attached' });
     // A queued close from a previous confirmation must not clear a newly opened approval.
     await action('#score-save');
     await page.evaluate(() => {
@@ -154,12 +175,14 @@ async (page, studioControl) => {
     await page.locator('#game-info-cancel').click();
     await action('#score-save');
     await page.locator('#language').selectOption('ko', { force: true });
+    await page.locator('html[lang="' + 'ko' + '"]').waitFor({ state: 'attached' });
     verify(
       (await page.locator('#score-result-previous').innerText()) === '0',
       'A previous missing-value placeholder replaced the authored RE on locale change',
     );
     await page.locator('#score-save-cancel').click();
     await page.locator('#language').selectOption('en');
+    await page.locator('html[lang="' + 'en' + '"]').waitFor({ state: 'attached' });
     await download('scoring-result-new-tab');
     await page.goto(`${origin}/viewer/`);
     verify(
