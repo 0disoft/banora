@@ -75,6 +75,56 @@ export function* indexBoards(record: SgfRecord): Generator<IndexedBoard> {
   }
 }
 
+interface PatternTest {
+  x: number;
+  y: number;
+  value: number;
+}
+
+function matchingColumn(
+  board: IndexedBoard,
+  tests: PatternTest[],
+  y: number,
+  last: number,
+): number {
+  const { cells, width } = board;
+  if (last < 8) {
+    candidate: for (let x = 0; x <= last; x++) {
+      for (const test of tests) {
+        const i = (test.y + y) * width + x + test.x;
+        if (((cells[i >> 2]! >> ((i & 3) * 2)) & 3) !== test.value) continue candidate;
+      }
+      return x;
+    }
+    return -1;
+  }
+  // Each even bit represents one possible origin. Extract 16 two-bit
+  // intersections per constraint, including a partial fifth byte when unaligned.
+  for (let x = 0; x <= last; x += 16) {
+    let possible = 0x55555555;
+    for (const test of tests) {
+      const i = (test.y + y) * width + x + test.x;
+      const start = i >> 2,
+        shift = (i & 3) * 2;
+      const word =
+        cells[start]! |
+        ((cells[start + 1] ?? 0) << 8) |
+        ((cells[start + 2] ?? 0) << 16) |
+        ((cells[start + 3] ?? 0) << 24);
+      const aligned =
+        shift === 0 ? word : (word >>> shift) | ((cells[start + 4] ?? 0) << (32 - shift));
+      const diff = aligned ^ (test.value * 0x55555555);
+      possible &= ~(diff | (diff >>> 1));
+      if (!possible) break;
+    }
+    if (possible) {
+      const column = x + ((31 - Math.clz32(possible & -possible)) >> 1);
+      return column <= last ? column : -1;
+    }
+  }
+  return -1;
+}
+
 export function compilePattern(pattern: PositionPattern, games: number) {
   if (
     !pattern ||
@@ -113,7 +163,7 @@ export function compilePattern(pattern: PositionPattern, games: number) {
       mirror: boolean;
       width: number;
       height: number;
-      tests: { x: number; y: number; value: number }[];
+      tests: PatternTest[];
     }
   >();
   for (const mirror of reflect ? [false, true] : [false]) {
@@ -121,7 +171,7 @@ export function compilePattern(pattern: PositionPattern, games: number) {
     for (let turn = 0; turn < (rotate ? 4 : 1); turn++) {
       const width = grid[0]!.length,
         height = grid.length;
-      const tests: { x: number; y: number; value: number }[] = [];
+      const tests: PatternTest[] = [];
       for (const [y, row] of grid.entries())
         for (const [x, cell] of [...row].entries())
           if (cell !== '?') tests.push({ x, y, value: '.XO'.indexOf(cell) });
@@ -145,25 +195,21 @@ export function compilePattern(pattern: PositionPattern, games: number) {
         dy = board.height - shape.height;
       if (!region && (dx !== 0 || dy !== 0)) continue;
       for (let y = 0; y <= dy; y++) {
-        candidate: for (let x = 0; x <= dx; x++) {
-          for (const test of shape.tests) {
-            const i = (test.y + y) * board.width + x + test.x;
-            if (((board.cells[i >> 2]! >> ((i & 3) * 2)) & 3) !== test.value) continue candidate;
+        const x = matchingColumn(board, shape.tests, y, dx);
+        if (x < 0) continue;
+        return (move: string) => {
+          const point = pointFromSgf(move, board.width, board.height);
+          let a = point.x - x,
+            b = point.y - y,
+            w = shape.width,
+            h = shape.height;
+          if (a < 0 || b < 0 || a >= w || b >= h) return 'outside';
+          for (let i = 0; i < shape.turn; i++) {
+            [a, b] = [b, w - 1 - a];
+            [w, h] = [h, w];
           }
-          return (move: string) => {
-            const point = pointFromSgf(move, board.width, board.height);
-            let a = point.x - x,
-              b = point.y - y,
-              w = shape.width,
-              h = shape.height;
-            if (a < 0 || b < 0 || a >= w || b >= h) return 'outside';
-            for (let i = 0; i < shape.turn; i++) {
-              [a, b] = [b, w - 1 - a];
-              [w, h] = [h, w];
-            }
-            return pointToSgf({ x: shape.mirror ? w - 1 - a : a, y: b });
-          };
-        }
+          return pointToSgf({ x: shape.mirror ? w - 1 - a : a, y: b });
+        };
       }
     }
     return false;

@@ -360,3 +360,55 @@ test('first orientation then row and column choose a single sample even if a lat
     c.dispose();
   }
 });
+
+test('regional search preserves row boundaries and first coordinates across packed word offsets', async () => {
+  const letters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const games: string[] = [];
+  const expected: number[] = [];
+  for (const width of [10, 11, 17, 18, 19, 20, 33, 34, 35, 52]) {
+    for (const x of new Set([0, 7, 8, 14, 15, 16, 17, 30, 31, 32, 47, width - 3])) {
+      if (x + 2 >= width) continue;
+      for (let y = 0; y < 4; y++) {
+        const row = letters[y]!;
+        expected.push(games.length);
+        games.push(
+          '(;SZ[' +
+            width +
+            ':4]AB[' +
+            letters[x] +
+            row +
+            ']AW[' +
+            letters[x + 2] +
+            row +
+            '];B[' +
+            letters[x + 1] +
+            row +
+            '])',
+        );
+      }
+    }
+    // A linear scan across a row end would incorrectly find X.O.
+    games.push('(;SZ[' + width + ':4]AB[' + letters[width - 1] + 'a]AW[bb])');
+  }
+  const c = new RecordController({ sgf: games.join('') });
+  try {
+    const index = createPositionIndex(c.getState().record);
+    const pattern = { rows: ['X.O'], region: true };
+    for (const result of [
+      index.search(pattern),
+      await decodePositionIndex(encodePositionIndex(index)).searchAsync(pattern),
+    ]) {
+      expect(result.total).toBe(expected.length);
+      expect(result.continuations).toEqual([
+        { color: 'B', move: 'ba', samples: expected.length, offset: 0, wins: 0, decided: 0 },
+      ]);
+      const found: number[] = [];
+      for (let offset = 0; offset < result.total; offset += 100)
+        for (const hit of result.page({ offset, limit: 100 }).hits)
+          found.push(hit.target.gameIndex);
+      expect(found).toEqual(expected);
+    }
+  } finally {
+    c.dispose();
+  }
+});
