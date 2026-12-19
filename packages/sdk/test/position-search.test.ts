@@ -227,3 +227,75 @@ test('negative margins that underflow to zero cannot become recorded wins', () =
     c.dispose();
   }
 });
+
+test('only direct main-line moves count after branch promotion, undo and redo', async () => {
+  const c = new RecordController({
+    sgf: '(;SZ[3]AB[aa]RE[W+R](;C[original];B[];W[bb])(;C[alternative];W[];B[cc]))',
+  });
+  try {
+    const root = c.getState().record.games[0]!;
+    const original = root.children[0]!,
+      alternative = root.children[1]!;
+    const pattern = { rows: ['X..', '...', '...'] };
+    const before = createPositionIndex(c.getState().record).search(pattern);
+    async function check(promoted: boolean) {
+      const main = promoted ? alternative : original,
+        side = promoted ? original : alternative;
+      const record = c.getState().record;
+      const index = createPositionIndex(record);
+      const restored = decodePositionIndex(encodePositionIndex(index));
+      for (const session of [index.search(pattern), await restored.searchAsync(pattern)]) {
+        expect(session.page().hits.map((h) => h.nodeId)).toEqual([
+          root.id,
+          main.id,
+          main.children[0]!.id,
+          side.id,
+          side.children[0]!.id,
+        ]);
+        expect(session.continuations).toEqual([
+          {
+            color: promoted ? 'W' : 'B',
+            move: 'pass',
+            offset: 1,
+            samples: 1,
+            decided: 1,
+            wins: promoted ? 1 : 0,
+          },
+          {
+            color: promoted ? 'B' : 'W',
+            move: promoted ? 'cc' : 'bb',
+            offset: 2,
+            samples: 1,
+            decided: 1,
+            wins: promoted ? 0 : 1,
+          },
+        ]);
+        const examples = selectContinuation(session, {
+          color: promoted ? 'B' : 'W',
+          move: promoted ? 'cc' : 'bb',
+        });
+        expect(examples.total).toBe(1);
+        const hit = examples.page().hits[0]!;
+        expect(hit.target).toEqual({ gameIndex: 0, path: [0, 0] });
+        expect(hit.nodeId).toBe(main.children[0]!.id);
+        expect(recordNodeAt(record, hit.target)?.id).toBe(hit.nodeId);
+        expect(
+          selectContinuation(session, { color: promoted ? 'W' : 'B', move: promoted ? 'bb' : 'cc' })
+            .total,
+        ).toBe(0);
+      }
+    }
+    await check(false);
+    expect(c.reorderBranch(alternative.id, 0).ok).toBe(true);
+    await check(true);
+    expect(selectContinuation(before, { color: 'W', move: 'bb' }).page().hits[0]?.nodeId).toBe(
+      original.children[0]!.id,
+    );
+    expect(c.undo().ok).toBe(true);
+    await check(false);
+    expect(c.redo().ok).toBe(true);
+    await check(true);
+  } finally {
+    c.dispose();
+  }
+});
