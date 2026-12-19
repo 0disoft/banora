@@ -75,6 +75,14 @@ function validDate(text: string): boolean {
   return true;
 }
 
+function validKomi(text: string): boolean {
+  if (!sgfReal.test(text)) return false;
+  // Converting the whole decimal can round a value outside the limit back to it.
+  const [integer, fraction = ''] = text.split('.');
+  const magnitude = Math.abs(Number(integer));
+  return magnitude < MAX_KOMI || (magnitude === MAX_KOMI && !/[1-9]/.test(fraction));
+}
+
 function validResult(text: string): boolean {
   if (['0', 'Draw', 'Void', '?'].includes(text)) return true;
   return sgfWinner(text) !== undefined;
@@ -111,10 +119,7 @@ export function buildGameInfo(
       text &&
       ((key === 'date' && !validDate(text)) ||
         (key === 'result' && !validResult(text)) ||
-        (key === 'komi' &&
-          (!sgfReal.test(text) ||
-            !Number.isFinite(Number(text)) ||
-            Math.abs(Number(text)) > MAX_KOMI)))
+        (key === 'komi' && !validKomi(text)))
     )
       return invalid;
     const property = properties[key as Field];

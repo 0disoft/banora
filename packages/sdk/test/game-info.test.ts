@@ -421,3 +421,35 @@ test('plain patches can cross realms, while missing own descriptors cannot becom
     source.dispose();
   }
 });
+
+test('komi bounds use the original decimal digits and reject the whole edit before rounding', () => {
+  const controller = new RecordController({ sgf: '(;GN[Original]KM[6.5])' });
+  try {
+    const initial = controller.getState();
+    for (const komi of [
+      '1000000000.00000001',
+      '-1000000000.00000001',
+      '+0001000000000.' + '0'.repeat(400) + '1',
+    ]) {
+      expect(controller.setGameInfo({ gameName: 'Rejected', komi })).toEqual({
+        ok: false,
+        reason: 'invalid-edit',
+      });
+      expect(controller.getState()).toBe(initial);
+      expect(controller.getGameInfo()).toEqual({ gameName: 'Original', komi: '6.5' });
+    }
+    for (const komi of [
+      '+0001000000000.000',
+      '-1000000000.0',
+      '999999999.99999999',
+      '-999999999.99999999',
+    ]) {
+      expect(controller.setGameInfo({ komi }).ok).toBe(true);
+      expect(controller.getGameInfo().komi).toBe(komi);
+      expect(controller.undo().ok).toBe(true);
+      expect(controller.getGameInfo().komi).toBe('6.5');
+    }
+  } finally {
+    controller.dispose();
+  }
+});
