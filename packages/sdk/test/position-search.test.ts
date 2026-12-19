@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { RecordController } from '../src/controller.js';
 import {
+  selectContinuation,
   decodePositionIndex,
   encodePositionIndex,
   createPositionIndex,
@@ -125,12 +126,38 @@ test('continuations normalize main-line moves and use only known winners', async
     ]);
     const bytes = encodePositionIndex(index);
     const restored = await decodePositionIndex(bytes).searchAsync(pattern);
+    for (const session of [result, restored]) {
+      const samples = selectContinuation(session, { color: 'B', move: 'ca' });
+      expect(samples.total).toBe(3);
+      expect(samples.page().hits).toEqual(session.page().hits.slice(0, 3));
+      expect(selectContinuation(session, { color: 'W', move: 'ca' }).total).toBe(0);
+      expect(selectContinuation(session, { color: 'W', move: 'pass' }).page().hits[0]).toEqual(
+        session.page().hits[3],
+      );
+      expect(() => selectContinuation(session, { color: 'B', move: 'invalid' })).toThrow(TypeError);
+    }
     expect(restored.continuations).toEqual(result.continuations);
     expect(restored.page()).toEqual(result.page());
     expect(() => decodePositionIndex(bytes.slice(0, -1))).toThrow();
     const invalid = JSON.parse(new TextDecoder().decode(bytes));
     invalid[1][1][5] = 1;
     expect(() => decodePositionIndex(new TextEncoder().encode(JSON.stringify(invalid)))).toThrow();
+  } finally {
+    c.dispose();
+  }
+});
+
+test('continuation paging preserves non-contiguous parent paths and independent session order', () => {
+  const c = new RecordController({ sgf: '(;SZ[9]AB[aa]' + ';W[];B[]'.repeat(30) + ')' });
+  try {
+    const session = createPositionIndex(c.getState().record).search({ rows: ['X'], region: true });
+    const samples = selectContinuation(session, { color: 'B', move: 'pass' });
+    expect(samples.total).toBe(30);
+    expect(samples.page({ offset: 10, limit: 10 }).hits.map((h) => h.target.path.length)).toEqual([
+      21, 23, 25, 27, 29, 31, 33, 35, 37, 39,
+    ]);
+    expect(session.page({ offset: 10, limit: 1 }).hits[0]?.moveNumber).toBe(10);
+    expect(samples.page({ offset: 30 }).hits).toEqual([]);
   } finally {
     c.dispose();
   }

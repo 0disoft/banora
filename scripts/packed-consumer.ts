@@ -32,6 +32,12 @@ const supportsReviewPlan =
     (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
     '>=1.11.0',
   );
+const supportsResearch =
+  !release ||
+  Bun.semver.satisfies(
+    (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
+    '>=1.17.0',
+  );
 const supportsPositionSearch =
   !release ||
   Bun.semver.satisfies(
@@ -281,6 +287,7 @@ const pattern = {rows:['OX'],region:true,reflect:true};
 const positionIndex = await createAsyncPositionIndex(positionSource.getState().record);
 const matched = await positionIndex.searchAsync(pattern);
 if(matched.total!==3 || matched.page({offset:2}).hits[0]?.target.path.join(',')!=='0,0' || createPositionIndex(positionSource.getState().record).search(pattern).total!==3) throw Error('Packed position search failed');
+${supportsResearch ? "import {selectContinuation} from '@0disoft/banora/record-search'; if(selectContinuation(matched,{color:'W',move:'pass'}).page().hits[0]?.moveNumber!==1)throw Error('Packed continuation failed');" : ''}
 positionSource.dispose();`
     : ''
 }

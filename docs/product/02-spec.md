@@ -834,6 +834,18 @@ Next moves show frequency and known-result win rate for the player moving.
 Each matching main-line node with a direct continuation contributes once per
 file. Coordinates start at the pattern's top left after reversing symmetry.
 Select a row to open its first matching position. These are historical samples.
+Use Examples beside a move to browse all contributing parent positions, ten
+per page, and choose a contributing file. Opening a hit still checks its source.
+The count button continues to open the first example.
+
+After a successful open-record pattern search or a completed search across
+one or more filtered library files, name and save the search in this browser.
+Run again restores the pattern and symmetry flags or the text and comments
+scope. Library searches restore their file filter and read the current library.
+Open-record searches target the active record. Saved searches hold criteria
+only. They do not pin games, results or files. Confirm replacement and removal.
+Up to 32 named searches share local storage on this origin. Names have a
+64-character limit and saved filters have a 512-character limit.
 Queries stay local. Storage denial leaves open-record position search available.
 Keep independent copies of the original SGF files.
 

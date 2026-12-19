@@ -77,6 +77,22 @@
   white-space: pre;
   overflow: auto;
 }
+#ps-save-bar[hidden],
+#ps-notice:empty {
+  display: none;
+}
+#ps-stats .search-actions span {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#ps-examples:not(:empty) {
+  padding-block: 10px;
+  border-block: 1px solid var(--border);
+}
+#position-search select {
+  max-width: min(100%, 24ch);
+}
 #position-search input,
 #ps-rows,
 #ps-list button {

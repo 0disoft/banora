@@ -12,7 +12,13 @@ import type { LibraryEntry } from './record-library.js';
 import { featureText, type FeatureKey, subscribeUiLanguage } from '../ui-language.js';
 
 import { LibraryLane } from './library-lane.js';
-import { sliceResults, type LibraryPage } from './library-query.js';
+import {
+  readSearches,
+  updateSearch,
+  type ResearchQuery,
+  type SavedSearch,
+} from './saved-searches.js';
+import { sliceResults, type Selection, type LibraryPage } from './library-query.js';
 const t = featureText('search');
 export type OpenLibraryRecord = (
   bytes: Uint8Array,
@@ -37,6 +43,10 @@ export function mountPositionSearch(
     return '<span id="ps-' + id + '"></span>';
   };
   host.innerHTML = `<summary>${label('title', 'title')}</summary>
+ <div class="search-actions">
+ <label>${label('presets-label', 'presets')}<select id="ps-presets"></select></label>
+ <button type="button" class="button" id="ps-run">${label('rerun-label', 'rerun')}</button>
+ <button type="button" class="button" id="ps-delete">${label('delete-label', 'remove')}</button></div>
  <p>${label('legend', 'legend')}</p>
  <label class="search-editor">${label('shape', 'shape')}<textarea id="ps-rows" rows="5" maxlength="2756" spellcheck="false">XO\n.?</textarea></label>
  <div class="search-actions">
@@ -56,7 +66,11 @@ export function mountPositionSearch(
  <button type="button" class="button" id="ps-all">${label('all-label', 'all')}</button>
  <button type="button" class="button" id="ps-text">${label('text-label', 'text')}</button>
  <button type="button" class="button" id="ps-stop" hidden>${label('cancel', 'cancel')}</button>
- </div><p id="ps-status" role="status"></p><div id="ps-stats"></div><div id="ps-hits"></div>`;
+ </div>
+ <div class="search-actions" id="ps-save-bar" hidden>
+ <label>${label('name-label', 'presetName')}<input id="ps-name" maxlength="64"></label>
+ <button type="button" class="button" id="ps-save">${label('save-label', 'saveSearch')}</button>
+ </div><p id="ps-notice" role="status"></p><p id="ps-status" role="status"></p><div id="ps-stats"></div><div id="ps-hits"></div>`;
   const find = (id: string) => host.querySelector<HTMLElement>('#ps-' + id)!;
   const input = (id: string) => host.querySelector<HTMLInputElement>('#ps-' + id)!;
   const rows = host.querySelector<HTMLTextAreaElement>('#ps-rows')!;
@@ -75,7 +89,91 @@ export function mountPositionSearch(
     el.onclick = action;
     return el;
   }
+  const presets = host.querySelector<HTMLSelectElement>('#ps-presets')!;
+  const notice = find('notice');
+  let saved: SavedSearch[] = [];
+  let completed: ResearchQuery | undefined;
+  function refreshSearches(selected = presets.value) {
+    try {
+      saved = readSearches(localStorage);
+    } catch {
+      saved = [];
+      notice.textContent = t('failed');
+    }
+    presets.replaceChildren(
+      ...saved.map(
+        (item) =>
+          new Option(
+            item.name +
+              ' · ' +
+              t(item.mode === 'text' ? 'text' : item.mode === 'all' ? 'all' : 'here'),
+            item.name,
+          ),
+      ),
+    );
+    if (saved.some((item) => item.name === selected)) presets.value = selected;
+    presets.disabled = !saved.length;
+    for (const id of ['run', 'delete'])
+      host.querySelector<HTMLButtonElement>('#ps-' + id)!.disabled = !saved.length;
+  }
+  function ready(request: ResearchQuery) {
+    completed = request;
+    find('save-bar').hidden = false;
+  }
+  find('save').onclick = () => {
+    const name = input('name').value.trim();
+    if (!completed || !name) {
+      input('name').focus();
+      return;
+    }
+    try {
+      if (
+        readSearches(localStorage).some((item) => item.name === name) &&
+        !confirm(t('overwrite') + name + '?')
+      )
+        return;
+      updateSearch(localStorage, name, completed);
+      refreshSearches(name);
+      notice.textContent = t('saved') + name;
+    } catch (error) {
+      notice.textContent = error instanceof RangeError ? t('presetLimit') : t('failed');
+    }
+  };
+  find('delete').onclick = () => {
+    const name = presets.value;
+    if (!name || !confirm(t('confirmRemove') + name)) return;
+    try {
+      updateSearch(localStorage, name);
+      notice.textContent = '';
+      refreshSearches();
+    } catch {
+      notice.textContent = t('failed');
+    }
+  };
+  find('run').onclick = () => {
+    const item = saved.find((s) => s.name === presets.value);
+    if (!item) return;
+    input('name').value = item.name;
+    if (item.mode !== 'current') {
+      input('filter').value = item.filter;
+      draw();
+    }
+    if (item.mode === 'text') {
+      query.value = item.query;
+      field.value = item.comments ? 'comments' : 'all';
+      query.dispatchEvent(new Event('input', { bubbles: true }));
+    } else {
+      rows.value = item.shape;
+      input('crop').value = '';
+      for (const option of ['region', 'rotate', 'reflect'] as const)
+        input(option).checked = item[option];
+    }
+    search(item.mode);
+  };
   function cancel() {
+    completed = undefined;
+    find('save-bar').hidden = true;
+    notice.textContent = '';
     revision++;
     work?.abort();
     work = undefined;
@@ -143,7 +241,7 @@ export function mountPositionSearch(
     entries = all;
     draw();
   }
-  type FetchPage = (offset: number) => Promise<LibraryPage>;
+  type FetchPage = (offset: number, selection?: Selection) => Promise<LibraryPage>;
   function show(first: LibraryPage, fetch: FetchPage, group: HTMLElement, entry?: LibraryEntry) {
     const token = revision,
       total = first.total;
@@ -191,11 +289,16 @@ export function mountPositionSearch(
     return (at: number) => void fetch(at).then((result) => navigate(result.hits[0]!), failed);
   }
   function summarize(
-    sources: { moves: readonly Continuation[]; visit: (offset: number) => void }[],
+    sources: {
+      moves: readonly Continuation[];
+      visit: (offset: number) => void;
+      fetch: FetchPage;
+      entry?: LibraryEntry;
+    }[],
   ) {
     const byMove = new Map<
       string,
-      { samples: number; wins: number; decided: number; visit: () => void }
+      { samples: number; wins: number; decided: number; visit: () => void; selection: Selection }
     >();
     for (const { moves, visit } of sources) {
       for (const row of moves) {
@@ -211,6 +314,7 @@ export function mountPositionSearch(
           wins: 0,
           decided: 0,
           visit: () => visit(row.offset),
+          selection: { color: row.color, move: row.move },
         };
         item.samples += row.samples;
         item.wins += row.wins;
@@ -223,6 +327,41 @@ export function mountPositionSearch(
     title.textContent = t('continuations');
     const links = document.createElement('div');
     links.className = 'search-actions';
+    const examples = document.createElement('div');
+    examples.id = 'ps-examples';
+    const token = revision;
+    let generation = 0;
+    function browse(key: string, selection: Selection) {
+      const choices = sources.filter((source) =>
+        source.moves.some((m) => m.color === selection.color && m.move === selection.move),
+      );
+      const files = document.createElement('select');
+      const label = document.createElement('label');
+      label.append(key + ' · ' + t('examples'), files);
+      for (const source of choices) files.add(new Option(source.entry?.name ?? t('open')));
+      const group = document.createElement('section');
+      examples.replaceChildren(label, group);
+      function load() {
+        const source = choices[files.selectedIndex]!;
+        const current = ++generation;
+        const fetch = (offset: number) => source.fetch(offset, selection);
+        const section = document.createElement('div');
+        group.replaceChildren(section);
+        section.textContent = '…';
+        void fetch(0).then(
+          (first) => {
+            if (token === revision && current === generation)
+              show(first, fetch, section, source.entry);
+          },
+          () => {
+            if (token === revision && current === generation) section.textContent = t('failed');
+          },
+        );
+      }
+      files.onchange = load;
+      load();
+      files.focus();
+    }
     const sorted = [...byMove].sort((a, b) => b[1].samples - a[1].samples);
     function more(start: number) {
       for (const [key, item] of sorted.slice(start, start + 10)) {
@@ -234,7 +373,11 @@ export function mountPositionSearch(
             item.decided +
             ')'
           : '—';
-        links.append(button(key + ' × ' + item.samples + ' · ' + rate, item.visit));
+        const pair = document.createElement('span');
+        const explore = button(t('examples'), () => browse(key, item.selection));
+        explore.setAttribute('aria-label', t('examples') + ' ' + key);
+        pair.append(button(key + ' × ' + item.samples + ' · ' + rate, item.visit), explore);
+        links.append(pair);
       }
       if (start + 10 < sorted.length) {
         const next = button(t('next') + ' →', () => {
@@ -245,7 +388,7 @@ export function mountPositionSearch(
       }
     }
     more(0);
-    stats.replaceChildren(title, links);
+    stats.replaceChildren(title, links, examples);
   }
   function search(mode: 'current' | 'all' | 'text') {
     run(async (signal) => {
@@ -259,6 +402,18 @@ export function mountPositionSearch(
         query: query.value,
         ...(field.value === 'comments' ? { properties: ['C'] } : {}),
       };
+      const filter = mode === 'current' ? '' : input('filter').value;
+      const request: ResearchQuery =
+        mode === 'text'
+          ? { mode, query: criteria.query, comments: !!criteria.properties, filter }
+          : {
+              mode,
+              shape: pattern.rows.join('\n'),
+              region: !!pattern.region,
+              rotate: !!pattern.rotate,
+              reflect: !!pattern.reflect,
+              filter,
+            };
       const progress = (n: number) => {
         status.textContent = t('positions') + n;
       };
@@ -277,12 +432,11 @@ export function mountPositionSearch(
         signal.throwIfAborted();
         const group = document.createElement('section');
         hits.append(group);
-        const visit = show(
-          sliceResults(session, 0),
-          async (offset) => sliceResults(session, offset),
-          group,
-        );
-        summarize([{ moves: session.continuations ?? [], visit }]);
+        const fetch: FetchPage = async (offset, selection) =>
+          sliceResults(session, offset, selection);
+        const visit = show(sliceResults(session, 0), fetch, group);
+        summarize([{ moves: session.continuations ?? [], visit, fetch }]);
+        ready(request);
         status.textContent = '';
         return;
       }
@@ -306,9 +460,14 @@ export function mountPositionSearch(
       const scan = async (lane: LibraryLane) => {
         for (const batch of queue) {
           signal.throwIfAborted();
-          const fetch = (offset: number) =>
+          const fetch: FetchPage = (offset, selection) =>
             lane.run(
-              { entry: batch[0]!, offset, ...(mode === 'text' ? { criteria } : { pattern }) },
+              {
+                entry: batch[0]!,
+                offset,
+                selection,
+                ...(mode === 'text' ? { criteria } : { pattern }),
+              },
               signal,
             );
           try {
@@ -319,7 +478,7 @@ export function mountPositionSearch(
               for (const entry of batch) {
                 const visit = show(first, fetch, groups.get(entry)!, entry);
                 if (first.continuations)
-                  summaries.set(entry, { moves: first.continuations, visit });
+                  summaries.set(entry, { moves: first.continuations, visit, fetch, entry });
               }
           } catch (error) {
             signal.throwIfAborted();
@@ -342,6 +501,7 @@ export function mountPositionSearch(
         return;
       }
       signal.throwIfAborted();
+      if (!failed && files.length && (mode !== 'text' || criteria.query.trim())) ready(request);
       summarize(files.flatMap((entry) => summaries.get(entry) ?? []));
       status.textContent = t('matching') + total + (failed ? t('failedCount') + failed : '');
     });
@@ -413,10 +573,13 @@ export function mountPositionSearch(
   const controls = [rows, input('region'), input('rotate'), input('reflect'), query, field];
   for (const control of controls) control.addEventListener('input', cancel);
   host.ontoggle = () => {
-    if (host.open) run(reload);
-    else cancel();
+    if (host.open) {
+      run(reload);
+      refreshSearches();
+    } else cancel();
   };
   function language() {
+    if (host.open) refreshSearches();
     for (const [id, key] of labels) find(id).textContent = t(key);
     draw();
   }

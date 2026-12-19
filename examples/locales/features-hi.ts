@@ -489,6 +489,14 @@ export const features = {
     duplicate: ' · डुप्लिकेट सामग्री',
   },
   search: {
+    presets: 'सहेजी गई खोजें',
+    rerun: 'फिर खोजें',
+    presetName: 'खोज का नाम',
+    saveSearch: 'खोज सहेजें',
+    overwrite: 'खोज बदलें ',
+    presetLimit: 'अधिकतम 32 खोजें। फ़िल्टर की लंबाई जाँचें।',
+    examples: 'उदाहरण',
+
     continuations: 'मुख्य क्रम की अगली चाल · हर नोड का पहला मिलान · नमूने · ज्ञात परिणामों में जीत दर',
     outside: 'क्षेत्र के बाहर',
     title: 'स्थिति खोज और स्थानीय SGF संग्रह',

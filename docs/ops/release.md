@@ -1,5 +1,13 @@
 # Release
 
+## 1.17.0 Local Candidate
+
+Use the [1.16.0 baseline](../../scripts/release-upgrade-baseline.json).
+Ship the worker, localized assets and Studio together. Check saved text and
+position queries, reload, example navigation and removal on both browser
+engines. The localStorage key banora.studio.saved-searches.v1 contains names,
+patterns, file filters and search terms. Remove saved searches on shared devices.
+
 ## 1.16.0 Local Candidate
 
 Use the [1.15.0 baseline](../../scripts/release-upgrade-baseline.json).

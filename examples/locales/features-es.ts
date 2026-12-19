@@ -498,6 +498,14 @@ export const features = {
     duplicate: ' · Contenido duplicado',
   },
   search: {
+    presets: 'Búsquedas guardadas',
+    rerun: 'Repetir búsqueda',
+    presetName: 'Nombre de búsqueda',
+    saveSearch: 'Guardar búsqueda',
+    overwrite: 'Reemplazar búsqueda ',
+    presetLimit: 'Máximo 32 búsquedas. Revisa la longitud del filtro.',
+    examples: 'Ejemplos',
+
     continuations:
       'Siguiente jugada principal · primera coincidencia por nodo · muestras · victorias con resultado conocido',
     outside: 'Fuera del área',

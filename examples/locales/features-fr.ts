@@ -500,6 +500,14 @@ export const features = {
     duplicate: ' · Contenu dupliqué',
   },
   search: {
+    presets: 'Recherches enregistrées',
+    rerun: 'Relancer',
+    presetName: 'Nom de la recherche',
+    saveSearch: 'Enregistrer la recherche',
+    overwrite: 'Remplacer la recherche ',
+    presetLimit: '32 recherches maximum. Vérifiez la longueur du filtre.',
+    examples: 'Exemples',
+
     continuations:
       'Suite principale · première occurrence par nœud · échantillons · victoires sur résultats connus',
     outside: 'Hors zone',

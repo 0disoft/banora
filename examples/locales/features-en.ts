@@ -489,6 +489,14 @@ export const englishFeatures = {
     duplicate: ' · Duplicate content',
   },
   search: {
+    presets: 'Saved searches',
+    rerun: 'Run again',
+    presetName: 'Search name',
+    saveSearch: 'Save search',
+    overwrite: 'Replace search ',
+    presetLimit: 'Up to 32 searches. Check the filter length.',
+    examples: 'Examples',
+
     continuations:
       'Main-line next moves · first match per node · samples · win rate (known results)',
     outside: 'Elsewhere',

@@ -31,7 +31,9 @@ async (rootPage, studioControl, version) => {
   };
   try {
     await page.goto(`${origin}/studio/`);
-    if (version === 'positions' || version === 'indexed') {
+    const research = version === 'research',
+      indexed = version === 'indexed' || research;
+    if (version === 'positions' || indexed) {
       await upload('(;SZ[3:2]GN[Shapes]AB[aa]AW[ba];B[];W[])', 'Shapes');
       await open();
       const panel = page.locator('#position-search');
@@ -49,7 +51,18 @@ async (rootPage, studioControl, version) => {
         );
       };
       const expand = async () => {
+        await panel.evaluate((el) => {
+          el.addEventListener(
+            'toggle',
+            () => {
+              el.dataset.toggled = String(el.open);
+            },
+            { once: true },
+          );
+          delete el.dataset.toggled;
+        });
         await panel.locator('summary').click();
+        await page.locator('#position-search[data-toggled="true"]').waitFor();
         await page.locator('#ps-stop').waitFor({ state: 'hidden' });
       };
       await expand();
@@ -65,12 +78,25 @@ async (rootPage, studioControl, version) => {
       check((await page.locator('#ps-rows').inputValue()) === 'XO.\n...', 'Incorrect copied shape');
       await page.locator('#ps-current').click();
       await page.locator('#ps-hits strong').filter({ hasText: 'Open record · 3' }).waitFor();
-      if (version === 'indexed')
+      if (indexed)
         await page
           .locator('#ps-stats button')
           .first()
           .filter({ hasText: 'Pass × 1 · —' })
           .waitFor();
+      if (research) {
+        await page.locator('#ps-name').fill('Open');
+        await page.locator('#ps-save').click();
+        await page.locator('#ps-rows').fill('O');
+        await page.locator('#ps-run').click();
+        await page.locator('#ps-hits strong').filter({ hasText: 'Open record · 3' }).waitFor();
+        check(
+          (await page.locator('#ps-rows').inputValue()) === 'XO.\n...',
+          'Current pattern not restored',
+        );
+        page.once('dialog', (dialog) => dialog.accept());
+        await page.locator('#ps-delete').click();
+      }
       await page.locator('#ps-hits button').last().click();
       await page.locator('#move').filter({ hasText: 'Move 2' }).waitFor();
       await open();
@@ -86,7 +112,12 @@ async (rootPage, studioControl, version) => {
       );
       const add = async (files, text) => {
         await page.locator('#ps-files').setInputFiles(files);
-        await page.locator('#ps-status').filter({ hasText: text }).waitFor();
+        await page.locator('#ps-stop').waitFor({ state: 'hidden' });
+        const status = await page.locator('#ps-status').textContent();
+        check(
+          status.includes(text),
+          'Expected ' + text + ', got ' + status + ' ' + errors.join('; '),
+        );
       };
       await add(
         [file, fixture('second.sgf', '(;SZ[9]PB[Other])'), fixture('bad.sgf', 'invalid')],
@@ -103,6 +134,17 @@ async (rootPage, studioControl, version) => {
       await page.locator('#search-query').fill('corner');
       await page.locator('#ps-text').click();
       await page.locator('#ps-hits strong').filter({ hasText: 'course.sgf · 1' }).waitFor();
+      if (research) {
+        await page.locator('#ps-name').fill('Notes');
+        await page.locator('#ps-save').click();
+        await page.locator('#search-query').fill('absent');
+        await page.locator('#ps-run').click();
+        await expectSingle('saved text');
+        check(
+          (await page.locator('#search-query').inputValue()) === 'corner',
+          'Text was not restored',
+        );
+      }
       await page.locator('#ps-rows').fill('OX');
       await page.locator('#ps-region').check();
       await page.locator('#ps-reflect').check();
@@ -136,7 +178,7 @@ async (rootPage, studioControl, version) => {
             }),
           action,
         );
-      if (version === 'indexed') {
+      if (indexed) {
         const repeat = async () => {
           await close();
           await page.reload();
@@ -165,7 +207,7 @@ async (rootPage, studioControl, version) => {
       await add([fixture('course.sgf', '(;SZ[5]PB[Student]AB[aa])')], 'Saved 1');
       await page.locator('#ps-all').click();
       await page.locator('#ps-status').filter({ hasText: 'Matching positions: 0' }).waitFor();
-      if (version === 'indexed')
+      if (indexed)
         check((await inspectCache('list')).length === 1, 'Stale index after replacement');
       page.once('dialog', (dialog) => dialog.accept());
       await page
@@ -174,7 +216,7 @@ async (rootPage, studioControl, version) => {
         .getByText('Remove')
         .click();
       await page.locator('#ps-list').filter({ hasText: 'course.sgf' }).waitFor({ state: 'hidden' });
-      if (version === 'indexed') {
+      if (indexed) {
         check(!(await inspectCache('list')).length, 'Stale index after remove');
         const sgf = '(;SZ[5]GN[Examples]RE[B+R]AB[aa];B[ba]' + ';W[];B[]'.repeat(6) + ')';
         await add(
@@ -197,6 +239,42 @@ async (rootPage, studioControl, version) => {
         );
         await page.locator('#ps-hits section').first().getByText('Next →').click();
         await page.locator('#ps-hits button').filter({ hasText: '#14 ·' }).waitFor();
+        if (research) {
+          await page.locator('#ps-name').fill('Corner');
+          await page.locator('#ps-save').click();
+          await page.reload();
+          await open();
+          await expand();
+          await page.locator('#ps-presets').selectOption('Corner');
+          await page.locator('#ps-run').click();
+          await page.locator('#ps-status').filter({ hasText: 'Matching positions: 42' }).waitFor();
+          check(
+            (await page.locator('#ps-filter').inputValue()) === 'Examples' &&
+              (await page.locator('#ps-rows').inputValue()) === 'X?',
+            'Research settings lost',
+          );
+          await add([fixture('more.sgf', '(;SZ[5]GN[Examples]AB[aa])')], 'Saved 1');
+          await page.locator('#ps-run').click();
+          await page.locator('#ps-status').filter({ hasText: 'Matching positions: 43' }).waitFor();
+          await page.getByRole('button', { name: 'Examples ○ Pass', exact: true }).click();
+          await page.locator('#ps-examples strong').filter({ hasText: 'a.sgf · 6' }).waitFor();
+          await page.locator('#ps-examples select').selectOption({ label: 'b.sgf' });
+          await page.locator('#ps-examples strong').filter({ hasText: 'b.sgf · 6' }).waitFor();
+          check(
+            (await page.locator('#ps-examples button').last().textContent()).includes('Move 11'),
+            'Wrong example',
+          );
+          page.once('dialog', (dialog) => dialog.accept());
+          await page.locator('#ps-delete').click();
+          check((await page.locator('#ps-presets option').count()) === 1, 'Deletion failed');
+          await page.locator('#ps-examples button').last().click();
+          await page.locator('#move').filter({ hasText: 'Move 11' }).waitFor();
+          await open();
+          await expand();
+          await page.locator('#ps-filter').fill('Examples');
+          await page.locator('#ps-rows').fill('X?');
+          await page.locator('#ps-all').click();
+        }
         await page.locator('#ps-stats button').filter({ hasText: 'ba × 3 · 100% (2/2)' }).click();
         await page.locator('#game-name').filter({ hasText: 'Examples' }).waitFor();
         await page.reload();

@@ -481,6 +481,14 @@ export const features = {
     duplicate: ' · 重复内容',
   },
   search: {
+    presets: '已保存的搜索',
+    rerun: '重新搜索',
+    presetName: '搜索名称',
+    saveSearch: '保存搜索',
+    overwrite: '替换搜索 ',
+    presetLimit: '最多保存32项。请检查筛选条件的长度。',
+    examples: '查看实例',
+
     continuations: '实战下一手 · 每个局面首次匹配 · 样本数 · 胜率（已知胜负）',
     outside: '区域外',
     title: '局面搜索与本地棋谱库 (SGF)',

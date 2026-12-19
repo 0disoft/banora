@@ -495,6 +495,14 @@ export const features = {
     duplicate: ' · Kandungan Duplikat',
   },
   search: {
+    presets: 'Carian tersimpan',
+    rerun: 'Cari semula',
+    presetName: 'Nama carian',
+    saveSearch: 'Simpan carian',
+    overwrite: 'Gantikan carian ',
+    presetLimit: 'Maksimum 32 carian. Semak panjang penapis.',
+    examples: 'Lihat contoh',
+
     continuations:
       'Langkah utama seterusnya · padanan pertama setiap nod · sampel · kadar kemenangan bagi keputusan diketahui',
     outside: 'Di luar kawasan',

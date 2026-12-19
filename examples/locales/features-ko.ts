@@ -488,6 +488,14 @@ export const koreanFeatures = {
     duplicate: ' · 중복 내용',
   },
   search: {
+    presets: '저장한 검색',
+    rerun: '다시 검색',
+    presetName: '검색 이름',
+    saveSearch: '검색 저장',
+    overwrite: '이 검색을 덮어쓸까요? ',
+    presetLimit: '최대 32개까지 저장할 수 있습니다. 필터 길이도 확인하세요.',
+    examples: '사례 보기',
+
     continuations: '실전 본선 다음 수 · 국면당 첫 일치 · 표본 수 · 승률(승패 확인분)',
     outside: '영역 밖',
     title: '국면 검색 · 로컬 기보함',

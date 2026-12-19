@@ -491,6 +491,14 @@ export const features = {
     duplicate: ' · Duplikasi konten',
   },
   search: {
+    presets: 'Pencarian tersimpan',
+    rerun: 'Cari lagi',
+    presetName: 'Nama pencarian',
+    saveSearch: 'Simpan pencarian',
+    overwrite: 'Ganti pencarian ',
+    presetLimit: 'Maksimal 32 pencarian. Periksa panjang filter.',
+    examples: 'Contoh',
+
     continuations:
       'Langkah lanjutan utama · kecocokan pertama tiap simpul · sampel · tingkat menang dari hasil yang diketahui',
     outside: 'Di luar area',

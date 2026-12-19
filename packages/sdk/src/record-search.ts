@@ -227,10 +227,32 @@ export function createRecordSearchSession(
   return sessionFor(matches);
 }
 
-type Counts = Map<string, { -readonly [K in keyof Continuation]: Continuation[K] }>;
+type Counts = Map<
+  string,
+  { row: { -readonly [K in keyof Continuation]: Continuation[K] }; examples: Match[] }
+>;
+const groups = new WeakMap<RecordSearchSession, Counts>();
+/** Return matching parents in original hit order, without replaying the record. */
+export function selectContinuation(
+  session: RecordSearchSession,
+  selection: Pick<Continuation, 'color' | 'move'>,
+): RecordSearchSession {
+  const counts = groups.get(session);
+  if (
+    !counts ||
+    !selection ||
+    !['B', 'W'].includes(selection.color) ||
+    typeof selection.move !== 'string' ||
+    !/^(?:pass|outside|[a-zA-Z]{2})$/.test(selection.move)
+  )
+    throw new TypeError('Expected position session and continuation');
+  return sessionFor(counts.get(selection.color + selection.move)?.examples ?? []);
+}
 function sessionFor(matches: Match[], counts?: Counts): RecordSearchSession {
-  return Object.freeze({
-    ...(counts && { continuations: Object.freeze(Array.from(counts, (v) => Object.freeze(v[1]))) }),
+  const session = Object.freeze({
+    ...(counts && {
+      continuations: Object.freeze(Array.from(counts, (v) => Object.freeze(v[1].row))),
+    }),
     total: matches.length,
     page(options: RecordSearchPage = {}) {
       if (
@@ -248,6 +270,8 @@ function sessionFor(matches: Match[], counts?: Counts): RecordSearchSession {
       return pageResult(hits, matches.length, offset, limit);
     },
   });
+  if (counts) groups.set(session, counts);
+  return session;
 }
 
 export interface RecordSearchProgress {
@@ -346,15 +370,19 @@ function* positionMatches(
       matched = matches(board);
     }
     if (matched) {
+      const { nodeId, gameIndex, moveNumber, step } = board;
+      const hit = { nodeId, gameIndex, moveNumber, step, properties: [], excerpt: '' };
       if (board.next) {
         const color = board.next[0] === 'B' ? 'B' : 'W';
         const move = board.next.length === 1 ? 'pass' : matched(board.next.slice(1));
-        const key = board.next.length === 1 ? color : color + move;
-        let count = counts.get(key);
-        if (!count) {
-          count = { color, move, samples: 0, wins: 0, decided: 0, offset };
-          counts.set(key, count);
+        const key = color + move;
+        let group = counts.get(key);
+        if (!group) {
+          group = { row: { color, move, samples: 0, wins: 0, decided: 0, offset }, examples: [] };
+          counts.set(key, group);
         }
+        group.examples.push(hit);
+        const count = group.row;
         count.samples++;
         if (board.winner) {
           count.decided++;
@@ -362,8 +390,7 @@ function* positionMatches(
         }
       }
       offset++;
-      const { nodeId, gameIndex, moveNumber, step } = board;
-      yield { nodeId, gameIndex, moveNumber, step, properties: [], excerpt: '' };
+      yield hit;
     }
     if (++visited % 32 === 0) yield visited;
   }

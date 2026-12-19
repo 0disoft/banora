@@ -490,6 +490,14 @@ export const features = {
     duplicate: ' · Duplicate Content',
   },
   search: {
+    presets: 'Tìm kiếm đã lưu',
+    rerun: 'Tìm lại',
+    presetName: 'Tên tìm kiếm',
+    saveSearch: 'Lưu tìm kiếm',
+    overwrite: 'Thay thế tìm kiếm ',
+    presetLimit: 'Tối đa 32 tìm kiếm. Kiểm tra độ dài bộ lọc.',
+    examples: 'Ví dụ',
+
     continuations:
       'Nước tiếp theo ở nhánh chính · lần khớp đầu mỗi nút · số mẫu · tỷ lệ thắng khi rõ kết quả',
     outside: 'Ngoài vùng',

@@ -493,6 +493,14 @@ export const features = {
     duplicate: ' · 二重コンテンツ',
   },
   search: {
+    presets: '保存した検索',
+    rerun: '再検索',
+    presetName: '検索名',
+    saveSearch: '検索を保存',
+    overwrite: '検索を上書きしますか ',
+    presetLimit: '最大32件です。フィルターの長さも確認してください。',
+    examples: '実例',
+
     continuations: '本譜の次の一手 · 各局面の最初の一致 · 件数 · 勝率（勝敗判明分）',
     outside: '範囲外',
     title: '局面検索とローカル棋譜庫 (SGF)',

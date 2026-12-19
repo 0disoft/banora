@@ -373,7 +373,13 @@ async function preferencesSmoke(): Promise<void> {
 }
 async function searchSmoke() {
   await scenario('search', 'banora-search-complete', {
-    input: supports('>=1.16.0') ? 'indexed' : supports('>=1.10.0') ? 'positions' : undefined,
+    input: supports('>=1.17.0')
+      ? 'research'
+      : supports('>=1.16.0')
+        ? 'indexed'
+        : supports('>=1.10.0')
+          ? 'positions'
+          : undefined,
   });
   const sgf = await readFile(resolve(output, 'search-edited.sgf'), 'utf8');
   if (

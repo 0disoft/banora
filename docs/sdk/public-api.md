@@ -558,6 +558,14 @@ Use wins / decided only when decided is positive. Recognized root RE wins
 include numeric margins, resignation, time, forfeit and bare B+ or W+.
 Other results contribute samples only. These are observations, not AI scores.
 
+Use `selectContinuation(session, { color: 'B', move: 'ca' })` on a position
+session to page through all matching parent nodes for that normalized move.
+The returned session preserves original ordering and page limits, starts at
+offset zero and has no nested statistics. A missing group has zero hits.
+Pass `pass` or `outside` for those groups. Text sessions and malformed selections
+throw TypeError. The original position session keeps references to matching
+descriptors, so selecting another group needs no board replay.
+
 Cache SDK indexes with `encodePositionIndex(index)` and restore with
 `decodePositionIndex(bytes)`. Key by `POSITION_INDEX_VERSION` and exact source
 digest, verify storage integrity before decoding and rebuild on failure.

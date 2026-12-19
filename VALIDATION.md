@@ -1,5 +1,23 @@
 # Validation
 
+## 1.17.0 Saved research and continuation examples
+
+Chrome 159 and Firefox 162 passed the search scenario for saved text and
+pattern criteria, reload, removal and navigation to the sixth white pass
+example in another file (parent at move 11). Both engines restored the active
+record pattern and included an added SGF on rerun (42 to 43 matches).
+The SDK tests cover rotated
+and reflected matches, restored indexes, non-contiguous pages and missing
+groups. Storage tests cover replacement, bounds, malformed data and failed
+writes. Windows Node 24 passed the original consumer and portable files
+through 1.16.0 → 1.17.0 → 1.16.0.
+
+For a restored 19×19 index with AB at aa and 40,000 alternating passes,
+a regional X search returned 40,001 nodes. Selecting the white pass group
+and materializing its last parent (offset 19,999, path length 39,999)
+took a median 1.46 ms over five Node 24 runs after warm-up. This excludes
+index restoration, initial search, worker messaging and rendering.
+
 ## 1.16.0 Local position research
 
 Chrome 159 and Firefox 162 passed the focused search scenario including
