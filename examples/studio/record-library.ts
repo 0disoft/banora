@@ -61,13 +61,20 @@ export function listRecords(): Promise<LibraryEntry[]> {
   });
 }
 
+export class UnavailableSourceError extends Error {
+  constructor() {
+    super('Missing or stale library source');
+  }
+}
+
 export async function readSource(entry: LibraryEntry) {
-  const blob = await transaction<Blob>('readonly', (tx, finish) => {
+  const blob = await transaction<Blob | undefined>('readonly', (tx, finish) => {
     const request = tx.objectStore('sources').get(entry.name);
     request.onsuccess = () => finish(request.result);
   });
+  if (!(blob instanceof Blob)) throw new UnavailableSourceError();
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  if ((await fingerprint(bytes)) !== entry.digest) throw Error('Stale source');
+  if ((await fingerprint(bytes)) !== entry.digest) throw new UnavailableSourceError();
   return bytes;
 }
 

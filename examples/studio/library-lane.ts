@@ -1,3 +1,4 @@
+import { UnavailableSourceError } from './record-library.js';
 import { LibraryQuery, type Query, type LibraryPage } from './library-query.js';
 
 // Serialize paging and initial requests in each lane. Termination also interrupts synchronous replay.
@@ -52,6 +53,7 @@ export class LibraryLane {
           if (data?.transportError) return fallback();
           detach();
           if (data?.page) resolve(data.page);
+          else if (data?.unavailable) reject(new UnavailableSourceError());
           else reject(data?.invalid ? new TypeError() : Error('Library search failed'));
         };
         worker.onerror = (event) => {

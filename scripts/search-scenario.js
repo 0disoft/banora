@@ -391,6 +391,44 @@ async (rootPage, studioControl, version) => {
           await page.locator('#ps-status').filter({ hasText: 'Matching positions: 43' }).waitFor();
           await page.reload();
           await open();
+          await expand();
+          await page.locator('#ps-filter').fill('Examples');
+          await page.locator('#search-query').fill('Examples');
+          // Leave the listing intact but make the first copy of a duplicated SGF unavailable.
+          await page.evaluate(
+            () =>
+              new Promise((resolve, reject) => {
+                const request = indexedDB.open('banora.studio.sgf-library');
+                request.onerror = () => reject(request.error);
+                request.onsuccess = () => {
+                  const db = request.result;
+                  const tx = db.transaction('sources', 'readwrite');
+                  tx.oncomplete = () => {
+                    db.close();
+                    resolve();
+                  };
+                  tx.onabort = () => reject(tx.error);
+                  tx.objectStore('sources').delete('a.sgf');
+                };
+              }),
+          );
+          await page.locator('#ps-text').click();
+          await page.locator('#ps-stop').waitFor({ state: 'hidden' });
+          check(
+            (await page.locator('#ps-status').textContent()) === 'Matching positions: 3 · failed 1',
+            'Missing SGF cancelled healthy files',
+          );
+          check(
+            (await page.locator('#ps-hits strong').allTextContents()).join() ===
+              'b.sgf · 1,more.sgf · 1,z.sgf · 1',
+            'Duplicate survivor or other files were lost',
+          );
+          check(
+            (await page.locator('#ps-hits section').first().textContent()).includes(
+              'a.sgf · Operation failed',
+            ),
+            'Missing file was not identified',
+          );
         }
       }
       await close();

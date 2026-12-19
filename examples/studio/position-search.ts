@@ -7,7 +7,13 @@ import type {
 import { expandSgfPoints } from '@0disoft/banora/sgf';
 import type { RecordLocator, SgfRecord } from '@0disoft/banora/sgf';
 import type { StudioWorkspace } from './workspace.js';
-import { addRecord, listRecords, readSource, removeRecord } from './record-library.js';
+import {
+  addRecord,
+  listRecords,
+  readSource,
+  removeRecord,
+  UnavailableSourceError,
+} from './record-library.js';
 import type { LibraryEntry } from './record-library.js';
 import { featureText, type FeatureKey, subscribeUiLanguage } from '../ui-language.js';
 
@@ -475,7 +481,8 @@ export function mountPositionSearch(
         groups.set(entry, group);
         hits.append(group);
       }
-      const queue = batches.values();
+      const pending = [...batches.values()];
+      const queue = pending.values();
       let total = 0,
         done = 0,
         failed = 0;
@@ -506,6 +513,10 @@ export function mountPositionSearch(
           } catch (error) {
             signal.throwIfAborted();
             if (error instanceof TypeError) throw error;
+            // Only the representative source was read. Try the remaining copies
+            // under their own names if it disappeared after the list snapshot.
+            if (error instanceof UnavailableSourceError && batch.length > 1)
+              pending.push(batch.splice(1));
             failed += batch.length;
             for (const entry of batch)
               groups.get(entry)!.textContent = entry.name + ' · ' + t('failed');
