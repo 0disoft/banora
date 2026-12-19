@@ -222,8 +222,9 @@ export function mountPositionSearch(
         document.createTextNode(' ' + entry.games + ' · ' + entry.metadata.slice(0, 220) + ' '),
         button(t('remove'), () => {
           if (!confirm(t('confirmRemove') + entry.name)) return;
-          run(async (signal) => {
+          runLibraryWrite(async (signal) => {
             await removeRecord(entry, signal);
+            signal.throwIfAborted();
             for (const lane of lanes) lane.stop();
             await reload(signal);
           });
@@ -233,9 +234,31 @@ export function mountPositionSearch(
     }
     if (!list.childElementCount) list.textContent = t('empty');
   }
-  async function reload(signal: AbortSignal) {
+  function runLibraryWrite(action: (signal: AbortSignal) => Promise<void>) {
+    run(async (signal) => {
+      // A cancelled batch can already have committed individual files.
+      const reconcile = () => {
+        if (!host.open) return;
+        const token = revision;
+        void reload().catch(() => {
+          if (host.open && revision === token && !work) status.textContent = t('failed');
+        });
+      };
+      signal.addEventListener('abort', reconcile, { once: true });
+      try {
+        await action(signal);
+      } finally {
+        signal.removeEventListener('abort', reconcile);
+      }
+    });
+  }
+  let listRevision = 0;
+  async function reload(signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    const request = ++listRevision;
     const all = await listRecords();
-    signal.throwIfAborted();
+    signal?.throwIfAborted();
+    if (request !== listRevision || !host.open) return;
     const active = new Set(all.map((e) => e.digest));
     if (entries.some((old) => !active.has(old.digest))) for (const lane of lanes) lane.stop();
     entries = all;
@@ -543,7 +566,7 @@ export function mountPositionSearch(
     const files = Array.from(input('files').files ?? []);
     input('files').value = '';
     if (!files.length) return;
-    run(async (signal) => {
+    runLibraryWrite(async (signal) => {
       let saved = 0,
         skipped = 0;
       const failed: string[] = [];
@@ -593,6 +616,7 @@ export function mountPositionSearch(
     },
     dispose() {
       cancel();
+      listRevision++;
       currentIndex = undefined;
       for (const lane of lanes) lane.stop();
       languageStop();

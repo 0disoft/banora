@@ -124,6 +124,27 @@ async (rootPage, studioControl, version) => {
         'Saved 2 · skipped 0 · failed 1',
       );
       await add([file], 'Saved 0 · skipped 1');
+      if (research) {
+        // The second file asks to replace the first after its transaction commits.
+        await page.evaluate(() => {
+          const original = window.confirm;
+          window.confirm = () => {
+            window.confirm = original;
+            document.querySelector('#ps-stop').click();
+            return false;
+          };
+        });
+        await page
+          .locator('#ps-files')
+          .setInputFiles([
+            fixture('partial.sgf', '(;SZ[9]GN[Committed])'),
+            fixture('partial.sgf', '(;SZ[9]GN[Cancelled])'),
+          ]);
+        await page.locator('#ps-stop').waitFor({ state: 'hidden' });
+        const item = page.locator('#ps-list > div').filter({ hasText: 'partial.sgf' });
+        await item.filter({ hasText: 'Committed' }).waitFor();
+        check(!(await item.textContent()).includes('Cancelled'), 'Cancelled replacement was shown');
+      }
       await close();
       await page.reload();
       await open();
