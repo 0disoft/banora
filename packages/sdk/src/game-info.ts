@@ -1,3 +1,4 @@
+import { sgfReal, sgfWinner } from './sgf-properties.js';
 import { createSgfNode, parseSgf, serializeSgf } from './sgf.js';
 import type { SgfLimits, SgfNode } from './sgf.js';
 
@@ -19,7 +20,6 @@ export type GameInfoPatch = Readonly<
   }
 >;
 const MAX_KOMI = 1_000_000_000;
-const real = /^[+-]?\d+(?:\.\d+)?$/;
 
 export function readGameInfo(root: SgfNode): GameInfo {
   const info: Partial<Record<Field, string>> = {};
@@ -77,13 +77,7 @@ function validDate(text: string): boolean {
 
 function validResult(text: string): boolean {
   if (['0', 'Draw', 'Void', '?'].includes(text)) return true;
-  const win = /^[BW]\+(.*)$/.exec(text);
-  if (!win) return false;
-  const score = win[1]!;
-  return (
-    ['', 'R', 'Resign', 'T', 'Time', 'F', 'Forfeit'].includes(score) ||
-    (real.test(score) && Number.isFinite(Number(score)) && Number(score) >= 0)
-  );
+  return sgfWinner(text) !== undefined;
 }
 
 export function buildGameInfo(
@@ -118,7 +112,7 @@ export function buildGameInfo(
       ((key === 'date' && !validDate(text)) ||
         (key === 'result' && !validResult(text)) ||
         (key === 'komi' &&
-          (!real.test(text) ||
+          (!sgfReal.test(text) ||
             !Number.isFinite(Number(text)) ||
             Math.abs(Number(text)) > MAX_KOMI)))
     )

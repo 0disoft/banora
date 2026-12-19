@@ -162,3 +162,36 @@ test('continuation paging preserves non-contiguous parent paths and independent 
     c.dispose();
   }
 });
+
+test('continuations count signed finite result margins consistently across edits, imports and cache restores', async () => {
+  const overflow = 'B+' + '9'.repeat(310);
+  const c = new RecordController({
+    sgf:
+      '(;SZ[9];B[aa])(;SZ[9]RE[W++3];B[aa])(;SZ[9]RE[' +
+      overflow +
+      '];B[aa])(;SZ[9]RE[b+resign];B[aa])',
+  });
+  try {
+    expect(c.setGameInfo({ result: 'B++0.5' }).ok).toBe(true);
+    expect(c.setGameInfo({ result: overflow }).ok).toBe(false);
+    expect(c.setGameInfo({ result: 'b+resign' }).ok).toBe(false);
+    const record = c.getState().record;
+    const index = createPositionIndex(record);
+    const pattern = { rows: ['.'], region: true };
+    const expected = [
+      { color: 'B', move: 'aa', samples: 4, wins: 2, decided: 3, offset: 0 },
+    ] as const;
+    expect(index.search(pattern).continuations).toEqual(expected);
+    const bytes = encodePositionIndex(index);
+    expect((await decodePositionIndex(bytes).searchAsync(pattern)).continuations).toEqual(expected);
+    const old = JSON.parse(new TextDecoder().decode(bytes));
+    old[0] = 1;
+    expect(() => decodePositionIndex(new TextEncoder().encode(JSON.stringify(old)))).toThrow();
+    expect(c.undo().ok).toBe(true);
+    expect(createPositionIndex(c.getState().record).search(pattern).continuations).toEqual([
+      { ...expected[0], wins: 1, decided: 2 },
+    ]);
+  } finally {
+    c.dispose();
+  }
+});

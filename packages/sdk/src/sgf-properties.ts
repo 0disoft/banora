@@ -25,3 +25,21 @@ const pointLists = new Set([
 export function isSgfPointList(key: string): boolean {
   return pointLists.has(key);
 }
+
+const winReasons = ['', 'R', 'Resign', 'T', 'Time', 'F', 'Forfeit'];
+export const sgfReal = /^[+-]?\d+(?:\.\d+)?$/;
+
+/** Imported records may use legacy letter case. New edits require canonical spelling. */
+export function sgfWinner(text: string, ignoreCase = false): 'B' | 'W' | undefined {
+  const color = ignoreCase ? text[0]?.toUpperCase() : text[0];
+  if ((color !== 'B' && color !== 'W') || text[1] !== '+') return undefined;
+  const suffix = text.slice(2);
+  if (
+    winReasons.includes(suffix) ||
+    (ignoreCase && winReasons.some((reason) => reason.toLowerCase() === suffix.toLowerCase()))
+  )
+    return color;
+  if (!sgfReal.test(suffix)) return undefined;
+  const score = Number(suffix);
+  return Number.isFinite(score) && score >= 0 ? color : undefined;
+}

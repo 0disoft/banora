@@ -3,8 +3,9 @@
 ## Upgrade from 1.16.0 to 1.17.0
 
 Upgrade all five packages together (SDK range `>=1.17.0 <1.18.0`).
-The new selectContinuation helper is additive. Existing position cache bytes,
-SGF library and portable formats are unchanged. To roll back, restore the
+The new selectContinuation helper is additive. Position index version 2
+rebuilds disposable indexes from source SGFs to correct cached result counts.
+The SGF library and portable formats are unchanged. To roll back, restore the
 previous package family and Studio assets. Older builds ignore saved searches.
 
 ## Upgrade from 1.15.0 to 1.16.0

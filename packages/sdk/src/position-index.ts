@@ -1,3 +1,4 @@
+import { sgfWinner } from './sgf-properties.js';
 import { isSgfPass, pointFromSgf, pointToSgf } from './sgf.js';
 import type { Position } from './core.js';
 import type { SgfNode, SgfRecord } from './sgf.js';
@@ -43,9 +44,7 @@ export function* indexBoards(record: SgfRecord): Generator<IndexedBoard> {
   let count = 0;
   for (const [gameIndex, root] of record.games.entries()) {
     const result = root.properties.RE?.[0]?.trim() ?? '';
-    const winner = /^[BW]\+(?:R(?:esign)?|T(?:ime)?|F(?:orfeit)?|\d+(?:\.\d+)?)?$/i.test(result)
-      ? result[0]!.toUpperCase()
-      : undefined;
+    const winner = sgfWinner(result, true);
     let main: SgfNode | undefined = root;
     const stack: { node: SgfNode; before: Position; step: Step | null; prior?: Uint8Array }[] = [
       { node: root, before: initialRecordPosition(root), step: null },

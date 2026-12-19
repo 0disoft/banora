@@ -1,7 +1,7 @@
 import type { IndexedBoard } from './position-index.js';
 import { pointFromSgf } from './sgf.js';
 
-export const POSITION_INDEX_VERSION = 1;
+export const POSITION_INDEX_VERSION = 2;
 
 // Flatten the path links. Repeated pass/comment boards share their parent's cells.
 export function packIndex(boards: IndexedBoard[]) {
