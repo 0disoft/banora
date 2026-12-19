@@ -195,3 +195,35 @@ test('continuations count signed finite result margins consistently across edits
     c.dispose();
   }
 });
+
+test('negative margins that underflow to zero cannot become recorded wins', () => {
+  const tiny = '0.' + '0'.repeat(323) + '1';
+  const c = new RecordController({ sgf: '(;SZ[9]RE[B+-' + tiny + '];B[aa])' });
+  try {
+    const state = c.getState();
+    expect(c.setGameInfo({ gameName: 'Rejected', result: 'W+-' + tiny })).toEqual({
+      ok: false,
+      reason: 'invalid-edit',
+    });
+    expect(c.getState()).toBe(state);
+    const index = createPositionIndex(state.record);
+    const pattern = { rows: ['.'], region: true };
+    const bytes = encodePositionIndex(index);
+    for (const source of [index, decodePositionIndex(bytes)]) {
+      expect(source.search(pattern).continuations).toEqual([
+        { color: 'B', move: 'aa', samples: 1, wins: 0, decided: 0, offset: 0 },
+      ]);
+    }
+    const old = JSON.parse(new TextDecoder().decode(bytes));
+    old[0] = 2;
+    expect(() => decodePositionIndex(new TextEncoder().encode(JSON.stringify(old)))).toThrow();
+    for (const result of ['B+-0.00', 'B++' + tiny]) {
+      expect(c.setGameInfo({ result }).ok).toBe(true);
+      expect(
+        createPositionIndex(c.getState().record).search(pattern).continuations?.[0]?.wins,
+      ).toBe(1);
+    }
+  } finally {
+    c.dispose();
+  }
+});

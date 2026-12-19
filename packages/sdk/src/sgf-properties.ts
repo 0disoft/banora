@@ -40,6 +40,7 @@ export function sgfWinner(text: string, ignoreCase = false): 'B' | 'W' | undefin
   )
     return color;
   if (!sgfReal.test(suffix)) return undefined;
-  const score = Number(suffix);
-  return Number.isFinite(score) && score >= 0 ? color : undefined;
+  // A nonzero negative decimal can underflow to -0. Preserve signed zero only.
+  if (suffix.startsWith('-') && /[1-9]/.test(suffix)) return undefined;
+  return Number.isFinite(Number(suffix)) ? color : undefined;
 }
