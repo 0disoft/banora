@@ -65,15 +65,19 @@ function sameProperty(a: SgfNode, b: SgfNode, key: string) {
     return left === right || encodedValue(key, value, left) === encodedValue(key, value, right);
   });
 }
+export function sameProperties(a: SgfNode, b: SgfNode) {
+  const keys = Object.keys(a.properties);
+  return (
+    keys.length === Object.keys(b.properties).length && keys.every((key) => sameProperty(a, b, key))
+  );
+}
 function editDeleted(base: Tree, kept: Tree, other: Tree) {
   for (const [id, node] of base.nodes) {
     const next = kept.nodes.get(id);
     if (
       next &&
       !other.nodes.has(id) &&
-      (Object.keys(node.properties).length !== Object.keys(next.properties).length ||
-        Object.keys(node.properties).some((key) => !sameProperty(node, next, key)) ||
-        !same(base.edges.get(id), kept.edges.get(id)))
+      (!sameProperties(node, next) || !same(base.edges.get(id), kept.edges.get(id)))
     )
       return true;
   }

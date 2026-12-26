@@ -1,7 +1,7 @@
 import { historyBudget, type HistoryBudget } from './document-budget.js';
 export type { HistoryBudget } from './document-budget.js';
 import { revisionSources } from './revision-source.js';
-import { planMerge, type MergeChoice } from './document-merge.js';
+import { planMerge, sameProperties, type MergeChoice } from './document-merge.js';
 export type { MergeChoice, MergeConflict } from './document-merge.js';
 import { RecordController } from './controller.js';
 import type { CommandResult } from './controller.js';
@@ -59,7 +59,9 @@ export class MergeBaseError extends Error {
     super(
       code === 'incomplete-history'
         ? 'Exchange a shared checkpoint before merging incomplete history.'
-        : 'Choose one of the listed common revisions.',
+        : code === 'invalid-base' && !candidates.length
+          ? 'No common revision covers all shared edits. Compare the full checkpoints.'
+          : 'Choose one of the listed common revisions.',
     );
     this.name = 'MergeBaseError';
     this.candidates = Object.freeze([...candidates]);
@@ -330,6 +332,23 @@ function frame(
   };
 }
 type Frame = ReturnType<typeof frame>;
+// The merge planner only reconciles properties and child lists present in the base.
+function coversSharedEdits(base: Frame, left: Frame, right: Frame) {
+  for (const [id, key] of left.locals) {
+    if (base.locals.has(id)) continue;
+    const other = right.locals.get(id);
+    if (other === undefined) continue;
+    const a = left.nodes.get(key)!,
+      b = right.nodes.get(other)!;
+    if (
+      !sameProperties(a, b) ||
+      a.children.length !== b.children.length ||
+      a.children.some((child, i) => left.names.get(child.id) !== right.names.get(b.children[i]!.id))
+    )
+      return false;
+  }
+  return true;
+}
 function changes(before: Frame, after: Frame) {
   const changed: string[] = [];
   for (const [key, node] of before.nodes) {
@@ -812,7 +831,7 @@ export class DocumentSession {
     local: ReadonlySet<string>,
     incoming: ReadonlySet<string>,
     requested: string | undefined,
-    divergent: boolean,
+    divergent: { head: Frame; incoming: Frame } | undefined,
   ) {
     const shared = new Set([...incoming].filter((key) => local.has(key)));
     // Every parent of a shared revision is itself shared. Removing immediate
@@ -829,10 +848,15 @@ export class DocumentSession {
       )
     )
       throw new MergeBaseError('incomplete-history');
-    const candidates = [...tips].sort();
-    if (requested !== undefined && !tips.has(requested))
+    const candidates = [...tips]
+      .filter(
+        (id) =>
+          !divergent || coversSharedEdits(this.#lookup(id), divergent.head, divergent.incoming),
+      )
+      .sort();
+    if (!candidates.length || (requested !== undefined && !candidates.includes(requested)))
       throw new MergeBaseError('invalid-base', candidates);
-    if (requested === undefined && candidates.length !== 1)
+    if (requested === undefined && tips.size !== 1)
       throw new MergeBaseError('ambiguous-base', candidates);
     return requested ?? candidates[0]!;
   }
@@ -1086,7 +1110,7 @@ export class DocumentSession {
       local,
       ancestors,
       options.commonRevision,
-      !duplicate && !fast,
+      duplicate || fast ? undefined : { head, incoming },
     );
     const common = this.#lookup(commonRevision);
     const alreadyAppliedRevisions = duplicate

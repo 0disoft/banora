@@ -138,8 +138,11 @@ document-course-apply --base FILE --input UPDATE --output FILE to apply it.
 ## 3.1 Repeated merges and common revisions
 
 previewMerge traverses both parent graphs. A shared revision is a candidate
-only if none of its descendants are shared. The only candidate is selected
-automatically. The preview reports commonRevision, alreadyAppliedRevisions
+only if none of its descendants are shared and it contains every node present
+on both sides with differing properties or child lists. A unique shared tip
+is selected automatically if eligible. With multiple tips, confirm a listed
+candidate even if only one is eligible. If none qualify, invalid-base has
+an empty candidate list. Compare full checkpoints before proceeding. The preview reports commonRevision, alreadyAppliedRevisions
 and pendingRevisions. Counts describe transaction entries in this delivery
 relative to the active ancestry. incomingChanges counts changed nodes
 relative to the chosen common revision. baseRevision is still the first

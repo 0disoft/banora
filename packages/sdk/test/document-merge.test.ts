@@ -579,6 +579,37 @@ test('the only closest shared revision can lie on the incoming second parent', a
   expect((await original.previewMerge(delta)).mode).toBe('fast-forward');
 });
 
+test('crossed merges cannot discard edits on a shared branch missing from the chosen base', async () => {
+  const local = DocumentSession.fromSgf('(;SZ[9])');
+  const base = local.getSnapshot().revisionId;
+  const other = DocumentSession.open(local.createCheckpoint());
+  const a = edit(local, 'a', comment('root')).revisionId;
+  const b = edit(other, 'b', { op: 'play', point: { x: 1, y: 1 } }).revisionId;
+  const child = other.getSnapshot().selection;
+  const left = (await local.previewMerge(await other.createDelta(base))).resolve();
+  const right = (await other.previewMerge(await local.createDelta(base))).resolve();
+  const before = left.createCheckpoint();
+  expect(
+    (await left.previewMerge(await right.createDelta(base), { commonRevision: a })).conflicts,
+  ).toHaveLength(0);
+  edit(right, 'note', { op: 'select', target: child }, comment('keep'));
+  const delta = await right.createDelta(base);
+  await expect(left.previewMerge(delta)).rejects.toMatchObject({
+    code: 'ambiguous-base',
+    candidates: [b],
+  });
+  await expect(left.previewMerge(delta, { commonRevision: a })).rejects.toMatchObject({
+    code: 'invalid-base',
+    candidates: [b],
+  });
+  expect(left.createCheckpoint()).toEqual(before);
+  const result = (await left.previewMerge(delta, { commonRevision: b })).resolve();
+  const reopened = DocumentSession.open(result.createCheckpoint());
+  expect(reopened.exportLegacy().sgf).toContain('B[bb]C[keep]');
+  expect(reopened.undo()).toBe(true);
+  expect(reopened.exportLegacy()).toEqual(left.exportLegacy());
+});
+
 test('crossed merges require an explicit maximal common base and stale choices cannot publish', async () => {
   const { local, other, base } = fixture();
   const a = edit(local, 'a', comment('one')).revisionId;
