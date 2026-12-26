@@ -17,7 +17,7 @@ import type {
   AnalysisResult,
   AnalysisSettings,
 } from './analysis-types.js';
-import { recordLocatorFor } from './sgf.js';
+import { pointToSgf, recordLocatorFor } from './sgf.js';
 import type { RecordLocator, SgfNode } from './sgf.js';
 
 export const ANALYSIS_REVIEW_LIMITS = Object.freeze({
@@ -166,9 +166,9 @@ export interface AnalysisReviewProgressUpdate {
 const hasSetup = (node: SgfNode) =>
   Boolean(node.properties.PL || node.properties.AB || node.properties.AW || node.properties.AE);
 
-function contextSignature(context: AnalysisContext): string {
-  const { initial, position, moves, profile, scoring, komi, handicap } = context;
-  return JSON.stringify([
+function contextFields(context: AnalysisContext, moves: AnalysisContext['moves'] | string) {
+  const { initial, position, profile, scoring, komi, handicap } = context;
+  return [
     initial.width,
     initial.height,
     initial.board,
@@ -187,7 +187,11 @@ function contextSignature(context: AnalysisContext): string {
     komi,
     handicap,
     moves,
-  ]);
+  ];
+}
+
+function contextSignature(context: AnalysisContext): string {
+  return JSON.stringify(contextFields(context, context.moves));
 }
 
 async function fingerprint(
@@ -465,12 +469,16 @@ export class AnalysisReview {
     };
   }
   #reuseKey(context: AnalysisContext, engine: AnalysisEngineIdentity, providerId: string) {
+    // Only in-memory keys use fixed-width moves. SGF coordinates never contain '-'.
+    let history = '';
+    for (const { color, move } of context.moves)
+      history += (color === 'black' ? 'B' : 'W') + (move ? pointToSgf(move) : '--');
     return JSON.stringify([
       engine,
       providerId,
       this.#ruleText,
       this.limits,
-      contextSignature(context),
+      contextFields(context, history),
       context.initial.moveNumber,
       context.position.moveNumber,
       context.position.previousBoard,
@@ -956,7 +964,15 @@ export class AnalysisReview {
       available--;
       return { key };
     };
-    return { provider, engine, cache, remaining, allocate, total: planned.length + plan.deferred };
+    return {
+      provider,
+      engine,
+      cache,
+      remaining,
+      allocate,
+      plan,
+      total: planned.length + plan.deferred,
+    };
   }
 
   /** Estimate against the current cache without touching its LRU order or issuing requests. */
@@ -965,7 +981,18 @@ export class AnalysisReview {
     identity?: AnalysisEngineIdentity,
     selection: ReviewRunSelection = {},
   ) {
-    const { provider, remaining, allocate, total } = this.#execution(host, identity, selection);
+    const { provider, remaining, allocate, total, plan, cache } = this.#execution(
+      host,
+      identity,
+      selection,
+    );
+    if (!cache?.entries.size)
+      return {
+        reused: 0,
+        requests: plan.positions.length,
+        deferred: plan.deferred,
+        visits: plan.visits,
+      };
     let reused = 0,
       requests = 0;
     for (const index of remaining) {

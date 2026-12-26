@@ -579,6 +579,44 @@ test('clearing a cache discards pending writes and imported results never seed i
   c.dispose();
 });
 
+test('the session cache retains a full 512-position review with small answers', async () => {
+  const moves = Array.from({ length: 511 }, (_, i) =>
+    i % 2 === 0
+      ? ';B[]'
+      : ';W[' + String.fromCharCode(97 + (Math.floor(i / 2) % 19), 97 + Math.floor(i / 38)) + ']',
+  ).join('');
+  const controller = new RecordController({ sgf: '(;SZ[19]KM[6.5]' + moves + ')' });
+  const cache = new AnalysisReviewCache();
+  let calls = 0;
+  const provider: AnalysisProvider = {
+    id: 'fixture',
+    async analyze(request) {
+      calls++;
+      return answer(request);
+    },
+  };
+  try {
+    const first = new AnalysisReview(controller, settings);
+    expect(
+      first.estimate(provider, engine, { cache, reuseBeforeBudget: true, budget: 256 }),
+    ).toEqual({
+      reused: 0,
+      requests: 1,
+      deferred: 511,
+      visits: 256,
+    });
+    await first.run(provider, engine, undefined, { cache });
+    expect(calls).toBe(512);
+    const replay = new AnalysisReview(controller, settings);
+    expect(replay.estimate(provider, engine, { cache }).reused).toBe(512);
+    await replay.run(provider, engine, undefined, { cache });
+    expect(replay.readyCount).toBe(512);
+    expect(calls).toBe(512);
+  } finally {
+    controller.dispose();
+  }
+});
+
 test('review cache bounds entries and evicts the least recently used answer', async () => {
   const c = new RecordController({ sgf: '(;SZ[9]KM[6.5])' });
   const cache = new AnalysisReviewCache();
