@@ -565,7 +565,12 @@ export class RecordController {
     | Extract<CommandResult, { ok: false }> {
     this.#assertLive();
     try {
-      const preview = buildCommentBatch(this.#record, changes, this.#index);
+      const source = this.#record;
+      const preview = buildCommentBatch(source, changes, () => {
+        this.#assertLive();
+        if (this.#record !== source) throw new CommentBatchError('stale-preview');
+        return this.#index;
+      });
       if (preview.edits.length) {
         const diagnostics = this.#validation.validate(
           this.#record,

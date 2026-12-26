@@ -47,7 +47,7 @@ export function replaceComment(node: SgfNode, text: string, children = node.chil
 export function buildCommentBatch(
   record: SgfRecord,
   changes: readonly CommentChange[],
-  index?: RecordIndex,
+  getIndex?: () => RecordIndex,
 ): CommentBatchPreview {
   if (!Array.isArray(changes)) throw new CommentBatchError('invalid-edit');
   if (changes.length > 256) throw new CommentBatchError('limit');
@@ -73,7 +73,9 @@ export function buildCommentBatch(
       throw new CommentBatchError('limit');
     requested.set(change.nodeId, { ...change, text });
   }
-  // The controller supplies the index for this exact source. Preserve the full
+  // Reading host inputs can edit the record and even undo back to a rebuilt index.
+  const index = getIndex?.();
+  // Preserve the full
   // traversal/work guard for oversized records and multi-target batches.
   if (index && index.nodes.size <= 50_000 && requested.size <= 1) {
     const change = requested.values().next().value;

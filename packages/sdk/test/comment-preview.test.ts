@@ -27,7 +27,7 @@ test('indexed single previews match full traversal for every root, branch, norma
   for (const changes of plans) {
     const run = (indexed: boolean) => {
       try {
-        return buildCommentBatch(record, changes, indexed ? index : undefined);
+        return buildCommentBatch(record, changes, indexed ? () => index : undefined);
       } catch (error) {
         if (!(error instanceof CommentBatchError)) throw error;
         return error.reason;
@@ -109,3 +109,47 @@ test('direct and batch edits normalize new text but require exact stored text fo
     controller.dispose();
   }
 });
+
+test.each(['remove', 'edit', 'undo', 'navigate'] as const)(
+  'comment preview uses the exact source index after a reentrant %s',
+  (action) => {
+    const controller = new RecordController({ sgf: '(;SZ[9]C[old];B[bb])' });
+    try {
+      const root = controller.getState().node;
+      const nodeId = root.children[0]!.id;
+      let armed = true;
+      const result = controller.previewComments([
+        {
+          nodeId,
+          get text() {
+            if (armed) {
+              armed = false;
+              if (action === 'remove') controller.removeBranch(nodeId);
+              else if (action === 'navigate') controller.goTo(nodeId);
+              else {
+                controller.setComment('transient');
+                if (action === 'undo') controller.undo();
+              }
+            }
+            return 'child';
+          },
+        },
+      ]);
+      if (action === 'remove' || action === 'edit') {
+        expect(result).toEqual({ ok: false, reason: 'stale-preview' });
+        expect(controller.getState().node.children.length).toBe(action === 'remove' ? 0 : 1);
+        expect(controller.undo().ok).toBe(true);
+        expect(controller.getState().node).toBe(root);
+        return;
+      }
+      if (!result.ok) throw Error(result.reason);
+      expect(result.preview.edits).toEqual([{ nodeId, before: '', after: 'child' }]);
+      expect(controller.applyComments(result.preview).ok).toBe(true);
+      expect(controller.getState().node.id).toBe(action === 'navigate' ? nodeId : root.id);
+      expect(controller.getState().record.games[0]!.properties.C).toEqual(['old']);
+      expect(controller.inspectNode(nodeId)?.node.properties.C).toEqual(['child']);
+    } finally {
+      controller.dispose();
+    }
+  },
+);
