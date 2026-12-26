@@ -6,7 +6,8 @@ import {
 import { expect, test } from 'bun:test';
 import { searchLibrary, type FetchPage } from '../examples/studio/library-search.js';
 import type { Query, LibraryPage } from '../examples/studio/library-query.js';
-import { UnavailableSourceError } from '../examples/studio/record-library.js';
+import { LibraryLane } from '../examples/studio/library-lane.js';
+import { listRecords, UnavailableSourceError } from '../examples/studio/record-library.js';
 
 const file = (name: string, digest = name) => ({ name, digest, bytes: 10, games: 1, metadata: '' });
 const query = { criteria: { query: 'opening' } };
@@ -144,3 +145,80 @@ test('worker errors retain the original payload and library retry classification
   expect(decodeLibraryFailure(structuredClone(missing))).toBeInstanceOf(UnavailableSourceError);
   expect(decodeLibraryFailure(structuredClone(failed)).constructor).toBe(Error);
 });
+
+test('cancelled database opens release the local lane and close late connections', async () => {
+  const db = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  const worker = Object.getOwnPropertyDescriptor(globalThis, 'Worker');
+  const lane = new LibraryLane();
+  try {
+    Object.defineProperty(globalThis, 'Worker', { configurable: true, value: undefined });
+    for (const mode of ['text', 'position']) {
+      const started = Promise.withResolvers<void>();
+      let opens = 0,
+        closed = 0;
+      const request = {
+        result: {
+          close() {
+            closed++;
+          },
+        },
+        onsuccess() {},
+      };
+      Object.defineProperty(globalThis, 'indexedDB', {
+        configurable: true,
+        value: {
+          open() {
+            if (++opens > 1) throw Error('next request reached storage');
+            started.resolve();
+            return request;
+          },
+        },
+      });
+      const job = new AbortController();
+      const base = { entry: file('a'), offset: 0 };
+      const first = lane.run(
+        mode === 'text' ? { ...base, ...query } : { ...base, pattern: { rows: ['X'] } },
+        job.signal,
+      );
+      await started.promise;
+      job.abort();
+      const second = lane.run({ ...base, ...query }, new AbortController().signal);
+      await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+      await expect(second).rejects.toThrow('next request reached storage');
+      request.onsuccess();
+      expect(closed).toBe(1);
+      expect(opens).toBe(2);
+    }
+  } finally {
+    lane.stop();
+    if (worker) Object.defineProperty(globalThis, 'Worker', worker);
+    else Reflect.deleteProperty(globalThis, 'Worker');
+    if (db) Object.defineProperty(globalThis, 'indexedDB', db);
+    else Reflect.deleteProperty(globalThis, 'indexedDB');
+  }
+});
+
+test('an unresponsive library open times out and a late upgrade is aborted', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  let aborted = false;
+  const request = {
+    transaction: {
+      abort() {
+        aborted = true;
+      },
+    },
+    onupgradeneeded() {},
+  };
+  Object.defineProperty(globalThis, 'indexedDB', {
+    configurable: true,
+    value: { open: () => request },
+  });
+  try {
+    await expect(listRecords()).rejects.toMatchObject({ name: 'TimeoutError' });
+    request.onupgradeneeded();
+    expect(aborted).toBe(true);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'indexedDB', original);
+    else Reflect.deleteProperty(globalThis, 'indexedDB');
+  }
+}, 10000);

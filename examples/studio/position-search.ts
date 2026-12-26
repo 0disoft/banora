@@ -204,7 +204,7 @@ export function mountPositionSearch(
   }
   function openEntry(entry: LibraryEntry, locator?: RecordLocator) {
     run(async (signal) => {
-      const bytes = await readSource(entry);
+      const bytes = await readSource(entry, signal);
       signal.throwIfAborted();
       close();
       await open(bytes, entry.name, { locator });
@@ -253,7 +253,7 @@ export function mountPositionSearch(
   async function reload(signal?: AbortSignal) {
     signal?.throwIfAborted();
     const request = ++listRevision;
-    const all = await listRecords();
+    const all = await listRecords(signal);
     signal?.throwIfAborted();
     if (request !== listRevision || !host.open) return;
     const active = new Set(all.map((e) => e.digest));

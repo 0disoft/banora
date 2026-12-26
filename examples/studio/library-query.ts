@@ -59,7 +59,7 @@ export class LibraryQuery {
   async run({ entry, pattern, criteria, offset, selection }: Query, signal: AbortSignal) {
     const key = JSON.stringify([entry.digest, pattern, criteria]);
     if (this.last?.key !== key) {
-      const read = async () => parseSource(await readSource(entry), signal);
+      const read = async () => parseSource(await readSource(entry, signal), signal);
       const session = criteria
         ? await createAsyncRecordSearchSession(await read(), criteria, { signal })
         : await (

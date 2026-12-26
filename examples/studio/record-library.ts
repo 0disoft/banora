@@ -22,24 +22,61 @@ async function fingerprint(bytes: Uint8Array<ArrayBuffer>) {
   return Array.from(new Uint8Array(hash), (v) => v.toString(16).padStart(2, '0')).join('');
 }
 
-function database(): Promise<IDBDatabase> {
+function database(kind: 'library' | 'cache', signal?: AbortSignal): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('banora.studio.sgf-library', 1);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore('entries', { keyPath: 'name' });
-      request.result.createObjectStore('sources');
+    signal?.throwIfAborted();
+    const request =
+      kind === 'library'
+        ? indexedDB.open('banora.studio.sgf-library', 1)
+        : indexedDB.open('banora.studio.position-index', POSITION_INDEX_VERSION);
+    let abandoned = false;
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
     };
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve(request.result);
+    const fail = (error: unknown) => {
+      abandoned = true;
+      cleanup();
+      reject(error);
+    };
+    const cancel = () => fail(signal?.reason);
+    const timer = setTimeout(
+      () => fail(new DOMException('Library open timed out', 'TimeoutError')),
+      5000,
+    );
+    signal?.addEventListener('abort', cancel, { once: true });
+    request.onblocked = () => fail(Error('Library open blocked'));
+    request.onupgradeneeded = () => {
+      if (abandoned) {
+        request.transaction?.abort();
+        return;
+      }
+      if (kind === 'library') {
+        request.result.createObjectStore('entries', { keyPath: 'name' });
+        request.result.createObjectStore('sources');
+      } else {
+        if (request.result.objectStoreNames.contains('indexes'))
+          request.result.deleteObjectStore('indexes');
+        request.result.createObjectStore('indexes');
+      }
+    };
+    request.onerror = () => fail(request.error);
+    request.onsuccess = () => {
+      cleanup();
+      if (abandoned) request.result.close();
+      else resolve(request.result);
+    };
   });
 }
 
 async function transaction<T>(
   mode: IDBTransactionMode,
+  signal: AbortSignal | undefined,
   run: (tx: IDBTransaction, finish: (value: T) => void) => void,
 ): Promise<T> {
-  const db = await database();
+  const db = await database('library', signal);
   try {
+    signal?.throwIfAborted();
     return await new Promise<T>((resolve, reject) => {
       const tx = db.transaction(['entries', 'sources'], mode);
       let output: T;
@@ -54,8 +91,8 @@ async function transaction<T>(
   }
 }
 
-export function listRecords(): Promise<LibraryEntry[]> {
-  return transaction('readonly', (tx, finish) => {
+export function listRecords(signal?: AbortSignal): Promise<LibraryEntry[]> {
+  return transaction('readonly', signal, (tx, finish) => {
     const request = tx.objectStore('entries').getAll();
     request.onsuccess = () => finish(request.result);
   });
@@ -67,8 +104,8 @@ export class UnavailableSourceError extends Error {
   }
 }
 
-export async function readSource(entry: LibraryEntry) {
-  const blob = await transaction<Blob | undefined>('readonly', (tx, finish) => {
+export async function readSource(entry: LibraryEntry, signal?: AbortSignal) {
+  const blob = await transaction<Blob | undefined>('readonly', signal, (tx, finish) => {
     const request = tx.objectStore('sources').get(entry.name);
     request.onsuccess = () => finish(request.result);
   });
@@ -112,7 +149,7 @@ async function change(
   next?: { entry: LibraryEntry; file: File },
 ) {
   const save = () =>
-    transaction<void>('readwrite', (tx, finish) => {
+    transaction<void>('readwrite', signal, (tx, finish) => {
       const entries = tx.objectStore('entries'),
         sources = tx.objectStore('sources');
       const request = entries.getAll();
@@ -143,10 +180,10 @@ async function change(
     await save();
   } catch (error) {
     if (!(error instanceof DOMException && error.name === 'QuotaExceededError')) throw error;
-    await cache('clear');
+    await cache('clear', signal);
     await save();
   }
-  if (expected && expected !== next?.entry.digest) await cache('delete', expected);
+  if (expected && expected !== next?.entry.digest) await cache('delete', signal, expected);
 }
 
 export function removeRecord(entry: LibraryEntry, signal: AbortSignal) {
@@ -161,7 +198,7 @@ export async function addRecord(
   if (file.size > DEFAULT_SGF_LIMITS.maxBytes) throw RangeError('SGF too large');
   const bytes = new Uint8Array(await file.arrayBuffer()),
     digest = await fingerprint(bytes);
-  const prior = (await listRecords()).find((entry) => entry.name === file.name);
+  const prior = (await listRecords(signal)).find((entry) => entry.name === file.name);
   signal.throwIfAborted();
   if (prior?.digest === digest) return 'unchanged';
   if (prior && !approve(file.name)) return 'skipped';
@@ -189,6 +226,7 @@ export async function addRecord(
 // Keep quota failures and cache format upgrades independent of the source transaction.
 async function cache(
   action: 'read' | 'write' | 'delete' | 'clear',
+  signal: AbortSignal,
   digest = '',
   bytes?: Uint8Array<ArrayBuffer>,
 ) {
@@ -196,20 +234,8 @@ async function cache(
   try {
     const key = POSITION_INDEX_VERSION + ':' + digest;
     const checksum = bytes ? await fingerprint(bytes) : undefined;
-    db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('banora.studio.position-index', POSITION_INDEX_VERSION);
-      request.onupgradeneeded = () => {
-        if (request.result.objectStoreNames.contains('indexes'))
-          request.result.deleteObjectStore('indexes');
-        request.result.createObjectStore('indexes');
-      };
-      request.onerror = () => reject(request.error);
-      request.onblocked = () => {
-        request.onsuccess = () => request.result.close();
-        reject(Error('blocked'));
-      };
-      request.onsuccess = () => resolve(request.result);
-    });
+    db = await database('cache', signal);
+    signal.throwIfAborted();
     const tx = db.transaction('indexes', action === 'read' ? 'readonly' : 'readwrite');
     const store = tx.objectStore('indexes');
     const request =
@@ -248,15 +274,16 @@ export class LibraryIndexes {
   async get(digest: string, read: () => Promise<SgfRecord>, signal: AbortSignal) {
     signal.throwIfAborted();
     let index = this.#items.get(digest);
-    index ??= await cache('read', digest);
+    index ??= await cache('read', signal, digest);
     signal.throwIfAborted();
     if (!index) {
       index = await createAsyncPositionIndex(await read(), { signal });
       signal.throwIfAborted();
-      await cache('write', digest, encodePositionIndex(index));
+      await cache('write', signal, digest, encodePositionIndex(index));
+      signal.throwIfAborted();
       // Another tab may have removed or replaced the source during replay.
-      const active = await listRecords().catch(() => undefined);
-      if (active && !active.some((e) => e.digest === digest)) await cache('delete', digest);
+      const active = await listRecords(signal).catch(() => undefined);
+      if (active && !active.some((e) => e.digest === digest)) await cache('delete', signal, digest);
     }
     signal.throwIfAborted();
     this.#items.delete(digest);
