@@ -228,6 +228,30 @@ test('inspection returns complete three-way comments and paths only for fresh co
   expect(() => preview.inspectConflict(conflict.key)).toThrow('Stale');
 });
 
+test('preserved SGF spelling changes count in receipts, history and merge previews', async () => {
+  const local = DocumentSession.fromSgf('(;SZ[9];B[aa]XX[x:y])');
+  const other = DocumentSession.open(local.createCheckpoint());
+  const root = other.getSnapshot();
+  const child = root.getChildren(root.selection)[0]!;
+  const original = other.exportLegacy();
+  const receipt = edit(other, 'spelling', {
+    op: 'capture',
+    checkpoint: { ...original, sgf: original.sgf.replace('x:y', 'x\\:y') },
+    nodeIds: [root.selection.nodeId, child.nodeId],
+  });
+  expect(other.exportLegacy().sgf).toContain('XX[x\\:y]');
+  expect(receipt.changedNodeIds).toEqual([child.nodeId]);
+  const reopened = DocumentSession.open(other.createCheckpoint());
+  expect(reopened.listRevisions().at(-1)?.changedNodeCount).toBe(1);
+  expect(reopened.compareRevisions(receipt.revisionId, root.revisionId).modified).toEqual([child]);
+  const selected = edit(reopened, 'select', { op: 'select', target: child });
+  expect(selected.changedNodeIds).toEqual([]);
+  expect(reopened.compareRevisions(root.revisionId, selected.revisionId).modified).toEqual([child]);
+  const preview = await local.previewMerge(await reopened.createDelta(root.revisionId));
+  expect(preview.incomingChanges).toBe(1);
+  expect(preview.resolve().exportLegacy().sgf).toBe(other.exportLegacy().sgf);
+});
+
 test('a deletion cannot silently discard a raw-only SGF edit', async () => {
   const left = DocumentSession.fromSgf('(;SZ[9](;B[aa]XX[x:y])(;B[bb]))');
   const right = DocumentSession.open(left.createCheckpoint());

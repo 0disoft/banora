@@ -356,7 +356,7 @@ function changes(before: Frame, after: Frame) {
     if (
       next !== node &&
       (!next ||
-        JSON.stringify(node.properties) !== JSON.stringify(next.properties) ||
+        !sameProperties(node, next) ||
         node.children.length !== next.children.length ||
         node.children.some(
           (child, i) => before.names.get(child.id) !== after.names.get(next.children[i]!.id),
