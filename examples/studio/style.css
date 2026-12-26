@@ -1009,6 +1009,25 @@ body.dragging::after {
   display: block;
   margin-top: 12px;
 }
+#merge-panel details,
+#merge-result {
+  margin-block: 12px;
+  padding: 12px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+#merge-panel summary {
+  cursor: pointer;
+}
+#merge-panel output {
+  margin-inline: 6px;
+}
+#merge-panel .draft-selection {
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+#merge-panel pre,
 #revision-details {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

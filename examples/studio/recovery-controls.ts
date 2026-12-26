@@ -1,3 +1,4 @@
+import { conflictDetails, showMergeResult } from './merge-review.js';
 import { DraftHistory, verifiedHistory } from './draft-history.js';
 import { DocumentSession } from '@0disoft/banora/automation';
 import type { RecordController } from '@0disoft/banora/controller';
@@ -95,7 +96,12 @@ export function mountRecoveryControls(
 <h3>Conflict resolution</h3>
 <output id="merge-summary"></output>
 <div id="merge-choices"></div>
-<button id="merge-apply" class="button" type="button">Apply merge</button>
+<button id="merge-preview" class="button" type="button">Preview changes</button>
+<section id="merge-result" tabindex="-1" hidden></section>
+<div class="draft-actions">
+<button id="merge-apply" class="button" type="button" disabled>Apply merge</button>
+<button id="merge-cancel" class="button" type="button">Cancel preview</button>
+</div>
 </section></section>
     <p class="muted small" id="draft-message" role="status"></p>
     <div class="dialog-actions"><button id="draft-close" class="button" type="button">Close</button></div></dialog>`;
@@ -498,10 +504,20 @@ export function mountRecoveryControls(
   }
   const mergePanel = find('merge-panel'),
     mergeChoices = find('merge-choices'),
+    mergePreview = find<HTMLButtonElement>('merge-preview'),
+    mergeResult = find('merge-result'),
     mergeApply = find<HTMLButtonElement>('merge-apply');
+  let previewAction: ((task: StudioTabTask) => Promise<void>) | undefined;
+  function discardCandidate() {
+    mergeAction = undefined;
+    mergeApply.disabled = true;
+    mergeResult.hidden = true;
+    mergeResult.replaceChildren();
+  }
   let mergeAction: ((task: StudioTabTask) => Promise<void>) | undefined;
   function clearMerge() {
-    mergeAction = undefined;
+    previewAction = undefined;
+    discardCandidate();
     mergePanel.hidden = true;
     mergeChoices.replaceChildren();
   }
@@ -592,7 +608,9 @@ export function mountRecoveryControls(
         if (file.size > DRAFT_BACKUP_BYTES) throw new RangeError();
         const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
         if (!task.current() || !dialog.open || revisionView !== view) return;
-        const preview = await session.previewMerge(JSON.parse(text));
+        const preview = await session.previewMerge(JSON.parse(text), {
+          mergeIndependentDeletions: true,
+        });
         if (!task.current() || !dialog.open || revisionView !== view) return;
         view.source(task);
         const controls = new Map<string, HTMLSelectElement>();
@@ -605,7 +623,8 @@ export function mountRecoveryControls(
           ' · ⚠ ' +
           preview.conflicts.length;
         const ready = () => {
-          mergeApply.disabled =
+          discardCandidate();
+          mergePreview.disabled =
             preview.mode === 'unchanged' || [...controls.values()].some((select) => !select.value);
         };
         for (const conflict of preview.conflicts) {
@@ -621,9 +640,10 @@ export function mountRecoveryControls(
           select.addEventListener('change', ready);
           controls.set(conflict.key, select);
           label.append(select);
-          mergeChoices.append(label);
+          mergeChoices.append(label, conflictDetails(preview, conflict.key));
         }
-        mergeAction = async (current) => {
+        previewAction = async (current) => {
+          discardCandidate();
           view.source(current);
           const choices: Record<string, 'local' | 'incoming'> = Object.create(null);
           for (const [key, select] of controls) {
@@ -632,16 +652,40 @@ export function mountRecoveryControls(
             choices[key] = choice;
           }
           const merged = preview.resolve(choices);
-          const enabled = histories.enabled(board);
-          await options.replace(merged.exportLegacy(), board.filename, current, () => {
-            histories.attach(board, merged, enabled);
-            dialog.close();
-          });
+          showMergeResult(mergeResult, merged, preview.localRevision);
+          mergeApply.disabled = false;
+          mergeAction = async (approval) => {
+            view.source(approval);
+            preview.assertFresh();
+            for (const [key, select] of controls)
+              if (choices[key] !== select.value) throw new Error('Stale merge');
+
+            const enabled = histories.enabled(board);
+            await options.replace(merged.exportLegacy(), board.filename, approval, () => {
+              histories.attach(board, merged, enabled);
+              dialog.close();
+            });
+          };
         };
         ready();
         mergePanel.hidden = false;
         mergePanel.scrollIntoView({ block: 'nearest' });
       });
+    },
+    { signal },
+  );
+  mergePreview.addEventListener(
+    'click',
+    () => {
+      if (previewAction) exchange('recovery-export', previewAction);
+    },
+    { signal },
+  );
+  find('merge-cancel').addEventListener(
+    'click',
+    () => {
+      clearMerge();
+      find('delta-open').focus();
     },
     { signal },
   );

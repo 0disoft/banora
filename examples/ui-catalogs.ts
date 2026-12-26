@@ -155,6 +155,8 @@ const keys = [
   'Autosave revision history for this record',
   'Restore without revision history',
   'Save changes to history',
+  'Common ancestor',
+  'Compare full text',
   'Download backup',
   'Open backup',
   'Invalid draft',

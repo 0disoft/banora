@@ -1,5 +1,25 @@
 # Validation
 
+## 2.7.0 Merge review
+
+Windows Node 24 and Bun 1.5 passed build:examples and check (796 tests,
+packed SDK consumers, 626 CLI checks). The original consumer and portable
+files passed release-upgrade through 2.6.0 to 2.7.0 and back to 2.6.0.
+
+SDK tests covered symmetric pruning, retained references and selection,
+overlaps, edits versus deletion, same-parent decisions, reorder, additions,
+long comments and invalidation after a new commit followed by undo. A
+separate probe checked root fallback when both selections were removed.
+
+Focused Chrome 159 and Firefox 162 Studio probes used shared v2 backups
+and deltas. Keyboard navigation opened the menu, selected conflict sides,
+previewed, cancelled and applied changes. The probes inspected paged Korean
+comments sharing over 2,000 leading characters, invalidated a candidate
+by changing a choice, and checked the removal count for independent
+pruning. Downloaded backups reopened with 2.7 and 2.6 and a single undo
+restored the exact local checkpoint. The complete browser matrix and
+maximum-size performance benchmarks were not run.
+
 ## 2.6.0 Opt-in draft history
 
 Windows Node 24 and Bun 1.5 passed build:examples and check, including

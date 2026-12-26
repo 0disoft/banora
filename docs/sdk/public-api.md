@@ -89,6 +89,21 @@ ancestors are included. Original ordinals reproduce local move IDs even
 across omitted branches. Preserve JSON key order. Use an environment with
 Web Crypto. Digests detect changed content and do not authenticate authors.
 
+Since 2.7, pass { mergeIndependentDeletions: true } as the optional
+second argument to previewMerge to combine disjoint subtree deletions at
+different parents. This only extends divergent tree decisions when both
+sides preserve all surviving edges in order, with no overlapping deletions,
+additions, moves, or edits within removed subtrees. The default is off.
+
+preview.inspectConflict(key) reads full base, local and incoming text
+and zero-based locators on demand, leaving the bounded summaries intact.
+Tree sides contain SGF and a null locator. Field sides contain decoded
+values, with plain text for a single comment. Unknown keys throw.
+preview.assertFresh() throws if the original head or journal length
+changed. Call it before adopting a previously resolved candidate. Also
+validate the application editor and its tab ownership. Neither method
+is included in JSON output.
+
 Use await session.previewMerge(delta) to validate the document, base contents,
 lineage, transaction identities and bounded replay. Inspect mode, incomingChanges,
 conflicts, localRevision and incomingRevision. Each conflict supplies key,

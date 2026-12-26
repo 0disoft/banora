@@ -147,6 +147,8 @@ export const koreanUi = {
   'Autosave revision history for this record': '이 기보의 변경 이력 자동 저장',
   'Restore without revision history': '변경 이력 없이 복구',
   'Save changes to history': '변경 내용을 이력에 저장',
+  'Common ancestor': '공통 기준판',
+  'Compare full text': '원문 비교',
   'Download backup': '백업 저장',
   'Open backup': '백업 열기',
   'Invalid draft': '손상된 초안',

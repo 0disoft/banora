@@ -152,6 +152,8 @@ export const esUi = {
     'Guardar el historial de esta partida automáticamente',
   'Restore without revision history': 'Restaurar sin historial',
   'Save changes to history': 'Guardar cambios en el historial',
+  'Common ancestor': 'Versión común',
+  'Compare full text': 'Comparar texto completo',
   'Download backup': 'Descargar copia',
   'Open backup': 'Abrir copia',
   'Invalid draft': 'Borrador inválido',

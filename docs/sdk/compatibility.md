@@ -1,5 +1,15 @@
 # SDK Compatibility
 
+## Upgrade from 2.6.0 to 2.7.0
+
+Install all five packages together (SDK range >=2.7.0 <2.8.0). The SDK
+option for independent subtree deletion defaults off. Studio enables it.
+CLI decisions are unchanged. New preview methods are local to the SDK.
+Checkpoint, delta and IndexedDB formats are unchanged. For rollback
+reinstall the 2.6.0 family, remove new method calls and keep both the
+original and merged v2 backups. Prior clients can replay the capture but
+may require manual resolution if presented with the original delta.
+
 ## Upgrade from 2.5.0 to 2.6.0
 
 Install all five packages together (SDK range >=2.6.0 <2.7.0). No public

@@ -659,7 +659,10 @@ export class DocumentSession {
     return copy({ ...body, digest: await fingerprint(body) });
   }
   /** Validate and replay outside the live session. Resolution returns an independent session. */
-  async previewMerge(input: unknown) {
+  async previewMerge(
+    input: unknown,
+    options: { readonly mergeIndependentDeletions?: boolean } = {},
+  ) {
     const data = copy(input) as DocumentDelta;
     exact(data, ['schemaVersion', 'documentId', 'baseRevision', 'baseDigest', 'entries', 'digest']);
     const { digest, ...body } = data;
@@ -744,7 +747,33 @@ export class DocumentSession {
         (entry) => entry.transactionId.startsWith(prefix) && includes(entry.revisionId),
       );
     const fast = aligned && common === head;
-    const plan = duplicate || fast ? null : planMerge(common, head, incoming);
+    const plan =
+      duplicate || fast
+        ? null
+        : planMerge(common, head, incoming, options.mergeIndependentDeletions === true);
+    function inspectConflict(key: string) {
+      assertFresh();
+      const conflict = plan?.conflicts.find((item) => item.key === key);
+      if (!conflict) throw new RangeError('Unknown merge conflict');
+      const { nodeId, property } = conflict;
+      function detail(source: Frame) {
+        if (!nodeId || !property)
+          return { locator: null, text: source.controller.createCheckpoint().sgf };
+        const local = source.locals.get(nodeId)!;
+        const node = source.nodes.get(local)!;
+        const text = property
+          .split('+')
+          .map((field) => {
+            const values = node.properties[field];
+            if (!values) return field + ' ∅';
+            if (field === 'C' && values.length === 1) return values[0]!;
+            return field + ' ' + JSON.stringify(values);
+          })
+          .join('\n');
+        return { locator: source.controller.locateNode(local), text };
+      }
+      return { base: detail(common), local: detail(head), incoming: detail(incoming) };
+    }
     const resolve = (choices: Readonly<Record<string, MergeChoice>> = {}) => {
       assertFresh();
       if (!plan) check(Object.keys(choices).length === 0, 'Unexpected conflict resolution');
@@ -778,6 +807,8 @@ export class DocumentSession {
         : fast
           ? ('fast-forward' as const)
           : ('merge' as const),
+      inspectConflict,
+      assertFresh,
       conflicts: plan?.conflicts ?? Object.freeze([]),
       resolve,
     });

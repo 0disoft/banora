@@ -152,3 +152,78 @@ test('mutually exclusive marker types require one decision rather than creating 
   expect(sgf).toContain('TR[cc]');
   expect(sgf).not.toContain('SQ[cc]');
 });
+
+const automatic = { mergeIndependentDeletions: true };
+function branches() {
+  const left = DocumentSession.fromSgf(
+    '(;SZ[9]XX[keep](;B[aa](;W[ab];B[ac])(;W[ad]))(;B[bb](;W[bc])(;W[bd])))',
+  );
+  const right = DocumentSession.open(left.createCheckpoint());
+  const root = left.getSnapshot();
+  const at = (...path: number[]) => root.reference({ gameIndex: 0, path })!;
+  return { left, right, base: root.revisionId, at };
+}
+test('independent prunes are symmetric, opt-in, stable after reopen and undoable', async () => {
+  const { left, right, base, at } = branches();
+  edit(left, 'left', { op: 'select', target: at(0, 0) }, { op: 'remove' });
+  edit(right, 'right', { op: 'select', target: at(1, 1) }, { op: 'remove' });
+  const delta = await right.createDelta(base);
+  expect((await left.previewMerge(delta)).conflicts[0]?.key).toBe('tree');
+  const preview = await left.previewMerge(delta, automatic);
+  expect(preview.conflicts).toEqual([]);
+  const result = preview.resolve();
+  const reverse = (await right.previewMerge(await left.createDelta(base), automatic)).resolve();
+  expect(result.exportLegacy().sgf).toBe(reverse.exportLegacy().sgf);
+  expect(result.exportLegacy().sgf).toContain('XX[keep]');
+  const reopened = DocumentSession.open(result.createCheckpoint());
+  const current = reopened.getSnapshot();
+  for (const ref of [at(0, 0), at(0, 0, 0), at(1, 1)]) expect(current.getNode(ref)).toBeNull();
+  expect(current.locate(at(0, 1))?.path).toEqual([0, 0]);
+  expect(current.locate(at(1, 0))?.path).toEqual([1, 0]);
+  expect(current.selection).toEqual(left.getSnapshot().selection);
+  expect(reopened.undo()).toBe(true);
+  expect(reopened.exportLegacy()).toEqual(left.exportLegacy());
+  expect(reopened.redo()).toBe(true);
+  expect(reopened.exportLegacy()).toEqual(result.exportLegacy());
+});
+test('automatic pruning never discards an edit or guesses overlapping, reordered or mixed branches', async () => {
+  for (const action of ['edit', 'same parent', 'overlap', 'reorder', 'add']) {
+    const { left, right, base, at } = branches();
+    edit(left, 'left', { op: 'select', target: at(0, 0) }, { op: 'remove' });
+    if (action === 'edit')
+      edit(right, 'edit', { op: 'select', target: at(0, 0, 0) }, comment('keep'));
+    if (action === 'same parent')
+      edit(right, 'same', { op: 'select', target: at(0, 1) }, { op: 'remove' });
+    if (action === 'overlap')
+      edit(right, 'overlap', { op: 'select', target: at(0) }, { op: 'remove' });
+    if (action === 'reorder')
+      edit(right, 'reorder', { op: 'select', target: at(1, 1) }, { op: 'reorder', index: 0 });
+    if (action === 'add')
+      edit(right, 'add', { op: 'select', target: at(1, 1) }, { op: 'play', point: null });
+    const preview = await left.previewMerge(await right.createDelta(base), automatic);
+    expect(preview.conflicts.map((c) => c.key)).toEqual(['tree']);
+    expect(preview.inspectConflict('tree').incoming.text).toBe(right.exportLegacy().sgf);
+    expect(() => preview.resolve()).toThrow();
+  }
+});
+test('inspection returns complete three-way comments and paths only for fresh conflicts', async () => {
+  const { local, other, base, child } = fixture();
+  const text = '한글'.repeat(200);
+  edit(local, 'a', { op: 'select', target: child }, comment(text + 'A'));
+  edit(other, 'b', { op: 'select', target: child }, comment(text + 'B'));
+  const preview = await local.previewMerge(await other.createDelta(base));
+  const conflict = preview.conflicts[0]!;
+  expect(conflict.local).toEqual(conflict.incoming);
+  const detail = preview.inspectConflict(conflict.key);
+  expect(detail.local.text).toBe(text + 'A');
+  expect(detail.incoming.text).toBe(text + 'B');
+  expect(detail.base.locator).toEqual({ gameIndex: 0, path: [0] });
+  expect(() => preview.inspectConflict('unknown')).toThrow();
+  const candidate = preview.resolve({ [conflict.key]: 'incoming' });
+  expect(candidate.getSnapshot().getNode(child)?.C).toEqual([text + 'B']);
+  expect(local.getSnapshot().getNode(child)?.C).toEqual([text + 'A']);
+  edit(local, 'changed', comment('newer'));
+  local.undo();
+  expect(() => preview.assertFresh()).toThrow('Stale');
+  expect(() => preview.inspectConflict(conflict.key)).toThrow('Stale');
+});

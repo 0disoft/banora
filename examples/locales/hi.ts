@@ -146,6 +146,8 @@ export const hiUi = {
   'Autosave revision history for this record': 'इस खेल का संशोधन इतिहास अपने आप सहेजें',
   'Restore without revision history': 'इतिहास के बिना बहाल करें',
   'Save changes to history': 'बदलाव इतिहास में सहेजें',
+  'Common ancestor': 'साझा मूल संस्करण',
+  'Compare full text': 'पूरा पाठ तुलना करें',
   'Download backup': 'बैकअप डाउनलोड',
   'Open backup': 'बैकअप खोलें',
   'Invalid draft': 'अमान्य मसौदा',

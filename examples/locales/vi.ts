@@ -148,6 +148,8 @@ export const viUi = {
   'Autosave revision history for this record': 'Tự động lưu lịch sử chỉnh sửa của ván này',
   'Restore without revision history': 'Khôi phục không kèm lịch sử',
   'Save changes to history': 'Lưu thay đổi vào lịch sử',
+  'Common ancestor': 'Phiên bản gốc chung',
+  'Compare full text': 'So sánh toàn văn',
   'Download backup': 'Tải bản sao lưu',
   'Open backup': 'Mở bản sao lưu',
   'Invalid draft': 'Bản nháp không hợp lệ',

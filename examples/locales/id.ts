@@ -149,6 +149,8 @@ export const idUi = {
   'Autosave revision history for this record': 'Simpan riwayat revisi catatan ini secara otomatis',
   'Restore without revision history': 'Pulihkan tanpa riwayat',
   'Save changes to history': 'Simpan perubahan ke riwayat',
+  'Common ancestor': 'Versi dasar bersama',
+  'Compare full text': 'Bandingkan teks lengkap',
   'Download backup': 'Unduh cadangan',
   'Open backup': 'Buka cadangan',
   'Invalid draft': 'Draf tidak valid',

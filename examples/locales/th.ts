@@ -146,6 +146,8 @@ export const thUi = {
   'Autosave revision history for this record': 'บันทึกประวัติการแก้ไขของเกมนี้โดยอัตโนมัติ',
   'Restore without revision history': 'กู้คืนโดยไม่มีประวัติ',
   'Save changes to history': 'บันทึกการแก้ไขลงในประวัติ',
+  'Common ancestor': 'รุ่นต้นทางร่วม',
+  'Compare full text': 'เปรียบเทียบข้อความทั้งหมด',
   'Download backup': 'ดาวน์โหลดสำรอง',
   'Open backup': 'เปิดสำรอง',
   'Invalid draft': 'แบบร่างไม่ถูกต้อง',

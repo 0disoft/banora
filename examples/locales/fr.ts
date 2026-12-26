@@ -154,6 +154,8 @@ export const frUi = {
     'Enregistrer automatiquement les versions de cette partie',
   'Restore without revision history': 'Restaurer sans historique',
   'Save changes to history': 'Ajouter les modifications à l’historique',
+  'Common ancestor': 'Version commune',
+  'Compare full text': 'Comparer le texte intégral',
   'Download backup': 'Télécharger la sauvegarde',
   'Open backup': 'Ouvrir la sauvegarde',
   'Invalid draft': 'Brouillon invalide',

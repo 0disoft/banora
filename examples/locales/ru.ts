@@ -151,6 +151,8 @@ export const ruUi = {
   'Autosave revision history for this record': 'Автосохранение истории этой партии',
   'Restore without revision history': 'Восстановить без истории',
   'Save changes to history': 'Записать изменения в историю',
+  'Common ancestor': 'Общая версия',
+  'Compare full text': 'Сравнить полный текст',
   'Download backup': 'Скачать копию',
   'Open backup': 'Открыть копию',
   'Invalid draft': 'Недопустимый черновик',

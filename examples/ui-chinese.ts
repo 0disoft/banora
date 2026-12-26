@@ -147,6 +147,8 @@ export const chineseUi = {
   'Autosave revision history for this record': '自动保存此棋谱的版本历史',
   'Restore without revision history': '不恢复版本历史',
   'Save changes to history': '将更改保存到历史记录',
+  'Common ancestor': '共同基准版本',
+  'Compare full text': '比较全文',
   'Download backup': '下载备份',
   'Open backup': '打开备份',
   'Invalid draft': '无效草稿',

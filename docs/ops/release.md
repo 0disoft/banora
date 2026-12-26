@@ -1,5 +1,12 @@
 # Release
 
+## 2.7.0 Local Candidate
+
+Use the [2.6.0 baseline](../../scripts/release-upgrade-baseline.json).
+Check disjoint branch pruning in both directions, long conflict text,
+invalidated choices, cancel, and undo after reopening the reviewed merge.
+No DB migration or runner changes are needed.
+
 ## 2.6.0 Local Candidate
 
 Use the [2.5.0 baseline](../../scripts/release-upgrade-baseline.json).

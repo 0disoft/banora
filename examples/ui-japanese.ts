@@ -149,6 +149,8 @@ export const japaneseUi = {
   'Autosave revision history for this record': 'この棋譜の変更履歴を自動保存',
   'Restore without revision history': '履歴なしで復元',
   'Save changes to history': '変更を履歴に保存',
+  'Common ancestor': '共通の基準版',
+  'Compare full text': '全文を比較',
   'Download backup': 'バックアップを保存',
   'Open backup': 'バックアップを開く',
   'Invalid draft': '無効な下書き',

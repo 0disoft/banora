@@ -59,6 +59,38 @@ function editDeleted(base: Tree, kept: Tree, other: Tree) {
   }
   return false;
 }
+/** Only pruning is allowed. Each surviving edge must keep its original parent and order. */
+function combineDeletions(base: Tree, left: Tree, right: Tree) {
+  for (const side of [left, right]) {
+    if (!same(base.roots, side.roots)) return null;
+    for (const [id, children] of side.edges) {
+      const original = base.edges.get(id);
+      if (
+        !original ||
+        !same(
+          children,
+          original.filter((child) => side.nodes.has(child)),
+        )
+      )
+        return null;
+    }
+  }
+  const edges = new Map<string, string[]>();
+  for (const [id, original] of base.edges) {
+    const a = left.edges.get(id),
+      b = right.edges.get(id);
+    if (!a && !b) return null;
+    if (!a || !b) {
+      const kept = (a ? left : right).nodes.get(id)!;
+      const node = base.nodes.get(id)!;
+      if (!same(node.rawProperties, kept.rawProperties)) return null;
+      continue;
+    }
+    if (a.length !== original.length && b.length !== original.length) return null;
+    edges.set(id, a.length < original.length ? a : b);
+  }
+  return edges;
+}
 function combineBranches(base: Tree, left: Tree, right: Tree) {
   const edges = new Map([...left.edges, ...right.edges]);
   for (const [id, original] of base.edges) {
@@ -89,7 +121,12 @@ function move(node: SgfNode) {
 function describe(t: Tree) {
   return t.nodes.size + ' · ' + t.checkpoint.sgf.slice(0, 240);
 }
-export function planMerge(origin: Source, local: Source, incoming: Source) {
+export function planMerge(
+  origin: Source,
+  local: Source,
+  incoming: Source,
+  mergeIndependentDeletions = false,
+) {
   const base = tree(origin),
     left = tree(local),
     right = tree(incoming);
@@ -103,7 +140,8 @@ export function planMerge(origin: Source, local: Source, incoming: Source) {
       ? left.edges
       : !leftChanged.length
         ? right.edges
-        : combineBranches(base, left, right);
+        : (combineBranches(base, left, right) ??
+          (mergeIndependentDeletions ? combineDeletions(base, left, right) : null));
   if (!edges)
     conflicts.push({
       key: 'tree',

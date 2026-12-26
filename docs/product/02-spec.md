@@ -1,5 +1,23 @@
 # Product Specification
 
+## 2.7 Independent branch deletion and merge review
+
+Local drafts → Revision history → Open changes enables the SDK's optional
+independent deletion policy. Both trees must be pure prunings of their
+common ancestor, with disjoint removed nodes and different affected parents.
+Retained children must stay under the same parents in the same order. Edits
+inside a removed branch, ambiguous structures, or simultaneous pruning
+under the same parent require a tree choice. Independent property edits on
+surviving nodes still follow the usual three-way rules.
+
+Expand Compare full text to read the common, local and incoming versions.
+Game and child numbers in the UI start at one. Tree conflicts show whole SGF.
+Choose every side, then Preview changes. Review added, removed and changed
+nodes, properties, child order and selection relative to the local head.
+The candidate is isolated until Apply merge and any required approval.
+Changing a choice discards it. Cancel preview leaves the board unchanged.
+Save a fresh v2 backup after adopting the result.
+
 ## 2.6 Opt-in local revision recovery
 
 Local drafts → Autosave revision history for this record shares the same
@@ -77,7 +95,7 @@ Exchange edits between copies of the same v2 document. In Studio, open
 Local drafts → Revision history, choose an earlier ancestor as B and export
 B → ●. Share the initial v2 backup before editing. Importing the same SGF
 independently creates unrelated documents. On the recipient board, open
-the changes from Revision history. Choose a side for every conflict, apply,
+the changes from Revision history. Choose a side for every conflict, preview, apply,
 approve any dirty-board replacement and download a new v2 backup.
 Closing or changing boards cancels the preview. A delta can include private
 comments, intermediate edits and whole record captures, including baseline

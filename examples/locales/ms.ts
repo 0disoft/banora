@@ -147,6 +147,8 @@ export const msUi = {
   'Autosave revision history for this record': 'Autosimpan sejarah semakan rekod ini',
   'Restore without revision history': 'Pulihkan tanpa sejarah semakan',
   'Save changes to history': 'Simpan perubahan dalam sejarah',
+  'Common ancestor': 'Versi asal bersama',
+  'Compare full text': 'Bandingkan teks penuh',
   'Download backup': 'Muat turun sandaran',
   'Open backup': 'Buka sandaran',
   'Invalid draft': 'Draf tidak sah',
