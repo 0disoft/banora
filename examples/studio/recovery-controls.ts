@@ -1,5 +1,5 @@
 import './recovery.css';
-import { describeChange } from './revision-changes.js';
+import { describeChange, comparisonPages } from './revision-changes.js';
 import {
   appendChange,
   selectionChange,
@@ -88,7 +88,9 @@ export function mountRecoveryControls(
 <p class="small">Download a v3 backup to keep this history.</p>
 <div class="revision-pair"><label class="draft-selection">A<select id="revision-from"></select></label>
 <label class="draft-selection">B<select id="revision-to"></select></label></div>
-<output id="revision-count" class="small"></output>
+<output id="revision-count" class="small" aria-live="polite"></output>
+<button type="button" class="button" hidden id="revision-cancel">Cancel</button>
+<button type="button" class="button" hidden id="revision-retry">Retry</button>
 <div id="revision-details"></div>
 <div class="draft-actions">
 <button id="revision-prev" type="button" class="button">Previous page</button>
@@ -382,6 +384,8 @@ export function mountRecoveryControls(
     to = find<HTMLSelectElement>('revision-to');
   const restoreButton = find<HTMLButtonElement>('revision-restore');
   let revisionView: ReturnType<typeof createRevisionView> | undefined;
+  const cancelComparison = find<HTMLButtonElement>('revision-cancel'),
+    retryComparison = find<HTMLButtonElement>('revision-retry');
   const budgetOutput = find('history-budget');
   function previewHistory(board: StudioBoard) {
     budgetOutput.textContent = '';
@@ -443,54 +447,118 @@ export function mountRecoveryControls(
     from.value = base;
     to.value =
       revisions.find((item) => item.current)?.parentRevisionIds[0] ?? revisions.at(-1)!.revisionId;
-    let page = 0;
+    let comparison: StudioTabTask | undefined;
+    let move: ((delta: number) => void) | undefined;
+    function cancel() {
+      comparison?.cancel();
+      comparison = undefined;
+      cancelComparison.hidden = true;
+      retryComparison.hidden = false;
+      setUiText(find('revision-count'), 'Cancelled');
+    }
     function compare() {
+      comparison?.cancel();
+      move = undefined;
+      const task = workspace.beginTask();
+      comparison = task;
+      const a = from.value,
+        b = to.value;
+      cancelComparison.hidden = false;
+      retryComparison.hidden = true;
+      find('revision-count').textContent = 'A → B …';
+      find('revision-details').replaceChildren();
+      find<HTMLButtonElement>('revision-prev').disabled = true;
+      find<HTMLButtonElement>('revision-next').disabled = true;
+
       find('revision-reuse-count').textContent = '';
-      const parents = revisions.find((row) => row.revisionId === to.value)?.parentRevisionIds ?? [];
+      const leftRevision = revisions[numbers.get(a)!]!,
+        rightRevision = revisions[numbers.get(b)!]!;
+      const parents = rightRevision.parentRevisionIds;
+      const singlePage =
+        a === b ||
+        (parents[0] === a && rightRevision.changedNodeCount <= 10) ||
+        (leftRevision.parentRevisionIds[0] === b && leftRevision.changedNodeCount <= 10);
       find('merge-reviews').hidden = parents.length !== 2;
       for (const [i, side] of ['left', 'right'].entries()) {
         find<HTMLInputElement>('review-' + side).value = '';
         find('review-' + side + '-id').textContent =
           parents.length === 2 ? '#' + numbers.get(parents[i]!) : '';
       }
-      const diff = session.compareRevisions(from.value, to.value);
-      const left = session.getRevision(diff.from),
-        right = session.getRevision(diff.to);
-      const rows = [...diff.added, ...diff.removed, ...diff.modified];
-      const size = 10;
-      function render() {
-        find('revision-count').textContent =
-          'A → B   +' +
-          diff.added.length +
-          '   −' +
-          diff.removed.length +
-          '   Δ' +
-          diff.modified.length +
-          '   ·   ' +
-          (page + 1) +
-          ' / ' +
-          Math.max(1, Math.ceil(rows.length / size));
-        const details = find('revision-details');
-        details.replaceChildren(selectionChange(left, right));
-        details.scrollTop = 0;
-        for (const target of rows.slice(page * size, (page + 1) * size))
-          appendChange(details, describeChange(left, right, target));
-        find<HTMLButtonElement>('revision-prev').disabled = page === 0;
-        find<HTMLButtonElement>('revision-next').disabled = (page + 1) * size >= rows.length;
-        restoreButton.disabled = to.value === base;
-        const unavailable = to.value === base || session.ancestryOf(to.value) === 'unrelated';
-        find<HTMLButtonElement>('delta-export').disabled = unavailable;
-        find<HTMLButtonElement>('delta-compact').disabled = unavailable;
+      restoreButton.disabled = to.value === base;
+      const unavailable = to.value === base || session.ancestryOf(to.value) === 'unrelated';
+      find<HTMLButtonElement>('delta-export').disabled = unavailable;
+      find<HTMLButtonElement>('delta-compact').disabled = unavailable;
+
+      const current = () =>
+        task.current() &&
+        dialog.open &&
+        comparison === task &&
+        from.value === a &&
+        to.value === b &&
+        editor.getState() === state &&
+        session.getSnapshot().revisionId === base;
+      async function run() {
+        try {
+          const diff = singlePage
+            ? session.compareRevisions(a, b)
+            : await session.compareRevisionsAsync(a, b, { signal: task.signal });
+          if (!current()) return;
+          let page = 0;
+          const left = session.getRevision(diff.from),
+            right = session.getRevision(diff.to);
+          const rows = comparisonPages(diff, 'history');
+          function render() {
+            find('revision-count').textContent =
+              'A → B   +' +
+              diff.added.length +
+              '   −' +
+              diff.removed.length +
+              '   Δ' +
+              diff.modified.length +
+              '   ·   ' +
+              (page + 1) +
+              ' / ' +
+              rows.count;
+            const details = find('revision-details');
+            details.replaceChildren(selectionChange(left, right));
+            details.scrollTop = 0;
+            for (const target of rows.read(page))
+              appendChange(details, describeChange(left, right, target));
+            find<HTMLButtonElement>('revision-prev').disabled = page === 0;
+            find<HTMLButtonElement>('revision-next').disabled = page + 1 >= rows.count;
+          }
+          render();
+          move = (delta: number) => {
+            page += delta;
+            render();
+          };
+        } catch {
+          if (!current()) return;
+          retryComparison.hidden = false;
+          setUiText(find('revision-count'), 'Record changed. Try again.');
+        } finally {
+          task.finish();
+          if (comparison === task) {
+            comparison = undefined;
+            cancelComparison.hidden = true;
+          }
+        }
       }
-      page = 0;
-      render();
-      return (delta: number) => {
-        page += delta;
-        render();
-      };
+      void run();
     }
-    let move = compare();
+    compare();
+    const invalidate = () => {
+      if (editor.getState() !== state || session.getSnapshot().revisionId !== base) hideHistory();
+    };
+    const stopEditor = editor.subscribe(invalidate);
+    const stopSession = session.subscribe(invalidate);
     return {
+      cancel,
+      dispose() {
+        stopEditor();
+        stopSession();
+        cancel();
+      },
       source(task: StudioTabTask) {
         if (
           task.target.board !== board ||
@@ -500,10 +568,8 @@ export function mountRecoveryControls(
           throw new Error('Stale editor');
         return { board, session };
       },
-      refresh: () => {
-        move = compare();
-      },
-      move: (delta: number) => move(delta),
+      refresh: compare,
+      move: (delta: number) => move?.(delta),
       restore: async (task: StudioTabTask) => {
         if (
           board !== task.target.board ||
@@ -530,7 +596,11 @@ export function mountRecoveryControls(
     mergeResult = find('merge-result'),
     mergeApply = find<HTMLButtonElement>('merge-apply');
   let previewAction: ((task: StudioTabTask) => Promise<void>) | undefined;
+  let mergeComparison: StudioTabTask | undefined;
   function discardCandidate() {
+    mergeComparison?.cancel();
+    mergeComparison = undefined;
+    mergePreview.removeAttribute('aria-busy');
     mergeAction = undefined;
     mergeApply.disabled = true;
     mergeResult.hidden = true;
@@ -834,7 +904,6 @@ export function mountRecoveryControls(
             mergeChoices.append(conflictComparison(preview, conflict), label);
           }
           previewAction = async (current) => {
-            discardCandidate();
             view.source(current);
             const choices: Record<string, 'local' | 'incoming'> = Object.create(null);
             for (const [key, select] of controls) {
@@ -843,7 +912,21 @@ export function mountRecoveryControls(
               choices[key] = choice;
             }
             const merged = preview.resolve(choices);
-            showMergeResult(mergeResult, merged, preview.localRevision);
+            const diff = await merged.compareRevisionsAsync(
+              preview.localRevision,
+              merged.getSnapshot().revisionId,
+              { signal: current.signal },
+            );
+            if (
+              !current.current() ||
+              !dialog.open ||
+              revisionView !== view ||
+              mergeComparison !== current
+            )
+              return;
+            view.source(current);
+            preview.assertFresh();
+            showMergeResult(mergeResult, merged, diff);
             mergeApply.disabled = false;
             mergeAction = async (approval) => {
               view.source(approval);
@@ -886,7 +969,23 @@ export function mountRecoveryControls(
   mergePreview.addEventListener(
     'click',
     () => {
-      if (previewAction) exchange('recovery-export', previewAction);
+      if (!previewAction || pending || disposed || !dialog.open) return;
+      discardCandidate();
+      const task = workspace.beginTask();
+      mergeComparison = task;
+      setUiText(message, '');
+      mergePreview.setAttribute('aria-busy', 'true');
+      void previewAction(task)
+        .catch(() => {
+          if (task.current() && dialog.open) setUiText(message, 'Cannot merge these changes.');
+        })
+        .finally(() => {
+          task.finish();
+          if (mergeComparison === task) {
+            mergeComparison = undefined;
+            mergePreview.removeAttribute('aria-busy');
+          }
+        });
     },
     { signal },
   );
@@ -906,6 +1005,7 @@ export function mountRecoveryControls(
     { signal },
   );
   function hideHistory() {
+    revisionView?.dispose();
     clearMerge();
     panel.hidden = true;
     revisionView = undefined;
@@ -915,7 +1015,7 @@ export function mountRecoveryControls(
     'click',
     () => {
       try {
-        clearMerge();
+        hideHistory();
         revisionView = createRevisionView(workspace.active);
         if (!revisionView) {
           hideHistory();
@@ -939,6 +1039,8 @@ export function mountRecoveryControls(
       },
       { signal },
     );
+  cancelComparison.addEventListener('click', () => revisionView?.cancel(), { signal });
+  retryComparison.addEventListener('click', () => revisionView?.refresh(), { signal });
   find('revision-prev').addEventListener('click', () => revisionView?.move(-1), { signal });
   find('revision-next').addEventListener('click', () => revisionView?.move(1), { signal });
   restoreButton.addEventListener(
@@ -1250,6 +1352,7 @@ export function mountRecoveryControls(
     dispose() {
       if (disposed) return;
       disposed = true;
+      hideHistory();
       disposeWorkspace();
       abort.abort();
       disposeLanguage();

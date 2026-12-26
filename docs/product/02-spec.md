@@ -13,6 +13,17 @@ actions. The merge view shows the common, local and incoming values before
 a choice is made. Full SGF and truncated values have a paged detail view.
 Source tracking and the selected course comparison stay expanded.
 
+## 3.6 Cancellable comparison
+
+Revision history keeps single-page first-parent comparisons synchronous.
+It shows the final counts only after the selected A/B pair
+finishes comparing. Cancel stops an outstanding comparison and Retry starts
+the current pair again. Changing the pair replaces the previous job.
+Only visible rows are read in either comparison. Cancel preview discards
+the merge candidate and its comparison. Apply stays disabled until the
+current result is ready. Tab switches, replacement and closing the dialog
+invalidate outstanding work.
+
 ## 3.5 Revision and merge comparisons
 
 Studio compares the same decoded SGF properties and ordered child IDs in

@@ -1,5 +1,12 @@
 # SDK Compatibility
 
+## Upgrade from 3.5.0 to 3.6.0
+
+Install matching SDK, CLI and adapter versions. DocumentSession adds
+compareRevisionsAsync. Existing synchronous calls and all file formats are
+unchanged. To roll back, use compareRevisions and reinstall the matching
+3.5 packages. Backups, deltas and course data need no conversion.
+
 ## Upgrade from 3.4.0 to 3.5.0
 
 Install matching SDK, CLI and adapter versions. Only Studio's presentation

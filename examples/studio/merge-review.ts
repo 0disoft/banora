@@ -1,5 +1,9 @@
-import { describeChange, differenceWindow } from './revision-changes.js';
-import type { DocumentSession, DocumentSnapshot } from '@0disoft/banora/automation';
+import { describeChange, differenceWindow, comparisonPages } from './revision-changes.js';
+import type {
+  DocumentSession,
+  DocumentSnapshot,
+  RevisionComparison,
+} from '@0disoft/banora/automation';
 import { translateUi } from '../ui-language.js';
 
 type Preview = Awaited<ReturnType<DocumentSession['previewMerge']>>;
@@ -199,11 +203,14 @@ export function appendChange(host: HTMLElement, change: ReturnType<typeof descri
   host.append(row);
 }
 
-export function showMergeResult(host: HTMLElement, session: DocumentSession, base: string) {
-  const after = session.getSnapshot(),
-    before = session.getRevision(base);
-  const diff = session.compareRevisions(base, after.revisionId);
-  const rows = [...diff.removed, ...diff.modified, ...diff.added];
+export function showMergeResult(
+  host: HTMLElement,
+  session: DocumentSession,
+  diff: RevisionComparison,
+) {
+  const after = session.getRevision(diff.to),
+    before = session.getRevision(diff.from);
+  const rows = comparisonPages(diff, 'merge');
   const info = document.createElement('p');
   info.textContent =
     '+' +
@@ -215,8 +222,8 @@ export function showMergeResult(host: HTMLElement, session: DocumentSession, bas
     ' · ' +
     selectionChange(before, after);
   host.replaceChildren(info);
-  pages(host, Math.ceil(rows.length / 8), (page, content) => {
-    for (const ref of rows.slice(page * 8, page * 8 + 8)) {
+  pages(host, rows.count, (page, content) => {
+    for (const ref of rows.read(page)) {
       appendChange(content, describeChange(before, after, ref));
     }
   });

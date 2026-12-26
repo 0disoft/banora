@@ -79,6 +79,12 @@ const playerSupport =
     (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
     '>=1.8.0',
   );
+const asyncComparison =
+  !release ||
+  Bun.semver.satisfies(
+    (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
+    '>=3.6.0',
+  );
 const graphDocuments =
   !release ||
   Bun.semver.satisfies(
@@ -103,6 +109,7 @@ const remote=fork.transact({baseRevision:originId, transactionId:'remote',operat
 const joined=(await documentRoot.previewMerge(await fork.createDelta(originId))).resolve().createCheckpoint();
 const reopenedGraph=DocumentSession.open(joined);
 if(joined.schemaVersion!=='banora.checkpoint/v3'||reopenedGraph.listRevisions().at(-1)?.parentRevisionIds[1]!==remote.revisionId||!reopenedGraph.getSnapshot().locate(fork.getSnapshot().selection))throw Error('Lost merge parent');
+${asyncComparison ? "if(JSON.stringify(await reopenedGraph.compareRevisionsAsync(remote.revisionId, joined.revisionId, {signal:new AbortController().signal}))!==JSON.stringify(reopenedGraph.compareRevisions(remote.revisionId, joined.revisionId)))throw Error('Async revision comparison differs');" : ''}
 `
     : ''
 }${

@@ -1,4 +1,8 @@
-import type { DocumentSnapshot, NodeReference } from '@0disoft/banora/automation';
+import type {
+  DocumentSnapshot,
+  NodeReference,
+  RevisionComparison,
+} from '@0disoft/banora/automation';
 
 function equal(left?: readonly string[], right?: readonly string[]) {
   return (
@@ -47,4 +51,26 @@ export function differenceWindow(before: string, after: string) {
     return (start ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : '');
   }
   return { before: excerpt(before), after: excerpt(after), clipped: true };
+}
+
+export function comparisonPages(diff: RevisionComparison, view: 'history' | 'merge') {
+  const groups =
+    view === 'history'
+      ? [diff.added, diff.removed, diff.modified]
+      : [diff.removed, diff.modified, diff.added];
+  const size = view === 'history' ? 10 : 8;
+  const total = diff.added.length + diff.removed.length + diff.modified.length;
+  return {
+    count: Math.max(1, Math.ceil(total / size)),
+    read(page: number) {
+      const rows: NodeReference[] = [];
+      let offset = page * size;
+      for (const group of groups) {
+        for (let i = offset; i < group.length && rows.length < size; i++) rows.push(group[i]!);
+        if (rows.length === size) break;
+        offset = Math.max(0, offset - group.length);
+      }
+      return rows;
+    },
+  };
 }

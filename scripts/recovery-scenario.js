@@ -1,6 +1,7 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
 async (rootPage, studioControl, version) => {
-  const comparison = version === 'comparison';
+  const asyncComparison = version === 'async-comparison';
+  const comparison = asyncComparison || version === 'comparison';
   if (comparison) version = 'graph';
   const address = new URL(rootPage.url()).origin;
   let page = await rootPage.context().newPage();
@@ -546,6 +547,16 @@ async (rootPage, studioControl, version) => {
         await extra.locator('#document-history').click();
         await expect(extra.locator('#revision-details')).toHaveText('◎ #2 → #1');
         await extra.locator('#delta-input').setInputFiles(file(fixture.delta));
+        if (asyncComparison) {
+          await extra.locator('#merge-preview').waitFor();
+          await extra.locator('#merge-preview').evaluate((button) => {
+            button.click();
+            document.getElementById('merge-cancel').click();
+          });
+          await expect(extra.locator('#merge-result')).not.toBeVisible();
+          await expect(extra.locator('#merge-apply')).toBeDisabled();
+          await extra.locator('#delta-input').setInputFiles(file(fixture.delta));
+        }
         await extra.locator('#merge-preview').click();
         const merged = extra.locator('#merge-result .revision-change');
         await expect(merged).toHaveCount(8);
@@ -565,6 +576,19 @@ async (rootPage, studioControl, version) => {
         await extra.locator('#document-history').click();
         await extra.locator('#revision-from').selectOption(fixture.base);
         await extra.locator('#revision-to').selectOption(fixture.head);
+        if (asyncComparison) {
+          await extra.evaluate(({ base, head }) => {
+            const to = document.getElementById('revision-to');
+            for (const id of [base, head]) {
+              to.value = id;
+              to.dispatchEvent(new Event('change'));
+            }
+            document.getElementById('revision-cancel').click();
+          }, fixture);
+          await expect(extra.locator('#revision-count')).toHaveText('Cancelled');
+          await expect(extra.locator('#revision-details')).toHaveText('');
+          await extra.locator('#revision-retry').click();
+        }
         const normal = extra.locator('#revision-details .revision-change');
         await expect(normal).toHaveCount(10);
         const pageOne = await normal.allTextContents();

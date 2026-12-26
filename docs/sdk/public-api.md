@@ -1,5 +1,19 @@
 # SDK Public API
 
+## 3.6 Cooperative revision comparison
+
+Import DocumentSession from @0disoft/banora/automation or the root SDK.
+Use `await session.compareRevisionsAsync(from, to, { signal })` to obtain
+the same frozen RevisionComparison, ordering and selections as
+`session.compareRevisions(from, to)`. The options and AbortSignal are optional.
+Unknown revisions reject. The two frames are fixed at invocation, even if
+the active head subsequently moves. The call neither selects a revision
+nor publishes events. Abort before starting or between slices rejects
+with the signal's reason. Small comparisons may complete in one turn.
+No partial comparison is exposed. Cancel obsolete work and verify ownership
+before displaying a result. The method does not make merge resolution or
+rendering asynchronous.
+
 ## 3.4 Course updates from a direct second parent
 
 refreshCourseEdition and refreshCourseSources accept a v3 merge whose
@@ -240,9 +254,11 @@ produces a materialized legacy checkpoint for the specified revision.
 compareRevisions(from, to) returns added, removed and modified NodeReference
 arrays and before/after selections. Compare node properties and ordered child
 references through the corresponding snapshots. Selection alone does not
-modify a node. Direct parent comparisons reuse the transaction receipt.
-Distant revisions compare both node indexes. This is a record comparison,
-not a byte comparison of SGF encoding or an analysis-settings comparison.
+modify a node. Direct first-parent comparisons reuse the transaction receipt.
+For distant pairs, bounded receipt sets can narrow candidate IDs. Each
+candidate is checked against both endpoints, preserving index order and
+excluding reverted edits. Larger sets fall back to full traversal.
+The comparison covers record nodes and excludes analysis settings.
 
 restoreRevision(revisionId, baseRevision) checks the current revision before
 moving the head. An unknown target or stale base throws without publication.

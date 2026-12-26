@@ -290,10 +290,11 @@ function frame(
     names.set(key, name);
     locals.set(name, key);
   }
+  const onlyGame = record.games.length === 1 ? names.get(record.games[0]!.id) : undefined;
   function ref(key: string): NodeReference {
     return Object.freeze({
       documentId,
-      gameId: names.get(record.games[games.get(key)!]!.id)!,
+      gameId: onlyGame ?? names.get(record.games[games.get(key)!]!.id)!,
       nodeId: names.get(key)!,
     });
   }
@@ -350,15 +351,44 @@ function coversSharedEdits(base: Frame, left: Frame, right: Frame) {
   }
   return true;
 }
+/** Frame locals follow node insertion order. Checkpoint even on unchanged spans. */
+function* scanChanges(
+  before: Frame,
+  after: Frame,
+  emit: (id: string, a: string | undefined, b: string | undefined) => void,
+  candidates?: Set<string>,
+) {
+  if (candidates?.size === 0) return;
+  let visited = 0,
+    retained = 0;
+  for (const [key, node] of before.nodes) {
+    if (++visited % 512 === 0) yield;
+    const id = before.names.get(key)!;
+    if (candidates && !candidates.delete(id)) continue;
+    const local = after.locals.get(id);
+    if (local === undefined) emit(id, key, undefined);
+    else {
+      retained++;
+      const next = after.nodes.get(local)!;
+      if (next !== node && !sameNodeContent(before, node, after, next)) emit(id, key, local);
+    }
+    if (candidates?.size === 0) return;
+  }
+  if (!candidates && retained === after.locals.size) return;
+  for (const [id, key] of after.locals) {
+    if (candidates ? candidates.delete(id) : !before.locals.has(id)) emit(id, undefined, key);
+    if (++visited % 512 === 0) yield;
+    if (candidates?.size === 0) return;
+  }
+}
+function finishScan<T>(steps: Generator<void, T>): T {
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
 function changes(before: Frame, after: Frame) {
   const changed: string[] = [];
-  for (const [key, node] of before.nodes) {
-    const id = before.names.get(key)!;
-    const next = after.nodes.get(after.locals.get(id) ?? '');
-    if (!next || (next !== node && !sameNodeContent(before, node, after, next))) changed.push(id);
-  }
-  for (const key of after.nodes.keys())
-    if (!before.locals.has(after.names.get(key)!)) changed.push(after.names.get(key)!);
+  finishScan(scanChanges(before, after, (id) => changed.push(id)));
   return Object.freeze(changed);
 }
 
@@ -375,6 +405,23 @@ function preorder(source: RecordController) {
       pending.push({ node: item.node.children[i]!, game: item.game });
   }
   return result;
+}
+
+// Avoid nested timer clamping while giving input and abort events a turn.
+function yieldComparison() {
+  return new Promise<void>((resolve) => {
+    if (typeof MessageChannel === 'undefined') {
+      setTimeout(resolve, 0);
+      return;
+    }
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      port2.close();
+      resolve();
+    };
+    port2.postMessage(null);
+  });
 }
 
 export class DocumentSession {
@@ -605,38 +652,97 @@ export class DocumentSession {
   exportRevision(revisionId: string): RecordCheckpoint {
     return this.#lookup(revisionId).controller.createCheckpoint();
   }
-  compareRevisions(from: string, to: string): RevisionComparison {
+  // Receipts describe the edge to baseRevision, including a merge's first parent.
+  // Walk the journal backwards until the two paths meet. A node touched on
+  // either path still needs an endpoint comparison (edits may have reverted).
+  #candidates(from: string, to: string, size: number) {
+    const ids = new Set<string>();
+    let remaining = Math.min(2048, Math.floor(size / 8));
+    for (let i = this.#entries.length - 1; i >= 0 && from !== to; i--) {
+      const entry = this.#entries[i]!;
+      if (entry.revisionId === from) from = entry.baseRevision;
+      else if (entry.revisionId === to) to = entry.baseRevision;
+      else continue;
+      const changed = this.#receipts.get(entry.transactionId)!.receipt.changedNodeIds;
+      remaining -= changed.length;
+      if (remaining < 0) return;
+      for (const id of changed) ids.add(id);
+    }
+    if (from === to) return ids;
+  }
+  #compare(from: string, to: string): RevisionComparison | Generator<void, RevisionComparison> {
     const before = this.#lookup(from),
       after = this.#lookup(to);
     const added: NodeReference[] = [],
       removed: NodeReference[] = [],
       modified: NodeReference[] = [];
-    if (before !== after) {
-      const entry = this.#entries.find(
-        (item) =>
-          (item.revisionId === to && item.baseRevision === from) ||
-          (item.revisionId === from && item.baseRevision === to),
-      );
-      const ids = entry
-        ? this.#receipts.get(entry.transactionId)!.receipt.changedNodeIds
-        : changes(before, after);
-      for (const id of ids) {
-        const a = before.locals.get(id),
-          b = after.locals.get(id);
-        if (!a) added.push(after.ref(b!));
-        else if (!b) removed.push(before.ref(a));
-        else modified.push(after.ref(b));
+    function finish() {
+      return Object.freeze({
+        from,
+        to,
+        before: before.snapshot.selection,
+        after: after.snapshot.selection,
+        added: Object.freeze(added),
+        removed: Object.freeze(removed),
+        modified: Object.freeze(modified),
+      });
+    }
+    if (before === after) return finish();
+    const entry = this.#entries.find(
+      (item) =>
+        (item.revisionId === to && item.baseRevision === from) ||
+        (item.revisionId === from && item.baseRevision === to),
+    );
+    function emit(_id: string, a: string | undefined, b: string | undefined) {
+      if (!a) added.push(after.ref(b!));
+      else if (!b) removed.push(before.ref(a));
+      else modified.push(after.ref(b));
+    }
+    const ids = entry ? this.#receipts.get(entry.transactionId)!.receipt.changedNodeIds : undefined;
+    function receiptRange(receipt: readonly string[], start: number, end: number) {
+      for (let i = start; i < end; i++) {
+        const id = receipt[i]!;
+        emit(id, before.locals.get(id), after.locals.get(id));
       }
     }
-    return Object.freeze({
-      from,
-      to,
-      before: before.snapshot.selection,
-      after: after.snapshot.selection,
-      added: Object.freeze(added),
-      removed: Object.freeze(removed),
-      modified: Object.freeze(modified),
-    });
+    if (ids && ids.length <= 512) {
+      receiptRange(ids, 0, ids.length);
+      return finish();
+    }
+    const candidates = ids ? undefined : this.#candidates(from, to, before.nodes.size);
+    function* scan() {
+      if (ids) {
+        for (let i = 0; i < ids.length; i += 512) {
+          receiptRange(ids, i, Math.min(i + 512, ids.length));
+          yield;
+        }
+      } else yield* scanChanges(before, after, emit, candidates);
+      return finish();
+    }
+    return scan();
+  }
+  compareRevisions(from: string, to: string): RevisionComparison {
+    const result = this.#compare(from, to);
+    return 'added' in result ? result : finishScan(result);
+  }
+  /** Compare two fixed revisions cooperatively. Aborting never publishes a partial diff. */
+  async compareRevisionsAsync(
+    from: string,
+    to: string,
+    { signal }: { signal?: AbortSignal } = {},
+  ): Promise<RevisionComparison> {
+    signal?.throwIfAborted();
+    const steps = this.#compare(from, to);
+    if ('added' in steps) return steps;
+    let start = performance.now();
+    for (;;) {
+      const step = steps.next();
+      if (step.done) return step.value;
+      if (performance.now() - start < 4) continue;
+      await yieldComparison();
+      signal?.throwIfAborted();
+      start = performance.now();
+    }
   }
   /** Move the persisted head. Subsequent commits branch without dropping the old tip. */
   restoreRevision(revisionId: string, baseRevision: string): DocumentSnapshot {

@@ -1,5 +1,62 @@
 # Validation
 
+## 3.6.0 Cooperative revision comparison
+
+Build examples and run `bun scripts/browser-smoke.ts --recovery-only`
+with Chrome and Firefox. The comparison scenario now also supersedes a
+pair, cancels and retries, and cancels a proposed merge before its pending
+comparison can enable Apply. Run `bun run check` for SDK, page-window and
+packed-consumer checks.
+
+Local Windows comparison experiment, 3.5.0 (66956d4) sync versus 3.6.0
+(sync for adjacent, async otherwise). Browser-targeted bundles of packages/sdk/src/document.ts ran in
+separate headless browser processes. Use a 9x9 root followed by 39,999
+alternating passes, beginning with Black. Fork from the root revision,
+make three successive root comment edits on each branch, and resolve
+the conflict in favor of the first parent. Restore the origin and remove
+the first child to form the large deletion revision. Compare the six
+pairs below in order, four warm-up rounds then twenty measured rounds.
+The second-parent case is the right tip to the merge, reversed in row 4.
+The last case compares the deletion revision to the right tip. Results
+were checked against the synchronous comparison in each build and across
+both builds using the very same checkpoint. Graph
+creation, serialization checks, merge resolution and UI rendering were
+outside the timed calls.
+
+| Metric (ms unless stated)                 | Chrome 159 old | Chrome 159 new | Firefox 162 old | Firefox 162 new |
+| ----------------------------------------- | -------------: | -------------: | --------------: | --------------: |
+| Adjacent p95                              |            0.1 |            0.1 |               1 |              <1 |
+| Distant tips p95                          |            7.7 |            0.1 |              21 |               1 |
+| Second parent p95                         |           45.1 |            0.1 |              44 |              <1 |
+| Reverse p95                               |           41.3 |            0.1 |              44 |              <1 |
+| Large deletion p95                        |            9.6 |            6.8 |              19 |              16 |
+| Large addition p95                        |             13 |            6.1 |              20 |              19 |
+| Longest uninterrupted comparison segment  |           51.4 |           24.6 |              62 |               6 |
+| Segments at least 50 ms                   |              1 |              0 |               1 |               0 |
+| Aborted attempts out of 20                |              0 |             20 |               0 |              20 |
+| Abort request scheduling to rejection p95 |            n/a |           18.8 |             n/a |               4 |
+| Browser working set after warm-up (MiB)   |          915.8 |          929.5 |           903.0 |           921.0 |
+| Browser working set after rounds (MiB)    |          943.2 |         1002.5 |           896.7 |           940.7 |
+
+Measure elapsed time with performance.now; sub-resolution values are
+reported as bounds. Segment timing splits at MessageChannel post and
+resume, including the additional cancellation trials. This approximates
+continuous JS occupancy rather than timing full browser tasks. Queue a
+zero-delay abort immediately before the large addition. The synchronous
+call could only finish (p95 12.6 and 20 ms respectively). Windows process
+tree working sets are point samples, include the browser and shared pages,
+and are neither peak nor isolated heap measurements. Final samples were
+higher in both new processes. No memory saving is inferred. These timings
+vary with system load. For adjacent comparisons the standalone timings are
+at timer resolution. A separate microbenchmark alternating 2,000-call
+batches (5 warm-ups, 20 measured batches) gave p95 per-call averages
+in microseconds of 0.55 → 1.0 (Chrome) and 2.0 → 2.5 (Firefox) using the
+sync path. Explicitly awaiting every comparison took 1.4 and 6.0 µs.
+The 15% relative target was missed for that batched microbenchmark.
+Studio uses the sync path for one-page adjacent history changes. Root edits
+favor sparse comparison; widely distributed changes may still scan both
+indexes. The slice target cannot interrupt one expensive node comparison.
+
 ## 3.5.0 Studio revision and merge comparison
 
 After building examples, run `bun scripts/browser-smoke.ts --recovery-only`

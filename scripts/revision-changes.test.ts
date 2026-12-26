@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test';
 import { DocumentSession } from '@0disoft/banora/automation';
-import { describeChange, differenceWindow } from '../examples/studio/revision-changes.js';
+import {
+  describeChange,
+  differenceWindow,
+  comparisonPages,
+} from '../examples/studio/revision-changes.js';
 
 test('revision rows preserve both paths, property values and ordered children across games', () => {
   const doc = DocumentSession.fromSgf('(;SZ[9])(;SZ[9](;B[aa]C[old])(;B[bb]))');
@@ -85,4 +89,62 @@ test('late edits and prefix deletions remain visible without splitting emoji at 
     expect(new TextDecoder().decode(new TextEncoder().encode(text))).toBe(text);
   expect(differenceWindow(prefix, prefix + '끝').after).toEndWith('끝');
   expect(differenceWindow('a', 'b')).toEqual({ before: 'a', after: 'b', clipped: false });
+});
+
+test('comparison page windows cross group boundaries without reading other rows', () => {
+  let reads = 0;
+  function group(prefix: string, size: number) {
+    return new Proxy(
+      Array.from({ length: size }, (_, i) => ({
+        documentId: 'doc',
+        gameId: 'game',
+        nodeId: prefix + i,
+      })),
+      {
+        get(target, key, receiver) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+          return Reflect.get(target, key, receiver);
+        },
+      },
+    );
+  }
+  const selection = { documentId: 'doc', gameId: 'game', nodeId: 'root' };
+  const diff = {
+    from: 'a',
+    to: 'b',
+    before: selection,
+    after: selection,
+    added: group('+', 12),
+    removed: group('-', 7),
+    modified: group('m', 4),
+  };
+  const history = comparisonPages(diff, 'history'),
+    merge = comparisonPages(diff, 'merge');
+  expect(reads).toBe(0);
+  expect(history.read(1).map((r) => r.nodeId)).toEqual([
+    '+10',
+    '+11',
+    '-0',
+    '-1',
+    '-2',
+    '-3',
+    '-4',
+    '-5',
+    '-6',
+    'm0',
+  ]);
+  expect(reads).toBe(10);
+  expect(merge.read(0).map((r) => r.nodeId)).toEqual([
+    '-0',
+    '-1',
+    '-2',
+    '-3',
+    '-4',
+    '-5',
+    '-6',
+    'm0',
+  ]);
+  expect(reads).toBe(18);
+  expect(merge.read(2).map((r) => r.nodeId)).toEqual(['+5', '+6', '+7', '+8', '+9', '+10', '+11']);
+  expect(reads).toBe(25);
 });
