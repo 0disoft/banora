@@ -128,6 +128,10 @@ export const japaneseUi = {
   'Draft saved': '下書きを保存しました',
   'Autosave off': '自動保存オフ',
   'Saved drafts': '保存した下書き',
+  'Revision history': '変更履歴',
+  'Restore revision': 'この版を復元',
+  'Download a v2 backup to keep this history.':
+    '履歴を保存するには v2 バックアップをダウンロードしてください。',
   'Restore draft': '下書きを復元',
   'Delete draft': '下書きを削除',
   'Download backup': 'バックアップを保存',

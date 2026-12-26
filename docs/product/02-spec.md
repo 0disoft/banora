@@ -1,5 +1,16 @@
 # Product Specification
 
+## 2.1 Persistent revision history
+
+Local drafts → Revision history captures pending manual changes as one
+in-memory revision and lists all recorded branches. A and B select endpoints.
+The preview shows additions, deletions, changed SGF properties, ordered child
+IDs and the selected node. Restore revision B uses the normal board replacement
+and dirty-state approval flow. The previous head stays in the journal.
+Download a v2 backup to persist the result. Browser autosave and SGF exports
+do not store the journal. A first capture starts history at the current board.
+History is scoped to the owning board and invalidated by replacement.
+
 ## 2.0 Document sessions
 
 A document owns persistent game and node references, a revision head and

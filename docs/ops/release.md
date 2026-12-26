@@ -1,5 +1,11 @@
 # Release
 
+## 2.1.0 Local Candidate
+
+Use the [2.0.0 baseline](../../scripts/release-upgrade-baseline.json).
+Check two-branch comparison, stale restore rejection and a reopened backup
+with redo in both package versions. No database or runner migration is needed.
+
 ## 2.0.0 Local Candidate
 
 Use the [1.17.0 baseline](../../scripts/release-upgrade-baseline.json).

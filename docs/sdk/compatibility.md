@@ -1,5 +1,14 @@
 # SDK Compatibility
 
+## Upgrade from 2.0.0 to 2.1.0
+
+Install the five packages together (SDK range >=2.1.0 <2.2.0).
+The checkpoint/v2 journal, SGF, study and course formats are unchanged.
+Restoring a revision updates only the existing head and redo fields. Retain
+an original backup and restore the 2.0.0 package family for rollback.
+Materialized v1 exports omit the history. Existing editor bindings must be
+recreated after the head changes and the editor is reloaded.
+
 ## Upgrade from 1.17.0 to 2.0.0
 
 Install all five packages together (SDK range >=2.0.0 <2.1.0).

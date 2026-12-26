@@ -37,6 +37,23 @@ export interface DocumentReceipt {
 interface Entry extends DocumentTransaction {
   readonly revisionId: string;
 }
+export interface DocumentRevision {
+  readonly revisionId: string;
+  readonly parentRevisionId: string | null;
+  readonly transactionId: string | null;
+  readonly selection: NodeReference;
+  readonly changedNodeCount: number;
+  readonly current: boolean;
+}
+export interface RevisionComparison {
+  readonly from: string;
+  readonly to: string;
+  readonly before: NodeReference;
+  readonly after: NodeReference;
+  readonly added: readonly NodeReference[];
+  readonly removed: readonly NodeReference[];
+  readonly modified: readonly NodeReference[];
+}
 export interface DocumentCheckpoint {
   readonly schemaVersion: 'banora.checkpoint/v2';
   readonly documentId: string;
@@ -186,7 +203,7 @@ function frame(
       return found ? controller.locateNode(found.id) : null;
     },
   };
-  return { controller, names, nodes, locals, resolve, snapshot: Object.freeze(snapshot) };
+  return { controller, names, nodes, locals, resolve, ref, snapshot: Object.freeze(snapshot) };
 }
 type Frame = ReturnType<typeof frame>;
 function changes(before: Frame, after: Frame) {
@@ -339,6 +356,81 @@ export class DocumentSession {
       }
       return this.createCheckpoint();
     };
+  }
+  /** Journal order, including revisions outside the active branch. */
+  listRevisions(): readonly DocumentRevision[] {
+    const current = this.getSnapshot().revisionId;
+    const describe = (revisionId: string, entry?: Entry) =>
+      Object.freeze({
+        revisionId,
+        parentRevisionId: entry?.baseRevision ?? null,
+        transactionId: entry?.transactionId ?? null,
+        selection: this.#lookup(revisionId).snapshot.selection,
+        changedNodeCount: entry
+          ? this.#receipts.get(entry.transactionId)!.receipt.changedNodeIds.length
+          : 0,
+        current: revisionId === current,
+      });
+    return Object.freeze([
+      describe(this.#initial),
+      ...this.#entries.map((entry) => describe(entry.revisionId, entry)),
+    ]);
+  }
+  getRevision(revisionId: string): DocumentSnapshot {
+    return this.#lookup(revisionId).snapshot;
+  }
+  exportRevision(revisionId: string): RecordCheckpoint {
+    return this.#lookup(revisionId).controller.createCheckpoint();
+  }
+  compareRevisions(from: string, to: string): RevisionComparison {
+    const before = this.#lookup(from),
+      after = this.#lookup(to);
+    const added: NodeReference[] = [],
+      removed: NodeReference[] = [],
+      modified: NodeReference[] = [];
+    if (before !== after) {
+      const entry = this.#entries.find(
+        (item) =>
+          (item.revisionId === to && item.baseRevision === from) ||
+          (item.revisionId === from && item.baseRevision === to),
+      );
+      const ids = entry
+        ? this.#receipts.get(entry.transactionId)!.receipt.changedNodeIds
+        : changes(before, after);
+      for (const id of ids) {
+        const a = before.locals.get(id),
+          b = after.locals.get(id);
+        if (!a) added.push(after.ref(b!));
+        else if (!b) removed.push(before.ref(a));
+        else modified.push(after.ref(b));
+      }
+    }
+    return Object.freeze({
+      from,
+      to,
+      before: before.snapshot.selection,
+      after: after.snapshot.selection,
+      added: Object.freeze(added),
+      removed: Object.freeze(removed),
+      modified: Object.freeze(modified),
+    });
+  }
+  /** Move the persisted head. Subsequent commits branch without dropping the old tip. */
+  restoreRevision(revisionId: string, baseRevision: string): DocumentSnapshot {
+    const current = this.getSnapshot();
+    check(baseRevision === current.revisionId, 'Stale revision');
+    const next = this.#lookup(revisionId);
+    if (next === this.#current) return current;
+    const path: string[] = [];
+    let key: string | undefined = current.revisionId;
+    while (key && key !== revisionId) {
+      path.push(key);
+      key = this.#parents.get(key);
+    }
+    this.#redo = key ? [...this.#redo, ...path] : [];
+    this.#current = next;
+    this.#notify();
+    return next.snapshot;
   }
   getSnapshot() {
     return this.#current.snapshot;

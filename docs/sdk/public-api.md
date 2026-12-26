@@ -1,5 +1,33 @@
 # SDK Public API
 
+## 2.1 Revision history
+
+DocumentSession.listRevisions() returns frozen rows in journal order including
+the origin and inactive branches. Each row exposes revisionId, parentRevisionId,
+transactionId, selection, changedNodeCount and current. getRevision(id) reads
+the immutable snapshot without changing the live head. exportRevision(id)
+produces a materialized legacy checkpoint for the specified revision.
+
+compareRevisions(from, to) returns added, removed and modified NodeReference
+arrays and before/after selections. Compare node properties and ordered child
+references through the corresponding snapshots. Selection alone does not
+modify a node. Direct parent comparisons reuse the transaction receipt.
+Distant revisions compare both node indexes. This is a record comparison,
+not a byte comparison of SGF encoding or an analysis-settings comparison.
+
+restoreRevision(revisionId, baseRevision) checks the current revision before
+moving the head. An unknown target or stale base throws without publication.
+Restoring the current head is a no-op. Restoring an ancestor preserves a redo
+path to the old head. Other moves clear the redo stack while retaining every
+branch. The next edit branches from the restored revision. Use createCheckpoint()
+to persist the head. Restoration does not consume an extra revision slot.
+
+CLI commands accept --input FILE or --input - and return banora.cli/v2.
+Use document-history to find IDs, document-compare --from ID --to ID to
+compare, and document-restore --base CURRENT_ID --revision TARGET_ID
+[--output NEW_FILE] to move the head. Without an output file the restored
+checkpoint is included in stdout. Input files are protected from replacement.
+
 ## 2.0 Document API
 
 Import DocumentSession from @0disoft/banora/automation or the root SDK.

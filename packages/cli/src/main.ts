@@ -35,6 +35,9 @@ const commands = {
   'document-course-apply': ['input', 'base', 'output', 'force'],
   'document-migrate': ['input', 'output', 'force'],
   'document-inspect': ['input'],
+  'document-history': ['input'],
+  'document-compare': ['input', 'from', 'to'],
+  'document-restore': ['input', 'base', 'revision', 'output', 'force'],
   'document-run': ['input', 'output', 'force'],
   'document-export': ['input', 'output', 'force'],
   schema: [],
@@ -225,6 +228,41 @@ async function main(): Promise<string> {
     if (typeof flags.input !== 'string') throw new CliError('usage', 'Expected --input.');
     const input = json(await read(flags.input, DOCUMENT_AUTOMATION_SCHEMA.maxBytes));
     const info = { schemaVersion: 'banora.cli/v2', ok: true, kind: command };
+    if (
+      command === 'document-history' ||
+      command === 'document-compare' ||
+      command === 'document-restore'
+    ) {
+      const session = DocumentSession.open(input);
+      if (command === 'document-history')
+        return stringifyResponse({
+          ...info,
+          documentId: session.getSnapshot().documentId,
+          revisions: session.listRevisions(),
+        });
+      if (command === 'document-compare') {
+        if (typeof flags.from !== 'string' || typeof flags.to !== 'string')
+          throw new CliError('usage', 'Expected --from and --to.');
+        return stringifyResponse({
+          ...info,
+          comparison: session.compareRevisions(flags.from, flags.to),
+        });
+      }
+      if (typeof flags.revision !== 'string' || typeof flags.base !== 'string')
+        throw new CliError('usage', 'Expected --base and --revision.');
+      const view = session.restoreRevision(flags.revision, flags.base);
+      const summary = { ...info, documentId: view.documentId, revisionId: view.revisionId };
+      const checkpoint = session.createCheckpoint();
+      if (typeof flags.output === 'string')
+        return saveResponse(
+          flags.output,
+          stringifyResponse(checkpoint),
+          summary,
+          inputPaths,
+          flags.force === true,
+        );
+      return stringifyResponse({ ...summary, checkpoint });
+    }
     if (command === 'document-inspect') {
       const view = DocumentSession.open(input).getSnapshot();
       return stringifyResponse({

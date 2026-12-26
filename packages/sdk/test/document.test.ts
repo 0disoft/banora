@@ -191,3 +191,88 @@ test('Studio capture preserves edited references across a reparse and isolates a
   expect(editor.loadCheckpoint(first.origin, { discardChanges: true }).ok).toBe(true);
   expect(() => save()).toThrow('Stale editor');
 });
+
+test('durable history compares sibling revisions and restores the original IDs without rewriting the journal', () => {
+  const session = DocumentSession.fromSgf(sgf);
+  const initial = session.getSnapshot(),
+    first = initial.reference(locator)!;
+  const remove = session.transact({
+    baseRevision: initial.revisionId,
+    transactionId: 'remove',
+    operations: [{ op: 'select', target: first }, { op: 'remove' }],
+  });
+  const originalJournal = session.createCheckpoint();
+  const events: string[] = [];
+  session.subscribe((view) => events.push(view.revisionId));
+  expect(session.compareRevisions(initial.revisionId, remove.revisionId).removed).toEqual([first]);
+  expect(session.compareRevisions(remove.revisionId, initial.revisionId).added).toEqual([first]);
+  expect(session.getRevision(initial.revisionId).getNode(first)?.B).toEqual(['bb']);
+  expect(session.getSnapshot().getNode(first)).toBeNull();
+  expect(() => session.restoreRevision(initial.revisionId, initial.revisionId)).toThrow('Stale');
+  expect(() => session.restoreRevision('missing', remove.revisionId)).toThrow('Unknown');
+  expect(session.createCheckpoint()).toEqual(originalJournal);
+  expect(events).toEqual([]);
+  session.restoreRevision(initial.revisionId, remove.revisionId);
+  session.restoreRevision(initial.revisionId, initial.revisionId);
+  expect(events).toEqual([initial.revisionId]);
+  const checkpoint = session.createCheckpoint();
+  expect(checkpoint.revisions).toEqual(originalJournal.revisions);
+  const reopened = DocumentSession.open(checkpoint);
+  expect(reopened.redo()).toBe(true);
+  expect(reopened.getSnapshot().revisionId).toBe(remove.revisionId);
+  const edit = session.transact({
+    baseRevision: initial.revisionId,
+    transactionId: 'edit',
+    operations: [
+      { op: 'select', target: first },
+      { op: 'comment', text: 'survived' },
+    ],
+  });
+  const saved = DocumentSession.open(session.createCheckpoint());
+  expect(
+    saved.listRevisions().map((item) => [item.transactionId, item.parentRevisionId, item.current]),
+  ).toEqual([
+    [null, null, false],
+    ['remove', initial.revisionId, false],
+    ['edit', initial.revisionId, true],
+  ]);
+  const diff = saved.compareRevisions(remove.revisionId, edit.revisionId);
+  expect(diff.added).toEqual([first]);
+  expect(diff.modified).toEqual([initial.selection]);
+  expect(saved.compareRevisions(initial.revisionId, edit.revisionId).modified).toEqual([first]);
+  expect(saved.getRevision(edit.revisionId).getNode(first)?.C).toEqual(['survived']);
+  const prior = saved.exportRevision(remove.revisionId);
+  saved.restoreRevision(remove.revisionId, edit.revisionId);
+  expect(saved.exportLegacy()).toEqual(prior);
+  expect(saved.redo()).toBe(false);
+  expect(saved.listRevisions()).toHaveLength(3);
+  expect(
+    DocumentSession.open(saved.createCheckpoint()).getRevision(edit.revisionId).getNode(first)?.C,
+  ).toEqual(['survived']);
+});
+test('restoring ancestors keeps a redo chain and reports selection-only changes without node edits', () => {
+  const session = DocumentSession.fromSgf(sgf);
+  const initial = session.getSnapshot(),
+    target = initial.reference(locator)!;
+  const first = session.transact({
+    baseRevision: initial.revisionId,
+    transactionId: 'select',
+    operations: [{ op: 'select', target }],
+  });
+  const second = session.transact({
+    baseRevision: first.revisionId,
+    transactionId: 'comment',
+    operations: [{ op: 'comment', text: 'note' }],
+  });
+  const diff = session.compareRevisions(initial.revisionId, first.revisionId);
+  expect(diff.before).toEqual(initial.selection);
+  expect(diff.after).toEqual(target);
+  expect([...diff.modified, ...diff.added, ...diff.removed]).toEqual([]);
+  session.undo();
+  session.restoreRevision(initial.revisionId, first.revisionId);
+  const restored = DocumentSession.open(session.createCheckpoint());
+  expect(restored.redo()).toBe(true);
+  expect(restored.getSnapshot().revisionId).toBe(first.revisionId);
+  expect(restored.redo()).toBe(true);
+  expect(restored.getSnapshot().revisionId).toBe(second.revisionId);
+});

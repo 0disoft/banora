@@ -67,6 +67,18 @@ export function mountRecoveryControls(
     <div class="draft-actions"><button id="backup-save" class="button" type="button">Download backup</button>
     <button id="document-save" class="button" type="button"><span>Download backup</span> v2</button>
     <button id="backup-open" class="button" type="button">Open backup</button><input id="backup-file" type="file" accept=".json,application/json" hidden/></div>
+    <div class="draft-actions"><button id="document-history" class="button" type="button">Revision history</button></div>
+<section id="revision-panel" hidden>
+<p class="small">Download a v2 backup to keep this history.</p>
+<label class="draft-selection">A<select id="revision-from"></select></label>
+<label class="draft-selection">B<select id="revision-to"></select></label>
+<output id="revision-count" class="small"></output>
+<pre id="revision-details"></pre>
+<div class="draft-actions">
+<button id="revision-prev" type="button" class="button">Previous page</button>
+<button id="revision-next" type="button" class="button">Next page</button>
+<button id="revision-restore" type="button" class="button"><span>Restore revision</span> B</button>
+</div></section>
     <p class="muted small" id="draft-message" role="status"></p>
     <div class="dialog-actions"><button id="draft-close" class="button" type="button">Close</button></div></dialog>`;
   const find = <T extends HTMLElement>(id: string): T =>
@@ -116,6 +128,7 @@ export function mountRecoveryControls(
     },
   );
   const disposeWorkspace = workspace.beforeSwitch(() => {
+    hideHistory();
     void autosave.flush();
   });
   setUiText(find('draft-status'), toggle.checked ? '' : statusText.off);
@@ -132,6 +145,9 @@ export function mountRecoveryControls(
     for (const id of ['draft-restore', 'draft-delete', 'draft-backup'])
       find<HTMLButtonElement>(id).disabled = busy || !list.value;
     find<HTMLButtonElement>('backup-open').disabled = busy;
+    find<HTMLButtonElement>('document-history').disabled = busy;
+    find<HTMLButtonElement>('document-save').disabled = busy;
+    find('revision-panel').toggleAttribute('inert', busy);
     list.disabled = busy;
     find('draft-delete-cancel').hidden = !deletion;
     setUiText(find('draft-delete'), deletion ? 'Confirm delete' : 'Delete draft');
@@ -291,27 +307,176 @@ export function mountRecoveryControls(
   }
   const editors = new WeakMap<
     RecordController,
-    { generation: number; save: ReturnType<DocumentSession['bindEditor']> }
+    {
+      session: DocumentSession;
+      generation: number;
+      save: ReturnType<DocumentSession['bindEditor']>;
+    }
   >();
   function attach(editor: RecordController, session: DocumentSession) {
     const entry = {
+      session,
       generation: editor.getState().recordGeneration,
       save: session.bindEditor(editor),
     };
     editors.set(editor, entry);
     return entry;
   }
+  function editorEntry(editor: RecordController) {
+    const previous = editors.get(editor);
+    return previous?.generation === editor.getState().recordGeneration
+      ? previous
+      : attach(editor, DocumentSession.migrate(editor.createCheckpoint()));
+  }
+  const panel = find('revision-panel'),
+    from = find<HTMLSelectElement>('revision-from'),
+    to = find<HTMLSelectElement>('revision-to');
+  const restoreButton = find<HTMLButtonElement>('revision-restore');
+  let revisionView: ReturnType<typeof createRevisionView> | undefined;
+  function createRevisionView(board: StudioBoard) {
+    const editor = board.controller;
+    const entry = editorEntry(editor);
+    entry.save();
+    const state = editor.getState(),
+      session = entry.session;
+    const base = session.getSnapshot().revisionId;
+    const revisions = session.listRevisions();
+    const numbers = new Map(revisions.map((item, i) => [item.revisionId, i]));
+    for (const select of [from, to]) {
+      select.replaceChildren(
+        ...revisions.map((item, i) => {
+          const parent =
+            item.parentRevisionId === null ? '' : ' ← #' + numbers.get(item.parentRevisionId);
+          return new Option(
+            (item.current ? '● ' : '') +
+              '#' +
+              i +
+              parent +
+              ' · ' +
+              (item.transactionId ?? item.revisionId).slice(0, 36) +
+              ' · Δ' +
+              item.changedNodeCount,
+            item.revisionId,
+          );
+        }),
+      );
+    }
+    from.value = base;
+    to.value =
+      revisions.find((item) => item.current)?.parentRevisionId ?? revisions.at(-1)!.revisionId;
+    let page = 0;
+    function compare() {
+      const diff = session.compareRevisions(from.value, to.value);
+      const left = session.getRevision(diff.from),
+        right = session.getRevision(diff.to);
+      const rows = [...diff.added, ...diff.removed, ...diff.modified];
+      const size = 10;
+      function render() {
+        find('revision-count').textContent =
+          'A → B   +' +
+          diff.added.length +
+          '   −' +
+          diff.removed.length +
+          '   Δ' +
+          diff.modified.length +
+          '   ·   ' +
+          (page + 1) +
+          ' / ' +
+          Math.max(1, Math.ceil(rows.length / size));
+        const lines = ['◎ ' + diff.before.nodeId + ' → ' + diff.after.nodeId];
+        for (const target of rows.slice(page * size, (page + 1) * size)) {
+          const a = left.getNode(target),
+            b = right.getNode(target);
+          lines.push((!a ? '+ ' : !b ? '− ' : 'Δ ') + target.nodeId);
+          const keys = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
+          const clip = (text: string) => (text.length > 120 ? text.slice(0, 120) + '…' : text);
+          for (const key of keys) {
+            const old = JSON.stringify(a?.[key] ?? null),
+              next = JSON.stringify(b?.[key] ?? null);
+            if (old !== next) lines.push('  ' + key + ' ' + clip(old) + ' → ' + clip(next));
+          }
+          const children = (view: typeof left) =>
+            view
+              .getChildren(target)
+              .map((child) => child.nodeId)
+              .join(', ');
+          const old = children(left),
+            next = children(right);
+          if (old !== next) lines.push('  ↳ ' + clip(old) + ' → ' + clip(next));
+        }
+        find('revision-details').textContent = lines.join('\n');
+        find<HTMLButtonElement>('revision-prev').disabled = page === 0;
+        find<HTMLButtonElement>('revision-next').disabled = (page + 1) * size >= rows.length;
+        restoreButton.disabled = to.value === base;
+      }
+      page = 0;
+      render();
+      return (delta: number) => {
+        page += delta;
+        render();
+      };
+    }
+    let move = compare();
+    return {
+      refresh: () => {
+        move = compare();
+      },
+      move: (delta: number) => move(delta),
+      restore: async (task: StudioTabTask) => {
+        if (
+          board !== task.target.board ||
+          editor.getState() !== state ||
+          session.getSnapshot().revisionId !== base
+        ) {
+          setUiText(message, 'Record changed. Try again.');
+          return;
+        }
+        const target = to.value;
+        await options.replace(session.exportRevision(target), board.filename, task, () => {
+          session.restoreRevision(target, base);
+          attach(editor, session);
+          dialog.close();
+        });
+      },
+    };
+  }
+  function hideHistory() {
+    panel.hidden = true;
+    revisionView = undefined;
+  }
+  dialog.addEventListener('close', hideHistory, { signal });
+  find('document-history').addEventListener(
+    'click',
+    () => {
+      try {
+        revisionView = createRevisionView(workspace.active);
+        panel.hidden = false;
+        to.focus();
+      } catch (error) {
+        hideHistory();
+        failure(error);
+      }
+    },
+    { signal },
+  );
+  for (const select of [from, to])
+    select.addEventListener('change', () => revisionView?.refresh(), { signal });
+  find('revision-prev').addEventListener('click', () => revisionView?.move(-1), { signal });
+  find('revision-next').addEventListener('click', () => revisionView?.move(1), { signal });
+  restoreButton.addEventListener(
+    'click',
+    () => {
+      void operation('replace', async (task) => revisionView?.restore(task));
+    },
+    { signal },
+  );
   find('document-save').addEventListener(
     'click',
     () => {
       const task = workspace.beginTask('recovery-export');
       const { controller: editor, filename } = task.target.board;
       try {
-        const previous = editors.get(editor);
-        const entry =
-          previous?.generation === editor.getState().recordGeneration
-            ? previous
-            : attach(editor, DocumentSession.migrate(editor.createCheckpoint()));
+        const entry = editorEntry(editor);
         downloadBackup(entry.save(), filename.replace(/\.sgf$/i, '') + '.v2.sgf');
       } catch (error) {
         failure(error);

@@ -1000,3 +1000,19 @@ body.dragging::after {
   min-width: 0;
   max-width: 100%;
 }
+
+#revision-panel select {
+  width: 100%;
+  min-width: 0;
+}
+#revision-count {
+  display: block;
+  margin-top: 12px;
+}
+#revision-details {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 14rem;
+  overflow: auto;
+  font-size: 0.875rem;
+}

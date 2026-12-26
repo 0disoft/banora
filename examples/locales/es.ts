@@ -129,6 +129,10 @@ export const esUi = {
   'Draft saved': 'Borrador guardado',
   'Autosave off': 'Guardado automático desactivado',
   'Saved drafts': 'Borradores guardados',
+  'Revision history': 'Historial de revisiones',
+  'Restore revision': 'Restaurar revisión',
+  'Download a v2 backup to keep this history.':
+    'Descarga una copia v2 para conservar el historial.',
   'Restore draft': 'Restaurar borrador',
   'Delete draft': 'Eliminar borrador',
   'Download backup': 'Descargar copia',

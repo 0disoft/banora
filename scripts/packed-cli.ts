@@ -575,6 +575,55 @@ if (Bun.semver.satisfies(cli(['--version']).version, '>=2.0.0')) {
       retry.receipt.revisionId === edited.receipt.revisionId,
     'Repeated document transaction',
   );
+  if (Bun.semver.satisfies(cli(['--version']).version, '>=2.1.0')) {
+    const input = JSON.stringify(edited.checkpoint);
+    const history = cli(['document-history', '--input', '-'], 0, input);
+    const [base, head] = history.revisions;
+    check(
+      history.revisions.length === 2 && head.current && head.parentRevisionId === base.revisionId,
+      'Incorrect document history',
+    );
+    const diff = cli(
+      ['document-compare', '--input', '-', '--from', base.revisionId, '--to', head.revisionId],
+      0,
+      input,
+    );
+    check(diff.comparison.modified.length === 1, 'Missing revision change');
+    const rollback = cli(
+      [
+        'document-restore',
+        '--input',
+        '-',
+        '--base',
+        head.revisionId,
+        '--revision',
+        base.revisionId,
+      ],
+      0,
+      input,
+    );
+    check(
+      rollback.checkpoint.revisionId === base.revisionId &&
+        rollback.checkpoint.redo[0] === head.revisionId,
+      'Lost head after restore',
+    );
+    check(
+      !cli(
+        [
+          'document-restore',
+          '--input',
+          '-',
+          '--base',
+          base.revisionId,
+          '--revision',
+          head.revisionId,
+        ],
+        2,
+        input,
+      ).ok,
+      'Stale restore succeeded',
+    );
+  }
   const legacy = cli(['document-export', '--input', '-'], 0, JSON.stringify(edited.checkpoint));
   check(legacy.checkpoint.sgf.includes('C[verified]'), 'Document legacy export lost changes');
 }

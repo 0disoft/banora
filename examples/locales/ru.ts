@@ -129,6 +129,10 @@ export const ruUi = {
   'Draft saved': 'Черновик сохранён',
   'Autosave off': 'Автосохранение выключено',
   'Saved drafts': 'Сохранённые черновики',
+  'Revision history': 'История версий',
+  'Restore revision': 'Восстановить версию',
+  'Download a v2 backup to keep this history.':
+    'Скачайте резервную копию v2, чтобы сохранить историю.',
   'Restore draft': 'Восстановить черновик',
   'Delete draft': 'Удалить черновик',
   'Download backup': 'Скачать копию',

@@ -131,6 +131,10 @@ export const frUi = {
   'Draft saved': 'Brouillon sauvegardé',
   'Autosave off': 'Sauvegarde automatique désactivée',
   'Saved drafts': 'Brouillons sauvegardés',
+  'Revision history': 'Historique des versions',
+  'Restore revision': 'Restaurer la version',
+  'Download a v2 backup to keep this history.':
+    'Téléchargez une sauvegarde v2 pour conserver cet historique.',
   'Restore draft': 'Restaurer le brouillon',
   'Delete draft': 'Supprimer le brouillon',
   'Download backup': 'Télécharger la sauvegarde',

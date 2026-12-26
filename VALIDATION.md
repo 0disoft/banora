@@ -1,5 +1,26 @@
 # Validation
 
+## 2.1.0 Revision history
+
+On Windows with Node 24, SDK, adapters, CLI and Studio built. All 768 tests
+passed with a 60 s runner limit. Packed SDK and CLI probes passed (580 CLI
+checks). Chrome 159 and Firefox 162 compared two revisions in Studio,
+restored the earlier selection and downloaded a v2 checkpoint with the
+expected redo chain. Chrome also paged through a 14-move change, cancelled
+a restore and preserved the original checkpoint. These were targeted probes.
+An actual 2.0.0 SDK reopened the restored journal, redid the previous change
+and round-tripped a journal containing a sibling branch. The original
+consumer passed the 2.0.0 → 2.1.0 → 2.0.0 build and file probes. The initial
+npm install exceeded the 180 s process limit. The same fixture and tarballs
+were reused with the script's install and probe steps under a 480 s limit
+without changing repository runner settings.
+
+A synthetic 40,000-pass record with two successive root comment edits
+took a median 0.016 ms for a direct parent comparison and 61.6 ms across
+both edits (15 in-process samples each, excluding construction and rendering).
+Distant comparisons still scan the indexes. These are local observations,
+not cross-device budgets.
+
 ## 2.0.0 Document sessions
 
 On Windows with Node 24, the SDK, CLI, adapters and examples built. The
