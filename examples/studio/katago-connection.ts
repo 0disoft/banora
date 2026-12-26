@@ -136,8 +136,10 @@ export class StudioKataGoConnection {
     return (session.identity ??= new Promise<AnalysisEngineIdentity | undefined>(
       (resolve, reject) => {
         const timer = setTimeout(() => {
+          if (this.#session !== session) return;
+          // Identity replies have no request ID. Retire the socket before accepting a retry.
           this.#failure = 'timeout';
-          session.readIdentity?.();
+          this.#close('unavailable');
         }, 5_000);
         session.readIdentity = (data) => {
           clearTimeout(timer);

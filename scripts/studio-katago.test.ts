@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { StudioKataGoConnection } from '../examples/studio/katago-connection.js';
 import { serveLocalStudio } from '../examples/katago-cli/studio.js';
 
 test('local Studio serves only its build and admits one same-origin analysis socket', async () => {
@@ -80,3 +81,45 @@ test('local Studio serves only its build and admits one same-origin analysis soc
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('an identity retry cannot consume the delayed reply from a timed-out socket', async () => {
+  let requests = 0;
+  let sendLate: (() => void) | undefined;
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch(request, listener) {
+      if (!listener.upgrade(request)) return new Response(null, { status: 400 });
+    },
+    websocket: {
+      message(socket, data) {
+        if (JSON.parse(String(data)).action !== 'identify') return;
+        const reply = (profile: string) =>
+          socket.send(JSON.stringify({ type: 'banora.review-engine/v1', engine: null, profile }));
+        if (++requests === 1) {
+          sendLate = () => {
+            if (socket.readyState === 1) reply('Previous');
+          };
+          return;
+        }
+        sendLate?.();
+        reply('Current');
+      },
+    },
+  });
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  const connection = new StudioKataGoConnection();
+  try {
+    Object.defineProperty(globalThis, 'location', { configurable: true, value: server.url });
+    await expect(connection.identify()).rejects.toThrow('Local KataGo identity unavailable');
+    expect(connection.failure).toBe('timeout');
+    await connection.identify();
+    expect(connection.profile).toBe('Current');
+    expect(requests).toBe(2);
+  } finally {
+    connection.disconnect();
+    if (original) Object.defineProperty(globalThis, 'location', original);
+    else Reflect.deleteProperty(globalThis, 'location');
+    await server.stop(true);
+  }
+}, 15000);
