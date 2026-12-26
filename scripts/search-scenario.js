@@ -146,6 +146,41 @@ async (rootPage, studioControl, version) => {
       );
       await add([file], 'Saved 0 · skipped 1');
       if (research) {
+        // A successful put is provisional until the transaction commits. The reload
+        // and "corner" search below must still find the original metadata and bytes.
+        await page.evaluate(() => {
+          const put = IDBObjectStore.prototype.put;
+          IDBObjectStore.prototype.put = function (...args) {
+            const request = put.apply(this, args);
+            if (
+              this.transaction.db.name === 'banora.studio.sgf-library' &&
+              this.name === 'sources' &&
+              args[1] === 'course.sgf'
+            ) {
+              IDBObjectStore.prototype.put = put;
+              const tx = this.transaction;
+              tx.addEventListener('abort', () => {
+                document.body.dataset.replacementAborted = 'yes';
+              });
+              request.addEventListener('success', () => tx.abort());
+            }
+            return request;
+          };
+        });
+        page.once('dialog', (dialog) => dialog.accept());
+        await add(
+          [fixture('course.sgf', '(;SZ[9]PB[Replacement]C[uncommitted])')],
+          'Saved 0 · skipped 0 · failed 1 course.sgf',
+        );
+        check(
+          (await page.locator('body[data-replacement-aborted="yes"]').count()) === 1,
+          'Replacement did not abort after writing the source',
+        );
+        const original = page.locator('#ps-list > div').filter({ hasText: 'course.sgf' });
+        check(
+          (await original.count()) === 1 && (await original.textContent()).includes('Student'),
+          'Aborted replacement changed the original listing',
+        );
         // The second file asks to replace the first after its transaction commits.
         await page.evaluate(() => {
           const original = window.confirm;
