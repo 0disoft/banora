@@ -103,6 +103,12 @@ const help = {
   })),
   usage:
     'banora schema | recipe [--name NAME] | run --request FILE | diagnose --request FILE | inspect --input SGF | search --input SGF --query TEXT | position-search --input SGF --pattern XO/.? [--region] [--rotate] [--reflect] | edit --input SGF --operations JSON | create --size N | snapshot --input JSON | diagram --input SGF [--output SVG] | diagram-book --input SGF --request JSON [--output JSON] | study-export --input PROJECT [--output JSON] | course-export --input COURSE --output HTML | course-chapter --input COURSE --chapter ID --output PROJECT | course-check --input COURSE | course-publish-batch --manifest FILE [--force] | review-batch --manifest FILE [--force] [--reuse-analysis]',
+  documents:
+    'Use document-migrate to copy a v1 board or v2 backup to v3. document-history lists both parents. document-export drops history and stable references. Keep the original.',
+  exchange:
+    'Send document-delta --base ID, optionally with --offer FILE from document-bases. Preview with document-merge-preview. For ambiguous-base choose --common ID on preview and merge. document-merge --base must match the local head.',
+  linked:
+    'Use document-review-merge --left FILE --right FILE in parent order. document-course-refresh --source FILE --output FILE accepts a verified direct second parent. Add --delta for a replay-checked update.',
   stdin: 'Use - instead of a filename. run and diagnose default to stdin.',
   output:
     'One JSON response on stdout. --output saves successful SGF, normalized snapshot JSON or SVG; existing files require --force. Inputs are never overwritten.',
@@ -271,14 +277,29 @@ async function main(): Promise<string> {
     if (typeof flags.source !== 'string')
       throw new CliError('usage', 'Expected --source study or checkpoint.');
     const source = decoder.decode(await read(flags.source, 96 * 1024 * 1024));
-    const result = await course.refreshCourseEdition(input, source, history);
+    const result = await course
+      .refreshCourseSources(input, [source], history)
+      .catch((error: unknown) => {
+        const issue = course.getCourseIssue(error);
+        if (issue?.code === 'merged-source') {
+          const blocked = issue.mergeChapters
+            ?.filter((row) => row.removed || row.unverified)
+            .map((row) => row.chapter);
+          throw new CliError(
+            'input',
+            'Check the direct second parent and selected moves.' +
+              (blocked?.length ? ' Affected chapters: ' + blocked.join(', ') + '.' : ''),
+          );
+        }
+        throw error;
+      });
     const output = flags.delta
-      ? await course.createEditionDelta(result.base, result.edition)
+      ? await course.createVerifiedEditionDelta(result.base, result.edition, result)
       : result.edition;
     return saveResponse(
       flags.output,
       new Uint8Array(await output.arrayBuffer()),
-      { ...info, update: result.update },
+      { ...info, update: result.updates[0] },
       inputPaths,
       flags.force === true,
     );

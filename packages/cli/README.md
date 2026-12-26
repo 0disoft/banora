@@ -1,5 +1,17 @@
 # Banora CLI
 
+## Upgrade documents and linked courses
+
+Use `document-migrate --input old.json --output copy.json` for a v1 board or
+v2 document. Use document-study-migrate for an embedded study. Keep the
+originals. document-export and document-study-export discard document
+history and stable references. The document commands use the v3 CLI
+envelope. document-schema returns the automation schema itself.
+
+Use `document-course-refresh --input published.banora-course --source merged.json --delta --output update.banora-delta`
+to check the linked source and replay the change before writing it. Omit
+--delta and choose a fresh .banora-course path to save the whole edition.
+
 ## Combine two parent reviews (3.3)
 
 ```sh

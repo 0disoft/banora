@@ -1,5 +1,42 @@
 # Validation
 
+## 3.4.0 release candidate review
+
+Windows, Node 24.24, Bun 1.5. The examples build and check passed with
+840 tests across 124 files, the installed SDK consumer and 700 installed
+CLI checks. Isolated React, Vue and Svelte consumers passed. Browser runs
+used Chrome 159 and Firefox 162 against the production examples.
+
+- A–C. The 6ded5b5 reader opened both original 2.9 fixtures after CLI
+  conversion to separate v3 copies. Compared every revision checkpoint,
+  selection, SGF, rules and redo with the current SDK. The old reader
+  refused v3. Both browsers imported a v2 backup and v1 delta, reopened
+  the join, and kept the old IndexedDB draft when autosaving a new copy.
+  The packed CLI checks unknown schemas and forced input overwrite refusal.
+- D. Two equal-depth editors resolving one incoming delta now generate
+  independent transaction IDs. Exchanging their joins surfaces the actual
+  comment conflict. The original IDs in existing files are never rewritten.
+  Studio recovery exercised export from the second parent and explicit
+  common revision selection.
+- E. Repeated the 3.2 protocol below using the same stored 3.1 fixtures.
+  At 32, 128 and 256 entries the offer path sent 2703, 2705 and 2706 bytes,
+  respectively, with one replay each. At 256, p95 was 197.54 ms for 3.1,
+  11.06 ms for the current single base and 7.53 ms with the offer. Peak
+  RSS was 190.62, 77.71 and 73.42 MiB. Concurrent validation may affect
+  timings. These are in-memory observations, not elapsed network times.
+- F. The real local KataGo fixture below repeated 4, 2 and 1 requests.
+  Both browsers passed review exchange, study-project and game-review.
+  The latter two scenarios use the test engine bridge.
+- G. Course and course-impact ran in both browsers, including the failed
+  twelfth source and a publication change during refresh. CLI linked delta
+  export now verifies replay before writing. The installed CLI rebuilt the
+  approved edition byte for byte.
+
+No registry publication, remote deployment or changes to stored schemas
+were part of this review. Keep original v2 backups. If two older tools
+already generated colliding merge transaction IDs, keep both journals
+and replay the original deliveries from the pre-merge backups on 3.4.
+
 ## 3.4.0 course refresh after a merge
 
 Windows, Bun 1.5 and Node 24.24. The course tracking tests cover published

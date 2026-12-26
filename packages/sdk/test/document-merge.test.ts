@@ -631,3 +631,30 @@ test('legacy captures need one shared checkpoint before new divergent exchanges'
   expect(review.commonRevision).toBe(shared.revisionId);
   expect(review.conflicts).toHaveLength(1);
 });
+
+test('independent merges of one delivery can be exchanged even at equal journal depths', async () => {
+  const { local, other, base } = fixture();
+  const peer = DocumentSession.open(local.createCheckpoint());
+  edit(other, 'review', comment('review'));
+  const delivery = await other.createDelta(base);
+  const join = async (doc: DocumentSession, text: string) => {
+    edit(doc, text, comment(text));
+    const first = await doc.previewMerge(delivery);
+    return DocumentSession.open(
+      first.resolve({ [first.conflicts[0]!.key]: 'local' }).createCheckpoint(),
+    );
+  };
+  const a = await join(local, 'left'),
+    b = await join(peer, 'right');
+  const incoming = await b.createDelta(delivery.head);
+  const next = await a.previewMerge(incoming);
+  expect(next.commonRevision).toBe(delivery.head);
+  expect(next.conflicts).toHaveLength(1);
+  const merged = DocumentSession.open(
+    next.resolve({ [next.conflicts[0]!.key]: 'incoming' }).createCheckpoint(),
+  );
+  expect(merged.exportLegacy().sgf).toContain('C[right]');
+  expect((await merged.previewMerge(incoming)).mode).toBe('unchanged');
+  expect(merged.undo()).toBe(true);
+  expect(merged.exportLegacy()).toEqual(a.exportLegacy());
+});

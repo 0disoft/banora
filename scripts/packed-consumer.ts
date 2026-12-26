@@ -88,6 +88,13 @@ const graphDocuments =
 const consumer = `${
   graphDocuments
     ? `import {DocumentSession} from '@0disoft/banora/automation';
+const oldBackup=${JSON.stringify(JSON.parse(await readFile(resolve(root, 'packages/sdk/test/fixtures/document-2.9.json'), 'utf8')))};
+const oldBytes=JSON.stringify(oldBackup);
+const convertedGraph=DocumentSession.open(DocumentSession.migrate(oldBackup.merged).createCheckpoint());
+if(JSON.stringify(convertedGraph.listRevisions().map(row=>row.selection))!==JSON.stringify(oldBackup.refs)
+  ||convertedGraph.exportLegacy().sgf!==oldBackup.sgf
+  ||JSON.stringify(convertedGraph.createCheckpoint().redo)!==JSON.stringify(oldBackup.merged.redo)
+  ||JSON.stringify(oldBackup)!==oldBytes)throw Error('2.9 migration lost references, selection, redo or original bytes');
 const documentRoot=DocumentSession.fromSgf('(;SZ[9])');
 const fork=DocumentSession.open(documentRoot.createCheckpoint());
 const originId=fork.getSnapshot().revisionId;

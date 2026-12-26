@@ -1073,7 +1073,6 @@ export class DocumentSession {
     );
     const baseRevision = delta.bases[0]!.revisionId;
     const prefix = 'merge_' + digest + '_';
-    const transactionId = prefix + journalLength;
     const duplicate =
       local.has(delta.head) ||
       this.#entries.some(
@@ -1128,6 +1127,7 @@ export class DocumentSession {
       result.#redo = [];
       if (!fast) {
         const operation = plan!.capture(choices);
+        const revisionId = crypto.randomUUID();
         const merge = {
           commonRevision: common.snapshot.revisionId,
           mergeIndependentDeletions,
@@ -1135,11 +1135,11 @@ export class DocumentSession {
         };
         result.#commit(
           normalize({
-            transactionId,
+            transactionId: 'merge_' + revisionId,
             baseRevision: head.snapshot.revisionId,
             operations: [operation],
           }),
-          crypto.randomUUID(),
+          revisionId,
           { parentRevisionIds: [head.snapshot.revisionId, delta.head], merge },
         );
       }

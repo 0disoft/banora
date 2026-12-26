@@ -545,6 +545,46 @@ await writeFile(
   }),
 );
 const graphDocuments = Bun.semver.satisfies(cli(['--version']).version, '>=3.0.0');
+if (graphDocuments) {
+  const fixture = JSON.parse(
+    await readFile(resolve(root, 'packages/sdk/test/fixtures/document-2.9.json'), 'utf8'),
+  );
+  const original = JSON.stringify(fixture.merged);
+  await writeFile(resolve(directory, 'legacy-v2.json'), original);
+  const migrate = ['document-migrate', '--input', 'legacy-v2.json', '--output'];
+  cli([...migrate, 'legacy-v2.json', '--force'], 4);
+  cli([...migrate, 'converted-v3.json']);
+  const approved = await readFile(resolve(directory, 'converted-v3.json'));
+  cli(
+    ['document-migrate', '--input', '-', '--output', 'converted-v3.json', '--force'],
+    2,
+    JSON.stringify({ ...fixture.merged, schemaVersion: 'banora.checkpoint/v99' }),
+  );
+  check(
+    approved.equals(await readFile(resolve(directory, 'converted-v3.json'))),
+    'Unknown version replaced a converted document',
+  );
+  const converted = JSON.parse(await readFile(resolve(directory, 'converted-v3.json'), 'utf8'));
+  check(
+    converted.schemaVersion === 'banora.checkpoint/v3' &&
+      JSON.stringify(converted.redo) === JSON.stringify(fixture.merged.redo),
+    'Migration changed redo',
+  );
+  const reopened = cli(['document-history', '--input', 'converted-v3.json']);
+  check(
+    JSON.stringify(reopened.revisions.map((row: { selection: unknown }) => row.selection)) ===
+      JSON.stringify(fixture.refs),
+    'Migration changed references',
+  );
+  check(
+    cli(['document-export', '--input', 'converted-v3.json']).checkpoint.sgf === fixture.sgf,
+    'Migration changed the selected SGF',
+  );
+  check(
+    (await readFile(resolve(directory, 'legacy-v2.json'), 'utf8')) === original,
+    'Migration touched the original',
+  );
+}
 if (Bun.semver.satisfies(cli(['--version']).version, '>=2.0.0')) {
   const migrated = cli(
     ['document-migrate', '--input', '-'],

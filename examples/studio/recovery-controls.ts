@@ -407,13 +407,6 @@ export function mountRecoveryControls(
       session = entry.session;
     const base = session.getSnapshot().revisionId;
     const revisions = session.listRevisions();
-    const ancestors = new Set<string>();
-    let parent: string | null = base;
-    for (const row of [...revisions].reverse())
-      if (row.revisionId === parent) {
-        parent = row.parentRevisionIds[0] ?? null;
-        if (parent) ancestors.add(parent);
-      }
     const numbers = new Map(revisions.map((item, i) => [item.revisionId, i]));
     for (const select of [from, to]) {
       select.replaceChildren(
@@ -492,8 +485,9 @@ export function mountRecoveryControls(
         find<HTMLButtonElement>('revision-prev').disabled = page === 0;
         find<HTMLButtonElement>('revision-next').disabled = (page + 1) * size >= rows.length;
         restoreButton.disabled = to.value === base;
-        find<HTMLButtonElement>('delta-export').disabled = !ancestors.has(to.value);
-        find<HTMLButtonElement>('delta-compact').disabled = !ancestors.has(to.value);
+        const unavailable = to.value === base || session.ancestryOf(to.value) === 'unrelated';
+        find<HTMLButtonElement>('delta-export').disabled = unavailable;
+        find<HTMLButtonElement>('delta-compact').disabled = unavailable;
       }
       page = 0;
       render();

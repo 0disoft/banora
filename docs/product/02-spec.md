@@ -25,6 +25,10 @@ record in Game Review and run pending positions with the same engine.
 If nothing matches, run a fresh review. Changing the target clears the files.
 No engine requests are made during file verification or export.
 
+Studio can export from an earlier revision on either parent line. The
+recipient must also have that revision in the active history. Independent
+resolutions of one delivery can be exchanged even at equal history depths.
+
 ## 3.2 Offline transfer between reviewers
 
 In Studio revision history, select the two revisions A and B already held by

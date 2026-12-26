@@ -448,7 +448,12 @@ async (rootPage, studioControl, version) => {
   const historyKey = (await rootPage.locator('#document-save').textContent())?.includes('v3')
     ? 'document-history-v3'
     : 'document-history';
-  if (version === 'remerge' || version === 'compact' || version === 'reviews') {
+  if (
+    version === 'remerge' ||
+    version === 'compact' ||
+    version === 'reviews' ||
+    version === 'graph'
+  ) {
     const ctx = await rootPage.context().browser().newContext({ locale: 'en-US' });
     try {
       const tab = await ctx.newPage();
@@ -487,7 +492,7 @@ async (rootPage, studioControl, version) => {
       await tab.locator('#drafts-dialog').waitFor({ state: 'hidden' });
       await openDrafts(tab);
       await tab.locator('#document-history').click();
-      if (version === 'compact' || version === 'reviews') {
+      if (version === 'compact' || version === 'reviews' || version === 'graph') {
         const receive = async (action) => {
           const ready = tab.waitForEvent('download');
           await action();
@@ -496,7 +501,7 @@ async (rootPage, studioControl, version) => {
           return JSON.parse(Buffer.concat(parts));
         };
 
-        if (version === 'reviews') {
+        if (version === 'reviews' || version === 'graph') {
           const archives = await tab.evaluate(async (checkpoint) => {
             const { DocumentSession, AnalysisReview, getRuleProfile } =
               await import('/sdk/index.js');
@@ -572,6 +577,17 @@ async (rootPage, studioControl, version) => {
         }
         await tab.locator('#revision-from').selectOption(pair.left);
         await tab.locator('#revision-to').selectOption(pair.right);
+        if (version === 'graph') {
+          if (await tab.locator('#delta-compact').isDisabled())
+            throw Error('Second parent cannot use an offer');
+          const direct = await receive(() => tab.locator('#delta-export').click());
+          if (
+            direct.bases[0].revisionId !== pair.right ||
+            direct.entries.length !== 2 ||
+            direct.entries.some((row) => row.revisionId === pair.right)
+          )
+            throw Error('Second parent export repeated its own history');
+        }
         const offer = await receive(() => tab.locator('#delta-bases').click());
         if (offer.bases.length !== 2 || JSON.stringify(offer).includes('SZ['))
           throw Error('Invalid fingerprint exchange');

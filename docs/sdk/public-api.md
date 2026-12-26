@@ -206,6 +206,10 @@ and save its createCheckpoint() output explicitly.
   competing branch order or ambiguous additions require a tree choice.
   Divergent merges preserve both parents and adopted node IDs. The first
   parent drives undo and redo. To inspect the second, use getRevision.
+  Either parent can be an export base. The first transfer base must be
+  in the recipient's head ancestry. Additional bases may be inactive.
+  Treat generated merge transaction IDs as opaque. Each new resolution
+  has a distinct ID even for the same delivery and journal length.
   A merge adds incoming dependencies and one resolution to the history budget.
   Legacy v1 deltas are verified against their original base and replayed
   with the old allocation ordinals. Historical captures cannot reconstruct

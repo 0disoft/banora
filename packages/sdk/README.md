@@ -6,6 +6,16 @@ and their respective subpaths. See the repository documentation
 for the executed compatibility matrix. The SDK includes no third-party runtime
 dependencies or external assets.
 
+## Document exchange in 3.4
+
+Install matching 3.4 SDK, CLI and framework adapters. Import DocumentSession
+from @0disoft/banora/automation. Use DocumentSession.open for v2 or v3
+documents and save createCheckpoint() to a separate v3 file. Keep v2
+originals for older readers. exportLegacy() only saves a board.
+History entries expose parentRevisionIds in local, incoming order.
+The [public API](https://github.com/0disoft/banora/blob/main/docs/sdk/public-api.md)
+covers repeated merges, optional base offers, review reuse and linked courses.
+
 ## Quick Start
 
 For Node/SSR without a DOM, import `renderDiagramSvg` from
