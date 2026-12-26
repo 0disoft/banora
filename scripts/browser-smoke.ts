@@ -535,13 +535,15 @@ async function courseSmoke(): Promise<void> {
 }
 async function menuSmoke(): Promise<void> {
   await scenario('menu', 'banora-menu-complete', {
-    input: supports('>=0.10.0')
-      ? 'course'
-      : supports('>=0.7.0')
-        ? 'study'
-        : supports('>=0.6.0')
-          ? 'review'
-          : undefined,
+    input: supports('>=3.9.0')
+      ? 'workspace-nav'
+      : supports('>=0.10.0')
+        ? 'course'
+        : supports('>=0.7.0')
+          ? 'study'
+          : supports('>=0.6.0')
+            ? 'review'
+            : undefined,
   });
 }
 async function editingSmoke(): Promise<void> {
@@ -868,7 +870,7 @@ try {
   } else if (scope === '--menu-only') {
     await menuSmoke();
     console.log(
-      'Focused board menu smoke passed: direct dialogs, immediate tool settings, focus/keyboard, shared Undo, retained sessions and mobile zoom.',
+      'Focused board menu smoke passed: direct dialogs, immediate tool settings, focus/keyboard, shared Undo, retained sessions and compact touch controls (CDP zoom on Chromium).',
     );
   } else if (scope === '--game-info-only') {
     await scenario('game-info', 'banora-game-info-complete');

@@ -11,6 +11,21 @@ review. Closing tracking, changing the base or invalidating its history
 releases the selection. Full reselection remains available. Enforce the
 12-file and 96 MiB combined limits on every attempt.
 
+## Studio workspace navigation
+
+At 1150 CSS pixels and above, open game review, study or courses directly
+from the header. On desktop the file rail groups board tabs, creation,
+the example, drafts and search above display size and diagram exports.
+The existing menus remain available at every size. On narrow screens,
+keep the tab strip and playback near the board.
+
+Show review selection, visit cap and estimated work before execution.
+Opening a review prepares the branch without requesting engine analysis.
+Keep planning help optional. Show the course update instructions and
+source status without expanding a disclosure. Compare revision values
+side by side where space allows, retaining explicit A/B markers when
+stacked on narrow screens.
+
 ## Studio record review
 
 The board stays between the game notes and board tabs on desktop. During
@@ -73,7 +88,8 @@ invalidate outstanding work.
 Studio compares the same decoded SGF properties and ordered child IDs in
 both views. A is the starting revision (local before a merge) and B is the
 destination (proposed merge result). Game and branch numbers start at one.
-A missing side uses ∅. A selection-only change updates the ◎ line without
+Compress six or more identical consecutive branch numbers with a multiplier
+(1×18 means eighteen first-child steps). A missing side uses ∅. A selection-only change updates the ◎ line without
 creating a node edit. When the SDK reports a modification but exposed
 values and children match, Studio says “Identical displayed values” and
 does not infer the original SGF spelling. Quote both comments when a blank

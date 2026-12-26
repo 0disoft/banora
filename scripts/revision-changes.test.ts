@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { DocumentSession } from '@0disoft/banora/automation';
 import {
+  branchPath,
   commentPair,
   describeChange,
   differenceWindow,
@@ -159,4 +160,10 @@ test('comparison page windows cross group boundaries without reading other rows'
   expect(reads).toBe(18);
   expect(merge.read(2).map((r) => r.nodeId)).toEqual(['+5', '+6', '+7', '+8', '+9', '+10', '+11']);
   expect(reads).toBe(25);
+});
+
+test('long paths show every fork between repeated runs without abbreviating short paths', () => {
+  expect(branchPath([])).toBe('');
+  expect(branchPath([0, 0, 0, 0, 0, 1])).toBe('1.1.1.1.1.2');
+  expect(branchPath([...Array(18).fill(0), 2, ...Array(10).fill(0)])).toBe('1×18.3.1×10');
 });

@@ -155,6 +155,7 @@ export function mountBoardMenu(): () => void {
   for (const group of groups) {
     if (!group.launch) continue;
     const dialog = find(group.launch.dialog);
+    const directOpener = find(group.launch.button);
     dialog.addEventListener(
       'close',
       () => {
@@ -165,7 +166,8 @@ export function mountBoardMenu(): () => void {
           opener &&
           !document.querySelector('dialog:modal') &&
           !panel.matches(':popover-open') &&
-          (focused === document.body ||
+          (focused === directOpener ||
+            focused === document.body ||
             triggers.includes(focused as HTMLButtonElement) ||
             (focused instanceof HTMLElement && !focused.checkVisibility()))
         )

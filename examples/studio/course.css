@@ -1,12 +1,13 @@
 #course-dialog {
   box-sizing: border-box;
-  width: min(46rem, calc(100vw - 1.5rem));
+  width: min(56rem, calc(100vw - 1.5rem));
+  max-width: calc(100vw - 1.5rem);
   max-height: calc(100dvh - 2rem);
   overflow: auto;
-  padding: 1.25rem;
+  padding: clamp(16px, 3vw, 36px);
   color: var(--ink, #223529);
   background: var(--paper, #fff);
-  border: 1px solid var(--line, #ddd);
+  border: 0;
   border-radius: 0.75rem;
 }
 
@@ -193,12 +194,12 @@
   overflow-wrap: anywhere;
 }
 
-#course-dialog :is(.source-tracking, #course-comparison) {
+#course-dialog :is(.course-updates, .source-tracking, #course-comparison) {
   border-top: 1px solid var(--border);
   padding-block: 16px;
   margin-top: 16px;
 }
-#course-dialog :is(.source-tracking, #course-comparison) h3 {
+#course-dialog :is(.course-updates, .source-tracking, #course-comparison) h3 {
   font-size: 18px;
   margin: 0 0 10px;
 }
@@ -216,4 +217,71 @@
 }
 #course-update-info p:last-child {
   color: var(--muted);
+}
+
+#course-dialog .course-actions {
+  align-items: end;
+}
+#course-dialog .course-actions > .course-field {
+  flex: 1 1 14rem;
+  margin-block: 0;
+}
+#course-dialog .course-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+#course-dialog .course-field :is(input, select) {
+  width: 100%;
+}
+#course-dialog .course-actions:has(#course-save) {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+#course-dialog #course-close {
+  margin-inline-start: auto;
+}
+#course-dialog :is(#course-read, #course-track, #course-recheck):enabled {
+  background: var(--accent);
+  color: white;
+}
+#course-dialog :is(#course-remove, #course-delete-local):enabled {
+  background: transparent;
+  color: #97341b;
+}
+#course-dialog :is(#course-storage-status, #course-status):not(:empty) {
+  padding-block: 10px;
+  font-weight: 650;
+  color: #854218;
+  line-height: 1.55;
+}
+#course-source-checks p {
+  overflow-wrap: anywhere;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  line-height: 1.65;
+  margin: 0;
+}
+#course-source-checks strong {
+  color: #91341d;
+  margin-inline-end: 10px;
+}
+#course-dialog :is(.course-updates, .source-tracking) p {
+  line-height: 1.6;
+}
+@media (min-width: 760px) {
+  #course-dialog #course-material:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  #course-material .course-actions {
+    grid-column: 1/-1;
+  }
+  #course-material fieldset {
+    border: 0;
+    min-width: 0;
+    margin: 0;
+    padding: 0 8px;
+  }
 }

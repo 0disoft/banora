@@ -27,7 +27,14 @@ export function mountWorkspaceTabs(
   const message = document.createElement('span');
   message.setAttribute('role', 'status');
   message.className = 'workspace-tab-status';
-  bar.append(tabs, message, actions, document.querySelector('.diagram-actions')!);
+  bar.append(
+    tabs,
+    message,
+    actions,
+    document.querySelector('.file-toolbar')!,
+    document.querySelector('footer')!,
+    document.querySelector('.diagram-actions')!,
+  );
   boardPanel.after(bar);
   tabs.setAttribute(
     'aria-orientation',

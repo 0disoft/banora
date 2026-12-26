@@ -1,5 +1,20 @@
 # Validation
 
+## Studio workspace renewal
+
+Use the menu smoke to check direct desktop actions and focus return to
+the invoking control. Verify that the review budget, request forecast
+control and course update actions are visible without a disclosure.
+Chromium uses CDP to zoom to 200% on a 390 × 844 viewport. Firefox checks
+touch dismissal at 195 × 422 CSS pixels and reopening at normal size.
+The latter checks constrained layout without emulating pinch zoom.
+
+In the local Chrome build, open a 19×19 SGF with an annotated fork at
+move 18. Check the workspace at 320, 375, 390, 700, 768, 1001, 1150,
+1280 and 1440 CSS pixels after loading each supported locale. Check
+the A/B comment pair and the shortened path in revision history.
+Run the recovery, review and course smoke scopes in both browsers.
+
 ## 3.9.0 final roadmap review
 
 Repeat the 3.6 Windows comparison protocol below against 66956d4. Open

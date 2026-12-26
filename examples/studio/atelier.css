@@ -1,11 +1,13 @@
 :root {
   --studio-header-height: 60px;
-  --accent: #11675e;
-  --border: #d8dfdc;
-  --muted: #536462;
-  --ink: #14343a;
-  --paper: #fcfcf9;
-  --honey: #ffcf84;
+  --accent: #096457;
+  --border: #deded3;
+  --muted: #546663;
+  --ink: #172d31;
+  --paper: #fffdf8;
+  --honey: #ffd18b;
+  --pine: #15383a;
+  --sea: #c0ded2;
   color: #182e32;
   background: #e7ebe8;
 }
@@ -1840,5 +1842,327 @@ details[open] > summary::before {
   .navigation #playback #sound {
     grid-column: 5;
     grid-row: 2;
+  }
+}
+
+.studio-modes {
+  display: none;
+}
+@media (min-width: 1150px) {
+  .header {
+    gap: clamp(18px, 3vw, 55px);
+    justify-content: flex-start;
+  }
+  .header-actions {
+    margin-left: auto;
+  }
+  .studio-modes {
+    display: flex;
+    align-self: stretch;
+    align-items: stretch;
+    min-width: 0;
+    gap: 4px;
+  }
+  .studio-modes .button {
+    border: 0;
+    background: transparent;
+    color: #deebe4;
+    font-size: 15px;
+    font-weight: 550;
+    min-height: 0;
+    line-height: 1.25;
+    padding: 3px clamp(10px, 1.3vw, 23px);
+    border-radius: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .studio-modes .button:is(:hover:not(:disabled), [aria-expanded='true']) {
+    background: #ffffff0c;
+    color: var(--honey);
+    box-shadow: inset 0 -3px var(--honey);
+  }
+}
+.header :focus-visible,
+.navigation :focus-visible {
+  outline-color: var(--honey);
+  outline-offset: -3px;
+}
+.workspace .board-panel {
+  background:
+    radial-gradient(ellipse at 50% 38%, #fffbec90, transparent 75%),
+    repeating-linear-gradient(110deg, #92764e05 0 1px, transparent 1px 4px), #edeadf;
+}
+.workspace .navigation {
+  border-radius: 8px;
+  box-shadow: 0 4px 10px #3727151f;
+}
+.workspace .metadata {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 14px;
+}
+.workspace .metadata > * {
+  grid-column: 1/-1;
+}
+.workspace #game-name {
+  grid-column: 1;
+  grid-row: 1;
+  margin: 0;
+  line-height: 1.35;
+}
+.workspace .metadata .game-info-controls {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  max-width: 8.5em;
+}
+#game-info-open {
+  font-size: 13px;
+  white-space: normal;
+  text-align: end;
+  line-height: 1.35;
+}
+.sidebar .metadata dl:not(.board-facts) {
+  margin-top: 15px;
+  gap: 12px;
+}
+.sidebar .metadata dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sidebar .metadata .position-info {
+  margin-top: 13px;
+}
+.sidebar .metadata .board-facts {
+  margin-top: 6px;
+}
+.sidebar .tree {
+  align-content: start;
+  background: none;
+}
+.sidebar .tree button {
+  border-radius: 4px;
+}
+.sidebar .tree button[aria-current='true'] {
+  background: #f9e8c5;
+  box-shadow: inset 3px 0 #ab6726;
+  color: #563615;
+  font-weight: 650;
+}
+.sidebar .comments textarea {
+  border-radius: 2px;
+  background: repeating-linear-gradient(transparent 0 27px, #dbdfd8 27px 28px);
+  padding: 0 3px;
+  line-height: 28px;
+}
+.sidebar .comments textarea:focus {
+  background-color: #fff;
+}
+.workspace-tabs .file-toolbar {
+  display: none;
+}
+@media (min-width: 1001px) {
+  .workspace-tabs {
+    background: var(--pine);
+    color: white;
+    border: 0;
+    gap: 13px;
+    padding: 18px 14px;
+    --border: #ffffff2e;
+  }
+  .workspace-tabs .workspace-tab:has([aria-selected='true']) {
+    background: #ffffff15;
+    box-shadow: inset 3px 0 var(--honey);
+    color: var(--honey);
+  }
+  .workspace-tabs .workspace-tab [role='tab'] {
+    color: inherit;
+    padding-left: 11px;
+  }
+  .workspace-tabs .workspace-tab .close-board {
+    color: #c6dbd7;
+  }
+  .workspace-tabs .workspace-tab:hover,
+  .workspace-tabs .workspace-tab button:hover {
+    background-color: #ffffff10;
+  }
+  .workspace-tabs #board-tabs {
+    max-height: 32vh;
+    min-height: 48px;
+  }
+  .workspace-tabs .workspace-tab-actions {
+    border-color: var(--border);
+    margin-top: 0;
+    padding-top: 16px;
+  }
+  .workspace-tabs :is(.board-size-control, .workspace-tab-actions) label,
+  .workspace-tabs .workspace-tab-status {
+    color: var(--sea);
+  }
+  .workspace-tabs select:not([multiple]) {
+    color: var(--ink);
+    background-color: #f2f6ef;
+  }
+  .workspace-tabs #new {
+    color: #fff;
+    background: #287163;
+  }
+  .workspace-tabs .file-toolbar {
+    display: flex;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-direction: column;
+    gap: 2px;
+    flex: none;
+    margin: 5px 0 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .workspace-tabs .file-toolbar :is(.file-actions, .draft-toolbar) {
+    margin: 0;
+    gap: 0;
+    padding: 0;
+    display: block;
+  }
+  .workspace-tabs .file-toolbar #support-host {
+    display: none;
+  }
+  .workspace-tabs .file-toolbar :is(#sample, #search-open, #drafts-open) {
+    display: block;
+    width: 100%;
+    height: auto;
+    min-height: 40px;
+    text-align: start;
+    font-size: 14px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-weight: 550;
+    color: #f6f6ea;
+    background: transparent;
+    padding: 8px;
+    line-height: 1.45;
+  }
+  .workspace-tabs .file-toolbar :is(#sample, #search-open, #drafts-open):hover {
+    background: #ffffff14;
+    color: var(--honey);
+  }
+  .workspace-tabs #draft-status:not(:empty) {
+    color: #cae2db;
+    font-size: 12px;
+    display: block;
+    overflow-wrap: anywhere;
+    padding: 0 8px 6px;
+  }
+  .workspace-tabs .diagram-actions .button {
+    background: #ffffff14;
+    color: white;
+  }
+  .workspace-tabs .diagram-actions .button:hover:not(:disabled) {
+    background: #ffffff28;
+  }
+  .workspace-tabs :focus-visible {
+    outline-color: var(--honey);
+    outline-offset: -2px;
+  }
+}
+@media (max-width: 700px) {
+  .workspace .metadata .game-info-controls {
+    margin: 0;
+  }
+  .workspace .navigation {
+    width: 100%;
+    justify-content: space-evenly;
+  }
+  .workspace .sidebar {
+    margin-top: 0;
+  }
+}
+
+@media (min-width: 1101px) {
+  .workspace-tabs footer {
+    position: static;
+    max-width: 100%;
+    display: block;
+    overflow-wrap: anywhere;
+  }
+  .workspace-tabs footer:not(:has(#status:not(:empty))) {
+    display: none;
+  }
+  .workspace-tabs footer #status:not(:empty) {
+    background: none;
+    color: var(--honey);
+    box-shadow: none;
+    padding: 6px 8px;
+    line-height: 1.55;
+  }
+}
+#review-panel,
+#study-panel {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
+  padding: clamp(16px, 2vw, 32px) max(16px, calc((100vw - 1240px) / 2));
+  background: var(--paper);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+:is(#review-panel, #study-panel, #course-dialog, #drafts-dialog) .button {
+  border: 0;
+  box-shadow: none;
+  white-space: normal;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.4;
+}
+:is(#review-panel, #study-panel, #course-dialog, #drafts-dialog) .button:disabled {
+  opacity: 1;
+  color: #69726e;
+  background: transparent;
+}
+:is(#review-panel, #study-panel, #course-dialog, #drafts-dialog) :is(h2, h3) {
+  letter-spacing: -0.025em;
+}
+:is(#review-panel, #study-panel) :is(.review-heading, .study-heading) h2 {
+  font-size: 23px;
+}
+:is(#review-panel, #study-panel) p:empty {
+  display: none;
+}
+:is(#review-panel, #study-panel, #course-dialog) :is(label, select, input) {
+  max-width: 100%;
+  min-width: 0;
+}
+:is(#review-panel, #study-panel, #course-dialog)
+  :is(input:not([type='checkbox'], [type='radio']), select) {
+  box-shadow: none;
+  border: 1px solid #cfd6ce;
+  background-color: white;
+  border-radius: 5px;
+}
+@media (max-width: 700px) {
+  .workspace #board-tabs {
+    margin: 0;
+    padding: 5px 10px;
+    background: var(--pine);
+  }
+  .workspace .workspace-tab {
+    color: #fff;
+  }
+  .workspace-tab:has([aria-selected='true']) {
+    background: #ffffff16;
+    box-shadow: inset 0 -2px var(--honey);
+  }
+  .workspace-tab [role='tab'][aria-selected='true'],
+  .workspace-tab .close-board {
+    color: var(--honey);
+  }
+  .workspace-tab:focus-within {
+    outline: 2px solid var(--honey);
+    outline-offset: -2px;
+  }
+  .workspace #board-tabs .workspace-tab button:hover {
+    background: #ffffff0f;
   }
 }

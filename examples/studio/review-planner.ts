@@ -1,6 +1,6 @@
 import { AnalysisReviewCache } from '@0disoft/banora/analysis';
 import type { AnalysisReview, ReviewSelection } from '@0disoft/banora/analysis';
-import { featureText, type FeatureKey } from '../ui-language.js';
+import { translateUi, featureText, type FeatureKey } from '../ui-language.js';
 
 const t = featureText('planner');
 
@@ -15,8 +15,8 @@ export function reviewPlanner(
   const tag = (key: FeatureKey<'planner'>) => '<span data-plan="' + key + '"></span>';
   const number = (key: 'from' | 'to' | 'budget') =>
     `<label>${tag(key)} <input type="number" min="${key === 'budget' ? 0 : 1}" id="review-${key}"></label>`;
-  host.innerHTML = `<summary>${tag('title')}</summary>
-    <p>${tag('help')}</p>
+  host.innerHTML = `<h3>${tag('title')}</h3>
+    <details><summary></summary><p>${tag('help')}</p></details>
     <fieldset class="review-actions">
       <label>${tag('depth')} <select id="review-depth"><option>256</option><option>32</option></select></label>
       ${number('from')}${number('to')}
@@ -112,6 +112,7 @@ export function reviewPlanner(
       turn.value = 'both';
     },
     render(source: AnalysisReview | undefined, busy: boolean, paired: boolean, canRefine: boolean) {
+      host.querySelector('summary')!.textContent = translateUi('Help');
       for (const el of host.querySelectorAll<HTMLElement>('[data-plan]'))
         el.textContent = t(el.dataset.plan as FeatureKey<'planner'>);
       host.querySelector('fieldset')!.disabled = busy;

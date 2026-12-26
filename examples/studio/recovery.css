@@ -300,3 +300,58 @@
     grid-column: 2;
   }
 }
+
+#drafts-dialog #revision-count {
+  display: block;
+  margin: 10px 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+#drafts-dialog #revision-details {
+  background: transparent;
+  padding: 0;
+  line-height: 1.65;
+}
+#drafts-dialog :is(#revision-details, #merge-result) .revision-field > div {
+  padding: 7px 10px;
+  background: #f3f0e8;
+}
+#drafts-dialog :is(#revision-details, #merge-result) .revision-field > div:last-child {
+  background: #e6f1eb;
+}
+#drafts-dialog .revision-field b {
+  color: var(--ink);
+}
+@media (min-width: 760px) {
+  .revision-field {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 10px;
+  }
+  .revision-field > span {
+    align-self: center;
+  }
+  .revision-field > button {
+    justify-self: end;
+  }
+  .revision-field > div:first-of-type {
+    grid-column: 1;
+  }
+}
+#drafts-dialog .reuse-rows label {
+  padding: 10px 6px;
+  line-height: 1.5;
+  border-bottom: 1px solid var(--border);
+}
+#drafts-dialog :is(#revision-plan, #merge-apply, #conflict-jump):enabled {
+  background: var(--accent);
+  color: white;
+}
+#drafts-dialog #revision-analysis .draft-actions {
+  align-items: center;
+  justify-content: end;
+}
+#drafts-dialog .conflict-toolbar #conflict-counts {
+  color: #84451e;
+}

@@ -74,31 +74,111 @@
   margin: auto;
 }
 
-#review-plan {
-  margin-block: 12px;
+#review-panel [data-review='help'] {
+  color: var(--muted);
+  margin: 4px 0 16px;
 }
-#review-plan summary {
-  cursor: pointer;
-  font-weight: 600;
+#review-plan {
+  padding-block: 14px;
+  border-block: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 12px;
+}
+#review-plan h3 {
+  margin: 0;
+  font-size: 16px;
+}
+#review-plan details {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 14px;
+}
+#review-plan details[open] {
+  grid-column: 1/-1;
+}
+#review-plan details p {
+  margin: 6px 0 0;
+  color: var(--muted);
 }
 #review-plan fieldset {
+  display: grid;
+  grid-column: 1/-1;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px 16px;
   min-inline-size: 0;
+  padding: 0;
   border: 0;
   margin: 0;
-  padding: 0;
+  align-items: end;
 }
 #review-plan label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+#review-plan label:has([type='checkbox']) {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  max-width: 100%;
+  align-self: center;
+  grid-column: span 2;
 }
-#review-plan input[type='number'] {
-  width: 8em;
+#review-plan :is(select, input:not([type='checkbox'])) {
+  width: 100%;
+  height: 40px;
+  font-variant-numeric: tabular-nums;
 }
-#review-plan input {
-  max-width: 100%;
+#review-plan .button {
+  align-self: stretch;
+  padding-inline: 8px;
+}
+#review-plan #review-forecast {
+  background: #dcece5;
+  color: #0a534b;
+}
+#review-plan #review-clear-cache {
+  background: transparent;
+}
+#review-panel .review-actions:not(fieldset) {
+  margin-top: 10px;
+}
+#review-panel .review-execution {
+  margin-block: 14px;
+}
+#review-panel .review-files {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+#review-panel :is(#review-estimate, #review-requests):not(:empty) {
+  margin: 14px 0 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+#review-panel :is(#review-storage-status, #review-status):not(:empty) {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+#review-panel #personal-training {
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--border);
+  margin: 16px 0 0;
+  padding: 14px 0 0;
+}
+@media (max-width: 1050px) {
+  #review-plan fieldset {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  #review-plan fieldset {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 10px;
+  }
 }
 #review-estimate:empty,
 #review-requests:empty {
@@ -154,4 +234,8 @@
 }
 #training-close {
   margin-bottom: 0.5rem;
+}
+
+#review-timeline .review-plots:not(:has(circle)) {
+  display: none;
 }

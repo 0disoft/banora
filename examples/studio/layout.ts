@@ -15,6 +15,10 @@ export function arrangeStudio(): void {
   const fileActions = document.querySelector('.file-actions')!;
   fileActions.id = 'record-actions';
   document.querySelector('.header-actions')!.prepend(find('open'));
+  const modes = document.createElement('div');
+  modes.className = 'studio-modes';
+  modes.append(find('review-open'), find('study-open'), find('course-open'));
+  document.querySelector('.brand')!.after(modes);
   reservoir.append(fileToolbar);
   document.querySelector('.header-actions')!.prepend(find('dirty'));
   metadata.prepend(find('game-name'));

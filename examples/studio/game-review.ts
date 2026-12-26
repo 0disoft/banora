@@ -89,14 +89,16 @@ export function mountGameReview(
 ) {
   panel.innerHTML = `<div class="review-heading"><h2 id="review-title" tabindex="-1" data-review="title"></h2>
     <button type="button" class="button" id="review-close" data-review="close"></button></div>
-    <p data-review="help"></p><details id="review-plan"></details>
+    <p data-review="help"></p><section id="review-plan"></section>
     <output id="review-estimate"></output>
     <output id="review-requests" aria-live="polite"></output>
-    <div class="review-actions">
+    <div class="review-actions review-execution">
       <button type="button" class="button primary" id="review-run" data-review="run"></button>
       <button type="button" class="button" id="review-cancel" data-review="cancel"></button>
       <button type="button" class="button" id="review-reset" data-review="reset"></button>
       <button type="button" class="button" id="review-disconnect" data-review="disconnect"></button>
+    </div>
+    <div class="review-actions review-files">
       <button type="button" class="button" id="review-save" data-review="save"></button>
       <button type="button" class="button" id="review-attach" data-review="attach"></button>
       <button type="button" class="button" id="review-open-file" data-review="open"></button>
@@ -156,7 +158,7 @@ export function mountGameReview(
 
   const tasks = new ReviewTasks(workspace, render);
   let work: StudioTabTask | undefined;
-  const planHost = find<HTMLDetailsElement>('review-plan');
+  const planHost = find('review-plan');
   const planner = reviewPlanner(
     planHost,
     find<HTMLOutputElement>('review-estimate'),
@@ -449,7 +451,7 @@ export function mountGameReview(
   function ensureOwner() {
     return tasks.acquire(() => {
       reset();
-      planHost.open = false;
+      planHost.querySelector('details')!.open = false;
       panel.hidden = true;
       opener.setAttribute('aria-expanded', 'false');
     });
@@ -471,16 +473,6 @@ export function mountGameReview(
     review?.mistakes(
       Number.isFinite(lossInput.valueAsNumber) ? Math.max(0, lossInput.valueAsNumber) : 1,
     ) ?? [];
-  planHost.addEventListener(
-    'toggle',
-    () => {
-      if (planHost.open && !panel.hidden && !review && !tasks.file && !work) {
-        create();
-        render();
-      }
-    },
-    listener,
-  );
   planner.depth.addEventListener(
     'input',
     () => {
@@ -568,7 +560,15 @@ export function mountGameReview(
     find('review-title').focus();
     void refreshJobs();
   }
-  opener.addEventListener('click', showPanel, listener);
+  opener.addEventListener(
+    'click',
+    () => {
+      ensureOwner();
+      if (!review && !tasks.file && !work) create();
+      showPanel();
+    },
+    listener,
+  );
   find('review-pin').addEventListener(
     'click',
     () => {
@@ -1073,7 +1073,6 @@ export function mountGameReview(
     planRevision(board: StudioBoard, progress: string, indices: number[]) {
       if (board !== workspace.active || work || tasks.file) return;
       showPanel();
-      planHost.open = true;
       void withFile(
         (task) => load(task, progress, settingsFor(board.controller), indices),
         'invalid',

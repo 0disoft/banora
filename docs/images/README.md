@@ -1,12 +1,12 @@
 # README Screenshots
 
-These are unedited browser captures of the actual public Banora examples,
-not interface mockups. Captured on October 26, 2026 from deployed runtime source
-`8309f2c3e5d363a03c362c67f2e6b46d17e8a0fb`.
+Both images are unedited browser captures. Studio uses the local 3.9.0
+workspace build. The analysis capture is from the deployed October 26, 2026
+runtime at 8309f2c3e5d363a03c362c67f2e6b46d17e8a0fb.
 
 | File           | Content                                                                                           | Capture                                        |
 | -------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `studio.png`   | Original 19x19 opening study at move 12, two continuation hints, comments, and export controls.   | Chrome, English UI, 1440x920 viewport.         |
+| `studio.png`   | Original 19x19 opening study at move 18, two continuation hints, comments, and export controls.   | Chrome, English UI, 1440x920 viewport.         |
 | `analysis.png` | Source position and an isolated B3 continuation using the shipped offline protocol illustrations. | Chrome, 1240x1160 viewport, full body capture. |
 
 No private game records, filenames, player identities, or browser chrome are

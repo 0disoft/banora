@@ -90,12 +90,12 @@ export function mountCourseControls(
     '<button type="button" class="button" id="course-preview" data-course="preview"></button>' +
     '<button type="button" class="button primary" id="course-publish" data-course="publish"></button>' +
     '<button type="button" class="button" id="course-close" data-course="close"></button>' +
-    '</div><details><summary data-course="updates"></summary><div class="course-actions">' +
+    '</div><section class="course-updates"><h3 data-course="updates"></h3><div class="course-actions">' +
     '<button type="button" class="button" id="course-create-delta" data-course="createDelta"></button>' +
     '<input type="file" id="course-delta-base" accept=".banora-course" hidden>' +
     '<button type="button" class="button" id="course-apply-delta" data-course="applyDelta"></button>' +
     '<input type="file" id="course-delta-files" accept=".banora-course,.banora-delta" multiple hidden>' +
-    '</div><p data-course="applyDeltaHelp"></p></details>' +
+    '</div><p data-course="applyDeltaHelp"></p></section>' +
     '<section class="source-tracking"><h3 data-course="trackSource"></h3><p data-course="trackHelp"></p><fieldset id="course-track-panel">' +
     '<button type="button" class="button" id="course-track" data-course="open"></button><input type="file" hidden id="course-track-input" accept=".banora-course">' +
     '<p hidden role="status" id="course-tracking-changed" data-course="trackingChanged"></p><div id="course-track-data" hidden><label class="draft-selection"><span data-course="chapter"></span><select id="course-linked-source"></select></label>' +

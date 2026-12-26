@@ -33,3 +33,40 @@
 #study-downloads:empty {
   display: none;
 }
+
+#study-panel [data-study='help'] {
+  color: var(--muted);
+  margin: 4px 0 16px;
+}
+#study-panel .study-field {
+  margin: 16px 0;
+  gap: 14px;
+}
+#study-panel #study-name {
+  flex: 1 1 14rem;
+  max-width: 44rem;
+}
+#study-panel h3 {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+#study-panel h3:has(+ ol:empty),
+#study-panel ol:empty {
+  display: none;
+}
+#study-panel li {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+}
+#study-panel li label {
+  flex: 1 1 min(28rem, 100%);
+  min-width: 0;
+}
+#study-panel li label input:not([type='checkbox']) {
+  flex: 1 1 12rem;
+}
+#study-panel #study-status:not(:empty) {
+  font-weight: 600;
+  margin-top: 12px;
+}

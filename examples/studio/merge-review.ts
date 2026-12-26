@@ -1,4 +1,5 @@
 import {
+  branchPath,
   commentPair,
   describeChange,
   differenceWindow,
@@ -23,9 +24,7 @@ function button(key: string, action: () => void) {
 }
 function locationText(locator: Detail['locator']) {
   return locator
-    ? '#' +
-        (locator.gameIndex + 1) +
-        (locator.path.length ? ' / ' + locator.path.map((n) => n + 1).join('.') : '')
+    ? '#' + (locator.gameIndex + 1) + (locator.path.length ? ' / ' + branchPath(locator.path) : '')
     : 'SGF';
 }
 function pages(

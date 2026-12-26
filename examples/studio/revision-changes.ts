@@ -46,6 +46,20 @@ export function commentPair(before?: string, after?: string) {
   return { before: display(before), after: display(after) };
 }
 
+/** Use one-based branch numbers and keep each fork visible on long main lines. */
+export function branchPath(path: readonly number[]) {
+  const parts: string[] = [];
+  for (let start = 0; start < path.length;) {
+    let end = start + 1;
+    while (end < path.length && path[end] === path[start]) end++;
+    const n = String(path[start]! + 1);
+    if (end - start >= 6) parts.push(n + '×' + (end - start));
+    else for (let i = start; i < end; i++) parts.push(n);
+    start = end;
+  }
+  return parts.join('.');
+}
+
 function boundary(text: string, index: number) {
   return index > 0 && /[\uDC00-\uDFFF]/.test(text.charAt(index)) ? index - 1 : index;
 }

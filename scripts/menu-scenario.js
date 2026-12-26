@@ -1,7 +1,8 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
 async (page, _studioControl, releaseFeature) => {
   const reviewEnabled = Boolean(releaseFeature);
-  const courseEnabled = releaseFeature === 'course';
+  const direct = releaseFeature === 'workspace-nav';
+  const courseEnabled = direct || releaseFeature === 'course';
   const studyEnabled = releaseFeature === 'study' || courseEnabled;
   const origin = new URL(page.url()).origin;
   await page.goto(`${origin}/studio/`);
@@ -96,6 +97,23 @@ async (page, _studioControl, releaseFeature) => {
   );
   await panel.locator('#animation').setChecked(initialAnimation);
   await close();
+  if (direct) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const section of ['drafts', 'search', 'course']) {
+      const launch = page.locator('#' + section + '-open');
+      verify(await launch.isVisible(), 'Missing desktop action ' + section);
+      await launch.press('Enter');
+      await page.locator(dialogs[section][0]).waitFor();
+      if (section === 'course')
+        verify(await page.locator('#course-apply-delta').isVisible(), 'Course update hidden');
+      await page.locator(dialogs[section][1]).click();
+      await page.waitForFunction((id) => document.activeElement?.id === id, section + '-open');
+    }
+    await page.locator('.studio-modes #review-open').click();
+    for (const id of ['review-budget', 'review-list', 'review-forecast', 'review-estimate'])
+      verify(await page.locator('#' + id).isVisible(), 'Review condition hidden ' + id);
+    await page.locator('#review-close').click();
+  }
   for (const locale of ['en', 'ko', 'zh', 'ja', 'hi', 'es', 'fr', 'ru', 'id', 'vi', 'th', 'ms']) {
     await page.locator('#language').selectOption(locale);
     await page.locator('html[lang="' + locale + '"]').waitFor({ state: 'attached' });
@@ -278,40 +296,44 @@ async (page, _studioControl, releaseFeature) => {
   await open('scoring');
   verify((await panel.locator('#score-komi').inputValue()) === '7.5', 'Menu reset scoring session');
   await close();
+  const chromium = page.context().browser().browserType().name() === 'chromium';
   const context = await page
     .context()
     .browser()
     .newContext({
       locale: 'en-US',
       viewport: { width: 390, height: 844 },
-      isMobile: true,
+      isMobile: chromium,
       hasTouch: true,
     });
   try {
     const mobile = await context.newPage();
     await mobile.goto(`${origin}/studio/`);
     await mobile.locator('#board-menu').click();
-    const cdp = await context.newCDPSession(mobile);
-    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 });
-    await mobile.waitForFunction(() => {
+    // Firefox has no CDP page scale. Exercise touch at the same effective viewport.
+    const cdp = chromium ? await context.newCDPSession(mobile) : undefined;
+    if (cdp) await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 });
+    else await mobile.setViewportSize({ width: 195, height: 422 });
+    await mobile.waitForFunction((zoom) => {
       const viewport = visualViewport;
       const panel = document.querySelector('#board-menu-panel');
       const rect = panel.getBoundingClientRect();
       return (
-        viewport.scale === 2 &&
+        (zoom ? viewport.scale === 2 : viewport.width === 195 && viewport.height === 422) &&
         rect.left >= viewport.offsetLeft + 11 &&
         rect.right <= viewport.offsetLeft + viewport.width - 11 &&
         rect.top >= viewport.offsetTop + 11 &&
         rect.bottom <= viewport.offsetTop + viewport.height - 11 &&
         panel.scrollWidth <= panel.clientWidth + 1
       );
-    });
+    }, chromium);
     await mobile.locator('#board-menu-panel [data-close]').tap();
     verify(
       (await mobile.locator('#board-menu').getAttribute('aria-expanded')) === 'false',
       'Zoomed menu close button was not reachable',
     );
-    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
+    if (cdp) await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
+    else await mobile.setViewportSize({ width: 390, height: 844 });
     await mobile.waitForFunction(() => visualViewport.scale === 1);
     await mobile.locator('#board-menu').click();
     await mobile.locator('#board-menu-panel [data-close]').click();
