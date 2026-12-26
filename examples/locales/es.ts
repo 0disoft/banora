@@ -129,6 +129,13 @@ export const esUi = {
   'Draft saved': 'Borrador guardado',
   'Autosave off': 'Guardado automático desactivado',
   'Saved drafts': 'Borradores guardados',
+  'Export changes': 'Exportar cambios',
+  'Open changes': 'Abrir cambios',
+  'Apply merge': 'Aplicar combinación',
+  'Local version': 'Versión local',
+  'Incoming version': 'Versión recibida',
+  'Cannot merge these changes.': 'No se pueden combinar estos cambios.',
+  'Conflict resolution': 'Resolver conflictos',
   'Revision history': 'Historial de revisiones',
   'Restore revision': 'Restaurar revisión',
   'Download a v2 backup to keep this history.':

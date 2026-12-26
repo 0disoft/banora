@@ -129,6 +129,13 @@ export const ruUi = {
   'Draft saved': 'Черновик сохранён',
   'Autosave off': 'Автосохранение выключено',
   'Saved drafts': 'Сохранённые черновики',
+  'Export changes': 'Экспорт изменений',
+  'Open changes': 'Открыть изменения',
+  'Apply merge': 'Применить слияние',
+  'Local version': 'Локальная версия',
+  'Incoming version': 'Входящая версия',
+  'Cannot merge these changes.': 'Не удалось объединить изменения.',
+  'Conflict resolution': 'Разрешение конфликтов',
   'Revision history': 'История версий',
   'Restore revision': 'Восстановить версию',
   'Download a v2 backup to keep this history.':

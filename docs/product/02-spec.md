@@ -1,5 +1,23 @@
 # Product Specification
 
+## 2.2 Offline document changes
+
+Exchange edits between copies of the same v2 document. In Studio, open
+Local drafts → Revision history, choose an earlier ancestor as B and export
+B → ●. Share the initial v2 backup before editing. Importing the same SGF
+independently creates unrelated documents. On the recipient board, open
+the changes from Revision history. Choose a side for every conflict, apply,
+approve any dirty-board replacement and download a new v2 backup.
+Closing or changing boards cancels the preview. A delta can include private
+comments, intermediate edits and whole record captures, including baseline
+SGF. Only share it with trusted recipients.
+
+Compatible linear updates retain their original history. Divergent edits
+produce one undoable local revision. The structural choice applies to the
+whole variation tree. Property decisions on shared nodes remain separate.
+This workflow covers record edits only. Course packages and study attachments
+continue to use their existing formats.
+
 ## 2.1 Persistent revision history
 
 Local drafts → Revision history captures pending manual changes as one

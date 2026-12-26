@@ -61,6 +61,7 @@
     "record-validation",
     "record-runtime",
     "document",
+    "document-merge",
     "record-search",
     "position-index",
     "position-cache",

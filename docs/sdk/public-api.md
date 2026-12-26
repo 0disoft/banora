@@ -1,5 +1,45 @@
 # SDK Public API
 
+## 2.2 Offline document delta and three-way merge
+
+Use await session.createDelta(baseRevision) to produce banora.document-delta/v1
+from a strict ancestor to the current head. The JSON contains documentId,
+baseRevision, baseDigest, indexed journal entries and digest. Only direct
+ancestors are included. Original ordinals reproduce local move IDs even
+across omitted branches. Preserve JSON key order. Use an environment with
+Web Crypto. Digests detect changed content and do not authenticate authors.
+
+Use await session.previewMerge(delta) to validate the document, base contents,
+lineage, transaction identities and bounded replay. Inspect mode, incomingChanges,
+conflicts, localRevision and incomingRevision. Each conflict supplies key,
+nodeId, property and shortened base/local/incoming previews. Call
+preview.resolve(choices) with a JSON object mapping every conflict key to
+"local" or "incoming". Omit choices when there are no conflicts. This returns
+an independent DocumentSession. The original session and its subscribers are
+untouched. A changed head invalidates the preview. Adopt the returned session
+and save its createCheckpoint() output explicitly.
+
+- unchanged covers an update already present on the active path.
+- fast-forward replays a compatible continuation with its revision IDs.
+- merge compares the nearest shared revision, preserves independent property
+  edits and joins distinct appended moves. Coupled SGF setup/move, marker and
+  assessment properties are resolved as groups. A deletion versus an edit,
+  competing branch order or ambiguous additions require a tree choice.
+  Divergent merges use one v2 capture with a single local parent. Local IDs
+  survive. Incoming-only nodes receive local IDs. Exchange a new shared
+  checkpoint before starting a further round of divergent work.
+- Existing journal and 64 MiB limits apply. Resolve at most 512 property
+  conflicts including any tree choice. Large or conflicting files can be
+  rejected before adoption. Keep both source backups.
+
+CLI commands use banora.cli/v2 responses. Produce a standalone delta with
+document-delta --input edited.json --base ANCESTOR --output changes.json.
+Inspect with document-merge-preview --input local.json --delta changes.json.
+Apply with document-merge --input local.json --delta changes.json --base
+LOCAL_REVISION [--choices decisions.json] --output merged.json.
+The base for application is the local head returned by the preview.
+The output file is an ordinary v2 checkpoint.
+
 ## 2.1 Revision history
 
 DocumentSession.listRevisions() returns frozen rows in journal order including

@@ -1,5 +1,12 @@
 # Release
 
+## 2.2.0 Local Candidate
+
+Use the [2.1.0 baseline](../../scripts/release-upgrade-baseline.json).
+Check the packed delta commands, mismatched bases, explicit conflicts,
+repeated delivery and undo in a reopened v2 checkpoint. Verify Studio export,
+import and conflict choice in Chrome and Firefox. No database migration.
+
 ## 2.1.0 Local Candidate
 
 Use the [2.0.0 baseline](../../scripts/release-upgrade-baseline.json).

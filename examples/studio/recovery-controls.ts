@@ -6,7 +6,7 @@ import { draftAutosavePort } from './draft-save-client.js';
 import type { AutosaveStatus } from './draft-session.js';
 import { DRAFT_BACKUP_BYTES, DraftError, DraftStore, safeDraftFilename } from './draft-store.js';
 import type { DraftEntry, StudioDraft } from './draft-store.js';
-import { localizeUi, setUiText, getUiLocale } from '../ui-language.js';
+import { translateUi, localizeUi, setUiText, getUiLocale } from '../ui-language.js';
 import type { StudioDiagnostics } from './diagnostics.js';
 import { describeDiagnosticFailure } from '@0disoft/banora/diagnostics';
 import type { StudioTabTask, StudioWorkspace } from './workspace.js';
@@ -78,7 +78,16 @@ export function mountRecoveryControls(
 <button id="revision-prev" type="button" class="button">Previous page</button>
 <button id="revision-next" type="button" class="button">Next page</button>
 <button id="revision-restore" type="button" class="button"><span>Restore revision</span> B</button>
-</div></section>
+<button id="delta-export" class="button" type="button"><span>Export changes</span> B → ●</button>
+<button id="delta-open" class="button" type="button">Open changes</button>
+<input id="delta-input" type="file" accept=".json,application/json" hidden/>
+</div>
+<section id="merge-panel" hidden>
+<h3>Conflict resolution</h3>
+<output id="merge-summary"></output>
+<div id="merge-choices"></div>
+<button id="merge-apply" class="button" type="button">Apply merge</button>
+</section></section>
     <p class="muted small" id="draft-message" role="status"></p>
     <div class="dialog-actions"><button id="draft-close" class="button" type="button">Close</button></div></dialog>`;
   const find = <T extends HTMLElement>(id: string): T =>
@@ -341,6 +350,13 @@ export function mountRecoveryControls(
       session = entry.session;
     const base = session.getSnapshot().revisionId;
     const revisions = session.listRevisions();
+    const ancestors = new Set<string>();
+    let parent: string | null = base;
+    for (const row of [...revisions].reverse())
+      if (row.revisionId === parent) {
+        parent = row.parentRevisionId;
+        if (parent) ancestors.add(parent);
+      }
     const numbers = new Map(revisions.map((item, i) => [item.revisionId, i]));
     for (const select of [from, to]) {
       select.replaceChildren(
@@ -408,6 +424,7 @@ export function mountRecoveryControls(
         find<HTMLButtonElement>('revision-prev').disabled = page === 0;
         find<HTMLButtonElement>('revision-next').disabled = (page + 1) * size >= rows.length;
         restoreButton.disabled = to.value === base;
+        find<HTMLButtonElement>('delta-export').disabled = !ancestors.has(to.value);
       }
       page = 0;
       render();
@@ -418,6 +435,15 @@ export function mountRecoveryControls(
     }
     let move = compare();
     return {
+      source(task: StudioTabTask) {
+        if (
+          task.target.board !== board ||
+          editor.getState() !== state ||
+          session.getSnapshot().revisionId !== base
+        )
+          throw new Error('Stale editor');
+        return { board, session };
+      },
       refresh: () => {
         move = compare();
       },
@@ -440,7 +466,117 @@ export function mountRecoveryControls(
       },
     };
   }
+  const mergePanel = find('merge-panel'),
+    mergeChoices = find('merge-choices'),
+    mergeApply = find<HTMLButtonElement>('merge-apply');
+  let mergeAction: ((task: StudioTabTask) => Promise<void>) | undefined;
+  function clearMerge() {
+    mergeAction = undefined;
+    mergePanel.hidden = true;
+    mergeChoices.replaceChildren();
+  }
+  function exchange(
+    kind: 'replace' | 'recovery-export',
+    action: (task: StudioTabTask) => Promise<void>,
+  ) {
+    void operation(kind, async (task) => {
+      try {
+        await action(task);
+      } catch {
+        if (task.current() && dialog.open) setUiText(message, 'Cannot merge these changes.');
+      }
+    });
+  }
+  find('delta-export').addEventListener(
+    'click',
+    () =>
+      exchange('recovery-export', async (task) => {
+        const view = revisionView!;
+        const { session, board } = view.source(task);
+        const delta = await session.createDelta(to.value);
+        if (task.current() && dialog.open && revisionView === view) {
+          view.source(task);
+          downloadBackup(delta, board.filename.replace(/\.sgf$/i, '') + '.delta.sgf');
+        }
+      }),
+    { signal },
+  );
+  const deltaInput = find<HTMLInputElement>('delta-input');
+  find('delta-open').addEventListener('click', () => deltaInput.click(), { signal });
+  deltaInput.addEventListener(
+    'change',
+    () => {
+      const file = deltaInput.files?.[0];
+      deltaInput.value = '';
+      if (!file) return;
+      clearMerge();
+      exchange('replace', async (task) => {
+        const view = revisionView!;
+        const { session, board } = view.source(task);
+        if (file.size > DRAFT_BACKUP_BYTES) throw new RangeError();
+        const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+        if (!task.current() || !dialog.open || revisionView !== view) return;
+        const preview = await session.previewMerge(JSON.parse(text));
+        if (!task.current() || !dialog.open || revisionView !== view) return;
+        view.source(task);
+        const controls = new Map<string, HTMLSelectElement>();
+        find('merge-summary').textContent =
+          preview.incomingRevision.slice(0, 12) +
+          ' → ' +
+          preview.localRevision.slice(0, 12) +
+          ' · Δ ' +
+          preview.incomingChanges +
+          ' · ⚠ ' +
+          preview.conflicts.length;
+        const ready = () => {
+          mergeApply.disabled =
+            preview.mode === 'unchanged' || [...controls.values()].some((select) => !select.value);
+        };
+        for (const conflict of preview.conflicts) {
+          const label = document.createElement('label'),
+            select = document.createElement('select');
+          label.className = 'draft-selection';
+          label.textContent = conflict.key + ' · ' + conflict.base;
+          select.add(new Option('—', ''));
+          select.add(new Option(translateUi('Local version') + ' · ' + conflict.local, 'local'));
+          select.add(
+            new Option(translateUi('Incoming version') + ' · ' + conflict.incoming, 'incoming'),
+          );
+          select.addEventListener('change', ready);
+          controls.set(conflict.key, select);
+          label.append(select);
+          mergeChoices.append(label);
+        }
+        mergeAction = async (current) => {
+          view.source(current);
+          const choices: Record<string, 'local' | 'incoming'> = Object.create(null);
+          for (const [key, select] of controls) {
+            const choice = select.value;
+            if (choice !== 'local' && choice !== 'incoming') throw new Error('Missing choice');
+            choices[key] = choice;
+          }
+          const merged = preview.resolve(choices);
+          await options.replace(merged.exportLegacy(), board.filename, current, () => {
+            attach(board.controller, merged);
+            dialog.close();
+          });
+        };
+        ready();
+        mergePanel.hidden = false;
+        mergePanel.scrollIntoView({ block: 'nearest' });
+      });
+    },
+    { signal },
+  );
+  mergeApply.addEventListener(
+    'click',
+    () => {
+      if (mergeAction) exchange('replace', mergeAction);
+    },
+    { signal },
+  );
   function hideHistory() {
+    clearMerge();
     panel.hidden = true;
     revisionView = undefined;
   }
@@ -449,6 +585,7 @@ export function mountRecoveryControls(
     'click',
     () => {
       try {
+        clearMerge();
         revisionView = createRevisionView(workspace.active);
         panel.hidden = false;
         to.focus();
@@ -460,7 +597,14 @@ export function mountRecoveryControls(
     { signal },
   );
   for (const select of [from, to])
-    select.addEventListener('change', () => revisionView?.refresh(), { signal });
+    select.addEventListener(
+      'change',
+      () => {
+        clearMerge();
+        revisionView?.refresh();
+      },
+      { signal },
+    );
   find('revision-prev').addEventListener('click', () => revisionView?.move(-1), { signal });
   find('revision-next').addEventListener('click', () => revisionView?.move(1), { signal });
   restoreButton.addEventListener(

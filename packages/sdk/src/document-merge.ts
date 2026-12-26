@@ -1,0 +1,233 @@
+import type { RecordController } from './controller.js';
+import type { SgfNode } from './sgf.js';
+import { createSgfNode, serializeSgf, recordLocatorFor } from './sgf.js';
+import type { DocumentOperation } from './document.js';
+
+export type MergeChoice = 'local' | 'incoming';
+export interface MergeConflict {
+  readonly key: string;
+  readonly nodeId: string | null;
+  readonly property: string | null;
+  readonly base: string;
+  readonly local: string;
+  readonly incoming: string;
+}
+interface Source {
+  controller: RecordController;
+  names: Map<string, string>;
+}
+function tree({ controller, names }: Source) {
+  const { record, node } = controller.getState();
+  const nodes = new Map<string, SgfNode>();
+  const edges = new Map<string, string[]>();
+  const pending = [...record.games];
+  while (pending.length) {
+    const item = pending.pop()!;
+    const id = names.get(item.id)!;
+    nodes.set(id, item);
+    edges.set(
+      id,
+      item.children.map((child) => names.get(child.id)!),
+    );
+    for (const child of item.children) pending.push(child);
+  }
+  return {
+    nodes,
+    edges,
+    roots: record.games.map((root) => names.get(root.id)!),
+    selected: names.get(node.id)!,
+    checkpoint: controller.createCheckpoint(),
+  };
+}
+type Tree = ReturnType<typeof tree>;
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+function edgeChanges(a: Tree, b: Tree) {
+  return [...a.nodes.keys()].filter((id) => !same(a.edges.get(id), b.edges.get(id)));
+}
+function property(node: SgfNode, key: string) {
+  return [node.properties[key], node.rawProperties[key] ?? node.properties[key]];
+}
+function editDeleted(base: Tree, kept: Tree, other: Tree) {
+  for (const [id, node] of base.nodes) {
+    const next = kept.nodes.get(id);
+    if (
+      next &&
+      !other.nodes.has(id) &&
+      (!same(node.properties, next.properties) || !same(base.edges.get(id), kept.edges.get(id)))
+    )
+      return true;
+  }
+  return false;
+}
+function combineBranches(base: Tree, left: Tree, right: Tree) {
+  const edges = new Map([...left.edges, ...right.edges]);
+  for (const [id, original] of base.edges) {
+    const a = left.edges.get(id),
+      b = right.edges.get(id);
+    if (!a || !b) return null;
+    if (same(a, b) || same(b, original)) {
+      edges.set(id, a);
+      continue;
+    }
+    if (same(a, original)) continue;
+    if (!original.every((v, i) => a[i] === v && b[i] === v)) return null;
+    const added = new Set(a.slice(original.length).map((child) => move(left.nodes.get(child)!)));
+    if (added.has(null)) return null;
+    for (const child of b.slice(original.length)) {
+      const value = move(right.nodes.get(child)!);
+      if (!value || added.has(value)) return null;
+      added.add(value);
+    }
+    edges.set(id, [...a, ...b.slice(original.length)]);
+  }
+  return edges;
+}
+function move(node: SgfNode) {
+  const p = node.properties;
+  return p.B ? 'B' + p.B[0] : p.W ? 'W' + p.W[0] : null;
+}
+function describe(t: Tree) {
+  return t.nodes.size + ' · ' + t.checkpoint.sgf.slice(0, 240);
+}
+export function planMerge(origin: Source, local: Source, incoming: Source) {
+  const base = tree(origin),
+    left = tree(local),
+    right = tree(incoming);
+  const conflicts: MergeConflict[] = [];
+  const leftChanged = edgeChanges(base, left),
+    rightChanged = edgeChanges(base, right);
+  const deleted = editDeleted(base, left, right) || editDeleted(base, right, left);
+  const edges = deleted
+    ? null
+    : !rightChanged.length
+      ? left.edges
+      : !leftChanged.length
+        ? right.edges
+        : combineBranches(base, left, right);
+  if (!edges)
+    conflicts.push({
+      key: 'tree',
+      nodeId: null,
+      property: null,
+      base: describe(base),
+      local: describe(left),
+      incoming: describe(right),
+    });
+
+  const changes = new Map<string, { key: string; fields: string[]; conflict: boolean }[]>();
+  // The controller edits these mutually dependent SGF properties as one value.
+  const groups = [
+    ['B', 'W', 'AB', 'AW', 'AE', 'PL', 'SZ'],
+    ['TR', 'SQ', 'MA', 'CR', 'LB', 'SL'],
+    ['BM', 'TE', 'DO', 'IT'],
+  ];
+  for (const [id, node] of base.nodes) {
+    const a = left.nodes.get(id),
+      b = right.nodes.get(id);
+    if (!a || !b || b === node || a === b) continue;
+    const fields = new Set([
+      ...Object.keys(node.properties),
+      ...Object.keys(a.properties),
+      ...Object.keys(b.properties),
+    ]);
+    for (const field of fields) {
+      const group = groups.find((keys) => keys.includes(field)) ?? [field];
+      const keys = group.filter((key) => fields.delete(key));
+      const values = (n: SgfNode) => keys.map((key) => property(n, key));
+      const original = values(node),
+        ours = values(a),
+        theirs = values(b);
+      if (same(original, theirs) || same(ours, theirs)) continue;
+      const name = keys.join('+'),
+        key = id + '.' + name,
+        conflict = !same(original, ours);
+      const list = changes.get(id) ?? [];
+      list.push({ key, fields: keys, conflict });
+      changes.set(id, list);
+      if (conflict) {
+        const text = (n: SgfNode) =>
+          JSON.stringify(keys.map((k) => n.properties[k] ?? null)).slice(0, 240);
+        conflicts.push({
+          key,
+          nodeId: id,
+          property: name,
+          base: text(node),
+          local: text(a),
+          incoming: text(b),
+        });
+        if (conflicts.length > 512) throw new RangeError('Too many merge conflicts');
+      }
+    }
+  }
+  function capture(choices: Readonly<Record<string, MergeChoice>>): DocumentOperation {
+    if (
+      !choices ||
+      typeof choices !== 'object' ||
+      Array.isArray(choices) ||
+      Object.keys(choices).length !== conflicts.length ||
+      conflicts.some(
+        (c) => !Object.hasOwn(choices, c.key) || !['local', 'incoming'].includes(choices[c.key]!),
+      )
+    )
+      throw new TypeError('Unresolved merge conflicts');
+    const graph = edges ?? (choices.tree === 'local' ? left : right).edges;
+    const built = new Map<string, SgfNode>();
+    const pending = [...base.roots].reverse(),
+      order: string[] = [];
+    const visited = new Set<string>();
+    while (pending.length) {
+      const id = pending.pop()!;
+      if (visited.has(id) || visited.size >= 50000) throw new TypeError('Invalid merged tree');
+      visited.add(id);
+      order.push(id);
+      const children = graph.get(id)!;
+      for (let i = children.length - 1; i >= 0; i--) pending.push(children[i]!);
+    }
+    for (let i = order.length - 1; i >= 0; i--) {
+      const id = order[i]!,
+        a = left.nodes.get(id),
+        b = right.nodes.get(id);
+      const source = a ?? b!;
+      const props = { ...source.properties },
+        raw = { ...source.rawProperties };
+      for (const change of changes.get(id) ?? []) {
+        if (change.conflict && choices[change.key] === 'local') continue;
+        for (const field of change.fields) {
+          const values = b!.properties[field];
+          if (values) props[field] = values;
+          else delete props[field];
+          const encoded = b!.rawProperties[field];
+          if (encoded) raw[field] = encoded;
+          else delete raw[field];
+        }
+      }
+      built.set(
+        id,
+        createSgfNode(
+          id,
+          props,
+          graph.get(id)!.map((child) => built.get(child)!),
+          raw,
+        ),
+      );
+    }
+    const record = { games: base.roots.map((id) => built.get(id)!) };
+    const selected = built.has(left.selected)
+      ? left.selected
+      : built.has(right.selected)
+        ? right.selected
+        : base.roots[0]!;
+    const parents = new Map<string, string>();
+    for (const [id, children] of graph) for (const child of children) parents.set(child, id);
+    const path: string[] = [];
+    for (let id: string | undefined = selected; id; id = parents.get(id)) path.push(id);
+    path.reverse();
+    const selection = recordLocatorFor(record, base.roots.indexOf(path[0]!), path)!;
+    return {
+      op: 'capture',
+      checkpoint: { ...left.checkpoint, selection, sgf: serializeSgf(record) },
+      nodeIds: order.map((id) => (left.nodes.has(id) ? id : null)),
+    };
+  }
+  return { conflicts: Object.freeze(conflicts.map((item) => Object.freeze(item))), capture };
+}

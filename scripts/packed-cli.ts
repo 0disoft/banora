@@ -589,6 +589,34 @@ if (Bun.semver.satisfies(cli(['--version']).version, '>=2.0.0')) {
       input,
     );
     check(diff.comparison.modified.length === 1, 'Missing revision change');
+    if (Bun.semver.satisfies(cli(['--version']).version, '>=2.2.0')) {
+      const args = ['--input', '-', '--delta', 'document.delta.json'];
+      const baseline = JSON.stringify(migrated.checkpoint);
+      cli(
+        [
+          'document-delta',
+          '--input',
+          '-',
+          '--base',
+          base.revisionId,
+          '--output',
+          'document.delta.json',
+        ],
+        0,
+        input,
+      );
+      const preview = cli(['document-merge-preview', ...args], 0, baseline);
+      check(
+        preview.mode === 'fast-forward' && preview.conflicts.length === 0,
+        'Invalid merge preview',
+      );
+      const merged = cli(['document-merge', ...args, '--base', base.revisionId], 0, baseline);
+      check(merged.checkpoint.revisionId === head.revisionId, 'Failed to fast forward');
+      check(
+        !cli(['document-merge', ...args, '--base', 'stale'], 2, baseline).ok,
+        'Applied a stale delta',
+      );
+    }
     const rollback = cli(
       [
         'document-restore',

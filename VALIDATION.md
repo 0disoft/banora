@@ -1,5 +1,23 @@
 # Validation
 
+## 2.2.0 Offline change exchange
+
+Windows and Node 24 passed the SDK, adapter, CLI and example builds, 776 tests
+(60 s runner timeout), packed SDK checks and 598 packed CLI assertions.
+The 2.1.0 consumer built and reopened its portable files through
+2.1.0 → 2.2.0 → 2.1.0 using a 480 s process limit outside the repository.
+The original SDK also reopened fast-forward and merged checkpoints and
+performed undo and redo. The final upgrade rerun used fresh saved-file
+output after the first rerun encountered the original fixture directory.
+
+Chrome 159 and Firefox 162 exported a delta, imported a competing comment,
+blocked unresolved application, accepted the incoming choice and downloaded
+a merged backup. Reopening it and undoing recovered the local comment.
+SDK cases include tampered inputs, stale previews after edit and undo,
+different bases, deleted branches, competing markers, independent edits,
+cumulative changes and duplicate delivery. These are focused browser checks.
+Maximum-size merge latency and memory budgets remain UNDECIDED.
+
 ## 2.1.0 Revision history
 
 On Windows with Node 24, SDK, adapters, CLI and Studio built. All 768 tests

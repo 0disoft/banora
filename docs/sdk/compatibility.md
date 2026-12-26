@@ -1,5 +1,14 @@
 # SDK Compatibility
 
+## Upgrade from 2.1.0 to 2.2.0
+
+Install the five packages together (SDK range >=2.2.0 <2.3.0).
+The separate banora.document-delta/v1 exchange format requires 2.2.0.
+Merge on 2.2.0 before rolling back. Keep the original backups, decisions
+and changes file. The resulting checkpoint/v2 opens in 2.1.0 without a
+schema upgrade. A divergent capture can be undone once. Restore the original
+head or backup to roll back a multi-transaction fast-forward.
+
 ## Upgrade from 2.0.0 to 2.1.0
 
 Install the five packages together (SDK range >=2.1.0 <2.2.0).

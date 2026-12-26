@@ -131,6 +131,13 @@ export const frUi = {
   'Draft saved': 'Brouillon sauvegardé',
   'Autosave off': 'Sauvegarde automatique désactivée',
   'Saved drafts': 'Brouillons sauvegardés',
+  'Export changes': 'Exporter les modifications',
+  'Open changes': 'Ouvrir les modifications',
+  'Apply merge': 'Appliquer la fusion',
+  'Local version': 'Version locale',
+  'Incoming version': 'Version reçue',
+  'Cannot merge these changes.': 'Fusion impossible.',
+  'Conflict resolution': 'Résolution des conflits',
   'Revision history': 'Historique des versions',
   'Restore revision': 'Restaurer la version',
   'Download a v2 backup to keep this history.':

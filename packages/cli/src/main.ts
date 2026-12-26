@@ -36,6 +36,9 @@ const commands = {
   'document-migrate': ['input', 'output', 'force'],
   'document-inspect': ['input'],
   'document-history': ['input'],
+  'document-delta': ['input', 'base', 'output', 'force'],
+  'document-merge-preview': ['input', 'delta'],
+  'document-merge': ['input', 'delta', 'base', 'choices', 'output', 'force'],
   'document-compare': ['input', 'from', 'to'],
   'document-restore': ['input', 'base', 'revision', 'output', 'force'],
   'document-run': ['input', 'output', 'force'],
@@ -228,6 +231,58 @@ async function main(): Promise<string> {
     if (typeof flags.input !== 'string') throw new CliError('usage', 'Expected --input.');
     const input = json(await read(flags.input, DOCUMENT_AUTOMATION_SCHEMA.maxBytes));
     const info = { schemaVersion: 'banora.cli/v2', ok: true, kind: command };
+    if (
+      command === 'document-delta' ||
+      command === 'document-merge-preview' ||
+      command === 'document-merge'
+    ) {
+      const session = DocumentSession.open(input);
+      if (command === 'document-delta') {
+        if (typeof flags.base !== 'string')
+          throw new CliError('usage', 'Expected --base revision.');
+        const delta = await session.createDelta(flags.base);
+        if (typeof flags.output === 'string')
+          return saveResponse(
+            flags.output,
+            stringifyResponse(delta),
+            { ...info, digest: delta.digest },
+            inputPaths,
+            flags.force === true,
+          );
+        return stringifyResponse({ ...info, delta });
+      }
+      if (typeof flags.delta !== 'string') throw new CliError('usage', 'Expected --delta file.');
+      const preview = await session.previewMerge(
+        json(await read(flags.delta, DOCUMENT_AUTOMATION_SCHEMA.maxBytes)),
+      );
+      const { resolve, ...summary } = preview;
+      if (command === 'document-merge-preview') return stringifyResponse({ ...info, ...summary });
+      if (flags.base !== preview.localRevision)
+        throw new CliError('input', 'Expected --base matching the current revision.');
+      const raw =
+        typeof flags.choices === 'string'
+          ? json(await read(flags.choices, DOCUMENT_AUTOMATION_SCHEMA.maxBytes))
+          : {};
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+        throw new CliError('input', 'Invalid merge choices.');
+      const choices: Record<string, 'local' | 'incoming'> = Object.create(null);
+      for (const [key, value] of Object.entries(raw)) {
+        if (value !== 'local' && value !== 'incoming')
+          throw new CliError('input', 'Expected local or incoming.');
+        choices[key] = value;
+      }
+      const checkpoint = resolve(choices).createCheckpoint();
+      const result = { ...info, mode: summary.mode, revisionId: checkpoint.revisionId };
+      if (typeof flags.output === 'string')
+        return saveResponse(
+          flags.output,
+          stringifyResponse(checkpoint),
+          result,
+          inputPaths,
+          flags.force === true,
+        );
+      return stringifyResponse({ ...result, checkpoint });
+    }
     if (
       command === 'document-history' ||
       command === 'document-compare' ||

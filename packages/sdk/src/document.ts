@@ -1,3 +1,5 @@
+import { planMerge, type MergeChoice } from './document-merge.js';
+export type { MergeChoice, MergeConflict } from './document-merge.js';
 import { RecordController } from './controller.js';
 import type { CommandResult } from './controller.js';
 import type { RecordCheckpoint } from './checkpoint.js';
@@ -36,6 +38,27 @@ export interface DocumentReceipt {
 }
 interface Entry extends DocumentTransaction {
   readonly revisionId: string;
+}
+export interface DocumentDelta {
+  readonly schemaVersion: 'banora.document-delta/v1';
+  readonly documentId: string;
+  readonly baseRevision: string;
+  readonly baseDigest: string;
+  readonly entries: readonly { readonly index: number; readonly entry: Entry }[];
+  readonly digest: string;
+}
+async function fingerprint(data: unknown) {
+  const hash = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(JSON.stringify(data)),
+  );
+  return Array.from(new Uint8Array(hash), (v) => v.toString(16).padStart(2, '0')).join('');
+}
+function baseFingerprint(source: Frame) {
+  return fingerprint([
+    source.controller.createCheckpoint(),
+    preorder(source.controller).map(({ node }) => source.names.get(node.id)),
+  ]);
 }
 export interface DocumentRevision {
   readonly revisionId: string;
@@ -475,7 +498,11 @@ export class DocumentSession {
     this.#notify();
     return receipt;
   }
-  #commit(tx: DocumentTransaction, revisionId: string): DocumentReceipt {
+  #commit(
+    tx: DocumentTransaction,
+    revisionId: string,
+    index = this.#entries.length,
+  ): DocumentReceipt {
     const before = this.#current;
     const work = this.#work + before.nodes.size * tx.operations.length;
     const entry = { ...tx, revisionId };
@@ -487,7 +514,7 @@ export class DocumentSession {
       'Document history limit',
     );
     const stage = documentForks.get(before.controller)!(
-      this.#entries.length * DOCUMENT_AUTOMATION_SCHEMA.maxOperations,
+      index * DOCUMENT_AUTOMATION_SCHEMA.maxOperations,
     );
     let names = before.names;
     for (const action of tx.operations) {
@@ -553,6 +580,151 @@ export class DocumentSession {
     this.#bytes = bytes;
     this.#receipts.set(tx.transactionId, { signature: JSON.stringify(tx), receipt });
     return receipt;
+  }
+  /** Exchange only the direct ancestry of the current head, excluding sibling branches. */
+  async createDelta(baseRevision: string): Promise<DocumentDelta> {
+    const base = this.#lookup(baseRevision);
+    let key = this.getSnapshot().revisionId;
+    const entries: { index: number; entry: Entry }[] = [];
+    for (let i = this.#entries.length - 1; i >= 0 && key !== baseRevision; i--) {
+      const entry = this.#entries[i]!;
+      if (entry.revisionId !== key) continue;
+      entries.push({ index: i, entry });
+      key = entry.baseRevision;
+    }
+    check(entries.length && key === baseRevision, 'Expected an earlier ancestor');
+    const body = {
+      schemaVersion: 'banora.document-delta/v1' as const,
+      documentId: base.snapshot.documentId,
+      baseRevision,
+      baseDigest: await baseFingerprint(base),
+      entries: entries.reverse(),
+    };
+    return copy({ ...body, digest: await fingerprint(body) });
+  }
+  /** Validate and replay outside the live session. Resolution returns an independent session. */
+  async previewMerge(input: unknown) {
+    const data = copy(input) as DocumentDelta;
+    exact(data, ['schemaVersion', 'documentId', 'baseRevision', 'baseDigest', 'entries', 'digest']);
+    const { digest, ...body } = data;
+    const head = this.#current;
+    const journalLength = this.#entries.length;
+    // Undo can restore the head while changing the allocation index of incoming moves.
+    const assertFresh = () =>
+      check(this.#current === head && this.#entries.length === journalLength, 'Stale revision');
+    check(
+      data.schemaVersion === 'banora.document-delta/v1' &&
+        data.documentId === head.snapshot.documentId &&
+        Array.isArray(data.entries) &&
+        data.entries.length > 0 &&
+        data.entries.length <= DOCUMENT_AUTOMATION_SCHEMA.maxRevisions,
+      'Wrong document or delta',
+    );
+    const base = this.#lookup(data.baseRevision);
+    check(
+      (await fingerprint(body)) === digest && (await baseFingerprint(base)) === data.baseDigest,
+      'Damaged delta or wrong base',
+    );
+    let ancestor: string | undefined = head.snapshot.revisionId;
+    while (ancestor && ancestor !== data.baseRevision) ancestor = this.#parents.get(ancestor);
+    check(ancestor, 'Unrelated base revision');
+    const staged = new DocumentSession(this.#origin, data.documentId, this.#initial);
+    staged.#current = base;
+    let last = this.#entries.findIndex((item) => item.revisionId === data.baseRevision);
+    let common = base;
+    let aligned = true;
+    const includes = (revision: string) => {
+      let key: string | undefined = head.snapshot.revisionId;
+      while (key && key !== revision) key = this.#parents.get(key);
+      return !!key;
+    };
+    const additions: Entry[] = [];
+    for (const item of data.entries) {
+      exact(item, ['index', 'entry']);
+      const { index, entry } = item;
+      check(
+        Number.isSafeInteger(index) &&
+          index > last &&
+          index < DOCUMENT_AUTOMATION_SCHEMA.maxRevisions,
+      );
+      last = index;
+      const { revisionId, ...raw } = entry;
+      id(revisionId);
+      check(
+        revisionId.length <= 80 &&
+          !staged.#frames.has(revisionId) &&
+          revisionId !== data.baseRevision,
+      );
+      const tx = normalize(raw);
+      check(
+        tx.baseRevision === staged.getSnapshot().revisionId &&
+          !staged.#receipts.has(tx.transactionId),
+        'Invalid delta lineage',
+      );
+      const prior = this.#receipts.get(tx.transactionId);
+      if (prior)
+        check(
+          prior.signature === JSON.stringify(tx) && prior.receipt.revisionId === revisionId,
+          'Transaction ID conflict',
+        );
+      else check(!this.#frames.has(revisionId), 'Revision ID conflict');
+      if (prior) {
+        check(this.#entries[index]?.revisionId === revisionId, 'Conflicting revision index');
+        staged.#current = this.#lookup(revisionId);
+        if (includes(revisionId)) common = staged.#current;
+        else aligned = false;
+      } else {
+        aligned = aligned && index === this.#entries.length + additions.length;
+        staged.#commit(tx, revisionId, index);
+        additions.push(entry);
+      }
+    }
+    const incoming = staged.#current;
+    const prefix = 'merge_' + digest + '_';
+    const transactionId = prefix + this.#entries.length;
+    const duplicate =
+      includes(incoming.snapshot.revisionId) ||
+      this.#entries.some(
+        (entry) => entry.transactionId.startsWith(prefix) && includes(entry.revisionId),
+      );
+    const fast = aligned && common === head;
+    const plan = duplicate || fast ? null : planMerge(common, head, incoming);
+    const resolve = (choices: Readonly<Record<string, MergeChoice>> = {}) => {
+      assertFresh();
+      if (!plan) check(Object.keys(choices).length === 0, 'Unexpected conflict resolution');
+      const checkpoint = this.createCheckpoint();
+      if (duplicate) return DocumentSession.open(checkpoint);
+      if (fast)
+        return DocumentSession.open({
+          ...checkpoint,
+          revisions: [...checkpoint.revisions, ...additions],
+          redo: [],
+          revisionId: incoming.snapshot.revisionId,
+        });
+      const operation = plan!.capture(choices);
+      const result = DocumentSession.open(checkpoint);
+      result.transact({
+        transactionId,
+        baseRevision: head.snapshot.revisionId,
+        operations: [operation],
+      });
+      return result;
+    };
+    assertFresh();
+    return Object.freeze({
+      documentId: data.documentId,
+      baseRevision: data.baseRevision,
+      localRevision: head.snapshot.revisionId,
+      incomingRevision: incoming.snapshot.revisionId,
+      incomingChanges: changes(common, incoming).length,
+      mode: duplicate
+        ? ('unchanged' as const)
+        : fast
+          ? ('fast-forward' as const)
+          : ('merge' as const),
+      conflicts: plan?.conflicts ?? Object.freeze([]),
+      resolve,
+    });
   }
   undo() {
     const key = this.getSnapshot().revisionId,
