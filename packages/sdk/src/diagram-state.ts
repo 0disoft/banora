@@ -2,7 +2,8 @@ import type { Position } from './core.js';
 import type { ControllerState } from './controller.js';
 import { createBoardSnapshot } from './board-state.js';
 import type { BoardSnapshot, BoardSnapshotValue } from './board-state.js';
-import { DEFAULT_SGF_LIMITS, isSgfPass, pointFromSgf } from './sgf.js';
+import { recordSnapshot } from './record-snapshot.js';
+import { DEFAULT_SGF_LIMITS } from './sgf.js';
 import { numberNode } from './record-numbers.js';
 
 export type DiagramSource = BoardSnapshot | Position | ControllerState;
@@ -31,23 +32,7 @@ export function diagramSnapshot(
     );
   }
   const position = source.position;
-  const move = source.node.properties.B?.[0] ?? source.node.properties.W?.[0];
-  const snapshot = createBoardSnapshot({
-    key: source.node.id,
-    width: position.width,
-    height: position.height,
-    stones: position.board,
-    toPlay: position.toPlay,
-    captures: position.captures,
-    moveNumber: position.moveNumber,
-    lastMove:
-      move !== undefined && !isSgfPass(move, position.width, position.height)
-        ? pointFromSgf(move, position.width, position.height)
-        : null,
-    markers: source.markers,
-    connections: source.connections,
-    strokes: source.strokes,
-  });
+  const snapshot = recordSnapshot(source, source.node.id);
   if (!moveNumbers) return snapshot;
   if (
     !Array.isArray(source.path) ||

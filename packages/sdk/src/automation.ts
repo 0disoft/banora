@@ -1,8 +1,9 @@
 import { RecordController } from './controller.js';
 import type { MarkerKind, ConnectionKind, ControllerState, MoveAssessment } from './controller.js';
 import type { Point, SetupStone, Color } from './core.js';
-import { recordNodeAt, serializeSgf, pointFromSgf, isSgfPass } from './sgf.js';
+import { recordNodeAt, serializeSgf } from './sgf.js';
 import type { RecordLocator } from './sgf.js';
+import { recordSnapshot } from './record-snapshot.js';
 import { createBoardSnapshot } from './board-state.js';
 import type { BoardSnapshot } from './board-state.js';
 import type { ScoreOptions } from './scoring.js';
@@ -80,26 +81,6 @@ function locate(state: ControllerState): RecordLocator {
   }
   return { gameIndex: state.gameIndex, path };
 }
-function snapshot(state: ControllerState, key: string) {
-  const position = state.position,
-    move = state.node.properties.B?.[0] ?? state.node.properties.W?.[0];
-  return createBoardSnapshot({
-    key,
-    width: position.width,
-    height: position.height,
-    stones: position.board,
-    toPlay: position.toPlay,
-    captures: position.captures,
-    moveNumber: position.moveNumber,
-    lastMove:
-      move !== undefined && !isSgfPass(move, position.width, position.height)
-        ? pointFromSgf(move, position.width, position.height)
-        : null,
-    markers: state.markers,
-    connections: state.connections,
-    strokes: state.strokes,
-  });
-}
 function recordResponse(
   state: ControllerState,
   request: Extract<AutomationRequest, { kind: 'record' }>,
@@ -109,7 +90,7 @@ function recordResponse(
     schemaVersion: 'banora.automation/v1' as const,
     ok: true as const,
     kind: 'record' as const,
-    snapshot: snapshot(state, request.stateKey ?? 'local-record'),
+    snapshot: recordSnapshot(state, request.stateKey ?? 'local-record'),
     selection: locate(state),
     selected: { id: state.node.id, properties: state.node.properties },
     children: state.node.children.map((node, index) => ({

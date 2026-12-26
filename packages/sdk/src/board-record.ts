@@ -2,7 +2,7 @@ import { numberNode } from './record-numbers.js';
 import { recordNumberingKey } from './record-numbering-key.js';
 import type { BoardFrame, BoardBinding } from './board-frame.js';
 import type { RecordController, ControllerState } from './controller.js';
-import { isSgfPass, pointFromSgf } from './sgf.js';
+import { recordLastMove } from './record-snapshot.js';
 import type { SgfNode } from './sgf.js';
 import { variationCandidates } from './variations.js';
 
@@ -45,11 +45,6 @@ export function recordBoardBinding(controller: RecordController, owned: boolean)
     const previous = cache.get(state);
     if (previous) return previous;
     const { width, height } = state.position;
-    const value = state.node.properties.B?.[0] ?? state.node.properties.W?.[0];
-    const lastMove =
-      value !== undefined && !isSgfPass(value, width, height)
-        ? pointFromSgf(value, width, height)
-        : null;
     let numbers: Map<number, number> | undefined;
     const result: BoardFrame = {
       position: state.position,
@@ -57,7 +52,7 @@ export function recordBoardBinding(controller: RecordController, owned: boolean)
       recordGeneration: state.recordGeneration,
       identity: state.record,
       recordState: state,
-      lastMove,
+      lastMove: recordLastMove(state),
       markers: state.markers,
       connections: state.connections,
       strokes: state.strokes,

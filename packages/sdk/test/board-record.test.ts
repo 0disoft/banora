@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { executeAutomation } from '../src/automation.js';
+import { diagramSnapshot } from '../src/diagram-state.js';
 import { recordBoardBinding } from '../src/board-record.js';
 import { RecordController } from '../src/controller.js';
 
@@ -184,5 +186,36 @@ test('incremental numbers preserve path fallback, old frames and private checkpo
     expect([...binding.getState().numbers()]).toEqual([[154, 42]]);
   } finally {
     controller.dispose();
+  }
+});
+
+test('board, diagram and automation agree on SGF passes and the tt intersection', () => {
+  for (const [sgf, expected] of [
+    ['(;SZ[19];B[tt])', null],
+    ['(;SZ[20];W[tt]TR[ab]AR[cc:dd])', { x: 19, y: 19 }],
+    ['(;SZ[20];W[])', null],
+    ['(;SZ[9];C[note])', null],
+  ] as const) {
+    const controller = new RecordController({ sgf });
+    try {
+      expect(controller.next().ok).toBe(true);
+      const state = controller.getState();
+      const diagram = diagramSnapshot(state, false);
+      const result = executeAutomation({
+        schemaVersion: 'banora.automation/v1',
+        kind: 'record',
+        sgf,
+        stateKey: 'selected',
+        selection: { gameIndex: 0, path: [0] },
+        operations: [],
+      });
+      if (!result.ok || result.kind !== 'record') throw Error('Expected record response');
+      expect(recordBoardBinding(controller, false).getState().lastMove).toEqual(expected);
+      expect(diagram.lastMove).toEqual(expected);
+      expect(diagram.key).toBe(state.node.id);
+      expect(result.snapshot).toEqual({ ...diagram, key: 'selected' });
+    } finally {
+      controller.dispose();
+    }
   }
 });
