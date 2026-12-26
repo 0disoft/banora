@@ -848,8 +848,10 @@ export function mountGameReview(
           await journal.remove(entry);
           if (!task.current()) return;
           if (paired?.lease?.source.id === entry.id) paired.lease = undefined;
-          if (lease?.source.id === entry.id) lease = undefined;
-          else if (lease && review?.engine && options.autosave()) {
+          if (lease?.source.id === entry.id) {
+            lease = undefined;
+            announceStorage();
+          } else if (lease && review?.engine && options.autosave()) {
             journal.schedule(lease, review);
             await journal.flush();
           }

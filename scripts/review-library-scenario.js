@@ -204,6 +204,25 @@ async (root, _studio, url) => {
         kept.every((label) => !label.includes('Capacity-5')),
       'Capacity evicted an existing review',
     );
+    if (new URL(url).searchParams.has('deleteActive')) {
+      await choose(first, 'Capacity-4.sgf');
+      first.once('dialog', (dialog) => dialog.accept());
+      await click(first, 'review-remove');
+      await wait(first, 'review-storage-status', 'Review progress saved');
+      await choose(first, 'Capacity-5.sgf');
+      first.once('dialog', (dialog) => dialog.accept());
+      await click(first, 'review-remove');
+      await jobs(first)
+        .locator('option')
+        .filter({ hasText: 'Capacity-5.sgf' })
+        .waitFor({ state: 'detached' });
+      await wait(first, 'review-status', 'recovery copy deleted');
+      assert(
+        (await selector(first, 'review-storage-status').textContent()) === '',
+        'Deleted active review still reports saved progress',
+      );
+      await wait(first, 'review-count', '7 / 7');
+    }
     return 'banora-review-library-complete';
   } finally {
     await context.close();
