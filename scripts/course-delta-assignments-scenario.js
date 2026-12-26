@@ -108,12 +108,51 @@ async (page, _control, mode) => {
   await loc('results-assignment-inputs').locator('input').nth(1).fill(siblingId);
   await loc('results-name').fill('First learner');
   await loc('results-add').click();
+  if (mode === 'growth') {
+    await loc('results-files').evaluate((input) => {
+      input.addEventListener(
+        'change',
+        () => {
+          const file = input.files[0];
+          Object.defineProperty(file, 'arrayBuffer', {
+            configurable: true,
+            value: async () => {
+              throw new DOMException('Read interrupted', 'NotReadableError');
+            },
+          });
+          input.addEventListener(
+            'restore-read',
+            () => {
+              delete file.arrayBuffer;
+            },
+            { once: true },
+          );
+        },
+        { once: true, capture: true },
+      );
+    });
+  }
   await loc('results-files').setInputFiles([
     upload('first.json', first),
     upload('same-replica.json', first),
     upload('sibling.json', sibling),
     upload('revised.json', revised),
   ]);
+  if (mode === 'growth') {
+    const retry = upload('first.json', first);
+    try {
+      await loc('roster-files').setInputFiles(retry);
+      await loc('roster-status').filter({ hasText: 'Check the roster' }).waitFor();
+    } finally {
+      await loc('results-files').dispatchEvent('restore-read');
+    }
+    await loc('roster-files').setInputFiles(retry);
+    const duplicate = loc('roster-preview')
+      .getByText(/Duplicate content/)
+      .locator('select');
+    if ((await duplicate.inputValue()) !== '')
+      throw Error('Retry must skip an existing duplicate after read recovery');
+  }
   await loc('results-assignment-run').click();
   await loc('results-assignment-comparisons')
     .getByText(/Correct 1.*Correct 2.*Correct 3/s)

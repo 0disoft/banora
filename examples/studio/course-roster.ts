@@ -65,6 +65,9 @@ export function mountRoster(
           Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join(''),
         );
       hashes.set(file, promise);
+      void promise.catch(() => {
+        if (hashes.get(file) === promise) hashes.delete(file);
+      });
     }
     return promise;
   }
