@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from 'bun:test';
 import * as core from '../src/core.js';
+import * as sgf from '../src/sgf.js';
 import { createSgfNode, parseSgf, sgfBoardSize } from '../src/sgf.js';
 import { initialRecordPosition, sameRecordContent } from '../src/record-runtime.js';
 
@@ -80,5 +81,27 @@ test('collection parsing and shared-root dirty comparison allocate no temporary 
     expect(create).toHaveBeenCalledTimes(1);
   } finally {
     create.mockRestore();
+  }
+});
+
+test('dirty comparison reads dimensions only for replaced game roots', () => {
+  const parsed = parseSgf('(;SZ[9:13])'.repeat(500));
+  if (!parsed.ok) throw Error('Invalid fixture');
+  const original = parsed.record;
+  const games = [...original.games];
+  const root = games[250]!;
+  const sizes = spyOn(sgf, 'sgfBoardSize');
+  try {
+    expect(sameRecordContent({ games }, original)).toBe(true);
+    expect(sizes).toHaveBeenCalledTimes(0);
+    games[250] = createSgfNode(root.id, { ...root.properties, C: ['edited'] });
+    expect(sameRecordContent({ games }, original)).toBe(false);
+    expect(sizes).toHaveBeenCalledTimes(2);
+    games[250] = createSgfNode(root.id, root.properties);
+    expect(sameRecordContent({ games }, original)).toBe(true);
+    games[250] = createSgfNode(root.id, { SZ: ['13:9'] });
+    expect(sameRecordContent({ games }, original)).toBe(false);
+  } finally {
+    sizes.mockRestore();
   }
 });

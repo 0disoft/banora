@@ -220,6 +220,7 @@ export function sameRecordContent(
   for (let i = 0; i < left.games.length; i++) {
     const a = left.games[i]!,
       b = right.games[i]!;
+    if (a === b) continue;
     const size = sgfBoardSize(a),
       otherSize = sgfBoardSize(b);
     if (size.width !== otherSize.width || size.height !== otherSize.height) return false;
