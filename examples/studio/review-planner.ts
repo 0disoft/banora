@@ -95,6 +95,14 @@ export function reviewPlanner(
     },
 
     snapshot() {
+      // An incomplete number serializes as '', which would remove the limit on restore.
+      for (const name of ['from', 'to', 'budget']) {
+        const field = input(name);
+        if (field.validity.badInput) {
+          field.reportValidity();
+          return;
+        }
+      }
       const values = ['from', 'to', 'budget', 'list'].map(
         (key) => [key, input(key).value] as const,
       );

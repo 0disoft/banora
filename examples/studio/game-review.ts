@@ -500,6 +500,8 @@ export function mountGameReview(
     if (!tasks.owner?.current() || !review || !settings || work || tasks.file) return;
     const indices = ranked();
     if (!paired && (!indices.length || review.limits.maxVisits !== 32)) return;
+    const restore = planner.snapshot();
+    if (!restore) return;
     const next = paired ?? {
       review: new AnalysisReview(
         tasks.owner.target.board.controller,
@@ -515,7 +517,7 @@ export function mountGameReview(
       review,
       lease,
       measurements: new Map(measurements),
-      restore: planner.snapshot(),
+      restore,
     };
     clearResult();
     review = next.review;

@@ -192,6 +192,27 @@ async (rootPage, _studioControl, launcherUrl) => {
         queries.length === before + 4 && queries.at(-1).maxVisits === 256,
         'Refinement depth or budget incorrect',
       );
+      if (new URL(launcherUrl).searchParams.has('passInputs')) {
+        for (const key of ['budget', 'from', 'to']) {
+          const field = loc('review-' + key);
+          await field.fill('');
+          await field.press('Minus');
+          verify(await field.evaluate((el) => el.validity.badInput), 'Expected incomplete ' + key);
+          verify(await loc('review-run').isDisabled(), 'Invalid plan allowed execution');
+          await loc('review-swap').click();
+          verify(
+            (await loc('review-depth').inputValue()) === '256',
+            'Switched with invalid ' + key,
+          );
+          verify(await field.evaluate((el) => el.validity.badInput), 'Lost incomplete ' + key);
+          verify(
+            await loc('review-run').isDisabled(),
+            'Pass switch silently removed invalid ' + key,
+          );
+          await field.fill(key === 'budget' ? '256' : '');
+          verify(await loc('review-run').isEnabled(), 'Corrected selection still blocked');
+        }
+      }
       await loc('review-swap').click();
       verify((await loc('review-count').textContent()) === '3 / 3', 'Lost quick review');
       await loc('review-reset').click();
