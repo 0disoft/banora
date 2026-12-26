@@ -338,6 +338,29 @@ test('local progress can recover a job before its first result and remains separ
   await expect(AnalysisReview.openProgress(changed, settings, progress)).rejects.toThrow();
 });
 
+test('export counts UTF-8 rule text without encoding every row or the entire archive', async () => {
+  const controller = new RecordController({ sgf: '(;SZ[9]RU[한국식];B[aa];W[bb])' });
+  try {
+    const review = new AnalysisReview(controller, settings);
+    await review.run({ id: 'fixture', analyze: async (request) => answer(request) }, engine);
+    const expected = await review.save();
+    const encode = spyOn(TextEncoder.prototype, 'encode');
+    try {
+      const text = await review.save();
+      expect(text).toBe(expected);
+      const prefix = text.slice(0, text.indexOf(',"rows":[') + ',"rows":['.length);
+      expect(prefix).toContain('한국식');
+      expect(encode.mock.calls).toEqual([[prefix]]);
+      const rows = text.slice(prefix.length);
+      expect(Buffer.byteLength(prefix) + rows.length).toBe(Buffer.byteLength(text));
+    } finally {
+      encode.mockRestore();
+    }
+  } finally {
+    controller.dispose();
+  }
+});
+
 test('progress deltas reconstruct the v1 snapshot exactly and only emit newly terminal rows', async () => {
   const controller = new RecordController({ sgf: '(;SZ[9];B[aa];W[bb];B[cc])' });
   try {

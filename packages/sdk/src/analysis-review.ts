@@ -1218,21 +1218,19 @@ export class AnalysisReview {
     if (!this.#engine || (!allowEmpty && !rows.some(({ status }) => status === 'ready')))
       throw Error('A proven engine and at least one result are required');
     const parts: string[] = [];
-    let size = 0;
-    const encoder = new TextEncoder();
     const fingerprints = await this.#contextFingerprints();
+    const prefix = this.#header(format).slice(0, -1) + ',"rows":[';
+    const suffix = ']}';
+    // Only the header contains free text. Rows contain hex digests and normalized numeric results.
+    let size = new TextEncoder().encode(prefix).length + suffix.length;
     for (const [index, row] of rows.entries()) {
       const part = this.#rowText(row, fingerprints[index]!);
-      size += encoder.encode(part).length + 1;
+      size += part.length + (index ? 1 : 0);
       if (size > ANALYSIS_REVIEW_LIMITS.bytes)
         throw new RangeError('Review file exceeds its size limit');
       parts.push(part);
     }
-    const header = this.#header(format);
-    const text = header.slice(0, -1) + ',"rows":[' + parts.join(',') + ']}';
-    if (encoder.encode(text).length > ANALYSIS_REVIEW_LIMITS.bytes)
-      throw new RangeError('Review file exceeds its size limit');
-    return text;
+    return prefix + parts.join(',') + suffix;
   }
 
   static async open(
