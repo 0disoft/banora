@@ -1,3 +1,11 @@
+import {
+  ENDPOINT,
+  MAX_LINE,
+  MAX_BUFFER,
+  MAX_PENDING,
+  IDENTITY_REQUEST,
+  IDENTITY_PREFIX,
+} from '../katago-cli/studio-protocol.js';
 import { KataGoProvider } from '@0disoft/banora/katago';
 import {
   AnalysisError,
@@ -22,8 +30,6 @@ type ConnectionFailure =
   | 'config'
   | 'changed'
   | 'timeout';
-const MAX_LINE = 1_048_576;
-const MAX_BUFFER = 4 * MAX_LINE;
 const fileFailures = new Map<string, ConnectionFailure>([
   ['Engine executable unavailable', 'executable'],
   ['Engine model unavailable', 'model'],
@@ -72,7 +78,7 @@ export class StudioKataGoConnection {
       this.#setState('unavailable');
       return Promise.reject(new Error('Local Studio launcher is required'));
     }
-    const socket = new WebSocket(`ws://${location.host}/__banora/katago`);
+    const socket = new WebSocket(`ws://${location.host}${ENDPOINT}`);
     let resolve!: (provider: KataGoProvider) => void;
     let reject!: (error: Error) => void;
     const ready = new Promise<KataGoProvider>((accept, refuse) => {
@@ -90,7 +96,7 @@ export class StudioKataGoConnection {
           socket.send(line);
         },
       },
-      { id: 'studio-local-batch', perspective: 'black', maxPending: 2 },
+      { id: 'studio-local-batch', perspective: 'black', maxPending: MAX_PENDING },
     );
     const failed = (event?: Event) => {
       if (this.#session?.socket !== socket) return;
@@ -115,7 +121,7 @@ export class StudioKataGoConnection {
       if (this.#session?.socket !== socket) return;
       if (typeof data !== 'string' || data.length > MAX_LINE) {
         failed();
-      } else if (data.startsWith('{"type":"banora.review-engine/v1",')) {
+      } else if (data.startsWith(IDENTITY_PREFIX)) {
         this.#session.readIdentity?.(data);
       } else provider.receiveLine(data);
     });
@@ -162,7 +168,7 @@ export class StudioKataGoConnection {
           }
         };
         try {
-          session.socket.send('{"id":"banora-review-identity","action":"identify"}');
+          session.socket.send(JSON.stringify(IDENTITY_REQUEST));
         } catch {
           session.readIdentity();
         }

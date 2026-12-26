@@ -43,6 +43,10 @@ test('local Studio serves only its build and admits one same-origin analysis soc
       once: true,
     });
     await opened.promise;
+    const identity = Promise.withResolvers<string>();
+    socket.addEventListener('message', ({ data }) => identity.resolve(data), { once: true });
+    socket.send('{"id":"banora-review-identity","action":"identify"}');
+    expect(await identity.promise).toBe('{"type":"banora.review-engine/v1","engine":null}');
     expect((await fetch(endpoint, { headers: { Origin: origin } })).status).toBe(409);
     const closed = Promise.withResolvers<number>();
     socket.addEventListener('close', (event) => closed.resolve(event.code), { once: true });

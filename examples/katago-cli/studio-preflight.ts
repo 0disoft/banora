@@ -1,3 +1,4 @@
+import { ENDPOINT } from './studio-protocol.js';
 import { checkKataGo } from '../../packages/cli/src/katago-host/preflight.js';
 
 // Bun's client supports handshake headers in addition to the browser constructor signature.
@@ -9,7 +10,7 @@ const LocalWebSocket = WebSocket as unknown as new (
 /** Exercise Studio's loopback transport with the shared readiness query. */
 export async function checkStudioKataGo(address: string): Promise<void> {
   const { origin } = new URL(address);
-  const socket = new LocalWebSocket(origin.replace('http:', 'ws:') + '/__banora/katago', {
+  const socket = new LocalWebSocket(origin.replace('http:', 'ws:') + ENDPOINT, {
     headers: { Origin: origin },
   });
   try {

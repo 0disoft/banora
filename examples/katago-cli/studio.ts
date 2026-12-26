@@ -13,10 +13,15 @@ import {
 } from '../../packages/cli/src/katago-host/identity.js';
 import { KATAGO_PROBE_VISITS } from '../../packages/cli/src/katago-host/preflight.js';
 import { readStudioArguments, saveStudioProfile } from './studio-profiles.js';
+import {
+  ENDPOINT,
+  MAX_LINE,
+  MAX_BUFFER,
+  MAX_PENDING,
+  IDENTITY_REQUEST,
+  identityReply,
+} from './studio-protocol.js';
 
-const ENDPOINT = '/__banora/katago';
-const MAX_LINE = 1_048_576;
-const MAX_PENDING = 2;
 const REQUEST_DEADLINE_MS = 120_000;
 const QUERY_ID = /^(?:batch|review|probe|measure)-[0-9]+-[0-9]+$/;
 const QUERY_FIELDS = new Set([
@@ -105,7 +110,7 @@ export function serveLocalStudio(
     },
     websocket: {
       maxPayloadLength: MAX_LINE,
-      backpressureLimit: 4 * MAX_LINE,
+      backpressureLimit: MAX_BUFFER,
       closeOnBackpressureLimit: true,
       idleTimeout: 0,
       open(socket) {
@@ -123,18 +128,12 @@ export function serveLocalStudio(
           const request = JSON.parse(data);
           if (!request || typeof request.id !== 'string') throw Error('Invalid command');
           if (
-            request.action === 'identify' &&
-            request.id === 'banora-review-identity' &&
-            Object.keys(request).length === 2
+            request.action === IDENTITY_REQUEST.action &&
+            request.id === IDENTITY_REQUEST.id &&
+            Object.keys(request).length === Object.keys(IDENTITY_REQUEST).length
           ) {
             try {
-              socket.send(
-                JSON.stringify({
-                  type: 'banora.review-engine/v1',
-                  engine: provenance?.() ?? null,
-                  profile,
-                }),
-              );
+              socket.send(identityReply(provenance?.() ?? null, profile));
             } catch (error) {
               socket.close(
                 1011,
