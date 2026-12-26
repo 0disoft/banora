@@ -647,7 +647,13 @@ export class RecordController {
           points.set(pointToSgf(point), color);
       delete properties[key];
     }
-    for (const stone of stones) points.set(pointToSgf(stone), stone.color);
+    let changed = append || (toPlay !== undefined && properties.PL?.[0] !== sgfColor(toPlay));
+    for (const stone of stones) {
+      const point = pointToSgf(stone);
+      if (points.get(point) !== stone.color) changed = true;
+      points.set(point, stone.color);
+    }
+    if (!changed) return { ok: true };
     for (const [key, color] of [
       ['AB', 'black'],
       ['AW', 'white'],
@@ -660,8 +666,6 @@ export class RecordController {
       if (values.length) properties[key] = values;
     }
     if (toPlay !== undefined) properties.PL = [sgfColor(toPlay)];
-    if (!append && JSON.stringify(properties) === JSON.stringify(state.node.properties))
-      return { ok: true };
     if (!append)
       return this.#edit(
         createSgfNode(state.node.id, properties, state.node.children, state.node.rawProperties),

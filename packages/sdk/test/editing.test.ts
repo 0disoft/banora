@@ -53,6 +53,41 @@ describe('extended record editing', () => {
     expect(controller.getState().node.id).toBe(before.node.id);
     expect(controller.getState().position.board).toEqual(before.position.board);
   });
+  test.each(['AB[aa]C[x]', 'C[x]AB[aa]', 'AB[aa:bb]', 'AB[bb][aa]', 'AB[aa]PL[W]'])(
+    'repeating setup preserves authored SGF and redo for %s',
+    (properties) => {
+      const controller = new RecordController({ sgf: '(;SZ[9]' + properties + ')' });
+      try {
+        expect(controller.setComment('next').ok).toBe(true);
+        expect(controller.undo().ok).toBe(true);
+        const before = controller.getState();
+        const text = controller.prepareExport().text;
+        expect(
+          controller.setSetup(
+            [{ x: 0, y: 0, color: 'black' }],
+            properties.includes('PL') ? 'white' : undefined,
+          ),
+        ).toEqual({ ok: true });
+        expect(controller.getState()).toBe(before);
+        expect(controller.prepareExport().text).toBe(text);
+        expect(controller.redo().ok).toBe(true);
+        expect(controller.getState().node.properties.C).toEqual(['next']);
+      } finally {
+        controller.dispose();
+      }
+    },
+  );
+  test('an explicit empty point and a new turn are still setup edits', () => {
+    const controller = new RecordController({ sgf: '(;SZ[9]AB[aa:bb])' });
+    try {
+      expect(controller.setSetup([{ x: 2, y: 2, color: null }]).ok).toBe(true);
+      expect(controller.getState().node.properties.AE).toEqual(['cc']);
+      expect(controller.setSetup([], 'black').ok).toBe(true);
+      expect(controller.getState().node.properties.PL).toEqual(['B']);
+    } finally {
+      controller.dispose();
+    }
+  });
   test('free setup patches compressed points without captures, and never mixes setup into a move', () => {
     const controller = new RecordController({ sgf: '(;SZ[5]AB[aa:ba]XX[preserve];W[cc])' });
     expect(controller.setSetup([{ x: 0, y: 0, color: 'white' }], 'white').ok).toBe(true);
