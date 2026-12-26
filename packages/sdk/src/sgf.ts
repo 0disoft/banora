@@ -1,4 +1,4 @@
-import { isSgfPointList, sgfMoveNumber } from './sgf-properties.js';
+import { decodeValue, encodedValue, isSgfPointList, sgfMoveNumber } from './sgf-properties.js';
 import { isOnBoard } from './core.js';
 import { validBoardDimensions } from './board-dimensions.js';
 import type { Point } from './core.js';
@@ -89,31 +89,6 @@ export type SgfResult =
   | { readonly ok: false; readonly diagnostics: readonly SgfDiagnostic[] };
 
 const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
-const simpleText = new Set([
-  'N',
-  'AP',
-  'CA',
-  'AN',
-  'BR',
-  'BT',
-  'CP',
-  'DT',
-  'EV',
-  'GN',
-  'ON',
-  'OT',
-  'PB',
-  'PC',
-  'PW',
-  'RE',
-  'RO',
-  'RU',
-  'SO',
-  'US',
-  'WR',
-  'WT',
-  'LB',
-]);
 const rootOnly = new Set(['FF', 'GM', 'CA', 'AP', 'SZ', 'ST']);
 const markerPointLists = new Set(['CR', 'SQ', 'TR', 'MA', 'SL']);
 const MAX_NODE_ANNOTATIONS = 4096;
@@ -178,31 +153,6 @@ export function createSgfNode(
     children: Object.freeze([...children]),
     rawProperties: valuesObject(rawProperties),
   });
-}
-
-function decodeValue(raw: string, key: string): string {
-  // Most values have no escapes or line endings; retain their existing string.
-  let decoded = raw;
-  if (/[\\\r\n]/.test(raw)) {
-    decoded = '';
-    for (let i = 0; i < raw.length; i++) {
-      let character = raw[i]!;
-      if (character === '\\') {
-        character = raw[++i] ?? '';
-        if (character === '\r' || character === '\n') {
-          if ((raw[i + 1] === '\r' || raw[i + 1] === '\n') && raw[i + 1] !== character) i++;
-          continue;
-        }
-      } else if (character === '\r' || character === '\n') {
-        if ((raw[i + 1] === '\r' || raw[i + 1] === '\n') && raw[i + 1] !== character) i++;
-        character = '\n';
-      }
-      decoded += character;
-    }
-  }
-  if (key === 'C' || key === 'GC') return decoded.replace(/[\t\v\f]/g, ' ');
-  if (simpleText.has(key)) return decoded.replace(/[\n\t\v\f]/g, ' ');
-  return decoded;
 }
 
 export function pointToSgf(point: Point): string {
@@ -624,9 +574,6 @@ export function decodeSgf(bytes: Uint8Array, options: Partial<SgfLimits> = {}): 
   return decoded;
 }
 
-function escapeValue(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/\]/g, '\\]');
-}
 function nodeText(node: SgfNode, root: boolean, checkRawProof: boolean): string {
   const original = node.properties;
   const properties = root ? { ...original, FF: ['4'], GM: ['1'], CA: ['UTF-8'] } : original;
@@ -638,16 +585,13 @@ function nodeText(node: SgfNode, root: boolean, checkRawProof: boolean): string 
     for (let index = 0; index < values.length; index++) {
       const value = values[index]!;
       const raw = node.rawProperties[key]?.[index];
-      const preserved =
-        raw !== undefined &&
-        ((verified !== undefined && verified[key]?.[index] === raw) ||
-          decodeValue(raw, key) === value) &&
-        !(root && ['FF', 'GM', 'CA'].includes(key));
-      const encoded = preserved
-        ? raw
-        : key === 'LB'
-          ? `${value.slice(0, 2)}:${escapeValue(value.slice(3)).replace(/:/g, '\\:')}`
-          : escapeValue(value);
+      const encoded = encodedValue(
+        key,
+        value,
+        raw,
+        verified !== undefined && verified[key]?.[index] === raw,
+        root,
+      );
       result += `[${encoded}]`;
     }
   }

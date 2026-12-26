@@ -293,3 +293,49 @@ test('concurrent additions reject duplicate moves on either side and compare pas
     expect(sgf).toContain('B[tt]');
   }
 });
+
+test('compact and captured edits agree on the serialized value, including removal and escapes', async () => {
+  for (const [initial, text] of [
+    ['old', 'new'],
+    ['old', ''],
+    ['', 'text ] with bracket'],
+  ] as const) {
+    const left = DocumentSession.fromSgf(
+      '(;SZ[9]XX[x\\:y]' + (initial ? 'C[' + initial + ']' : '') + ')',
+    );
+    const right = DocumentSession.open(left.createCheckpoint());
+    const root = left.getSnapshot();
+    edit(left, 'compact', comment(text));
+    edit(right, 'captured', {
+      op: 'capture',
+      checkpoint: left.exportLegacy(),
+      nodeIds: [root.selection.nodeId],
+    });
+    expect(right.exportLegacy().sgf).toBe(left.exportLegacy().sgf);
+    for (const [a, b] of [
+      [left, right],
+      [right, left],
+    ] as const) {
+      const preview = await a.previewMerge(await b.createDelta(root.revisionId));
+      expect(preview.conflicts).toEqual([]);
+      expect(preview.resolve().exportLegacy().sgf).toBe(left.exportLegacy().sgf);
+    }
+  }
+});
+
+test('different valid raw spellings still require a choice when the decoded edits agree', async () => {
+  const left = DocumentSession.fromSgf('(;SZ[9]C[old])');
+  const right = DocumentSession.open(left.createCheckpoint());
+  const root = left.getSnapshot();
+  edit(left, 'compact', comment('x:y'));
+  edit(right, 'captured', {
+    op: 'capture',
+    checkpoint: { ...right.exportLegacy(), sgf: '(;SZ[9]C[x\\:y])' },
+    nodeIds: [root.selection.nodeId],
+  });
+  const preview = await left.previewMerge(await right.createDelta(root.revisionId));
+  expect(preview.conflicts).toHaveLength(1);
+  const key = preview.conflicts[0]!.key;
+  expect(preview.resolve({ [key]: 'local' }).exportLegacy().sgf).toContain('C[x:y]');
+  expect(preview.resolve({ [key]: 'incoming' }).exportLegacy().sgf).toContain('C[x\\:y]');
+});

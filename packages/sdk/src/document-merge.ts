@@ -1,3 +1,4 @@
+import { encodedValue } from './sgf-properties.js';
 import type { RecordController } from './controller.js';
 import type { SgfNode } from './sgf.js';
 import { createSgfNode, serializeSgf, recordLocatorFor, isSgfPass, sgfBoardSize } from './sgf.js';
@@ -51,8 +52,18 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 function edgeChanges(a: Tree, b: Tree) {
   return [...a.nodes.keys()].filter((id) => !same(a.edges.get(id), b.edges.get(id)));
 }
-function property(node: SgfNode, key: string) {
-  return [node.properties[key], node.rawProperties[key] ?? node.properties[key]];
+function sameProperty(a: SgfNode, b: SgfNode, key: string) {
+  const values = a.properties[key],
+    other = b.properties[key];
+  if (!values || !other) return values === other;
+  if (values.length !== other.length) return false;
+  return values.every((value, i) => {
+    if (value !== other[i]) return false;
+    // An editor may retain the original raw value after replacing the decoded text.
+    const left = a.rawProperties[key]?.[i],
+      right = b.rawProperties[key]?.[i];
+    return left === right || encodedValue(key, value, left) === encodedValue(key, value, right);
+  });
 }
 function editDeleted(base: Tree, kept: Tree, other: Tree) {
   for (const [id, node] of base.nodes) {
@@ -60,8 +71,8 @@ function editDeleted(base: Tree, kept: Tree, other: Tree) {
     if (
       next &&
       !other.nodes.has(id) &&
-      (!same(node.properties, next.properties) ||
-        !same(node.rawProperties, next.rawProperties) ||
+      (Object.keys(node.properties).length !== Object.keys(next.properties).length ||
+        Object.keys(node.properties).some((key) => !sameProperty(node, next, key)) ||
         !same(base.edges.get(id), kept.edges.get(id)))
     )
       return true;
@@ -181,14 +192,12 @@ export function planMerge(
     for (const field of fields) {
       const group = groups.find((keys) => keys.includes(field)) ?? [field];
       const keys = group.filter((key) => fields.delete(key));
-      const values = (n: SgfNode) => keys.map((key) => property(n, key));
-      const original = values(node),
-        ours = values(a),
-        theirs = values(b);
-      if (same(original, theirs) || same(ours, theirs)) continue;
+      const equal = (first: SgfNode, second: SgfNode) =>
+        keys.every((key) => sameProperty(first, second, key));
+      if (equal(node, b) || equal(a, b)) continue;
       const name = keys.join('+'),
         key = id + '.' + name,
-        conflict = !same(original, ours);
+        conflict = !equal(node, a);
       const list = changes.get(id) ?? [];
       list.push({ key, fields: keys, conflict });
       changes.set(id, list);
