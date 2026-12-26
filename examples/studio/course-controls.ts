@@ -90,6 +90,16 @@ export function mountCourseControls(
     '<button type="button" class="button" id="course-apply-delta" data-course="applyDelta"></button>' +
     '<input type="file" id="course-delta-files" accept=".banora-course,.banora-delta" multiple hidden>' +
     '</div><p data-course="applyDeltaHelp"></p></details>' +
+    '<details><summary data-course="trackSource"></summary><p data-course="trackHelp"></p><fieldset id="course-track-panel">' +
+    '<button type="button" class="button" id="course-track" data-course="open"></button><input type="file" hidden id="course-track-input" accept=".banora-course">' +
+    '<div id="course-track-data" hidden><label class="draft-selection"><span data-course="chapter"></span><select id="course-linked-source"></select></label>' +
+    '<p id="course-linked-info" class="small" aria-live="polite"></p><div class="course-actions">' +
+    '<button type="button" class="button" id="course-extract-source" data-course="extractSource"></button>' +
+    '<button type="button" class="button" id="course-refresh-source" data-course="refreshSource"></button><input type="file" id="course-refresh-input" hidden accept=".json,application/json"></div>' +
+    '<p id="course-update-info" class="small" aria-live="polite"></p><div class="course-actions">' +
+    '<button type="button" class="button" id="course-save-edition" data-course="saveEdition"></button>' +
+    '<button type="button" class="button" id="course-save-package" data-course="savePackageCopy"></button>' +
+    '<button type="button" class="button" id="course-save-update" data-course="saveSourceDelta"></button></div></div></fieldset></details>' +
     '<details><summary data-course="legacyOptions"></summary><div class="course-actions">' +
     '<button type="button" class="button" id="course-legacy-save" data-course="legacySave"></button>' +
     '<button type="button" class="button" id="course-legacy-publish" data-course="legacyPublish"></button>' +
@@ -455,6 +465,7 @@ export function mountCourseControls(
           !current || (id === 'up' && !index) || (id === 'down' && index === chapters.length - 1);
       button.disabled = disabled;
     }
+    find<HTMLFieldSetElement>('track-panel').disabled = !!work;
     name.disabled = !!work;
     assignment.disabled = !!work;
     select.disabled = !!work;
@@ -624,7 +635,148 @@ export function mountCourseControls(
     },
     event,
   );
+  type TrackingJobs = import('./course-jobs.js').CourseJobOutputs;
+  let tracked: TrackingJobs['course-track'] | undefined;
+  let refreshed: TrackingJobs['course-refresh-source'] | undefined;
+  const linked = find<HTMLSelectElement>('linked-source');
+  const trackInput = find<HTMLInputElement>('track-input'),
+    refreshInput = find<HTMLInputElement>('refresh-input');
+  function resetTracking() {
+    tracked = undefined;
+    refreshed = undefined;
+    linked.replaceChildren();
+    find('track-data').hidden = true;
+    find('update-info').textContent = '';
+    find('linked-info').textContent = '';
+  }
+  function renderTracking() {
+    if (!tracked) return;
+    const source = tracked.report.sources[linked.selectedIndex];
+    if (!source) return;
+    find('linked-info').textContent = [
+      tracked.report.title,
+      tracked.report.assignmentId,
+      ...source.publications.map((item) => item.assignmentId),
+      source.documentId.slice(0, 12) + ' @ ' + source.revisionId.slice(0, 12),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    find<HTMLButtonElement>('extract-source').disabled = !source.extractable;
+    const update = refreshed?.update;
+    find('update-info').textContent = update
+      ? [
+          update.fromRevision.slice(0, 12) + ' → ' + update.toRevision.slice(0, 12),
+          'Δ ' + update.chapters.length,
+          ...update.chapters,
+          ...update.publications.map((pub) => pub.assignmentId),
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : '';
+    find<HTMLButtonElement>('save-update').disabled = !update?.changed;
+  }
+  on('track', () => trackInput.click());
+  trackInput.addEventListener(
+    'change',
+    () => {
+      const chosen = trackInput.files?.[0];
+      trackInput.value = '';
+      if (!chosen || work) return;
+      resetTracking();
+      void run(async (signal) => {
+        const value = await worker.run(
+          {
+            kind: 'course-track',
+            input: { file: chosen, history: (await autosave.history()).entries },
+          },
+          signal,
+        );
+        signal.throwIfAborted();
+        tracked = value;
+        linked.replaceChildren(
+          ...value.report.sources.map(
+            (source) =>
+              new Option(
+                source.chapters.map((ch) => ch.title + ' (' + ch.id + ')').join(' · '),
+                source.sha256,
+              ),
+          ),
+        );
+        find('track-data').hidden = false;
+        renderTracking();
+        message();
+      });
+    },
+    event,
+  );
+  linked.addEventListener(
+    'change',
+    () => {
+      refreshed = undefined;
+      renderTracking();
+    },
+    event,
+  );
+  on('extract-source', () => {
+    if (!tracked) return;
+    const edition = tracked.edition,
+      chapter = tracked.report.sources[linked.selectedIndex]!.chapters[0]!.id;
+    void run(async (signal) => {
+      const source = await worker.run(
+        { kind: 'course-extract-source', input: { edition, chapter } },
+        signal,
+      );
+      signal.throwIfAborted();
+      download('source.v2.banora.json', source);
+      message('saved');
+    });
+  });
+  on('refresh-source', () => refreshInput.click());
+  refreshInput.addEventListener(
+    'change',
+    () => {
+      const source = refreshInput.files?.[0];
+      refreshInput.value = '';
+      if (!source || work || !tracked) return;
+      const edition = tracked.edition,
+        expected = linked.value;
+      refreshed = undefined;
+      renderTracking();
+      void run(async (signal) => {
+        const result = await worker.run(
+          {
+            kind: 'course-refresh-source',
+            input: { edition, source, history: (await autosave.history()).entries },
+          },
+          signal,
+        );
+        signal.throwIfAborted();
+        if (result.update.previousSha256 !== expected) throw new TypeError('Wrong source');
+        refreshed = result;
+        renderTracking();
+        message();
+      });
+    },
+    event,
+  );
+  on('save-edition', () => {
+    if (tracked) download('tracked.banora-course', (refreshed ?? tracked).edition);
+  });
+  on('save-package', () => {
+    if (tracked) download('editable.banora-course', (refreshed ?? tracked).legacyPackage);
+  });
+  on('save-update', () => {
+    if (!tracked || !refreshed) return;
+    const input = { base: tracked.edition, target: refreshed.edition };
+    void run(async (signal) => {
+      const delta = await worker.run({ kind: 'course-edition-delta', input }, signal);
+      signal.throwIfAborted();
+      download('source.banora-delta', delta);
+      message('saved');
+    });
+  });
   const stop = () => {
+    resetTracking();
     listing++;
     clearPreview();
     work?.abort();

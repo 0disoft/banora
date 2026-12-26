@@ -15,4 +15,10 @@ export type {
 export { prepareStudyProjectAsync } from './study-open.js';
 export type { PreparedStudyProject } from './study-open.js';
 
-export * from './study-document.js';
+export {
+  type StudyDocument,
+  migrateStudyDocument,
+  exportLegacyStudyDocument,
+  openStudyDocument,
+  serializeStudyDocument,
+} from './study-document.js';

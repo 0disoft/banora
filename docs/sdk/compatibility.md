@@ -1,5 +1,14 @@
 # SDK Compatibility
 
+## Upgrade from 2.2.0 to 2.3.0
+
+Install all five packages together (SDK range >=2.3.0 <2.4.0).
+No stored schema changes are required. Retain the original course and
+authoring journal. For rollback reinstall 2.2.0 together, keep the linked
+v3 edition and open its v2 projection for authoring. Use the normalized
+v3 base for BANORD2 with 2.2.0. Re-editing an unlinked v2 projection
+does not update the original document or carry its revision identity.
+
 ## Upgrade from 2.1.0 to 2.2.0
 
 Install the five packages together (SDK range >=2.2.0 <2.3.0).

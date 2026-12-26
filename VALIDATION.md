@@ -1,5 +1,27 @@
 # Validation
 
+## 2.3.0 Course and assignment source tracking
+
+Windows Node 24 built all five packages and Studio. Lint, formatting,
+repository boundaries, TypeScript, Svelte and 781 tests passed (60 s test
+limit). The packed SDK and 619 CLI checks passed. Original consumer builds
+and portable files passed 2.2.0 → 2.3.0 → 2.2.0 with a 480 s process limit
+outside the repository. A packed CLI regression exposed an SGF header
+normalization mismatch. A permanent test now covers a BOM, absent headers,
+exact no-op preservation and an actual edit.
+
+Chrome 159 and Firefox 162 extracted a source, accepted an edited checkpoint,
+updated both linked chapters, retained the assignment ID and downloaded
+both the linked edition and the editable copy. Applying the update to the
+original v2 course reproduced the full edition byte for byte. These were
+targeted checks and did not exercise external publishing.
+
+In a synthetic three-chapter course, a comment changed the source shared
+by two chapters. The third retained 16 separate 32 KiB SGF values.
+The linked edition was 1,051,555 bytes and BANORD2 was 2,672 bytes.
+The 2.2.0 SDK reconstructed the exact target from the normalized v3 base.
+This is a payload example. Maximum-size latency and memory remain unmeasured.
+
 ## 2.2.0 Offline change exchange
 
 Windows and Node 24 passed the SDK, adapter, CLI and example builds, 776 tests

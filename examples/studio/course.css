@@ -177,3 +177,17 @@
   display: block;
   overflow-wrap: anywhere;
 }
+
+#course-track-panel {
+  min-width: 0;
+  border: 1px solid var(--line, #ddd);
+  border-radius: 0.5rem;
+}
+#course-linked-source {
+  width: 100%;
+  min-width: 0;
+}
+#course-linked-info,
+#course-update-info {
+  overflow-wrap: anywhere;
+}

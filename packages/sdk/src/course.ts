@@ -1,3 +1,4 @@
+import { trackEdition, extractSource, refreshSource } from './course-tracking.js';
 import {
   courseBindings,
   checkEdition,
@@ -1214,6 +1215,7 @@ export async function createEditionDelta(base: Blob, target: Blob) {
   );
 }
 export async function applyEditionDelta(base: Blob, update: Blob) {
+  if (await isCoursePackageFile(base)) base = await migrateCourseEdition(base);
   const { metadata, payload } = await unpackEdition(update, 'BANORD2\n');
   const before = await openCourseEdition(base);
   const digest = await editionDigest(base);
@@ -1227,4 +1229,29 @@ export async function applyEditionDelta(base: Blob, update: Blob) {
   if (metadata !== JSON.stringify({ base: digest, target: await editionDigest(result), manifest }))
     throw new TypeError('Course target mismatch');
   return result;
+}
+
+/** Verified v2/v3 input. Legacy sources get deterministic document bindings. */
+export async function inspectCourseEdition(
+  file: Blob,
+  history: readonly CoursePublicationRecord[] = [],
+) {
+  const { edition, legacyPackage, report } = await trackEdition(
+    file,
+    new CourseLessonCompiler(),
+    history,
+  );
+  return { edition, legacyPackage, report };
+}
+/** Bootstrap a content-bound source. Keep the resulting document for subsequent edits. */
+export function extractCourseSource(file: Blob, chapterId: string) {
+  return extractSource(file, chapterId, new CourseLessonCompiler());
+}
+/** Replace one shared source from a descendant checkpoint or study without changing selections. */
+export function refreshCourseEdition(
+  file: Blob,
+  text: string,
+  history: readonly CoursePublicationRecord[] = [],
+) {
+  return refreshSource(file, text, new CourseLessonCompiler(), history);
 }

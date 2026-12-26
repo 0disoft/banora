@@ -2,6 +2,11 @@ import type { BanoraLocale } from '@0disoft/banora/locale';
 import type { CourseMessages } from '@0disoft/banora/course';
 import {
   COURSE_LIMITS,
+  inspectCourseEdition,
+  extractCourseSource,
+  refreshCourseEdition,
+  createEditionDelta,
+  applyEditionDelta,
   CourseDeltaError,
   CourseLessonCompiler,
   coursePublicationRecord,
@@ -83,6 +88,14 @@ export type CourseJobInputs = {
   };
   'course-save': CourseDraft;
   'course-save-legacy': CourseDraft;
+  'course-track': { file: File; history: readonly CoursePublicationRecord[] };
+  'course-extract-source': { edition: Blob; chapter: string };
+  'course-refresh-source': {
+    edition: Blob;
+    source: File;
+    history: readonly CoursePublicationRecord[];
+  };
+  'course-edition-delta': { base: Blob; target: Blob };
   'course-create-delta': { base: File; draft: CourseDraft };
   'course-apply-delta': readonly [File, File];
   'course-publish': LessonInput;
@@ -107,6 +120,10 @@ export type CourseJobOutputs = {
   'course-compare': { comparison: CourseRevisionComparison; impact?: CourseRevisionImpact };
   'course-save': Blob;
   'course-save-legacy': Blob;
+  'course-track': Awaited<ReturnType<typeof inspectCourseEdition>>;
+  'course-extract-source': Blob;
+  'course-refresh-source': Awaited<ReturnType<typeof refreshCourseEdition>>;
+  'course-edition-delta': Blob;
   'course-create-delta': Blob;
   'course-apply-delta': Blob;
   'course-publish': { html: Blob; record?: CoursePublicationRecord };
@@ -298,12 +315,31 @@ export function createCourseJobs() {
       );
     }
     if (job.kind === 'course-save') return compiler.savePackage(sourceDraft(job.input));
+    if (job.kind === 'course-track') return inspectCourseEdition(job.input.file, job.input.history);
+    if (job.kind === 'course-extract-source') {
+      const source = await extractCourseSource(job.input.edition, job.input.chapter);
+      return new Blob([JSON.stringify(source.checkpoint)], { type: 'application/json' });
+    }
+    if (job.kind === 'course-refresh-source') {
+      const { edition, source, history } = job.input;
+      if (source.size > 96 * 1024 * 1024) throw new RangeError('Study source too large');
+      return refreshCourseEdition(
+        edition,
+        new TextDecoder('utf-8', { fatal: true }).decode(await source.arrayBuffer()),
+        history,
+      );
+    }
+    if (job.kind === 'course-edition-delta')
+      return createEditionDelta(job.input.base, job.input.target);
     if (job.kind === 'course-create-delta') {
       const target = await compiler.savePackage(sourceDraft(job.input.draft));
       return compiler.createDelta(job.input.base, target);
     }
     if (job.kind === 'course-apply-delta') {
       const [first, second] = job.input;
+      if ((await first.slice(0, 8).text()) === 'BANORD2\n') return applyEditionDelta(second, first);
+      if ((await second.slice(0, 8).text()) === 'BANORD2\n')
+        return applyEditionDelta(first, second);
       const [firstUpdate, secondUpdate] = await Promise.all([
         isCourseDeltaFile(first),
         isCourseDeltaFile(second),

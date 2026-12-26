@@ -984,6 +984,63 @@ if (Bun.semver.satisfies(expectedCliVersion, '>=0.10.0')) {
   await writeFile(resolve(directory, 'course.json'), bundle);
   if (Bun.semver.satisfies(expectedCliVersion, '>=1.14.0')) {
     cli(['course-migrate', '--input', 'course.json', '--output', 'comparison.banora-course']);
+    if (Bun.semver.satisfies(expectedCliVersion, '>=2.3.0')) {
+      const sourceFile = 'comparison.banora-course';
+      const original = cli(['document-course-inspect', '--input', sourceFile]).report;
+      const extracted = cli([
+        'document-course-source',
+        '--input',
+        sourceFile,
+        '--chapter',
+        'class-reading',
+        '--checkpoint',
+        '--output',
+        'record-v2.json',
+      ]);
+      check(
+        extracted.documentId === original.sources[0].documentId,
+        'Missing linked course source',
+      );
+      const input = JSON.parse(await readFile(resolve(directory, 'record-v2.json'), 'utf8'));
+      cli(
+        ['document-run', '--input', '-', '--output', 'advanced-v2.json'],
+        0,
+        JSON.stringify({
+          schemaVersion: 'banora.automation/v2',
+          checkpoint: input,
+          transaction: {
+            baseRevision: input.revisionId,
+            transactionId: 'advance',
+            operations: [{ op: 'comment', text: 'new' }],
+          },
+        }),
+      );
+      const args = [
+        'document-course-refresh',
+        '--input',
+        sourceFile,
+        '--source',
+        'advanced-v2.json',
+      ];
+      const changed = cli([...args, '--output', 'tracked.banora-course']);
+      check(changed.update.chapters[0] === 'class-reading', 'Missing affected chapter');
+      cli([...args, '--delta', '--output', 'tracked.banora-delta']);
+      cli([
+        'document-course-apply',
+        '--base',
+        sourceFile,
+        '--input',
+        'tracked.banora-delta',
+        '--output',
+        'rebuilt.banora-course',
+      ]);
+      check(
+        (await readFile(resolve(directory, 'rebuilt.banora-course'))).equals(
+          await readFile(resolve(directory, 'tracked.banora-course')),
+        ),
+        'Rebuilt course differs',
+      );
+    }
     const manifest = JSON.stringify({
       schemaVersion: 'banora.assignment-submissions/v1',
       assignments: [1, 2].map(() => ({

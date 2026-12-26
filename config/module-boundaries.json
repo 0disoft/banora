@@ -103,6 +103,7 @@
     "course-package",
     "course-delta",
     "course-edition",
+    "course-tracking",
     "course-publication",
     "course-revision",
     "course-progress",

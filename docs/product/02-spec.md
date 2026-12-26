@@ -1,5 +1,22 @@
 # Product Specification
 
+## 2.3 Course and assignment source tracking
+
+In Course lessons → Source tracking, open a portable v2 course or a linked
+v3 edition. Select a shared source to see its chapters, document revision
+and matching assignment history. Download the source record for a legacy
+source, edit it through Local drafts and bring back its v2 backup. Keep
+that authoring backup for future updates. For authored editions use the
+original journal. A publication does not contain the author's full history.
+
+Review the affected chapters before downloading the linked edition,
+a standalone editable course or a BANORD2 update. Apply an update through
+Course updates with the matching base. For another round, select the new
+linked edition as the base. The current editor draft is left alone.
+Downloads do not republish assignments or change submitted results.
+The assignment ID stays fixed while publication scope includes the edition.
+Only matching supplied or local publication records are reported.
+
 ## 2.2 Offline document changes
 
 Exchange edits between copies of the same v2 document. In Studio, open

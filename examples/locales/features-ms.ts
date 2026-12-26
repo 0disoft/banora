@@ -54,6 +54,14 @@ export const features = {
     updates: 'Kursus Kemas kini',
     createDelta: 'Pilih asas dan muat turun update',
     applyDelta: 'Pilih asas dan kemas kini',
+    trackSource: 'Penjejakan sumber',
+    trackHelp:
+      'Buka kursus, sunting rekod dalam draf tempatan dan muatkan sandaran v2 di sini. Simpan sandaran untuk kemas kini seterusnya. Draf tidak berubah.',
+    extractSource: 'Muat turun rekod asal',
+    refreshSource: 'Semak sumber baharu',
+    saveEdition: 'Muat turun kursus terpaut',
+    savePackageCopy: 'Muat turun salinan boleh sunting',
+    saveSourceDelta: 'Muat turun perubahan',
     applyDeltaHelp:
       'Pilih kedua-dua fail bersama-sama untuk memuat turun salinan disahkan kursus yang dikemas kini.',
     'invalid-delta': 'Pilih satu kemas kini yang sah dan kursus asasnya.',

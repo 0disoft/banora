@@ -56,6 +56,14 @@ export const features = {
     updates: 'Actualizaciones del curso',
     createDelta: 'Seleccione la base y descargue la actualización',
     applyDelta: 'Seleccione base y actualización',
+    trackSource: 'Seguimiento de fuentes',
+    trackHelp:
+      'Abre un curso, edita la partida en borradores locales e importa aquí la copia v2. Consérvala para futuras actualizaciones. El borrador no cambia.',
+    extractSource: 'Descargar partida original',
+    refreshSource: 'Comprobar fuente actualizada',
+    saveEdition: 'Descargar curso vinculado',
+    savePackageCopy: 'Descargar copia editable',
+    saveSourceDelta: 'Descargar cambios',
     applyDeltaHelp:
       'Seleccione ambos archivos juntos para descargar una copia verificada del curso actualizado.',
     'invalid-delta': 'Seleccione una actualización válida y su curso de base.',

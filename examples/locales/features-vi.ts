@@ -52,6 +52,14 @@ export const features = {
     updates: 'Cập nhật khóa học',
     createDelta: 'Chọn base và tải xuống update',
     applyDelta: 'Chọn Base và Update',
+    trackSource: 'Theo dõi nguồn',
+    trackHelp:
+      'Mở khóa học, sửa biên bản trong bản nháp cục bộ và nhập bản sao v2 ở đây. Giữ bản sao cho lần sau. Bản nháp không thay đổi.',
+    extractSource: 'Tải biên bản gốc',
+    refreshSource: 'Kiểm tra nguồn mới',
+    saveEdition: 'Tải khóa học liên kết',
+    savePackageCopy: 'Tải bản có thể sửa',
+    saveSourceDelta: 'Tải thay đổi',
     applyDeltaHelp:
       'Chọn cả hai tập tin cùng nhau để tải xuống một bản sao đã xác minh của khóa học cập nhật.',
     'invalid-delta': 'Chọn một bản cập nhật hợp lệ và khóa học cơ bản của nó.',

@@ -52,6 +52,14 @@ export const features = {
     updates: 'Update Kursus',
     createDelta: 'Pilih basis dan unduh update',
     applyDelta: 'Pilih basis dan update',
+    trackSource: 'Pelacakan sumber',
+    trackHelp:
+      'Buka kursus, sunting rekaman di draf lokal dan muat cadangan v2 di sini. Simpan cadangan untuk pembaruan berikutnya. Draf tidak berubah.',
+    extractSource: 'Unduh rekaman asli',
+    refreshSource: 'Periksa sumber baru',
+    saveEdition: 'Unduh kursus tertaut',
+    savePackageCopy: 'Unduh salinan yang bisa diedit',
+    saveSourceDelta: 'Unduh perubahan',
     applyDeltaHelp:
       'Pilih kedua file bersama-sama untuk mengunduh salinan terverifikasi dari kursus yang diperbarui.',
     'invalid-delta': 'Pilih satu update yang valid dan kursus dasarnya.',

@@ -29,6 +29,9 @@ const commands = {
   'document-schema': [],
   'document-study-migrate': ['input', 'output', 'force'],
   'document-study-export': ['input', 'output', 'force'],
+  'document-course-inspect': ['input', 'history'],
+  'document-course-source': ['input', 'chapter', 'checkpoint', 'output', 'force'],
+  'document-course-refresh': ['input', 'source', 'history', 'delta', 'output', 'force'],
   'document-course-migrate': ['input', 'output', 'force'],
   'document-course-export': ['input', 'output', 'force'],
   'document-course-diff': ['input', 'base', 'output', 'force'],
@@ -136,6 +139,8 @@ async function main(): Promise<string> {
       name === 'reuse-analysis' ||
       name === 'growth' ||
       name === 'class-summary' ||
+      name === 'checkpoint' ||
+      (command === 'document-course-refresh' && name === 'delta') ||
       name === 'tree' ||
       name === 'region' ||
       name === 'rotate' ||
@@ -186,6 +191,58 @@ async function main(): Promise<string> {
     return readInput(path, maximumBytes);
   };
   if (command === 'document-schema') return stringifyResponse(DOCUMENT_AUTOMATION_SCHEMA);
+  if (
+    command === 'document-course-inspect' ||
+    command === 'document-course-source' ||
+    command === 'document-course-refresh'
+  ) {
+    if (typeof flags.input !== 'string') throw new CliError('usage', 'Expected --input.');
+    const course = await import('@0disoft/banora/course');
+    const input = new Blob([await read(flags.input, 70 * 1024 * 1024)]);
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    const history =
+      typeof flags.history === 'string'
+        ? course.readCourseHistory(
+            decoder.decode(await read(flags.history, course.COURSE_HISTORY_LIMITS.bytes)),
+          )
+        : [];
+    const info = { schemaVersion: 'banora.cli/v2', ok: true, kind: command };
+    if (command === 'document-course-inspect')
+      return stringifyResponse({
+        ...info,
+        report: (await course.inspectCourseEdition(input, history)).report,
+      });
+    if (typeof flags.output !== 'string') throw new CliError('usage', 'Expected --output.');
+    if (command === 'document-course-source') {
+      if (typeof flags.chapter !== 'string') throw new CliError('usage', 'Expected --chapter ID.');
+      const project = await course.extractCourseSource(input, flags.chapter);
+      return saveResponse(
+        flags.output,
+        stringifyResponse(flags.checkpoint ? project.checkpoint : project),
+        {
+          ...info,
+          documentId: project.checkpoint.documentId,
+          revisionId: project.checkpoint.revisionId,
+        },
+        inputPaths,
+        flags.force === true,
+      );
+    }
+    if (typeof flags.source !== 'string')
+      throw new CliError('usage', 'Expected --source study or checkpoint.');
+    const source = decoder.decode(await read(flags.source, 96 * 1024 * 1024));
+    const result = await course.refreshCourseEdition(input, source, history);
+    const output = flags.delta
+      ? await course.createEditionDelta(result.base, result.edition)
+      : result.edition;
+    return saveResponse(
+      flags.output,
+      new Uint8Array(await output.arrayBuffer()),
+      { ...info, update: result.update },
+      inputPaths,
+      flags.force === true,
+    );
+  }
   if (command.startsWith('document-course-') || command.startsWith('document-study-')) {
     if (typeof flags.input !== 'string' || typeof flags.output !== 'string')
       throw new CliError('usage', 'Expected --input and --output.');

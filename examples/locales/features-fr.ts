@@ -55,6 +55,14 @@ export const features = {
     updates: 'Mises à jour du cours',
     createDelta: 'Sélectionnez la base et téléchargez la mise à jour',
     applyDelta: 'Sélectionnez base et mise à jour',
+    trackSource: 'Suivi des sources',
+    trackHelp:
+      'Ouvrez un cours, modifiez la partie dans les brouillons locaux et importez ici la sauvegarde v2. Gardez-la pour les mises à jour. Le brouillon reste intact.',
+    extractSource: 'Télécharger la partie',
+    refreshSource: 'Vérifier la source modifiée',
+    saveEdition: 'Télécharger le cours lié',
+    savePackageCopy: 'Télécharger la copie modifiable',
+    saveSourceDelta: 'Télécharger les modifications',
     applyDeltaHelp:
       'Sélectionnez les deux fichiers ensemble pour télécharger une copie vérifiée du cours mis à jour.',
     'invalid-delta': 'Choisissez une mise à jour valide et son cours de base.',

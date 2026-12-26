@@ -54,6 +54,14 @@ export const features = {
     updates: '講座更新',
     createDelta: 'ベースを選択してダウンロードアップデート',
     applyDelta: 'ベースと更新を選択',
+    trackSource: '原本の追跡と更新',
+    trackHelp:
+      '教材を開き、ローカル下書きで棋譜を編集して v2 バックアップをここで読み込みます。次の更新のためにバックアップを保管してください。下書きは変更されません。',
+    extractSource: '元の棋譜を保存',
+    refreshSource: '更新した原本を確認',
+    saveEdition: '連携教材を保存',
+    savePackageCopy: '編集用コピーを保存',
+    saveSourceDelta: '差分を保存',
     applyDeltaHelp:
       '両方のファイルを一緒に選択して、更新された講座の検証されたコピーをダウンロードします。',
     'invalid-delta': '1 つの有効な更新プログラムとそのベース講座を選択します。',

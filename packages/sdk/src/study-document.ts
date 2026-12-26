@@ -26,7 +26,12 @@ export async function migrateStudyDocument(text: string): Promise<StudyDocument>
 export async function exportLegacyStudyDocument(project: StudyDocument): Promise<StudyProject> {
   if (project.schemaVersion !== 'banora.study-project/v2')
     throw new TypeError('Invalid study document');
-  const session = DocumentSession.open(project.checkpoint);
+  return projectStudySource(project, DocumentSession.open(project.checkpoint));
+}
+export function projectStudySource(
+  project: StudyDocument,
+  session: DocumentSession,
+): Promise<StudyProject> {
   const positions = project.positions.map((position) => {
     const target = session.getSnapshot().locate(position.target);
     if (!target) throw new TypeError('Unresolved study position');

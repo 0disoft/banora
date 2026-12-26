@@ -1,5 +1,47 @@
 # SDK Public API
 
+## 2.3 Tracked course updates
+
+The course entry exposes three async operations for verified portable
+course v2 and edition v3 Blobs.
+
+- inspectCourseEdition(file, history?) returns edition, legacyPackage and a
+  banora.course-sources/v1 report. Sources list SHA-256, documentId,
+  revisionId, position bindings, chapters, extractable and matching
+  publications. Matching requires the same course ID and source digest.
+- extractCourseSource(file, chapterId) bootstraps a StudyDocument for
+  content-bound sources. Store the study and its checkpoint privately.
+  Authored or advanced sources require their existing document journal.
+- refreshCourseEdition(file, text, history?) takes a checkpoint/v2 or
+  study-project/v2 JSON string. It returns the normalized base, edition,
+  legacyPackage and update report. Send createEditionDelta(base, edition)
+  to a recipient with the same base. applyEditionDelta also accepts a
+  portable v2 base and derives its deterministic edition.
+
+Only one matching document is accepted. The stored revision must be on
+the active path with matching checkpoint content, selection, rules and
+position bindings. Existing positions follow node references through SGF
+reordering. Repeated targets need unambiguous captions. Missing assigned
+positions or puzzles, duplicate source identities and digest collisions
+block the entire update. Checkpoint input retains the study attachments.
+A study can also change captions, order or puzzles. Commit the full edition
+only after reviewing changes. The journal validates record ancestry and
+does not establish authorship or version independently edited attachments.
+
+Unchanged source Blobs and chapter selection IDs are reused. Input
+validation still checks all sources. BANORD2 transmits the target manifest
+and added source bytes, not a binary diff within a changed study. An
+unchanged reapplication returns the existing edition. The legacyPackage
+projection excludes revision links and is suitable for existing editors.
+
+CLI commands return banora.cli/v2. Use document-course-inspect --input FILE
+[--history FILE], document-course-source --input FILE --chapter ID
+[--checkpoint] --output FILE and document-course-refresh --input FILE
+--source FILE [--history FILE] [--delta] --output FILE. Source export
+defaults to a study, and --checkpoint exports its record for Studio.
+Refresh defaults to a linked edition. Use --delta for an update and
+document-course-apply --base FILE --input UPDATE --output FILE to apply it.
+
 ## 2.2 Offline document delta and three-way merge
 
 Use await session.createDelta(baseRevision) to produce banora.document-delta/v1

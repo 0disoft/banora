@@ -1,5 +1,13 @@
 # Release
 
+## 2.3.0 Local Candidate
+
+Use the [2.2.0 baseline](../../scripts/release-upgrade-baseline.json).
+Verify source inspection, assignment scope, two chapters sharing a source,
+preservation of unrelated bytes and exact reconstruction from BANORD2.
+Check rejection of stale revisions and missing selected content. There
+is no database migration or change to the installed runner.
+
 ## 2.2.0 Local Candidate
 
 Use the [2.1.0 baseline](../../scripts/release-upgrade-baseline.json).
