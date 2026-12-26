@@ -158,6 +158,43 @@ async (page, studioControl) => {
   await page.screenshot({ path: 'output/playwright/workspace-mobile.png', fullPage: true });
   await page.setViewportSize({ width: 1440, height: 900 });
   await tab(2).click();
+  await tab(2).focus();
+  await page.keyboard.press('End');
+  const active = page.locator('#board-tabs [aria-selected="true"]');
+  const selectedId = await active.getAttribute('id');
+  verify(
+    selectedId === (await page.locator('#board-tabs [role=tab]').last().getAttribute('id')),
+    'End did not select last tab',
+  );
+  for (const width of [390, 320, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForFunction(
+      (orientation) => {
+        const strip = document.querySelector('#board-tabs');
+        if (strip.getAttribute('aria-orientation') !== orientation) return false;
+        const bounds = strip.getBoundingClientRect();
+        const tab = strip
+          .querySelector('[aria-selected="true"]')
+          .closest('.workspace-tab')
+          .getBoundingClientRect();
+        return (
+          tab.left >= bounds.left - 1 &&
+          tab.right <= bounds.right + 1 &&
+          tab.top >= bounds.top - 1 &&
+          tab.bottom <= bounds.bottom + 1
+        );
+      },
+      width > 1000 ? 'vertical' : 'horizontal',
+    );
+    verify(
+      await active.evaluate(
+        (node, id) => node.id === id && document.activeElement === node,
+        selectedId,
+      ),
+      'Resizing changed the selected tab or keyboard focus',
+    );
+  }
+  await tab(2).click();
   verify(
     await page
       .locator('.navigation')

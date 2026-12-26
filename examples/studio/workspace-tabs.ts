@@ -136,6 +136,9 @@ export function mountWorkspaceTabs(
           `[data-board-id="${focusedId}"] ${focusedClose ? '[data-close-board]' : '[role="tab"]'}`,
         )
         ?.focus({ preventScroll: true });
+    revealSelectedTab();
+  }
+  function revealSelectedTab() {
     const selected = tabs
       .querySelector<HTMLElement>('[aria-selected="true"]')
       ?.closest<HTMLElement>('.workspace-tab');
@@ -206,15 +209,7 @@ export function mountWorkspaceTabs(
     { signal },
   );
   const unsubscribe = workspace.subscribe(render);
-  window.addEventListener(
-    'resize',
-    () =>
-      tabs.setAttribute(
-        'aria-orientation',
-        matchMedia('(min-width: 1001px)').matches ? 'vertical' : 'horizontal',
-      ),
-    { signal },
-  );
+  window.addEventListener('resize', revealSelectedTab, { signal });
   const disposeLanguage = subscribeUiLanguage(() => {
     previousTabs = undefined;
     caption.textContent = translateUi('Board size');
