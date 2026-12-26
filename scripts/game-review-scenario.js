@@ -118,6 +118,11 @@ async (rootPage, _studioControl, launcherUrl) => {
       resumed.length === 197 && resumed.every((query) => query.moves.length >= 4),
       'Resuming repeated results already present in the archive',
     );
+    const checkRetry = new URL(launcherUrl).searchParams.has('passInputs');
+    if (checkRetry) {
+      await loc('review-position').selectOption('130');
+      verify(await loc('review-detail').isHidden(), 'Failed position retained candidates');
+    }
     await loc('review-run').click();
     await status('Review complete');
     verify(
@@ -126,6 +131,12 @@ async (rootPage, _studioControl, launcherUrl) => {
         (await loc('review-count').textContent()) === '201 / 201',
       'Retry did not process only the previously failed row',
     );
+    if (checkRetry) {
+      verify((await loc('review-position').inputValue()) === '130', 'Retry changed selection');
+      verify(await loc('review-metrics').textContent(), 'Missing retry metrics');
+      verify(await loc('review-detail').isVisible(), 'Missing candidates after retry');
+      await page.locator('#review-detail [data-analysis-candidates] tbody tr').first().waitFor();
+    }
     await loc('review-close').click();
     await loc('new').click();
     await upload('pending.sgf', '(;SZ[9]KM[8.5]GN[Pending];B[aa];W[bb])');
@@ -157,6 +168,10 @@ async (rootPage, _studioControl, launcherUrl) => {
       await loc('review-reuse').check();
       await loc('review-turn').selectOption('black');
       await loc('review-budget').fill('32');
+      if (checkRetry) {
+        await loc('review-position').selectOption('0');
+        await loc('last').click();
+      }
       verify(
         (await loc('review-estimate').textContent()).includes(
           '1 position · up to 32 visits · 1 deferred',
@@ -178,6 +193,10 @@ async (rootPage, _studioControl, launcherUrl) => {
         queries.length === before + 1 && queries.at(-1).maxVisits === 32,
         'Quick pass exceeded budget',
       );
+      if (checkRetry) {
+        verify((await loc('move').textContent()) === 'Move 2', 'Late result moved the board');
+        verify(await loc('review-detail').isHidden(), 'Candidates mounted on a different node');
+      }
       await loc('review-turn').selectOption('both');
       await loc('review-budget').fill('');
       await loc('review-run').click();

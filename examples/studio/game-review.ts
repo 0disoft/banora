@@ -348,6 +348,20 @@ export function mountGameReview(
     win(rows, previous, label('position'));
     lead(rows, previous, label('position'));
     const result = rows[previous]?.result?.root;
+    if (result && !view && review && settings && tasks.owner?.current()) {
+      const { controller } = tasks.owner.target.board;
+      if (controller.getState().node.id === rows[previous]?.nodeId) {
+        detail.hidden = false;
+        view = mountAnalysis(detail, {
+          controller,
+          provider: review.providerFor(previous),
+          settings,
+          request: review.limits,
+          locale,
+        });
+        void view.session.request(review.limits);
+      }
+    }
     find('review-metrics').textContent = result
       ? `${label('win')} ${format.format(100 * result.winProbabilityBlack)}% · ${label('lead')} ${format.format(result.scoreLeadBlack)} · ${result.visits} ${label('visits')} · ${label(rows[previous]?.origin ?? 'live')}`
       : '';
@@ -540,17 +554,6 @@ export function mountGameReview(
       const { controller } = tasks.owner.target.board;
       if (!controller.goTo(row.nodeId).ok) return;
       selected = index;
-      if (row.result) {
-        detail.hidden = false;
-        view = mountAnalysis(detail, {
-          controller,
-          provider: review.providerFor(index),
-          settings,
-          request: review.limits,
-          locale: getUiLocale(),
-        });
-        void view.session.request(review.limits);
-      }
     }
     render();
   }
