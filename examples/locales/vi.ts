@@ -127,6 +127,10 @@ export const viUi = {
   'Draft saved': 'Đã lưu bản nháp',
   'Autosave off': 'Tự động lưu đã tắt',
   'Saved drafts': 'Bản nháp đã lưu',
+  'Share revision fingerprints': 'Chia sẻ dấu vân tay phiên bản',
+  'Export using received fingerprints': 'Xuất bằng dấu vân tay đã nhận',
+  'Missing revision. Request the full changes without fingerprints.':
+    'Thiếu phiên bản phù hợp. Hãy yêu cầu toàn bộ thay đổi không dùng dấu vân tay.',
   'Export changes': 'Xuất thay đổi',
   'Open changes': 'Mở thay đổi',
   'Apply merge': 'Áp dụng hợp nhất',

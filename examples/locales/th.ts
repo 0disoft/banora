@@ -126,6 +126,10 @@ export const thUi = {
   'Draft saved': 'บันทึกแบบร่างแล้ว',
   'Autosave off': 'ปิดบันทึกอัตโนมัติ',
   'Saved drafts': 'แบบร่างที่บันทึกไว้',
+  'Share revision fingerprints': 'แชร์ลายนิ้วมือของรุ่น',
+  'Export using received fingerprints': 'ส่งออกด้วยลายนิ้วมือที่ได้รับ',
+  'Missing revision. Request the full changes without fingerprints.':
+    'ไม่พบรุ่นที่ตรงกัน โปรดขอการเปลี่ยนแปลงทั้งหมดโดยไม่ใช้ลายนิ้วมือ',
   'Export changes': 'ส่งออกการเปลี่ยนแปลง',
   'Open changes': 'เปิดการเปลี่ยนแปลง',
   'Apply merge': 'ใช้ผลการรวม',

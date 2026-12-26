@@ -131,6 +131,10 @@ export const frUi = {
   'Draft saved': 'Brouillon sauvegardé',
   'Autosave off': 'Sauvegarde automatique désactivée',
   'Saved drafts': 'Brouillons sauvegardés',
+  'Share revision fingerprints': 'Partager les empreintes des révisions',
+  'Export using received fingerprints': 'Exporter avec les empreintes reçues',
+  'Missing revision. Request the full changes without fingerprints.':
+    'Révision manquante. Demandez tous les changements sans empreintes.',
   'Export changes': 'Exporter les modifications',
   'Open changes': 'Ouvrir les modifications',
   'Apply merge': 'Appliquer la fusion',

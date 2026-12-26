@@ -1,5 +1,35 @@
 # Validation
 
+## 3.2.0 multi-base delivery
+
+Windows, Node 24.24, three warmups and 20 measured samples per process,
+explicit GC between samples. Two branches alternate comment edits in a
+three-node 19x19 record. The receiver has both branches and lacks the final
+join. Counts exclude the origin and include the join. Timed operations
+include optional offer creation, delta creation from the origin, preview
+and resolution in memory. Bytes include the 449-byte offer when used.
+Peak RSS includes setup and verification. Times exclude transport and disk.
+
+| Entries | Version and mode | Bytes  | Replays | p95 ms | Peak MiB |
+| ------- | ---------------- | ------ | ------- | ------ | -------- |
+| 32      | 3.1 single       | 22820  | 64      | 24.61  | 71.48    |
+| 32      | 3.2 single       | 22820  | 1       | 3.89   | 47.79    |
+| 32      | 3.2 offer        | 2703   | 1       | 4.37   | 47.71    |
+| 128     | 3.1 single       | 87100  | 256     | 78.71  | 127.63   |
+| 128     | 3.2 single       | 87100  | 1       | 6.77   | 58.25    |
+| 128     | 3.2 offer        | 2705   | 1       | 5.89   | 58.73    |
+| 256     | 3.1 single       | 172989 | 512     | 136.60 | 190.34   |
+| 256     | 3.2 single       | 172989 | 1       | 7.47   | 77.30    |
+| 256     | 3.2 offer        | 2706   | 1       | 5.51   | 72.27    |
+
+Each compact delta carried only the join. All runs reproduced the target
+checkpoint without conflicts. The 3.1 reader at ea4aaab resolved the same
+compact deltas at all three sizes. Frame reuse is automatic. Fingerprint
+exchange remains optional because it adds overhead on small histories.
+Separate SDK tests compare conflict decisions and undo, reject stale bases
+and check atomic failure at the history limit. Chromium 159 and Firefox 162
+passed the Studio recovery scenario with fingerprint download and reuse.
+
 ## 3.1.0 repeated offline merge
 
 Windows, Node 24.24 and Bun 1.5. The examples build and check passed

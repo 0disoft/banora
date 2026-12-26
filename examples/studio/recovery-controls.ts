@@ -1,6 +1,6 @@
 import { conflictDetails, showMergeResult } from './merge-review.js';
 import { DraftHistory, verifiedHistory } from './draft-history.js';
-import { DocumentSession, MergeBaseError } from '@0disoft/banora/automation';
+import { DocumentSession, MergeBaseError, DeltaBaseError } from '@0disoft/banora/automation';
 import type { RecordController } from '@0disoft/banora/controller';
 import type { RecordCheckpoint } from '@0disoft/banora/checkpoint';
 import { DraftAutosave } from './draft-session.js';
@@ -91,6 +91,9 @@ export function mountRecoveryControls(
 <output class="small" id="revision-reuse-count" aria-live="polite"></output>
 <button id="delta-export" class="button" type="button"><span>Export changes</span> B → ●</button>
 <button id="delta-open" class="button" type="button">Open changes</button>
+<button id="delta-bases" class="button" type="button"><span>Share revision fingerprints</span> A + B</button>
+<button id="delta-compact" class="button" type="button"><span>Export using received fingerprints</span> B → ●</button>
+<input id="delta-offer" type="file" accept=".json,application/json" hidden/>
 <input id="delta-input" type="file" accept=".json,application/json" hidden/>
 </div>
 <section id="merge-panel" hidden>
@@ -478,6 +481,7 @@ export function mountRecoveryControls(
         find<HTMLButtonElement>('revision-next').disabled = (page + 1) * size >= rows.length;
         restoreButton.disabled = to.value === base;
         find<HTMLButtonElement>('delta-export').disabled = !ancestors.has(to.value);
+        find<HTMLButtonElement>('delta-compact').disabled = !ancestors.has(to.value);
       }
       page = 0;
       render();
@@ -554,18 +558,44 @@ export function mountRecoveryControls(
       }
     });
   }
-  find('delta-export').addEventListener(
+  find('delta-bases').addEventListener(
     'click',
     () =>
       exchange('recovery-export', async (task) => {
         const view = revisionView!;
         const { session, board } = view.source(task);
-        const delta = await session.createDelta(to.value);
-        if (task.current() && dialog.open && revisionView === view) {
-          view.source(task);
-          downloadBackup(delta, board.filename.replace(/\.sgf$/i, '') + '.delta.sgf');
-        }
+        const offer = await session.createBaseOffer([...new Set([from.value, to.value])]);
+        if (!task.current() || !dialog.open || revisionView !== view) return;
+        view.source(task);
+        downloadBackup(offer, board.filename.replace(/\.sgf$/i, '') + '.bases.sgf');
       }),
+    { signal },
+  );
+  function exportDelta(file?: File) {
+    exchange('recovery-export', async (task) => {
+      const view = revisionView!;
+      const { session, board } = view.source(task);
+      const base = to.value;
+      if (file && file.size > 64 * 1024) throw new RangeError();
+      const offer = file ? JSON.parse(await file.text()) : undefined;
+      if (!task.current() || !dialog.open || revisionView !== view) return;
+      const delta = await session.createDelta(base, { offer });
+      if (task.current() && dialog.open && revisionView === view && to.value === base) {
+        view.source(task);
+        downloadBackup(delta, board.filename.replace(/\.sgf$/i, '') + '.delta.sgf');
+      }
+    });
+  }
+  find('delta-export').addEventListener('click', () => exportDelta(), { signal });
+  const offerInput = find<HTMLInputElement>('delta-offer');
+  find('delta-compact').addEventListener('click', () => offerInput.click(), { signal });
+  offerInput.addEventListener(
+    'change',
+    () => {
+      const file = offerInput.files?.[0];
+      offerInput.value = '';
+      if (file) exportDelta(file);
+    },
     { signal },
   );
   const reviewInput = find<HTMLInputElement>('revision-review-input');
@@ -649,6 +679,13 @@ export function mountRecoveryControls(
           } catch (error) {
             if (!owner.current() || !dialog.open || revisionView !== view) return;
             view.source(owner);
+            if (error instanceof DeltaBaseError) {
+              setUiText(
+                message,
+                'Missing revision. Request the full changes without fingerprints.',
+              );
+              return;
+            }
             if (!(error instanceof MergeBaseError)) throw error;
             if (error.code === 'incomplete-history') {
               setUiText(message, 'Share a new backup before merging this incomplete history.');

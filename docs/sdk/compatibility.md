@@ -1,5 +1,13 @@
 # SDK Compatibility
 
+## Upgrade from 3.1.0 to 3.2.0
+
+Update the SDK, adapters and CLI together. Checkpoint v3 and delta v2 stay
+unchanged. Only the optional fingerprint exchange needs 3.2 tooling. A 3.1
+reader with all bases can consume the resulting delta. For rollback retain
+the original checkpoint and send a single-base delta from a shared ancestor.
+The full local history budget still applies, including omitted revisions.
+
 ## Upgrade from 3.0.0 to 3.1.0
 
 Install matching 3.1 packages together. No data conversion is required.

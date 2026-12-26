@@ -127,6 +127,10 @@ export const koreanUi = {
   'Draft saved': '초안 저장됨',
   'Autosave off': '자동 저장 꺼짐',
   'Saved drafts': '저장된 초안',
+  'Share revision fingerprints': '리비전 지문 공유',
+  'Export using received fingerprints': '받은 지문으로 변경분 내보내기',
+  'Missing revision. Request the full changes without fingerprints.':
+    '기준 리비전이 없거나 다릅니다. 지문 없이 내보낸 전체 변경분을 요청하세요.',
   'Export changes': '변경분 내보내기',
   'Open changes': '변경분 열기',
   'Apply merge': '병합 적용',

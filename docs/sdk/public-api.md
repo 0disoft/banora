@@ -115,7 +115,18 @@ parent from equal moves. A failed preview leaves the original session untouched.
 Use await session.createDelta(baseRevision) to produce banora.document-delta/v2
 from a strict ancestor to the current head. The JSON contains documentId,
 bases (revisionId and digest pairs), head, parent-first entries and digest.
-The writer supplies one base. Readers verify all supplied bases and accept
+The writer supplies one base by default. Since 3.2, the receiver can call
+await session.createBaseOffer([leftId, rightId]) from the automation API.
+DocumentBaseOffer (banora.document-bases/v1) contains documentId, bases and
+historyDigest covering their combined ancestry. Select 1–256 distinct IDs.
+On the sender call await session.createDelta(baseRevision, { offer }).
+The original base remains first. Only verified additional ancestor tips
+can exclude more entries. Unknown revisions or inconsistent history fall
+back to single-base export. Invalid selections and oversized input (over
+64 KiB) are rejected. If previewMerge throws DeltaBaseError, request a
+fresh delta from error.baseRevision without an offer.
+
+Readers verify all supplied bases and accept
 only entries needed by the target head. Incoming merges must reproduce their
 capture, including the ordered node IDs, from both parents and stored decisions.
 Keep JSON key order. Use Web Crypto. Digests detect changed content and do not authenticate authors.

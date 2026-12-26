@@ -127,6 +127,10 @@ export const chineseUi = {
   'Draft saved': '草稿已保存',
   'Autosave off': '自动保存已关闭',
   'Saved drafts': '已保存的草稿',
+  'Share revision fingerprints': '共享版本指纹',
+  'Export using received fingerprints': '使用收到的指纹导出更改',
+  'Missing revision. Request the full changes without fingerprints.':
+    '缺少匹配版本。请请求不使用指纹的完整更改。',
   'Export changes': '导出更改',
   'Open changes': '打开更改',
   'Apply merge': '应用合并',

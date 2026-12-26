@@ -128,6 +128,10 @@ export const idUi = {
   'Draft saved': 'Draf tersimpan',
   'Autosave off': 'Simpan otomatis nonaktif',
   'Saved drafts': 'Draf tersimpan',
+  'Share revision fingerprints': 'Bagikan sidik revisi',
+  'Export using received fingerprints': 'Ekspor dengan sidik yang diterima',
+  'Missing revision. Request the full changes without fingerprints.':
+    'Revisi tidak cocok. Minta perubahan lengkap tanpa sidik revisi.',
   'Export changes': 'Ekspor perubahan',
   'Open changes': 'Buka perubahan',
   'Apply merge': 'Terapkan penggabungan',

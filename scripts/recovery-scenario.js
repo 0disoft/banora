@@ -448,7 +448,7 @@ async (rootPage, studioControl, version) => {
   const historyKey = (await rootPage.locator('#document-save').textContent())?.includes('v3')
     ? 'document-history-v3'
     : 'document-history';
-  if (version === 'remerge') {
+  if (version === 'remerge' || version === 'compact') {
     const ctx = await rootPage.context().browser().newContext({ locale: 'en-US' });
     try {
       const tab = await ctx.newPage();
@@ -487,6 +487,30 @@ async (rootPage, studioControl, version) => {
       await tab.locator('#drafts-dialog').waitFor({ state: 'hidden' });
       await openDrafts(tab);
       await tab.locator('#document-history').click();
+      if (version === 'compact') {
+        const receive = async (action) => {
+          const ready = tab.waitForEvent('download');
+          await action();
+          const parts = [];
+          for await (const part of await (await ready).createReadStream()) parts.push(part);
+          return JSON.parse(Buffer.concat(parts));
+        };
+        await tab.locator('#revision-from').selectOption(pair.left);
+        await tab.locator('#revision-to').selectOption(pair.right);
+        const offer = await receive(() => tab.locator('#delta-bases').click());
+        if (offer.bases.length !== 2 || JSON.stringify(offer).includes('SZ['))
+          throw Error('Invalid fingerprint exchange');
+        await tab.locator('#revision-to').selectOption(pair.checkpoint.initialRevisionId);
+        const short = await receive(() => tab.locator('#delta-offer').setInputFiles(file(offer)));
+        const full = await receive(() => tab.locator('#delta-export').click());
+        if (
+          short.entries.length !== 1 ||
+          short.bases.length !== 3 ||
+          full.entries.length !== 3 ||
+          short.head !== full.head
+        )
+          throw Error('Incorrect revision exclusion or fallback');
+      }
       await tab.locator('#delta-input').setInputFiles(file(pair.delta));
       const selector = tab.locator('#merge-common');
       await selector.waitFor();

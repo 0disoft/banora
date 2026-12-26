@@ -1,5 +1,21 @@
 # Banora CLI
 
+## Send only new revisions (3.2)
+
+On the receiver, replace A and B with existing revision IDs. Send known.json
+to the author. On the sender, replace ROOT with a shared earlier ancestor.
+
+```sh
+banora document-bases --input receiver.json --revisions A,B --output known.json
+banora document-delta --input sender.json --base ROOT --offer known.json --output compact.json
+banora document-merge-preview --input receiver.json --delta compact.json
+```
+
+Run the last command back on the receiver. If error.reason is
+`request-full-delta`, ask the sender to repeat document-delta with the same
+base and a fresh output path, omitting --offer. Fingerprints expose document
+and revision identifiers. Share them only with intended reviewers.
+
 ## Repeated document merges
 
 Use `document-merge-preview --input local.json --delta changes.json` first.

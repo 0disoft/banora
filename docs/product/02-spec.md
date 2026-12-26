@@ -1,5 +1,14 @@
 # Product Specification
 
+## 3.2 Offline transfer between reviewers
+
+In Studio revision history, select the two revisions A and B already held by
+the recipient and share their fingerprints. On the sending side select B
+as a shared earlier ancestor, then export using the received file. The file
+applies to that export only. Open changes and review conflicts as usual.
+If the recipient lost an additional revision, export again from the same B
+using Export changes. The original document stays untouched during preview.
+
 ## 3.1 Repeated offline review
 
 After a merge, reviewers may keep editing either original branch. Deliver

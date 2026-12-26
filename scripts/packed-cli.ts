@@ -672,6 +672,45 @@ if (Bun.semver.satisfies(cli(['--version']).version, '>=2.0.0')) {
         saveDelta('cross.json', JSON.stringify(right));
         const cross = ['--input', '-', '--delta', 'cross.json'];
         const source = JSON.stringify(left);
+        if (Bun.semver.satisfies(cli(['--version']).version, '>=3.2.0')) {
+          const ids = head.revisionId + ',' + second.revisionId;
+          cli(
+            ['document-bases', '--input', '-', '--revisions', ids, '--output', 'known.json'],
+            0,
+            source,
+          );
+          const summary = cli(
+            [
+              'document-delta',
+              '--input',
+              '-',
+              '--base',
+              base.revisionId,
+              '--offer',
+              'known.json',
+              '--output',
+              'compact.json',
+            ],
+            0,
+            JSON.stringify(right),
+          );
+          check(summary.entries === 1 && summary.bases === 3, 'Repeated the two shared branches');
+          const compact = ['--input', '-', '--delta', 'compact.json'];
+          const missing = cli(['document-merge-preview', ...compact], 2, input);
+          check(
+            missing.error.reason === 'request-full-delta' &&
+              missing.error.baseRevision === base.revisionId,
+            'Missing full delta request',
+          );
+          const options = ['--common', head.revisionId];
+          const fullPreview = cli(['document-merge-preview', ...cross, ...options], 0, source);
+          const shortPreview = cli(['document-merge-preview', ...compact, ...options], 0, source);
+          check(
+            shortPreview.commonRevision === fullPreview.commonRevision &&
+              JSON.stringify(shortPreview.conflicts) === JSON.stringify(fullPreview.conflicts),
+            'Compact merge changed conflict decisions',
+          );
+        }
         const blocked = cli(['document-merge-preview', ...cross], 2, source);
         check(
           blocked.error.reason === 'ambiguous-base' &&

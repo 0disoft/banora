@@ -128,6 +128,10 @@ export const japaneseUi = {
   'Draft saved': '下書きを保存しました',
   'Autosave off': '自動保存オフ',
   'Saved drafts': '保存した下書き',
+  'Share revision fingerprints': 'リビジョンの指紋を共有',
+  'Export using received fingerprints': '受け取った指紋で変更を出力',
+  'Missing revision. Request the full changes without fingerprints.':
+    '基準版が一致しません。指紋なしの全変更を依頼してください。',
   'Export changes': '変更をエクスポート',
   'Open changes': '変更を開く',
   'Apply merge': 'マージを適用',

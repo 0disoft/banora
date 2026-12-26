@@ -129,6 +129,10 @@ export const ruUi = {
   'Draft saved': 'Черновик сохранён',
   'Autosave off': 'Автосохранение выключено',
   'Saved drafts': 'Сохранённые черновики',
+  'Share revision fingerprints': 'Поделиться отпечатками версий',
+  'Export using received fingerprints': 'Экспорт по полученным отпечаткам',
+  'Missing revision. Request the full changes without fingerprints.':
+    'Нет подходящей версии. Запросите все изменения без отпечатков.',
   'Export changes': 'Экспорт изменений',
   'Open changes': 'Открыть изменения',
   'Apply merge': 'Применить слияние',

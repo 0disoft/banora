@@ -2,6 +2,7 @@
 import {
   DocumentSession,
   MergeBaseError,
+  DeltaBaseError,
   DOCUMENT_AUTOMATION_SCHEMA,
   executeDocumentAutomation,
   AUTOMATION_SCHEMA,
@@ -57,7 +58,8 @@ const commands = {
   ],
   'document-review-rebase': ['input', 'from', 'to', 'review', 'output', 'force'],
   'document-history': ['input'],
-  'document-delta': ['input', 'base', 'output', 'force'],
+  'document-bases': ['input', 'revisions', 'output', 'force'],
+  'document-delta': ['input', 'base', 'offer', 'output', 'force'],
   'document-merge-preview': ['input', 'delta', 'common'],
   'document-merge': ['input', 'delta', 'common', 'base', 'choices', 'output', 'force'],
   'document-compare': ['input', 'from', 'to'],
@@ -361,20 +363,42 @@ async function main(): Promise<string> {
       );
     }
     if (
+      command === 'document-bases' ||
       command === 'document-delta' ||
       command === 'document-merge-preview' ||
       command === 'document-merge'
     ) {
       const session = DocumentSession.open(input);
+      if (command === 'document-bases') {
+        if (typeof flags.revisions !== 'string')
+          throw new CliError('usage', 'Expected --revisions ID[,ID...].');
+        const offer = await session.createBaseOffer(flags.revisions.split(','));
+        if (typeof flags.output === 'string')
+          return saveResponse(
+            flags.output,
+            stringifyResponse(offer),
+            info,
+            inputPaths,
+            flags.force === true,
+          );
+        return stringifyResponse({ ...info, offer });
+      }
       if (command === 'document-delta') {
         if (typeof flags.base !== 'string')
           throw new CliError('usage', 'Expected --base revision.');
-        const delta = await session.createDelta(flags.base);
+        const offer =
+          typeof flags.offer === 'string' ? json(await read(flags.offer, 64 * 1024)) : undefined;
+        const delta = await session.createDelta(flags.base, { offer });
         if (typeof flags.output === 'string')
           return saveResponse(
             flags.output,
             stringifyResponse(delta),
-            { ...info, digest: delta.digest },
+            {
+              ...info,
+              digest: delta.digest,
+              bases: delta.bases.length,
+              entries: delta.entries.length,
+            },
             inputPaths,
             flags.force === true,
           );
@@ -667,9 +691,13 @@ try {
             error: {
               code: known ? error.code : 'input',
               message:
-                known || error instanceof MergeBaseError
+                known || error instanceof MergeBaseError || error instanceof DeltaBaseError
                   ? error.message
                   : 'Request could not be processed.',
+              ...(error instanceof DeltaBaseError && {
+                reason: 'request-full-delta',
+                baseRevision: error.baseRevision,
+              }),
               ...(error instanceof MergeBaseError && {
                 reason: error.code,
                 candidates: error.candidates,

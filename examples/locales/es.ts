@@ -129,6 +129,10 @@ export const esUi = {
   'Draft saved': 'Borrador guardado',
   'Autosave off': 'Guardado automático desactivado',
   'Saved drafts': 'Borradores guardados',
+  'Share revision fingerprints': 'Compartir huellas de revisiones',
+  'Export using received fingerprints': 'Exportar con las huellas recibidas',
+  'Missing revision. Request the full changes without fingerprints.':
+    'Falta una revisión. Solicita todos los cambios sin huellas.',
   'Export changes': 'Exportar cambios',
   'Open changes': 'Abrir cambios',
   'Apply merge': 'Aplicar combinación',

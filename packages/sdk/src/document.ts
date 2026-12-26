@@ -80,6 +80,20 @@ export interface DocumentDelta {
   readonly entries: readonly Entry[];
   readonly digest: string;
 }
+export interface DocumentBaseOffer {
+  readonly schemaVersion: 'banora.document-bases/v1';
+  readonly documentId: string;
+  readonly bases: DocumentDelta['bases'];
+  readonly historyDigest: string;
+}
+
+export class DeltaBaseError extends TypeError {
+  constructor(readonly baseRevision: string) {
+    super('Missing or wrong base. Request the single-base delta without a base offer.');
+    this.name = 'DeltaBaseError';
+  }
+}
+
 async function fingerprint(data: unknown) {
   const hash = await crypto.subtle.digest(
     'SHA-256',
@@ -363,7 +377,27 @@ export class DocumentSession {
   #listeners = new Set<(snapshot: DocumentSnapshot) => void>();
   #work = 0;
   #bytes = 0;
-  private constructor(origin: RecordCheckpoint, documentId: string, initial: string) {
+  private constructor(
+    origin: RecordCheckpoint,
+    documentId: string,
+    initial: string,
+    source?: DocumentSession,
+  ) {
+    if (source) {
+      // Published frames never receive edits. Each commit forks its controller.
+      // Copy the session-owned containers and budgets, never its listeners.
+      this.#origin = source.#origin;
+      this.#initial = source.#initial;
+      this.#current = source.#current;
+      this.#frames = new Map(source.#frames);
+      this.#entries = source.#entries.slice();
+      this.#parents = new Map(source.#parents);
+      this.#redo = source.#redo.slice();
+      this.#receipts = new Map(source.#receipts);
+      this.#work = source.#work;
+      this.#bytes = source.#bytes;
+      return;
+    }
     id(documentId);
     id(initial);
     const controller = new RecordController();
@@ -374,6 +408,9 @@ export class DocumentSession {
     this.#frames.set(initial, this.#current);
     this.#bytes = new TextEncoder().encode(JSON.stringify(this.#origin)).length + 1024;
     check(this.#bytes <= DOCUMENT_AUTOMATION_SCHEMA.maxBytes);
+  }
+  #fork() {
+    return new DocumentSession(this.#origin, this.getSnapshot().documentId, this.#initial, this);
   }
   static migrate(input: unknown) {
     if (
@@ -858,18 +895,96 @@ export class DocumentSession {
     });
   }
 
-  /** Export all dependencies of the selected head outside the shared base. */
-  async createDelta(baseRevision: string): Promise<DocumentDelta> {
+  /** Advertise only revisions explicitly selected by the receiver. */
+  async createBaseOffer(revisionIds: readonly string[]): Promise<DocumentBaseOffer> {
+    check(
+      Array.isArray(revisionIds) &&
+        revisionIds.length > 0 &&
+        revisionIds.length <= DOCUMENT_AUTOMATION_SCHEMA.maxRevisions &&
+        new Set(revisionIds).size === revisionIds.length,
+      'Invalid base selection',
+    );
+    const ids = [...revisionIds];
+    const known = new Set<string>();
+    const bases = [];
+    for (const revisionId of ids) {
+      id(revisionId);
+      const source = this.#lookup(revisionId);
+      for (const key of this.#ancestry(revisionId)) known.add(key);
+      bases.push({ revisionId, digest: await baseFingerprint(source) });
+    }
+    return {
+      schemaVersion: 'banora.document-bases/v1',
+      documentId: this.getSnapshot().documentId,
+      bases,
+      historyDigest: await this.#historyDigest(known),
+    };
+  }
+
+  #historyDigest(known: ReadonlySet<string>) {
+    const entries = this.#entries.filter((entry) => known.has(entry.revisionId));
+    entries.sort((a, b) => (a.revisionId < b.revisionId ? -1 : 1));
+    return fingerprint([this.#initial, this.#origin, entries]);
+  }
+
+  async #verifiedBases(input: unknown, wanted: ReadonlySet<string>, head: string) {
+    const offer = copy(input, 64 * 1024) as DocumentBaseOffer;
+    exact(offer, ['schemaVersion', 'documentId', 'bases', 'historyDigest']);
+    check(
+      offer.schemaVersion === 'banora.document-bases/v1' &&
+        Array.isArray(offer.bases) &&
+        offer.bases.length > 0 &&
+        offer.bases.length <= DOCUMENT_AUTOMATION_SCHEMA.maxRevisions,
+      'Invalid base offer',
+    );
+    if (offer.documentId !== this.getSnapshot().documentId) return [];
+    const known = new Set<string>(),
+      tips = new Set<string>();
+    for (const base of offer.bases) {
+      exact(base, ['revisionId', 'digest']);
+      id(base.revisionId);
+      check(!tips.has(base.revisionId), 'Duplicate base');
+      if (!this.#frames.has(base.revisionId)) return [];
+      tips.add(base.revisionId);
+      for (const key of this.#ancestry(base.revisionId)) known.add(key);
+    }
+    // Equal endpoint boards need not have the same intervening transactions.
+    if ((await this.#historyDigest(known)) !== offer.historyDigest) return [];
+    for (const key of known) for (const parent of this.#parents.get(key) ?? []) tips.delete(parent);
+    const verified = [];
+    for (const base of offer.bases) {
+      if (!tips.has(base.revisionId) || !wanted.has(base.revisionId) || base.revisionId === head)
+        continue;
+      if ((await baseFingerprint(this.#lookup(base.revisionId))) !== base.digest) return [];
+      verified.push(base);
+    }
+    return verified;
+  }
+
+  /** Without an offer this retains the single-base v2 wire format. */
+  async createDelta(
+    baseRevision: string,
+    options: { readonly offer?: unknown } = {},
+  ): Promise<DocumentDelta> {
     const base = this.#lookup(baseRevision);
-    const head = this.getSnapshot().revisionId;
+    const { revisionId: head, documentId } = this.getSnapshot();
     const wanted = this.#ancestry(head);
     check(head !== baseRevision && wanted.has(baseRevision), 'Expected an earlier ancestor');
-    for (const known of this.#ancestry(baseRevision)) wanted.delete(known);
-    const entries = this.#entries.filter((e) => wanted.has(e.revisionId));
+    for (const key of this.#ancestry(baseRevision)) wanted.delete(key);
+    const bases = [{ revisionId: baseRevision, digest: await baseFingerprint(base) }];
+    if (options.offer !== undefined) {
+      const extra = await this.#verifiedBases(options.offer, wanted, head);
+      for (const proof of extra) {
+        if (bases.length >= DOCUMENT_AUTOMATION_SCHEMA.maxRevisions) break;
+        bases.push(proof);
+        for (const key of this.#ancestry(proof.revisionId)) wanted.delete(key);
+      }
+    }
+    const entries = this.#entries.filter((entry) => wanted.has(entry.revisionId));
     const body = {
       schemaVersion: 'banora.document-delta/v2' as const,
-      documentId: base.snapshot.documentId,
-      bases: [{ revisionId: baseRevision, digest: await baseFingerprint(base) }],
+      documentId,
+      bases,
       head,
       entries,
     };
@@ -914,6 +1029,8 @@ export class DocumentSession {
     for (const base of delta.bases) {
       exact(base, ['revisionId', 'digest']);
       id(base.revisionId);
+      if (roots.size > 0 && !this.#frames.has(base.revisionId))
+        throw new DeltaBaseError(delta.bases[0]!.revisionId);
       if (
         !local.has(base.revisionId) &&
         !roots.size &&
@@ -924,15 +1041,16 @@ export class DocumentSession {
         !roots.has(base.revisionId) && (roots.size > 0 || local.has(base.revisionId)),
         'Unrelated base revision',
       );
-      check(
-        (await baseFingerprint(this.#lookup(base.revisionId))) === base.digest,
-        'Damaged delta or wrong base',
-      );
+      if ((await baseFingerprint(this.#lookup(base.revisionId))) !== base.digest) {
+        if (roots.size > 0) throw new DeltaBaseError(delta.bases[0]!.revisionId);
+        throw new TypeError('Damaged delta or wrong base');
+      }
       roots.add(base.revisionId);
       for (const key of this.#ancestry(base.revisionId)) known.add(key);
     }
     assertFresh();
-    const staged = DocumentSession.open(this.createCheckpoint());
+    const staged = this.#fork();
+    const existing = new Map(this.#entries.map((entry) => [entry.revisionId, entry]));
     const added = new Set<string>();
     for (const entry of delta.entries) {
       check(
@@ -941,7 +1059,7 @@ export class DocumentSession {
           entry.parentRevisionIds.every((p: string) => known.has(p)),
         'Invalid delta lineage',
       );
-      const prior = staged.#entries.find((e) => e.revisionId === entry.revisionId);
+      const prior = existing.get(entry.revisionId);
       if (prior) check(JSON.stringify(prior) === JSON.stringify(entry), 'Revision ID conflict');
       else staged.#replay(entry);
       known.add(entry.revisionId);
@@ -1004,8 +1122,8 @@ export class DocumentSession {
     const resolve = (choices: Readonly<Record<string, MergeChoice>> = {}) => {
       assertFresh();
       if (!plan) check(Object.keys(choices).length === 0, 'Unexpected conflict resolution');
-      if (duplicate) return DocumentSession.open(this.createCheckpoint());
-      const result = DocumentSession.open(staged.createCheckpoint());
+      if (duplicate) return this.#fork();
+      const result = staged.#fork();
       result.#current = result.#lookup(fast ? delta.head : head.snapshot.revisionId);
       result.#redo = [];
       if (!fast) {

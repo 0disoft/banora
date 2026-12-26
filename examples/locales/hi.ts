@@ -126,6 +126,10 @@ export const hiUi = {
   'Draft saved': 'मसौदा सहेजा गया',
   'Autosave off': 'स्वतः सहेजना बंद',
   'Saved drafts': 'सहेजे गए मसौदे',
+  'Share revision fingerprints': 'संशोधन फ़िंगरप्रिंट साझा करें',
+  'Export using received fingerprints': 'प्राप्त फ़िंगरप्रिंट से निर्यात करें',
+  'Missing revision. Request the full changes without fingerprints.':
+    'संशोधन नहीं मिला। फ़िंगरप्रिंट के बिना सभी बदलाव माँगें।',
   'Export changes': 'बदलाव निर्यात करें',
   'Open changes': 'बदलाव खोलें',
   'Apply merge': 'विलय लागू करें',

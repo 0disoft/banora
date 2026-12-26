@@ -127,6 +127,10 @@ export const msUi = {
   'Draft saved': 'Draf disimpan',
   'Autosave off': 'Simpan automatik dimatikan',
   'Saved drafts': 'Draf tersimpan',
+  'Share revision fingerprints': 'Kongsi cap semakan',
+  'Export using received fingerprints': 'Eksport dengan cap yang diterima',
+  'Missing revision. Request the full changes without fingerprints.':
+    'Semakan tiada. Minta perubahan penuh tanpa cap semakan.',
   'Export changes': 'Eksport perubahan',
   'Open changes': 'Buka perubahan',
   'Apply merge': 'Gunakan gabungan',
