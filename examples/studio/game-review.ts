@@ -250,10 +250,23 @@ export function mountGameReview(
 
   async function refreshJobs() {
     const task = tasks.owner;
+    const current = lease;
+    const revision = current?.revision;
     try {
       const entries = await journal.list();
       if (tasks.owner !== task || !task?.current()) return;
       jobs = entries;
+      if (
+        current &&
+        lease === current &&
+        revision &&
+        current.revision === revision &&
+        storageNotice === 'saved' &&
+        !entries.some(({ id }) => id === current.source.id)
+      ) {
+        lease = undefined;
+        announceStorage('removed');
+      }
       renderJobs();
     } catch {
       if (tasks.owner === task && task?.current()) announceStorage('failed');

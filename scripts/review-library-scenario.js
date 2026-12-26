@@ -222,6 +222,29 @@ async (root, _studio, url) => {
         'Deleted active review still reports saved progress',
       );
       await wait(first, 'review-count', '7 / 7');
+
+      await choose(second, 'Independent.sgf');
+      await click(second, 'review-close');
+      await choose(first, 'Independent.sgf');
+      first.once('dialog', (dialog) => dialog.accept());
+      await click(first, 'review-remove');
+      await jobs(first)
+        .locator('option')
+        .filter({ hasText: 'Independent.sgf' })
+        .waitFor({ state: 'detached' });
+      await open(second);
+      await jobs(second)
+        .locator('option')
+        .filter({ hasText: 'Independent.sgf' })
+        .waitFor({ state: 'detached' });
+      assert(
+        !(await selector(second, 'review-storage-status').textContent()).includes(
+          'Review progress saved',
+        ),
+        'After refresh the other window still reports a deleted review as saved',
+      );
+      await wait(second, 'review-storage-status', 'recovery copy deleted');
+      await wait(second, 'review-count', '7 / 7');
     }
     return 'banora-review-library-complete';
   } finally {
