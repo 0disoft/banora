@@ -634,6 +634,57 @@ test('crossed merges cannot discard edits on a shared branch missing from the ch
   expect(reopened.exportLegacy()).toEqual(left.exportLegacy());
 });
 
+test('crossed merges refuse every base when neither covers both changed child lists', async () => {
+  const local = DocumentSession.fromSgf('(;SZ[9])');
+  const base = local.getSnapshot().revisionId;
+  const other = DocumentSession.open(local.createCheckpoint());
+  const a = edit(
+    local,
+    'line-a',
+    { op: 'play', point: { x: 0, y: 0 } },
+    { op: 'play', point: { x: 2, y: 2 } },
+  ).revisionId;
+  const original = local.getSnapshot().selection;
+  const b = edit(other, 'line-b', { op: 'play', point: { x: 1, y: 1 } }).revisionId;
+  const branch = other.getSnapshot().selection;
+  const left = (await local.previewMerge(await other.createDelta(base))).resolve();
+  const right = (await other.previewMerge(await local.createDelta(base))).resolve();
+
+  edit(left, 'extend-b', { op: 'select', target: branch }, { op: 'play', point: null });
+  const fromLeft = await left.createDelta(base);
+  await expect(right.previewMerge(fromLeft)).rejects.toMatchObject({
+    code: 'ambiguous-base',
+    candidates: [b],
+  });
+
+  // Replaying the same coordinate changes only the child identity, not its SGF.
+  const sgf = right.exportLegacy().sgf;
+  edit(
+    right,
+    'replace-child',
+    { op: 'select', target: original },
+    { op: 'remove' },
+    { op: 'play', point: { x: 2, y: 2 } },
+  );
+  expect(right.exportLegacy().sgf).toBe(sgf);
+  expect(right.getSnapshot().getNode(original)).toBeNull();
+  expect(right.getSnapshot().selection.nodeId).not.toBe(original.nodeId);
+
+  for (const [session, delta] of [
+    [left, await right.createDelta(base)],
+    [right, fromLeft],
+  ] as const) {
+    const before = session.createCheckpoint();
+    for (const options of [{}, { commonRevision: a }, { commonRevision: b }]) {
+      await expect(session.previewMerge(delta, options)).rejects.toMatchObject({
+        code: 'invalid-base',
+        candidates: [],
+      });
+      expect(session.createCheckpoint()).toEqual(before);
+    }
+  }
+});
+
 test('crossed merges require an explicit maximal common base and stale choices cannot publish', async () => {
   const { local, other, base } = fixture();
   const a = edit(local, 'a', comment('one')).revisionId;
