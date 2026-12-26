@@ -63,6 +63,7 @@ export const features = {
     mergeRemoved: 'Dipadam',
     mergeUnverified: 'Belum disahkan',
     'merged-source': 'Kemas kini disekat. Semak induk langsung kedua dan kedudukan terpilih.',
+    sourceBatchLimit: 'Pilih sehingga 12 fail sumber dengan jumlah saiz maksimum 96 MiB.',
     invalidSources:
       'Kemas kini gagal. Untuk satu fail pilih bab yang sepadan. Untuk beberapa fail pilih satu sandaran v3 bagi setiap sumber edisi ini.',
     refreshSource: 'Semak satu atau beberapa sumber dikemas kini',

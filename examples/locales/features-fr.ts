@@ -65,6 +65,8 @@ export const features = {
     mergeUnverified: 'Non vérifiées',
     'merged-source':
       'Mise à jour bloquée. Vérifiez le second parent direct et les positions sélectionnées.',
+    sourceBatchLimit:
+      'Sélectionnez au maximum 12 fichiers sources pour un total de 96 MiB au plus.',
     invalidSources:
       'Mise à jour impossible. Pour un fichier, choisissez le chapitre correspondant. Pour plusieurs, choisissez une copie v3 par source de cette édition.',
     refreshSource: 'Vérifier une ou plusieurs sources modifiées',

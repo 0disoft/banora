@@ -1,0 +1,1 @@
+export const STUDIO_REVIEW_MAX_VISITS = 256;

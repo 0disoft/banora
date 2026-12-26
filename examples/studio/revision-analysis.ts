@@ -1,5 +1,6 @@
 import type { AnalysisReview, ReviewReuseDiagnostic } from '@0disoft/banora/analysis';
-import { translateUi } from '../ui-language.js';
+import { STUDIO_REVIEW_MAX_VISITS } from '../katago-cli/review-limit.js';
+import { featureText, translateUi } from '../ui-language.js';
 
 const reasons: Record<ReviewReuseDiagnostic['sources'][number]['status'], string> = {
   matched: 'Matching result',
@@ -18,6 +19,7 @@ export function showRevisionAnalysis(
   const rows = review.rows;
   const decisions = review.reuseDiagnostics;
   const pending = new Set(review.plan().positions);
+  const overLimit = review.limits.maxVisits > STUDIO_REVIEW_MAX_VISITS;
   const selected = new Set<number>();
   const order = { conflict: 0, pending: 1, gap: 2, reused: 3 };
   const entries = [...decisions].sort((a, b) => order[a.outcome] - order[b.outcome]);
@@ -60,7 +62,7 @@ export function showRevisionAnalysis(
       const check = document.createElement('input');
       check.type = 'checkbox';
       check.value = String(index + 1);
-      check.disabled = !pending.has(index);
+      check.disabled = overLimit || !pending.has(index);
       check.checked = selected.has(index);
       check.addEventListener('change', () => {
         if (check.checked) selected.add(index);
@@ -82,8 +84,11 @@ export function showRevisionAnalysis(
     }
   }
   if (count > 1) actions.append(back, position, forward);
-  if (pending.size) actions.append(estimate, plan);
+  if (pending.size && overLimit) {
+    estimate.textContent = featureText('review')('budget');
+    actions.append(estimate);
+  } else if (pending.size) actions.append(estimate, plan);
   render(0);
-  update();
+  if (!overLimit) update();
   host.replaceChildren(list, actions);
 }

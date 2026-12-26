@@ -1,3 +1,4 @@
+import { STUDIO_REVIEW_MAX_VISITS } from './review-limit.js';
 import { mkdir, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { resolve, sep } from 'node:path';
@@ -16,7 +17,6 @@ import { readStudioArguments, saveStudioProfile } from './studio-profiles.js';
 const ENDPOINT = '/__banora/katago';
 const MAX_LINE = 1_048_576;
 const MAX_PENDING = 2;
-const MAX_VISITS = 256;
 const REQUEST_DEADLINE_MS = 120_000;
 const QUERY_ID = /^(?:batch|review|probe|measure)-[0-9]+-[0-9]+$/;
 const QUERY_FIELDS = new Set([
@@ -174,7 +174,7 @@ export function serveLocalStudio(
                 ? KATAGO_PROBE_VISITS
                 : request.id.startsWith('measure-')
                   ? 64
-                  : MAX_VISITS) ||
+                  : STUDIO_REVIEW_MAX_VISITS) ||
             (request.id.startsWith('measure-')
               ? request.includeOwnership !== false || !validMoveRestriction(request.allowMoves)
               : request.allowMoves !== undefined)

@@ -1,3 +1,4 @@
+import { STUDIO_REVIEW_MAX_VISITS } from '../katago-cli/review-limit.js';
 import {
   AnalysisReview,
   ANALYSIS_REVIEW_LIMITS,
@@ -637,7 +638,7 @@ export function mountGameReview(
     async () => {
       const source = review ?? create();
       if (!source) return;
-      if (source.limits.maxVisits > 256) {
+      if (source.limits.maxVisits > STUDIO_REVIEW_MAX_VISITS) {
         announce('budget');
         render();
         return;

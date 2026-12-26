@@ -63,6 +63,7 @@ export const koreanFeatures = {
     mergeRemoved: '삭제',
     mergeUnverified: '출처 미확인',
     'merged-source': '갱신을 보류했습니다. 병합의 둘째 부모와 수록 위치를 확인하세요.',
+    sourceBatchLimit: '원본 파일은 최대 12개, 합계 96 MiB까지 선택할 수 있습니다.',
     invalidSources:
       '갱신할 수 없습니다. 파일이 하나면 해당 장을 선택하세요. 여러 개면 이 판본의 원본별로 v3 백업을 하나씩 선택하세요.',
     refreshSource: '수정한 원본 한 개 또는 여러 개 확인',

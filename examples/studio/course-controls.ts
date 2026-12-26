@@ -1,6 +1,7 @@
 import {
   COURSE_HISTORY_LIMITS,
   COURSE_LIMITS,
+  COURSE_REFRESH_BYTES,
   isCourseLineage,
   readCourseHistory,
   serializeCourseHistory,
@@ -713,9 +714,15 @@ export function mountCourseControls(
       .join(' · ');
     find<HTMLButtonElement>('extract-source').disabled = !source.extractable;
     if (retry)
-      renderSourceChecks(find('source-checks'), retry, mergeSummary, (current) => {
-        if (current === retry && !work && tracked) refreshBatch(current.files);
-      });
+      renderSourceChecks(
+        find('source-checks'),
+        retry,
+        mergeSummary,
+        (current) => {
+          if (current === retry && !work && tracked) refreshBatch(current.files);
+        },
+        () => message(),
+      );
     const info = find('update-info');
     info.replaceChildren();
     if (refreshed) {
@@ -824,10 +831,18 @@ export function mountCourseControls(
   );
   function refreshBatch(sources: File[]) {
     if (!sources.length || work || !tracked) return;
+    refreshed = undefined;
+    if (
+      sources.length > COURSE_LIMITS.chapters ||
+      sources.reduce((sum, file) => sum + file.size, 0) > COURSE_REFRESH_BYTES
+    ) {
+      if (sources !== retry?.files) clearRetry();
+      renderTracking();
+      return message('sourceBatchLimit');
+    }
     clearRetry();
     const edition = tracked.edition,
       expected = linked.value;
-    refreshed = undefined;
     renderTracking();
     void run(
       async (signal) => {

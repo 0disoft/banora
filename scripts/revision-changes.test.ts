@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { DocumentSession } from '@0disoft/banora/automation';
 import {
+  commentPair,
   describeChange,
   differenceWindow,
   comparisonPages,
@@ -76,6 +77,17 @@ test('raw-only changes have no fabricated decoded fields', () => {
     properties: [],
     children: undefined,
   });
+});
+
+test('literal quotes and empty markers never mask a comment change', () => {
+  for (const text of ['', ' ', '∅']) {
+    const pair = commentPair(text, JSON.stringify(text));
+    expect(pair.before).not.toBe(pair.after);
+    expect(JSON.parse(pair.before)).toBe(text);
+    expect(JSON.parse(pair.after)).toBe(JSON.stringify(text));
+  }
+  expect(commentPair(undefined, '∅')).toEqual({ before: '∅', after: '"∅"' });
+  expect(commentPair('a', 'b')).toEqual({ before: 'a', after: 'b' });
 });
 
 test('late edits and prefix deletions remain visible without splitting emoji at either edge', () => {

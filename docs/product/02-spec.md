@@ -8,7 +8,8 @@ assignments and merge evidence. Unknown scope must remain explicit.
 Replace individual files, then recheck the entire selection against the
 same base and fresh history. Only a complete result can enter impact
 review. Closing tracking, changing the base or invalidating its history
-releases the selection. Full reselection remains available.
+releases the selection. Full reselection remains available. Enforce the
+12-file and 96 MiB combined limits on every attempt.
 
 ## Studio record review
 
@@ -32,7 +33,8 @@ plan. Confirm before replacing a different active revision. Revalidate
 the prepared progress on the target board and bind it to the active tab.
 The planner uses the original position numbers, existing request forecast,
 session cache and visit budget. The previous file download remains available
-for nonempty reviews.
+for nonempty reviews. Above 256 visits, show the local limit and keep the
+report available without offering to restore B for a blocked job.
 
 ## 3.7 Reviewing merge conflicts
 
@@ -74,7 +76,8 @@ destination (proposed merge result). Game and branch numbers start at one.
 A missing side uses ∅. A selection-only change updates the ◎ line without
 creating a node edit. When the SDK reports a modification but exposed
 values and children match, Studio says “Identical displayed values” and
-does not infer the original SGF spelling.
+does not infer the original SGF spelling. Quote both comments when a blank
+value or the absent marker could be confused with literal text.
 
 Revision history lists additions, removals and modifications in pages of
 ten. Merge results list removals, modifications and additions in pages of

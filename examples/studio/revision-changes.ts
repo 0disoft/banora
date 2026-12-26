@@ -36,6 +36,16 @@ export function describeChange(
   };
 }
 
+/** Quote both sides when an absent or blank comment could look like literal SGF text. */
+export function commentPair(before?: string, after?: string) {
+  const quote = [before, after].some(
+    (text) => text !== undefined && (text === '∅' || !text.trim()),
+  );
+  const display = (text?: string) =>
+    text === undefined ? '∅' : quote ? JSON.stringify(text) : text;
+  return { before: display(before), after: display(after) };
+}
+
 function boundary(text: string, index: number) {
   return index > 0 && /[\uDC00-\uDFFF]/.test(text.charAt(index)) ? index - 1 : index;
 }

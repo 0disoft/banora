@@ -67,6 +67,7 @@ export const features = {
     mergeUnverified: 'Sin verificar',
     'merged-source':
       'Actualización bloqueada. Comprueba el segundo padre directo y las posiciones seleccionadas.',
+    sourceBatchLimit: 'Selecciona hasta 12 archivos de origen con un total máximo de 96 MiB.',
     invalidSources:
       'No se pudo actualizar. Para un archivo, elige su capítulo. Para varios, elige una copia v3 por fuente de esta edición.',
     refreshSource: 'Comprobar una o varias fuentes actualizadas',

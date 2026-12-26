@@ -469,6 +469,7 @@ export function mountRecoveryControls(
         b = to.value;
       cancelComparison.hidden = false;
       retryComparison.hidden = true;
+      delete find('revision-count').dataset.uiText;
       find('revision-count').textContent = 'A → B …';
       find('revision-details').replaceChildren();
       find<HTMLButtonElement>('revision-prev').disabled = true;

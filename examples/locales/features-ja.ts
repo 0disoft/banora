@@ -63,6 +63,7 @@ export const features = {
     mergeRemoved: '削除',
     mergeUnverified: '出典未確認',
     'merged-source': '更新を保留しました。マージの第2親と収録位置を確認してください。',
+    sourceBatchLimit: '原本は12ファイルまで、合計96 MiB以内で選択してください。',
     invalidSources:
       '更新できません。1 件なら該当する章を、複数ならこの版の各原本につき 1 件の v3 バックアップを選択してください。',
     refreshSource: '更新した原本をまとめて確認',

@@ -296,11 +296,14 @@ function frame(
     locals.set(name, key);
   }
   const onlyGame = record.games.length === 1 ? names.get(record.games[0]!.id) : undefined;
-  function ref(key: string): NodeReference {
+  function ref(key: string) {
+    return namedRef(names.get(key)!, key);
+  }
+  function namedRef(nodeId: string, key?: string): NodeReference {
     return Object.freeze({
       documentId,
-      gameId: onlyGame ?? names.get(record.games[games.get(key)!]!.id)!,
-      nodeId: names.get(key)!,
+      gameId: onlyGame ?? names.get(record.games[games.get(key ?? locals.get(nodeId)!)!]!.id)!,
+      nodeId,
     });
   }
   function resolve(target: NodeReference) {
@@ -333,6 +336,7 @@ function frame(
     locals,
     resolve,
     ref,
+    namedRef,
     lastEditorId,
     snapshot: Object.freeze(snapshot),
   };
@@ -698,16 +702,23 @@ export class DocumentSession {
         (item.revisionId === to && item.baseRevision === from) ||
         (item.revisionId === from && item.baseRevision === to),
     );
-    function emit(_id: string, a: string | undefined, b: string | undefined) {
-      if (!a) added.push(after.ref(b!));
-      else if (!b) removed.push(before.ref(a));
-      else modified.push(after.ref(b));
+    function emit(id: string, a: string | undefined, b: string | undefined) {
+      if (!a) added.push(after.namedRef(id, b));
+      else if (!b) removed.push(before.namedRef(id, a));
+      else modified.push(after.namedRef(id, b));
     }
     const ids = entry ? this.#receipts.get(entry.transactionId)!.receipt.changedNodeIds : undefined;
     function receiptRange(receipt: readonly string[], start: number, end: number) {
+      // A receipt ID exists on at least one side. Probe the smaller side
+      // first so bulk deletions and additions only need one membership test.
+      const shrinking = before.locals.size > after.locals.size;
+      const first = shrinking ? after : before,
+        second = shrinking ? before : after;
       for (let i = start; i < end; i++) {
         const id = receipt[i]!;
-        emit(id, before.locals.get(id), after.locals.get(id));
+        if (!first.locals.has(id)) (shrinking ? removed : added).push(second.namedRef(id));
+        else if (!second.locals.has(id)) (shrinking ? added : removed).push(first.namedRef(id));
+        else modified.push(after.namedRef(id));
       }
     }
     if (ids && ids.length <= 512) {

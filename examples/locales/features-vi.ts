@@ -61,6 +61,7 @@ export const features = {
     mergeRemoved: 'Đã xóa',
     mergeUnverified: 'Chưa xác minh',
     'merged-source': 'Đã chặn cập nhật. Kiểm tra bản cha trực tiếp thứ hai và các thế cờ đã chọn.',
+    sourceBatchLimit: 'Chọn tối đa 12 tệp nguồn với tổng dung lượng không quá 96 MiB.',
     invalidSources:
       'Không thể cập nhật. Với một tệp, chọn chương tương ứng. Với nhiều tệp, chọn một bản sao v3 cho mỗi nguồn của ấn bản này.',
     refreshSource: 'Kiểm tra một hoặc nhiều nguồn đã sửa',

@@ -208,7 +208,8 @@ issued by planning or forecasting. Analyze / retry unfinished submits
 the current plan. Changing the list changes that scope, and an empty list
 means all eligible rows. Switching boards clears the handoff. The local
 engine and provider must match the archived identity and Studio's visit
-limit still applies.
+limit still applies. If the archived request exceeds 256 visits, Studio
+shows the limit before restoration and leaves the current record in place.
 
 ### Select positions and reuse analysis
 

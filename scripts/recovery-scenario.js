@@ -1,6 +1,7 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
 async (rootPage, studioControl, version) => {
-  const reanalysis = version === 'reanalysis';
+  const handoffCheck = version === 'handoff-check';
+  const reanalysis = handoffCheck || version === 'reanalysis';
   const bulkReview = reanalysis || version === 'bulk-review';
   const asyncComparison = bulkReview || version === 'async-comparison';
   const comparison = asyncComparison || version === 'comparison';
@@ -734,6 +735,11 @@ async (rootPage, studioControl, version) => {
         }
         const normal = extra.locator('#revision-details .revision-change');
         await expect(normal).toHaveCount(10);
+        if (
+          handoffCheck &&
+          (await extra.locator('#revision-count').getAttribute('data-ui-text')) === 'Cancelled'
+        )
+          throw Error('Retry retained the localized cancellation');
         const pageOne = await normal.allTextContents();
         await extra.locator('#revision-next').click();
         await expect(normal).toHaveCount(2);
@@ -760,49 +766,58 @@ async (rootPage, studioControl, version) => {
         };
 
         if (version === 'reviews' || version === 'graph') {
-          const archives = await tab.evaluate(async (checkpoint) => {
-            const { DocumentSession, AnalysisReview, getRuleProfile } =
-              await import('/sdk/index.js');
-            const doc = DocumentSession.open(checkpoint);
-            const target = doc.getSnapshot().revisionId;
-            const parents = doc.listRevisions().find((r) => r.current).parentRevisionIds;
-            const result = [];
-            for (const id of parents) {
-              const review = AnalysisReview.forRevision(doc.getRevision(id), {
-                scoring: getRuleProfile('japanese-territory').scoring,
-              });
-              await review.run(
-                {
-                  id: 'fixture',
-                  async analyze(request) {
-                    return {
-                      requestId: request.id,
-                      contextKey: request.context.key,
-                      root: { winProbabilityBlack: 0.45, scoreLeadBlack: 1, visits: 16 },
-                      candidates: [
-                        {
-                          move: null,
-                          rank: 0,
-                          principalVariation: [null],
-                          scoreLeadBlack: 1,
-                          winProbabilityBlack: 0.45,
-                          visits: 16,
-                        },
-                      ],
-                    };
-                  },
-                },
-                {
-                  engine: 'fixture',
-                  executableSha256: 'a'.repeat(64),
-                  modelSha256: 'b'.repeat(64),
-                  configSha256: 'c'.repeat(64),
-                },
-              );
-              result.push(JSON.parse(await review.save()));
-            }
-            return { target, result };
-          }, pair.checkpoint);
+          const makeArchives = (maxVisits) =>
+            tab.evaluate(
+              async ({ checkpoint, maxVisits }) => {
+                const { DocumentSession, AnalysisReview, getRuleProfile } =
+                  await import('/sdk/index.js');
+                const doc = DocumentSession.open(checkpoint);
+                const target = doc.getSnapshot().revisionId;
+                const parents = doc.listRevisions().find((r) => r.current).parentRevisionIds;
+                const result = [];
+                for (const id of parents) {
+                  const review = AnalysisReview.forRevision(
+                    doc.getRevision(id),
+                    {
+                      scoring: getRuleProfile('japanese-territory').scoring,
+                    },
+                    { maxVisits },
+                  );
+                  await review.run(
+                    {
+                      id: 'fixture',
+                      async analyze(request) {
+                        return {
+                          requestId: request.id,
+                          contextKey: request.context.key,
+                          root: { winProbabilityBlack: 0.45, scoreLeadBlack: 1, visits: 16 },
+                          candidates: [
+                            {
+                              move: null,
+                              rank: 0,
+                              principalVariation: [null],
+                              scoreLeadBlack: 1,
+                              winProbabilityBlack: 0.45,
+                              visits: 16,
+                            },
+                          ],
+                        };
+                      },
+                    },
+                    {
+                      engine: 'fixture',
+                      executableSha256: 'a'.repeat(64),
+                      modelSha256: 'b'.repeat(64),
+                      configSha256: 'c'.repeat(64),
+                    },
+                  );
+                  result.push(JSON.parse(await review.save()));
+                }
+                return { target, result };
+              },
+              { checkpoint: pair.checkpoint, maxVisits },
+            );
+          const archives = await makeArchives(256);
           await tab.locator('#revision-to').selectOption(archives.target);
           await tab.locator('#review-left').setInputFiles(file(archives.result[0]));
           await tab.locator('#review-right').setInputFiles(file(archives.result[1]));
@@ -850,6 +865,18 @@ async (rootPage, studioControl, version) => {
             await openDrafts(targetTab);
             await get('document-history').click();
             await get('revision-to').selectOption(archives.target);
+            if (handoffCheck) {
+              const large = await makeArchives(257);
+              large.result[1].rows[0].result.root.scoreLeadBlack = 3;
+              await get('review-left').setInputFiles(file(large.result[0]));
+              await get('review-right').setInputFiles(file(large.result[1]));
+              await get('review-combine').click();
+              await expect(get('revision-analysis')).toContainText('256-visit limit');
+              await expect(targetTab.locator('.reuse-rows input')).toBeDisabled();
+              if (await get('revision-plan').count())
+                throw Error('Over-budget plan offered restoration');
+              await expect(get('comment')).toHaveValue('Keep until confirmed');
+            }
             const different = JSON.parse(JSON.stringify(archives.result[1]));
             different.rows[0].result.root.scoreLeadBlack = 3;
             await get('review-left').setInputFiles(file(archives.result[0]));

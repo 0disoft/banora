@@ -269,6 +269,8 @@ async (page, _control, version) => {
       )
         throw Error('Wrong source checks');
       for (const n of [2, 5, 12]) await replace(n, batch[n - 1]);
+      if ((await loc('status').textContent()).includes('Removed 1'))
+        throw Error('Stale merge failure after replacement');
       await loc('recheck').press('Enter');
       await status('update-info', 'SHA-256');
       if (await checks.locator('input').count()) throw Error('Stale retry');
@@ -288,6 +290,12 @@ async (page, _control, version) => {
       await status('update-info', 'SHA-256');
       if (!fixed.equals(await download('save-edition')))
         throw Error('Retry differs from clean batch');
+      await loc('refresh-input').setInputFiles(
+        [...batch, batch[0]].map((text, i) => upload('limit' + i + '.json', text)),
+      );
+      await status('status', '96 MiB');
+      if (!(await loc('save-update').isDisabled()) || (await loc('update-info').textContent()))
+        throw Error('Oversize batch retained approval');
       outputs.length = 0;
     }
     await loc('track-input').setInputFiles(baseFile);

@@ -97,3 +97,32 @@ test('abort during a receipt scan rejects without changing history, and active h
     clock.mockRestore();
   }
 });
+
+test('mixed receipt keeps the game and stable names in both directions at equal size', async () => {
+  const doc = DocumentSession.fromSgf('(;SZ[9])(;SZ[9];B[aa])');
+  const base = doc.getSnapshot();
+  const root = base.reference({ gameIndex: 1, path: [] })!;
+  const removed = base.reference({ gameIndex: 1, path: [0] })!;
+  doc.transact({
+    transactionId: 'swap',
+    baseRevision: base.revisionId,
+    operations: [
+      { op: 'select', target: removed },
+      { op: 'remove' },
+      { op: 'select', target: root },
+      { op: 'play', point: null },
+    ],
+  });
+  const next = doc.getSnapshot();
+  const added = next.selection;
+  expect(added.gameId).toBe(root.gameId);
+  expect(added.nodeId).not.toBe(removed.nodeId);
+  const forward = doc.compareRevisions(base.revisionId, next.revisionId);
+  expect(forward).toMatchObject({ added: [added], removed: [removed], modified: [root] });
+  expect(Object.isFrozen(forward.added[0])).toBe(true);
+  expect(await doc.compareRevisionsAsync(next.revisionId, base.revisionId)).toMatchObject({
+    added: [removed],
+    removed: [added],
+    modified: [root],
+  });
+});

@@ -62,6 +62,7 @@ export const englishFeatures = {
     mergeRemoved: 'Removed',
     mergeUnverified: 'Unverified',
     'merged-source': 'Update blocked. Check the direct second parent and the selected positions.',
+    sourceBatchLimit: 'Select up to 12 source files totaling no more than 96 MiB.',
     invalidSources:
       'Could not update. For one file, select the matching chapter. For multiple files, select one v3 backup per source from this edition.',
     refreshSource: 'Check one or more updated sources',

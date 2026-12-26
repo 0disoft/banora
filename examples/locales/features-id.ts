@@ -61,6 +61,7 @@ export const features = {
     mergeRemoved: 'Dihapus',
     mergeUnverified: 'Belum terverifikasi',
     'merged-source': 'Pembaruan diblokir. Periksa induk langsung kedua dan posisi terpilih.',
+    sourceBatchLimit: 'Pilih maksimal 12 berkas sumber dengan ukuran total hingga 96 MiB.',
     invalidSources:
       'Tidak dapat memperbarui. Untuk satu berkas pilih bab yang sesuai. Untuk beberapa berkas pilih satu cadangan v3 per sumber edisi ini.',
     refreshSource: 'Periksa satu atau beberapa sumber baru',

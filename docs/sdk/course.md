@@ -17,6 +17,9 @@ The course reader validates the archive and never silently drops it.
 Studio keeps selected files in memory for this operation only. Replace
 the indicated files and choose Recheck all sources. For a duplicate pair,
 replace the unintended copy. Previously valid files are read again.
+The batch limit is 12 files and 96 MiB combined. If a replacement exceeds
+that total, choose a smaller replacement in the same list. A new full
+selection clears any earlier candidate, even when over the limit.
 Review the complete chapter and assignment impact before downloading
 changes. If history changed, reopen the original edition. You can always
 choose a new full selection. The original edition remains downloadable.

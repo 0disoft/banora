@@ -60,6 +60,7 @@ export const features = {
     mergeRemoved: '已删除',
     mergeUnverified: '来源未验证',
     'merged-source': '更新已暂停。请检查合并的第二个直接父版本和收录位置。',
+    sourceBatchLimit: '最多选择 12 个原件，总大小不超过 96 MiB。',
     invalidSources:
       '无法更新。单个文件请选择对应章节，多个文件请为此版本的每个来源选择一个 v3 备份。',
     refreshSource: '检查一个或多个更新的来源',

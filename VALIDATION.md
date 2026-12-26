@@ -1,5 +1,46 @@
 # Validation
 
+## 3.9.0 final roadmap review
+
+Repeat the 3.6 Windows comparison protocol below against 66956d4. Open
+the same 40,000-node checkpoint in each process. Compare the serialized
+six results and their array order against synchronous results on every
+round and check their combined digest across builds and browsers.
+Four warm-ups and 20 measured rounds per case, browser-targeted document
+bundles, Chrome 159 and Firefox 162. The first audit run found a Firefox
+large deletion p95 of 24 → 30 ms, outside the 15% target. Reuse stable
+node names and probe the smaller endpoint first for receipt comparisons.
+The following paired run includes the fix.
+
+| Metric (ms unless stated)                | Chrome old | Chrome final | Firefox old | Firefox final |
+| ---------------------------------------- | ---------: | -----------: | ----------: | ------------: |
+| Adjacent p95                             |        0.1 |          0.1 |           1 |            <1 |
+| Distant tips p95                         |       15.2 |          0.1 |          19 |            <1 |
+| Second parent p95                        |       77.5 |          0.1 |          59 |             1 |
+| Reverse p95                              |       77.8 |          0.1 |          44 |            <1 |
+| Large deletion p95                       |       16.2 |          5.9 |          22 |            18 |
+| Large addition p95                       |       26.2 |          6.5 |          35 |            21 |
+| Longest uninterrupted comparison segment |         89 |         24.4 |          71 |            17 |
+| Segments at least 50 ms                  |         22 |            0 |           3 |             0 |
+| Aborted out of 20 scheduled              |          0 |           19 |           0 |            20 |
+| Cancellation trial elapsed p95           |       16.4 |         21.7 |          31 |             4 |
+| Warm process tree working set (MiB)      |      842.6 |        857.4 |       792.1 |         802.8 |
+| Final working set (MiB)                  |      809.6 |        869.0 |       839.7 |         820.5 |
+
+Cancellation trial elapsed includes scheduling a zero-delay timer and
+waiting for rejection or completion. One Chrome comparison finished
+before the timer fired. Aborts delivered during a yield rejected with
+the supplied reason. The baseline ran synchronously. Read the adjacent
+row at timer resolution. The independent batched microbenchmark below
+was not repeated. These working sets are process samples, not heap peaks.
+A higher final sample on Chrome warrants monitoring.
+
+Studio checks also cover literal marker and blank comment comparisons,
+cancel followed by retry, a 257-visit archive blocked before restoring B,
+and clearing approval on a 13-file batch. Run recovery, course, review,
+workspace and locale smoke scopes in both browsers. The local KataGo
+16-visit case below ran on Chrome and Firefox with the same files.
+
 ## 3.9.0 Course source recheck
 
 Run bun run build:examples and bun run check. The course-tracking tests

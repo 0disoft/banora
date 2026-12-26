@@ -20,6 +20,7 @@ export function renderSourceChecks(
   state: SourceRetry,
   summary: (rows: readonly CourseMergeChapter[]) => string[],
   submit: (state: SourceRetry) => void,
+  replaced: () => void,
 ) {
   host.replaceChildren();
   const retry = document.createElement('button');
@@ -30,7 +31,8 @@ export function renderSourceChecks(
   retry.disabled = !state.replaced.size;
   retry.onclick = () => submit(state);
   for (const row of state.checks) {
-    if (!row.reason) continue;
+    const reason = row.reason;
+    if (!reason) continue;
     const index = row.fileNumber - 1;
     const line = document.createElement('p');
     const name = document.createElement('strong');
@@ -40,11 +42,12 @@ export function renderSourceChecks(
       detail.textContent = state.replaced.has(index)
         ? t('Awaiting recheck')
         : [
-            t(reasons[row.reason!]),
-            ...(row.chapters?.map((ch) => [ch.chapter, ...ch.assignments].join(' · ')) ?? [
-              t('Impact unknown'),
-            ]),
-            ...summary(row.mergeChapters ?? []),
+            t(reasons[reason]),
+            ...(row.mergeChapters?.length
+              ? summary(row.mergeChapters)
+              : (row.chapters?.map((ch) => [ch.chapter, ...ch.assignments].join(' · ')) ?? [
+                  t('Impact unknown'),
+                ])),
           ].join(' · ');
     };
     update();
@@ -65,6 +68,7 @@ export function renderSourceChecks(
       state.files[index] = file;
       state.replaced.add(index);
       retry.disabled = false;
+      replaced();
       update();
     };
     line.append(name, ' ', replace, pick, document.createElement('br'), detail);

@@ -1,4 +1,9 @@
-import { describeChange, differenceWindow, comparisonPages } from './revision-changes.js';
+import {
+  commentPair,
+  describeChange,
+  differenceWindow,
+  comparisonPages,
+} from './revision-changes.js';
 import type {
   DocumentSession,
   DocumentSnapshot,
@@ -180,13 +185,10 @@ export function appendChange(host: HTMLElement, change: ReturnType<typeof descri
   row.append(title);
   for (const { key, before, after } of change.properties) {
     const comment = key === 'C' && (before?.length ?? 0) <= 1 && (after?.length ?? 0) <= 1;
-    function display(values: readonly string[] | undefined) {
-      if (!values) return '∅';
-      if (!comment || values.length !== 1) return JSON.stringify(values);
-      const text = values[0]!;
-      return text === '∅' || !text.trim() ? JSON.stringify(text) : text;
-    }
-    valuePair(row, comment ? translateUi('Comments') : key, display(before), display(after));
+    if (comment) {
+      const pair = commentPair(before?.[0], after?.[0]);
+      valuePair(row, translateUi('Comments'), pair.before, pair.after);
+    } else valuePair(row, key, JSON.stringify(before) ?? '∅', JSON.stringify(after) ?? '∅');
   }
   if (change.children) {
     valuePair(
