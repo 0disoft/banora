@@ -1,5 +1,21 @@
 # Validation
 
+## 3.1.0 repeated offline merge
+
+Windows, Node 24.24 and Bun 1.5. The examples build and check passed
+(827 tests, packed SDK and 659 installed CLI checks), along with isolated
+React, Vue and Svelte consumers. Chrome 159 and Firefox 162 ran the
+recovery scenario including crossed merges, explicit base selection,
+candidate invalidation, cancellation and the downloaded resolution.
+The SDK tests cover B2/B3 delivery in both orders, edits after resolution,
+a common base reachable through the incoming second parent, and the
+one-time shared checkpoint required after incomplete historical captures.
+
+For rollback, document code from 602a755 generated the two parent histories.
+The 3.1 resolver processed consecutive updates and crossed merges. The
+3.0 reader reopened the resulting files with the same materialized board
+and restored the first parent on undo. No new storage version was needed.
+
 ## 3.0.0 document graph transition
 
 Windows, Node 24.24 and Bun 1.5. The examples build and check passed

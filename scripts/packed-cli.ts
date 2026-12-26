@@ -638,6 +638,59 @@ if (Bun.semver.satisfies(cli(['--version']).version, '>=2.0.0')) {
         preview.mode === 'fast-forward' && preview.conflicts.length === 0,
         'Invalid merge preview',
       );
+      if (Bun.semver.satisfies(cli(['--version']).version, '>=3.1.0')) {
+        const second = cli(
+          ['document-run', '--input', '-'],
+          0,
+          JSON.stringify({
+            ...request,
+            transaction: {
+              ...request.transaction,
+              transactionId: 'parallel',
+              operations: [{ op: 'play', point: null }],
+            },
+          }),
+        ).checkpoint;
+        const peer = JSON.stringify(second);
+        const saveDelta = (file: string, source: string) =>
+          cli(
+            ['document-delta', '--input', '-', '--base', base.revisionId, '--output', file],
+            0,
+            source,
+          );
+        saveDelta('parallel.json', peer);
+        const left = cli(
+          ['document-merge', '--input', '-', '--delta', 'parallel.json', '--base', head.revisionId],
+          0,
+          input,
+        ).checkpoint;
+        const right = cli(
+          ['document-merge', ...args, '--base', second.revisionId],
+          0,
+          peer,
+        ).checkpoint;
+        saveDelta('cross.json', JSON.stringify(right));
+        const cross = ['--input', '-', '--delta', 'cross.json'];
+        const source = JSON.stringify(left);
+        const blocked = cli(['document-merge-preview', ...cross], 2, source);
+        check(
+          blocked.error.reason === 'ambiguous-base' &&
+            blocked.error.candidates.length === 2 &&
+            blocked.error.candidates.includes(head.revisionId) &&
+            blocked.error.candidates.includes(second.revisionId),
+          'Missing crossed merge candidates',
+        );
+        const apply = ['document-merge', ...cross, '--base', left.revisionId];
+        check(
+          cli([...apply, '--common', base.revisionId], 2, source).error.reason === 'invalid-base',
+          'Accepted a dominated common ancestor',
+        );
+        const confirmed = cli([...apply, '--common', second.revisionId], 0, source);
+        check(
+          confirmed.checkpoint.revisions.at(-1).merge.commonRevision === second.revisionId,
+          'Did not retain the explicit common revision',
+        );
+      }
       const merged = cli(['document-merge', ...args, '--base', base.revisionId], 0, baseline);
       check(merged.checkpoint.revisionId === head.revisionId, 'Failed to fast forward');
       check(

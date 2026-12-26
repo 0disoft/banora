@@ -155,6 +155,11 @@ export const ruUi = {
   'Autosave revision history for this record': 'Автосохранение истории этой партии',
   'Restore without revision history': 'Восстановить без истории',
   'Save changes to history': 'Записать изменения в историю',
+  'Choose a common revision': 'Выберите общую версию',
+  'Already applied': 'Уже применено',
+  'Pending revisions': 'Ожидают проверки',
+  'Share a new backup before merging this incomplete history.':
+    'История неполная. Перед слиянием поделитесь новой резервной копией.',
   'Common ancestor': 'Общая версия',
   'Compare full text': 'Сравнить полный текст',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':

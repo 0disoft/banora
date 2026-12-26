@@ -151,6 +151,11 @@ export const koreanUi = {
   'Autosave revision history for this record': '이 기보의 변경 이력 자동 저장',
   'Restore without revision history': '변경 이력 없이 복구',
   'Save changes to history': '변경 내용을 이력에 저장',
+  'Choose a common revision': '공통 기준판을 선택하세요',
+  'Already applied': '이미 반영한 변경',
+  'Pending revisions': '새로 검토할 변경',
+  'Share a new backup before merging this incomplete history.':
+    '병합 이력이 불완전합니다. 새 백업을 공유한 뒤 병합하세요.',
   'Common ancestor': '공통 기준판',
   'Compare full text': '원문 비교',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':

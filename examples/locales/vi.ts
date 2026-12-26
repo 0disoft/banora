@@ -152,6 +152,11 @@ export const viUi = {
   'Autosave revision history for this record': 'Tự động lưu lịch sử chỉnh sửa của ván này',
   'Restore without revision history': 'Khôi phục không kèm lịch sử',
   'Save changes to history': 'Lưu thay đổi vào lịch sử',
+  'Choose a common revision': 'Chọn phiên bản chung',
+  'Already applied': 'Đã áp dụng',
+  'Pending revisions': 'Bản chờ duyệt',
+  'Share a new backup before merging this incomplete history.':
+    'Hãy chia sẻ bản sao lưu mới trước khi hợp nhất lịch sử chưa đầy đủ này.',
   'Common ancestor': 'Phiên bản gốc chung',
   'Compare full text': 'So sánh toàn văn',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':

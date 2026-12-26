@@ -153,6 +153,11 @@ export const japaneseUi = {
   'Autosave revision history for this record': 'この棋譜の変更履歴を自動保存',
   'Restore without revision history': '履歴なしで復元',
   'Save changes to history': '変更を履歴に保存',
+  'Choose a common revision': '共通の基準版を選択',
+  'Already applied': '適用済み',
+  'Pending revisions': '未確認の変更',
+  'Share a new backup before merging this incomplete history.':
+    '履歴が不完全です。新しいバックアップを共有してからマージしてください。',
   'Common ancestor': '共通の基準版',
   'Compare full text': '全文を比較',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':

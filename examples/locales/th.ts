@@ -150,6 +150,11 @@ export const thUi = {
   'Autosave revision history for this record': 'บันทึกประวัติการแก้ไขของเกมนี้โดยอัตโนมัติ',
   'Restore without revision history': 'กู้คืนโดยไม่มีประวัติ',
   'Save changes to history': 'บันทึกการแก้ไขลงในประวัติ',
+  'Choose a common revision': 'เลือกรุ่นร่วม',
+  'Already applied': 'ใช้แล้ว',
+  'Pending revisions': 'รุ่นที่รอตรวจสอบ',
+  'Share a new backup before merging this incomplete history.':
+    'แชร์ข้อมูลสำรองใหม่ก่อนรวมประวัติที่ไม่สมบูรณ์นี้',
   'Common ancestor': 'รุ่นต้นทางร่วม',
   'Compare full text': 'เปรียบเทียบข้อความทั้งหมด',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':

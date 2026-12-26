@@ -158,6 +158,11 @@ export const frUi = {
     'Enregistrer automatiquement les versions de cette partie',
   'Restore without revision history': 'Restaurer sans historique',
   'Save changes to history': 'Ajouter les modifications à l’historique',
+  'Choose a common revision': 'Choisir une révision commune',
+  'Already applied': 'Déjà appliquées',
+  'Pending revisions': 'Révisions en attente',
+  'Share a new backup before merging this incomplete history.':
+    'Partagez une nouvelle sauvegarde avant de fusionner cet historique incomplet.',
   'Common ancestor': 'Version commune',
   'Compare full text': 'Comparer le texte intégral',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':

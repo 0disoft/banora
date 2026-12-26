@@ -50,6 +50,28 @@ interface Entry extends DocumentTransaction {
   readonly merge?: MergeRecord;
   readonly revisionId: string;
 }
+export class MergeBaseError extends Error {
+  readonly candidates: readonly string[];
+  constructor(
+    readonly code: 'ambiguous-base' | 'invalid-base' | 'incomplete-history',
+    candidates: readonly string[] = [],
+  ) {
+    super(
+      code === 'incomplete-history'
+        ? 'Exchange a shared checkpoint before merging incomplete history.'
+        : 'Choose one of the listed common revisions.',
+    );
+    this.name = 'MergeBaseError';
+    this.candidates = Object.freeze([...candidates]);
+  }
+}
+function incompleteProvenance(entry?: Entry) {
+  return (
+    entry?.legacyIndex !== undefined &&
+    entry.transactionId.startsWith('merge_') &&
+    entry.operations[0]?.op === 'capture'
+  );
+}
 export interface DocumentDelta {
   readonly schemaVersion: 'banora.document-delta/v2';
   readonly documentId: string;
@@ -514,10 +536,7 @@ export class DocumentSession {
       Object.freeze({
         revisionId,
         parentRevisionIds: this.#parents.get(revisionId) ?? Object.freeze([]),
-        incompleteProvenance:
-          entry?.legacyIndex !== undefined &&
-          entry.transactionId.startsWith('merge_') &&
-          entry.operations[0]?.op === 'capture',
+        incompleteProvenance: incompleteProvenance(entry),
         transactionId: entry?.transactionId ?? null,
         selection: this.#lookup(revisionId).snapshot.selection,
         changedNodeCount: entry
@@ -752,6 +771,35 @@ export class DocumentSession {
     return seen;
   }
 
+  #mergeBase(
+    local: ReadonlySet<string>,
+    incoming: ReadonlySet<string>,
+    requested: string | undefined,
+    divergent: boolean,
+  ) {
+    const shared = new Set([...incoming].filter((key) => local.has(key)));
+    // Every parent of a shared revision is itself shared. Removing immediate
+    // parents from the full intersection therefore leaves exactly its tips.
+    const tips = new Set(shared);
+    for (const key of shared)
+      for (const parent of this.#parents.get(key) ?? []) tips.delete(parent);
+    if (
+      divergent &&
+      this.#entries.some(
+        (entry) =>
+          incompleteProvenance(entry) &&
+          local.has(entry.revisionId) !== incoming.has(entry.revisionId),
+      )
+    )
+      throw new MergeBaseError('incomplete-history');
+    const candidates = [...tips].sort();
+    if (requested !== undefined && !tips.has(requested))
+      throw new MergeBaseError('invalid-base', candidates);
+    if (requested === undefined && candidates.length !== 1)
+      throw new MergeBaseError('ambiguous-base', candidates);
+    return requested ?? candidates[0]!;
+  }
+
   ancestryOf(revisionId: string) {
     const current = this.getSnapshot().revisionId;
     if (this.#ancestry(current, true).has(revisionId)) return 'primary';
@@ -831,7 +879,10 @@ export class DocumentSession {
   /** Validate and replay outside the live session. Resolution returns an independent session. */
   async previewMerge(
     input: unknown,
-    options: { readonly mergeIndependentDeletions?: boolean } = {},
+    options: {
+      readonly mergeIndependentDeletions?: boolean;
+      readonly commonRevision?: string;
+    } = {},
   ) {
     const data = copy(input) as DocumentDelta | LegacyDelta;
     const { digest, ...body } = data;
@@ -863,6 +914,12 @@ export class DocumentSession {
     for (const base of delta.bases) {
       exact(base, ['revisionId', 'digest']);
       id(base.revisionId);
+      if (
+        !local.has(base.revisionId) &&
+        !roots.size &&
+        this.#entries.some((e) => local.has(e.revisionId) && incompleteProvenance(e))
+      )
+        throw new MergeBaseError('incomplete-history');
       check(
         !roots.has(base.revisionId) && (roots.size > 0 || local.has(base.revisionId)),
         'Unrelated base revision',
@@ -897,13 +954,6 @@ export class DocumentSession {
       'Invalid delta lineage',
     );
     const baseRevision = delta.bases[0]!.revisionId;
-    let common = this.#lookup(baseRevision);
-    for (const key of staged.#ancestry(delta.head, true)) {
-      if (local.has(key)) {
-        common = this.#lookup(key);
-        break;
-      }
-    }
     const prefix = 'merge_' + digest + '_';
     const transactionId = prefix + journalLength;
     const duplicate =
@@ -915,6 +965,16 @@ export class DocumentSession {
           local.has(e.revisionId),
       );
     const fast = ancestors.has(head.snapshot.revisionId);
+    const commonRevision = staged.#mergeBase(
+      local,
+      ancestors,
+      options.commonRevision,
+      !duplicate && !fast,
+    );
+    const common = this.#lookup(commonRevision);
+    const alreadyAppliedRevisions = duplicate
+      ? added.size
+      : [...added].filter((key) => local.has(key)).length;
     const mergeIndependentDeletions = options.mergeIndependentDeletions === true;
     const plan =
       duplicate || fast ? null : planMerge(common, head, incoming, mergeIndependentDeletions);
@@ -971,9 +1031,12 @@ export class DocumentSession {
     return Object.freeze({
       documentId: data.documentId,
       baseRevision,
+      commonRevision,
+      alreadyAppliedRevisions,
+      pendingRevisions: added.size - alreadyAppliedRevisions,
       localRevision: head.snapshot.revisionId,
       incomingRevision: incoming.snapshot.revisionId,
-      incomingChanges: changes(common, incoming).length,
+      incomingChanges: duplicate ? 0 : changes(common, incoming).length,
       mode: duplicate
         ? ('unchanged' as const)
         : fast

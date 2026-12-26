@@ -1,5 +1,16 @@
 # Banora CLI
 
+## Repeated document merges
+
+Use `document-merge-preview --input local.json --delta changes.json` first.
+When several common revisions are possible, the command exits with status 2
+and supplies `error.reason` (`ambiguous-base`) and `error.candidates`.
+Inspect the IDs with `document-history` or `document-compare` and pass
+`--common ID` to both preview and merge after choosing a revision.
+Keep `--base LOCAL_HEAD` on `document-merge` to protect the current local revision.
+The merge stores both parents and the chosen common revision in the v3 checkpoint.
+For `incomplete-history`, share a new common backup once before further edits.
+
 `banora study-export --input lesson.banora-study.json --output lesson.materials.json`
 publishes a Studio study as printable diagram pages and read-only Viewer and
 Puzzle View data. The output file uses the same bundle schema as Studio. Omit

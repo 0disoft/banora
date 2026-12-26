@@ -156,6 +156,11 @@ export const esUi = {
     'Guardar el historial de esta partida automáticamente',
   'Restore without revision history': 'Restaurar sin historial',
   'Save changes to history': 'Guardar cambios en el historial',
+  'Choose a common revision': 'Elige una revisión común',
+  'Already applied': 'Ya aplicadas',
+  'Pending revisions': 'Revisiones pendientes',
+  'Share a new backup before merging this incomplete history.':
+    'Comparte una nueva copia antes de combinar este historial incompleto.',
   'Common ancestor': 'Versión común',
   'Compare full text': 'Comparar texto completo',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':

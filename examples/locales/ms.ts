@@ -151,6 +151,11 @@ export const msUi = {
   'Autosave revision history for this record': 'Autosimpan sejarah semakan rekod ini',
   'Restore without revision history': 'Pulihkan tanpa sejarah semakan',
   'Save changes to history': 'Simpan perubahan dalam sejarah',
+  'Choose a common revision': 'Pilih semakan bersama',
+  'Already applied': 'Sudah digunakan',
+  'Pending revisions': 'Semakan tertunda',
+  'Share a new backup before merging this incomplete history.':
+    'Kongsi sandaran baharu sebelum menggabungkan sejarah yang tidak lengkap ini.',
   'Common ancestor': 'Versi asal bersama',
   'Compare full text': 'Bandingkan teks penuh',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':

@@ -93,6 +93,23 @@ defaults to a study, and --checkpoint exports its record for Studio.
 Refresh defaults to a linked edition. Use --delta for an update and
 document-course-apply --base FILE --input UPDATE --output FILE to apply it.
 
+## 3.1 Repeated merges and common revisions
+
+previewMerge traverses both parent graphs. A shared revision is a candidate
+only if none of its descendants are shared. The only candidate is selected
+automatically. The preview reports commonRevision, alreadyAppliedRevisions
+and pendingRevisions. Counts describe transaction entries in this delivery
+relative to the active ancestry. incomingChanges counts changed nodes
+relative to the chosen common revision. baseRevision is still the first
+transport base, which can be older than the common revision.
+
+Catch MergeBaseError from the automation entry. For ambiguous-base, present
+its candidates and inspect them with session.getRevision(id). After user
+confirmation call session.previewMerge(delta, { commonRevision: id }) again.
+An unrelated or dominated choice fails with invalid-base. With incomplete-history,
+exchange one new shared checkpoint before diverging again. Never guess a missing
+parent from equal moves. A failed preview leaves the original session untouched.
+
 ## 3.0 Offline document delta and three-way merge
 
 Use await session.createDelta(baseRevision) to produce banora.document-delta/v2

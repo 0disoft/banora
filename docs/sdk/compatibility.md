@@ -1,5 +1,15 @@
 # SDK Compatibility
 
+## Upgrade from 3.0.0 to 3.1.0
+
+Install matching 3.1 packages together. No data conversion is required.
+The document checkpoint remains v3 and the delta remains v2. Repeated
+merges now use both sets of parents. Handle MergeBaseError before retrying
+a preview. Old 3.0 readers can reopen accepted merges and undo to their
+first parent. To roll back, retain both backups, remove --common and
+reinstall the 3.0 package family. Avoid new crossed merges on the old
+client because it cannot ask you to choose among multiple common revisions.
+
 ## Upgrade from 2.9.0 to 3.0.0
 
 Upgrade the SDK, CLI and framework adapters together. Consumers must read

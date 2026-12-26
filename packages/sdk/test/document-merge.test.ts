@@ -521,3 +521,113 @@ test('replacing a deleted move in one transaction cannot redirect its old refere
     expect(view.getNode(view.selection)?.B).toEqual(['ff']);
   }
 });
+
+test('a second-parent baseline survives B2 and B3, reversed delivery and an actual re-edit', async () => {
+  const { local, other, base, child } = fixture();
+  edit(local, 'A1', comment('keep'));
+  const b1 = edit(other, 'B1', comment('declined')).revisionId;
+  const initial = await local.previewMerge(await other.createDelta(base));
+  const merged = initial.resolve({ [initial.conflicts[0]!.key]: 'local' });
+  const b2 = edit(
+    other,
+    'B2',
+    { op: 'select', target: child },
+    comment('remote detail'),
+  ).revisionId;
+  const patch = await other.createDelta(b1);
+  const preview = await merged.previewMerge(patch);
+  expect(preview.commonRevision).toBe(b1);
+  expect(preview.conflicts).toEqual([]);
+  const second = DocumentSession.open(preview.resolve().createCheckpoint());
+  expect(second.exportLegacy().sgf).toContain('C[keep]');
+  expect(second.getSnapshot().getNode(child)?.C).toEqual(['remote detail']);
+  edit(other, 'B3', comment('revised detail'));
+  const all = await other.createDelta(base);
+  const next = await second.previewMerge(all);
+  expect(next.commonRevision).toBe(b2);
+  expect(next.alreadyAppliedRevisions).toBe(2);
+  expect(next.pendingRevisions).toBe(1);
+  expect(next.conflicts).toEqual([]);
+  const final = next.resolve();
+  expect(final.getSnapshot().getNode(child)?.C).toEqual(['revised detail']);
+  const late = await final.previewMerge(patch);
+  expect(late.mode).toBe('unchanged');
+  expect(late.pendingRevisions).toBe(0);
+  expect(late.resolve().createCheckpoint()).toEqual(final.createCheckpoint());
+  const skipped = (await merged.previewMerge(all)).resolve();
+  expect(skipped.exportLegacy()).toEqual(final.exportLegacy());
+  edit(second, 'A2', { op: 'select', target: child }, comment('local detail'));
+  const conflict = await second.previewMerge(all);
+  expect(conflict.conflicts).toHaveLength(1);
+  expect(conflict.inspectConflict(conflict.conflicts[0]!.key).base.text).toBe('remote detail');
+  expect(() => conflict.resolve()).toThrow();
+});
+
+test('the only closest shared revision can lie on the incoming second parent', async () => {
+  const { local, other, base } = fixture();
+  const original = DocumentSession.open(other.createCheckpoint());
+  edit(local, 'a1', comment('a'));
+  const b1 = edit(other, 'b1', comment('b')).revisionId;
+  const first = await local.previewMerge(await other.createDelta(base));
+  const incoming = first.resolve({ [first.conflicts[0]!.key]: 'incoming' });
+  edit(other, 'b2', comment('b2'));
+  const delta = await incoming.createDelta(base);
+  const preview = await other.previewMerge(delta);
+  expect(preview.commonRevision).toBe(b1);
+  expect(preview.conflicts).toEqual([]);
+  expect(preview.resolve().exportLegacy().sgf).toContain('C[b2]');
+  expect((await original.previewMerge(delta)).mode).toBe('fast-forward');
+});
+
+test('crossed merges require an explicit maximal common base and stale choices cannot publish', async () => {
+  const { local, other, base } = fixture();
+  const a = edit(local, 'a', comment('one')).revisionId;
+  const b = edit(other, 'b', comment('two')).revisionId;
+  const pa = await local.previewMerge(await other.createDelta(base));
+  const pb = await other.previewMerge(await local.createDelta(base));
+  const left = pa.resolve({ [pa.conflicts[0]!.key]: 'local' });
+  const right = pb.resolve({ [pb.conflicts[0]!.key]: 'local' });
+  const delta = await right.createDelta(base);
+  const candidates = [a, b].sort();
+  for (const [doc, patch] of [
+    [left, delta],
+    [right, await left.createDelta(base)],
+  ] as const) {
+    await expect(doc.previewMerge(patch)).rejects.toMatchObject({
+      code: 'ambiguous-base',
+      candidates,
+    });
+    await expect(doc.previewMerge(patch, { commonRevision: base })).rejects.toMatchObject({
+      code: 'invalid-base',
+      candidates,
+    });
+  }
+  const fromA = await left.previewMerge(delta, { commonRevision: a });
+  const fromB = await left.previewMerge(delta, { commonRevision: b });
+  expect(fromA.resolve().exportLegacy().sgf).toContain('C[two]');
+  expect(fromB.resolve().exportLegacy().sgf).toContain('C[one]');
+  const result = DocumentSession.open(fromA.resolve().createCheckpoint());
+  expect(result.createCheckpoint().revisions.at(-1)?.merge?.commonRevision).toBe(a);
+  expect(result.undo()).toBe(true);
+  expect(result.exportLegacy()).toEqual(left.exportLegacy());
+  edit(left, 'after', comment('unrelated'));
+  expect(() => fromA.assertFresh()).toThrow('Stale');
+  expect(() => fromA.resolve()).toThrow('Stale');
+});
+
+test('legacy captures need one shared checkpoint before new divergent exchanges', async () => {
+  const source = await Bun.file(new URL('./fixtures/document-2.9.json', import.meta.url)).json();
+  const local = DocumentSession.open(source.merged);
+  const old = DocumentSession.open(source.a);
+  edit(old, 'new', comment('later'));
+  await expect(
+    local.previewMerge(await old.createDelta(source.a.revisionId)),
+  ).rejects.toMatchObject({ code: 'incomplete-history' });
+  const shared = local.createCheckpoint();
+  const partner = DocumentSession.open(shared);
+  edit(local, 'post-left', comment('left'));
+  edit(partner, 'post-right', comment('right'));
+  const review = await local.previewMerge(await partner.createDelta(shared.revisionId));
+  expect(review.commonRevision).toBe(shared.revisionId);
+  expect(review.conflicts).toHaveLength(1);
+});

@@ -338,7 +338,9 @@ async function playbackSmoke(): Promise<void> {
     throw new Error('Timed playback changed the original SGF or recorded moves');
 }
 async function recoverySmoke(): Promise<void> {
-  await scenario('recovery', 'banora-recovery-complete');
+  await scenario('recovery', 'banora-recovery-complete', {
+    input: supports('>=3.1.0') ? 'remerge' : undefined,
+  });
   const backup = JSON.parse(await readFile(resolve(output, 'recovery.banora.json'), 'utf8'));
   const denied = JSON.parse(await readFile(resolve(output, 'recovery-denied.banora.json'), 'utf8'));
   const future = JSON.parse(await readFile(resolve(output, 'recovery-future.banora.json'), 'utf8'));

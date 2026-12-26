@@ -1,6 +1,6 @@
 import { conflictDetails, showMergeResult } from './merge-review.js';
 import { DraftHistory, verifiedHistory } from './draft-history.js';
-import { DocumentSession } from '@0disoft/banora/automation';
+import { DocumentSession, MergeBaseError } from '@0disoft/banora/automation';
 import type { RecordController } from '@0disoft/banora/controller';
 import type { RecordCheckpoint } from '@0disoft/banora/checkpoint';
 import { DraftAutosave } from './draft-session.js';
@@ -46,6 +46,7 @@ export function mountRecoveryControls(
       filename: string,
       task: StudioTabTask,
       restored: () => void,
+      beforeAdopt?: () => void,
     ): Promise<void>;
     autosave: boolean;
     workspace: StudioWorkspace;
@@ -95,6 +96,7 @@ export function mountRecoveryControls(
 <section id="merge-panel" hidden>
 <h3>Conflict resolution</h3>
 <output id="merge-summary"></output>
+<div id="merge-bases" hidden></div>
 <div id="merge-choices"></div>
 <button id="merge-preview" class="button" type="button">Preview changes</button>
 <section id="merge-result" tabindex="-1" hidden></section>
@@ -519,6 +521,7 @@ export function mountRecoveryControls(
     };
   }
   const mergePanel = find('merge-panel'),
+    mergeBases = find('merge-bases'),
     mergeChoices = find('merge-choices'),
     mergePreview = find<HTMLButtonElement>('merge-preview'),
     mergeResult = find('merge-result'),
@@ -535,6 +538,8 @@ export function mountRecoveryControls(
     previewAction = undefined;
     discardCandidate();
     mergePanel.hidden = true;
+    mergeBases.hidden = true;
+    mergeBases.replaceChildren();
     mergeChoices.replaceChildren();
   }
   function exchange(
@@ -624,68 +629,148 @@ export function mountRecoveryControls(
         if (file.size > DRAFT_BACKUP_BYTES) throw new RangeError();
         const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
         if (!task.current() || !dialog.open || revisionView !== view) return;
-        const preview = await session.previewMerge(JSON.parse(text), {
-          mergeIndependentDeletions: true,
-        });
-        if (!task.current() || !dialog.open || revisionView !== view) return;
-        view.source(task);
-        const controls = new Map<string, HTMLSelectElement>();
-        find('merge-summary').textContent =
-          preview.incomingRevision.slice(0, 12) +
-          ' → ' +
-          preview.localRevision.slice(0, 12) +
-          ' · Δ ' +
-          preview.incomingChanges +
-          ' · ⚠ ' +
-          preview.conflicts.length;
-        const ready = () => {
+        const input: unknown = JSON.parse(text);
+        let selector: HTMLSelectElement | undefined;
+        async function review(owner: StudioTabTask) {
           discardCandidate();
-          mergePreview.disabled =
-            preview.mode === 'unchanged' || [...controls.values()].some((select) => !select.value);
-        };
-        for (const conflict of preview.conflicts) {
-          const label = document.createElement('label'),
-            select = document.createElement('select');
-          label.className = 'draft-selection';
-          label.textContent = conflict.key + ' · ' + conflict.base;
-          select.add(new Option('—', ''));
-          select.add(new Option(translateUi('Local version') + ' · ' + conflict.local, 'local'));
-          select.add(
-            new Option(translateUi('Incoming version') + ' · ' + conflict.incoming, 'incoming'),
-          );
-          select.addEventListener('change', ready);
-          controls.set(conflict.key, select);
-          label.append(select);
-          mergeChoices.append(label, conflictDetails(preview, conflict.key));
-        }
-        previewAction = async (current) => {
-          discardCandidate();
-          view.source(current);
-          const choices: Record<string, 'local' | 'incoming'> = Object.create(null);
-          for (const [key, select] of controls) {
-            const choice = select.value;
-            if (choice !== 'local' && choice !== 'incoming') throw new Error('Missing choice');
-            choices[key] = choice;
-          }
-          const merged = preview.resolve(choices);
-          showMergeResult(mergeResult, merged, preview.localRevision);
-          mergeApply.disabled = false;
-          mergeAction = async (approval) => {
-            view.source(approval);
-            preview.assertFresh();
-            for (const [key, select] of controls)
-              if (choices[key] !== select.value) throw new Error('Stale merge');
-
-            const enabled = histories.enabled(board);
-            await options.replace(merged.exportLegacy(), board.filename, approval, () => {
-              histories.attach(board, merged, enabled);
-              dialog.close();
+          previewAction = undefined;
+          mergePreview.disabled = true;
+          mergeChoices.replaceChildren();
+          find('merge-summary').textContent = '';
+          const requested = selector?.value;
+          if (selector && !requested) return;
+          view.source(owner);
+          let preview: Awaited<ReturnType<DocumentSession['previewMerge']>>;
+          try {
+            preview = await session.previewMerge(input, {
+              mergeIndependentDeletions: true,
+              commonRevision: requested,
             });
+          } catch (error) {
+            if (!owner.current() || !dialog.open || revisionView !== view) return;
+            view.source(owner);
+            if (!(error instanceof MergeBaseError)) throw error;
+            if (error.code === 'incomplete-history') {
+              setUiText(message, 'Share a new backup before merging this incomplete history.');
+              return;
+            }
+            if (error.code !== 'ambiguous-base') throw error;
+            const label = document.createElement('label');
+            label.className = 'draft-selection';
+            label.textContent = translateUi('Choose a common revision');
+            const select = document.createElement('select');
+            selector = select;
+            select.id = 'merge-common';
+            select.add(new Option('—', ''));
+            const revisions = session.listRevisions();
+            for (const id of error.candidates) {
+              const index = revisions.findIndex((row) => row.revisionId === id);
+              select.add(
+                new Option(
+                  '#' + index + ' · ' + (revisions[index]?.transactionId ?? id) + ' · ' + id,
+                  id,
+                ),
+              );
+            }
+            select.addEventListener('change', () => exchange('replace', review));
+            label.append(select);
+            mergeBases.replaceChildren(label);
+            mergeBases.hidden = false;
+            mergePanel.hidden = false;
+            select.focus();
+            return;
+          }
+          if (!owner.current() || !dialog.open || revisionView !== view) return;
+          view.source(owner);
+          preview.assertFresh();
+          const controls = new Map<string, HTMLSelectElement>();
+          find('merge-summary').textContent =
+            preview.incomingRevision.slice(0, 12) +
+            ' → ' +
+            preview.localRevision.slice(0, 12) +
+            ' · ' +
+            translateUi('Common ancestor') +
+            ' #' +
+            session.listRevisions().findIndex((row) => row.revisionId === preview.commonRevision) +
+            ' · ' +
+            translateUi('Already applied') +
+            ' ' +
+            preview.alreadyAppliedRevisions +
+            ' · ' +
+            translateUi('Pending revisions') +
+            ' ' +
+            preview.pendingRevisions +
+            ' · Δ ' +
+            preview.incomingChanges +
+            ' · ⚠ ' +
+            preview.conflicts.length;
+          const ready = () => {
+            discardCandidate();
+            mergePreview.disabled =
+              preview.mode === 'unchanged' ||
+              [...controls.values()].some((select) => !select.value);
           };
-        };
-        ready();
-        mergePanel.hidden = false;
-        mergePanel.scrollIntoView({ block: 'nearest' });
+          for (const conflict of preview.conflicts) {
+            const label = document.createElement('label'),
+              select = document.createElement('select');
+            label.className = 'draft-selection';
+            label.textContent = conflict.key + ' · ' + conflict.base;
+            select.add(new Option('—', ''));
+            select.add(new Option(translateUi('Local version') + ' · ' + conflict.local, 'local'));
+            select.add(
+              new Option(translateUi('Incoming version') + ' · ' + conflict.incoming, 'incoming'),
+            );
+            select.addEventListener('change', ready);
+            controls.set(conflict.key, select);
+            label.append(select);
+            mergeChoices.append(label, conflictDetails(preview, conflict.key));
+          }
+          previewAction = async (current) => {
+            discardCandidate();
+            view.source(current);
+            const choices: Record<string, 'local' | 'incoming'> = Object.create(null);
+            for (const [key, select] of controls) {
+              const choice = select.value;
+              if (choice !== 'local' && choice !== 'incoming') throw new Error('Missing choice');
+              choices[key] = choice;
+            }
+            const merged = preview.resolve(choices);
+            showMergeResult(mergeResult, merged, preview.localRevision);
+            mergeApply.disabled = false;
+            mergeAction = async (approval) => {
+              view.source(approval);
+              const guard = () => {
+                if (
+                  !approval.current() ||
+                  !dialog.open ||
+                  revisionView !== view ||
+                  selector?.value !== requested
+                )
+                  throw Error('Stale merge');
+                preview.assertFresh();
+                for (const [key, select] of controls)
+                  if (choices[key] !== select.value) throw new Error('Stale merge');
+              };
+              guard();
+
+              const enabled = histories.enabled(board);
+              await options.replace(
+                merged.exportLegacy(),
+                board.filename,
+                approval,
+                () => {
+                  histories.attach(board, merged, enabled);
+                  dialog.close();
+                },
+                guard,
+              );
+            };
+          };
+          ready();
+          mergePanel.hidden = false;
+          mergePanel.scrollIntoView({ block: 'nearest' });
+        }
+        await review(task);
       });
     },
     { signal },

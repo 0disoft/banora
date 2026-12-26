@@ -588,6 +588,7 @@ async function openCheckpoint(
   task: StudioTabTask,
   restored: () => void,
   message = 'Draft restored.',
+  beforeAdopt?: () => void,
 ): Promise<void> {
   if (disposed || !task.current()) return;
   const complete = diagnostics.begin('restore');
@@ -595,6 +596,7 @@ async function openCheckpoint(
   try {
     const approved = await mayReplace(task);
     if (!approved || !task.current()) return;
+    beforeAdopt?.();
     recoveryControls.beforeReplace();
     const result = workspace.replaceRecord(
       task,
@@ -993,7 +995,8 @@ const recoveryControls = mountRecoveryControls(find('drafts-host'), controller, 
   filename: () => workspace.active.filename,
   workspace,
   study: studyProject,
-  replace: openCheckpoint,
+  replace: (input, name, task, restored, beforeAdopt) =>
+    openCheckpoint(input, name, task, restored, undefined, beforeAdopt),
   autosave: preferences.get('autosave'),
   onAutosaveChange: (enabled) => {
     preferences.set('autosave', enabled);

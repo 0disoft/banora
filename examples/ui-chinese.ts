@@ -151,6 +151,11 @@ export const chineseUi = {
   'Autosave revision history for this record': '自动保存此棋谱的版本历史',
   'Restore without revision history': '不恢复版本历史',
   'Save changes to history': '将更改保存到历史记录',
+  'Choose a common revision': '选择共同基准版本',
+  'Already applied': '已应用',
+  'Pending revisions': '待审核版本',
+  'Share a new backup before merging this incomplete history.':
+    '合并历史不完整。请先共享新备份再合并。',
   'Common ancestor': '共同基准版本',
   'Compare full text': '比较全文',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':

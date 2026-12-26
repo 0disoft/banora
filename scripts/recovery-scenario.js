@@ -1,5 +1,5 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
-async (rootPage, studioControl) => {
+async (rootPage, studioControl, version) => {
   const address = new URL(rootPage.url()).origin;
   let page = await rootPage.context().newPage();
   await page.goto(`${address}/studio/`);
@@ -448,6 +448,82 @@ async (rootPage, studioControl) => {
   const historyKey = (await rootPage.locator('#document-save').textContent())?.includes('v3')
     ? 'document-history-v3'
     : 'document-history';
+  if (version === 'remerge') {
+    const ctx = await rootPage.context().browser().newContext({ locale: 'en-US' });
+    try {
+      const tab = await ctx.newPage();
+      await tab.goto(address + '/studio/');
+      const pair = await tab.evaluate(async () => {
+        const { DocumentSession } = await import('/sdk/index.js');
+        const a = DocumentSession.fromSgf('(;SZ[9])');
+        const b = DocumentSession.open(a.createCheckpoint());
+        const base = a.getSnapshot().revisionId;
+        const edit = (doc, text) =>
+          doc.transact({
+            transactionId: text,
+            baseRevision: base,
+            operations: [{ op: 'comment', text }],
+          }).revisionId;
+        const left = edit(a, 'left'),
+          right = edit(b, 'right');
+        const join = async (local, remote) => {
+          const review = await local.previewMerge(await remote.createDelta(base));
+          return review.resolve({ [review.conflicts[0].key]: 'local' });
+        };
+        return {
+          left,
+          right,
+          checkpoint: (await join(a, b)).createCheckpoint(),
+          delta: await (await join(b, a)).createDelta(base),
+        };
+      });
+      const file = (value) => ({
+        name: 'exchange.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(value)),
+      });
+      await openDrafts(tab);
+      await tab.locator('#backup-file').setInputFiles(file(pair.checkpoint));
+      await tab.locator('#drafts-dialog').waitFor({ state: 'hidden' });
+      await openDrafts(tab);
+      await tab.locator('#document-history').click();
+      await tab.locator('#delta-input').setInputFiles(file(pair.delta));
+      const selector = tab.locator('#merge-common');
+      await selector.waitFor();
+      if (
+        (await selector.inputValue()) ||
+        (await tab.locator('#merge-preview').isEnabled()) ||
+        (await tab.locator('#merge-apply').isEnabled())
+      )
+        throw Error('Unconfirmed common revision');
+      await selector.selectOption(pair.right);
+      await tab.locator('#merge-preview').click();
+      await tab.locator('#merge-result').waitFor();
+      await selector.selectOption(pair.left);
+      if (await tab.locator('#merge-apply').isEnabled())
+        throw Error('Old preview remained applicable');
+      await tab.locator('#merge-preview').click();
+      await tab.locator('#merge-apply').click();
+      await tab.locator('#unsaved button[value="cancel"]').click();
+      await expect(tab.locator('#comment')).toHaveValue('left');
+      await tab.locator('#merge-apply').click();
+      await tab.locator('#unsaved button[value="discard"]').click();
+      await expect(tab.locator('#comment')).toHaveValue('right');
+      await openDrafts(tab);
+      const ready = tab.waitForEvent('download');
+      await tab.locator('#document-save').click();
+      const chunks = [];
+      for await (const chunk of await (await ready).createReadStream()) chunks.push(chunk);
+      const saved = JSON.parse(Buffer.concat(chunks)).revisions.at(-1);
+      if (
+        saved.merge.commonRevision !== pair.left ||
+        saved.parentRevisionIds[1] !== pair.delta.head
+      )
+        throw Error('Lost selected common revision or second parent');
+    } finally {
+      await ctx.close();
+    }
+  }
   const historyContext = await rootPage.context().browser().newContext({ locale: 'en-US' });
   try {
     const originalPage = await historyContext.newPage();

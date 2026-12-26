@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import {
   DocumentSession,
+  MergeBaseError,
   DOCUMENT_AUTOMATION_SCHEMA,
   executeDocumentAutomation,
   AUTOMATION_SCHEMA,
@@ -57,8 +58,8 @@ const commands = {
   'document-review-rebase': ['input', 'from', 'to', 'review', 'output', 'force'],
   'document-history': ['input'],
   'document-delta': ['input', 'base', 'output', 'force'],
-  'document-merge-preview': ['input', 'delta'],
-  'document-merge': ['input', 'delta', 'base', 'choices', 'output', 'force'],
+  'document-merge-preview': ['input', 'delta', 'common'],
+  'document-merge': ['input', 'delta', 'common', 'base', 'choices', 'output', 'force'],
   'document-compare': ['input', 'from', 'to'],
   'document-restore': ['input', 'base', 'revision', 'output', 'force'],
   'document-run': ['input', 'output', 'force'],
@@ -382,6 +383,7 @@ async function main(): Promise<string> {
       if (typeof flags.delta !== 'string') throw new CliError('usage', 'Expected --delta file.');
       const preview = await session.previewMerge(
         json(await read(flags.delta, DOCUMENT_AUTOMATION_SCHEMA.maxBytes)),
+        { commonRevision: typeof flags.common === 'string' ? flags.common : undefined },
       );
       const { resolve, ...summary } = preview;
       if (command === 'document-merge-preview') return stringifyResponse({ ...info, ...summary });
@@ -664,7 +666,14 @@ try {
             ok: false,
             error: {
               code: known ? error.code : 'input',
-              message: known ? error.message : 'Request could not be processed.',
+              message:
+                known || error instanceof MergeBaseError
+                  ? error.message
+                  : 'Request could not be processed.',
+              ...(error instanceof MergeBaseError && {
+                reason: error.code,
+                candidates: error.candidates,
+              }),
             },
           },
     ) + '\n',

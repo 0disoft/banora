@@ -153,6 +153,11 @@ export const idUi = {
   'Autosave revision history for this record': 'Simpan riwayat revisi catatan ini secara otomatis',
   'Restore without revision history': 'Pulihkan tanpa riwayat',
   'Save changes to history': 'Simpan perubahan ke riwayat',
+  'Choose a common revision': 'Pilih revisi bersama',
+  'Already applied': 'Sudah diterapkan',
+  'Pending revisions': 'Revisi tertunda',
+  'Share a new backup before merging this incomplete history.':
+    'Bagikan cadangan baru sebelum menggabungkan riwayat yang tidak lengkap ini.',
   'Common ancestor': 'Versi dasar bersama',
   'Compare full text': 'Bandingkan teks lengkap',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':

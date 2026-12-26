@@ -150,6 +150,11 @@ export const hiUi = {
   'Autosave revision history for this record': 'इस खेल का संशोधन इतिहास अपने आप सहेजें',
   'Restore without revision history': 'इतिहास के बिना बहाल करें',
   'Save changes to history': 'बदलाव इतिहास में सहेजें',
+  'Choose a common revision': 'साझा संशोधन चुनें',
+  'Already applied': 'पहले से लागू',
+  'Pending revisions': 'लंबित संशोधन',
+  'Share a new backup before merging this incomplete history.':
+    'इस अधूरे इतिहास को मिलाने से पहले नया बैकअप साझा करें।',
   'Common ancestor': 'साझा मूल संस्करण',
   'Compare full text': 'पूरा पाठ तुलना करें',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':

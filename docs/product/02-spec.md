@@ -1,5 +1,16 @@
 # Product Specification
 
+## 3.1 Repeated offline review
+
+After a merge, reviewers may keep editing either original branch. Deliver
+the next delta from the shared parent or an earlier ancestor. Studio shows
+the selected common revision, revision counts already applied and pending,
+and the current conflicts. An exchange with multiple equally recent common
+revisions stops for a choice. Changing the choice discards the old candidate.
+Check tab ownership and preview freshness again after replacement approval.
+A legacy merge missing a parent requires one shared backup before further
+divergent exchanges. Checkpoint, delta and local storage formats stay at 3.0.
+
 ## 3.0 Preserve both sides of an offline review
 
 Document sessions retain ordered parent IDs and adopted node identities.
