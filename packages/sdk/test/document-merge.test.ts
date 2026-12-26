@@ -659,7 +659,9 @@ test('crossed merges refuse every base when neither covers both changed child li
 
   // Replaying the same coordinate changes only the child identity, not its SGF.
   const sgf = right.exportLegacy().sgf;
-  edit(
+  const prior = right.getSnapshot().revisionId;
+  const parent = local.getSnapshot().reference({ gameIndex: 0, path: [0] })!;
+  const replacement = edit(
     right,
     'replace-child',
     { op: 'select', target: original },
@@ -669,6 +671,11 @@ test('crossed merges refuse every base when neither covers both changed child li
   expect(right.exportLegacy().sgf).toBe(sgf);
   expect(right.getSnapshot().getNode(original)).toBeNull();
   expect(right.getSnapshot().selection.nodeId).not.toBe(original.nodeId);
+  expect(right.compareRevisions(prior, replacement.revisionId)).toMatchObject({
+    added: [right.getSnapshot().selection],
+    removed: [original],
+    modified: [parent],
+  });
 
   for (const [session, delta] of [
     [left, await right.createDelta(base)],

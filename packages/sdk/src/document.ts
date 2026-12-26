@@ -332,37 +332,30 @@ function frame(
   };
 }
 type Frame = ReturnType<typeof frame>;
+function sameNodeContent(left: Frame, a: SgfNode, right: Frame, b: SgfNode) {
+  return (
+    sameProperties(a, b) &&
+    a.children.length === b.children.length &&
+    a.children.every((child, i) => left.names.get(child.id) === right.names.get(b.children[i]!.id))
+  );
+}
+
 // The merge planner only reconciles properties and child lists present in the base.
 function coversSharedEdits(base: Frame, left: Frame, right: Frame) {
   for (const [id, key] of left.locals) {
     if (base.locals.has(id)) continue;
     const other = right.locals.get(id);
     if (other === undefined) continue;
-    const a = left.nodes.get(key)!,
-      b = right.nodes.get(other)!;
-    if (
-      !sameProperties(a, b) ||
-      a.children.length !== b.children.length ||
-      a.children.some((child, i) => left.names.get(child.id) !== right.names.get(b.children[i]!.id))
-    )
-      return false;
+    if (!sameNodeContent(left, left.nodes.get(key)!, right, right.nodes.get(other)!)) return false;
   }
   return true;
 }
 function changes(before: Frame, after: Frame) {
   const changed: string[] = [];
   for (const [key, node] of before.nodes) {
-    const next = after.nodes.get(after.locals.get(before.names.get(key)!) ?? '');
-    if (
-      next !== node &&
-      (!next ||
-        !sameProperties(node, next) ||
-        node.children.length !== next.children.length ||
-        node.children.some(
-          (child, i) => before.names.get(child.id) !== after.names.get(next.children[i]!.id),
-        ))
-    )
-      changed.push(before.names.get(key)!);
+    const id = before.names.get(key)!;
+    const next = after.nodes.get(after.locals.get(id) ?? '');
+    if (!next || (next !== node && !sameNodeContent(before, node, after, next))) changed.push(id);
   }
   for (const key of after.nodes.keys())
     if (!before.locals.has(after.names.get(key)!)) changed.push(after.names.get(key)!);
