@@ -35,8 +35,14 @@ export function createVariationTree(
     if (!button) return;
     const bounds = tree.getBoundingClientRect(),
       selected = button.getBoundingClientRect();
-    if (selected.top < bounds.top) tree.scrollTop += selected.top - bounds.top;
-    else if (selected.bottom > bounds.bottom) tree.scrollTop += selected.bottom - bounds.bottom;
+    // Keep the next continuations in view during keyboard navigation and playback.
+    const context = Math.min(
+      selected.height * 2,
+      Math.max(0, (bounds.height - selected.height) / 2),
+    );
+    if (selected.top < bounds.top + context || selected.bottom > bounds.bottom - context)
+      tree.scrollTop +=
+        selected.top - bounds.top - Math.max(0, (bounds.height - selected.height) / 2);
   }
   const observer = new ResizeObserver(() => {
     const active = tree.querySelector<HTMLButtonElement>('button[aria-current="true"]');

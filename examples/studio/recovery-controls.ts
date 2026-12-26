@@ -1,4 +1,5 @@
-import { conflictDetails, showMergeResult } from './merge-review.js';
+import './recovery.css';
+import { propertyChange, conflictComparison, showMergeResult } from './merge-review.js';
 import { DraftHistory, verifiedHistory } from './draft-history.js';
 import { DocumentSession, MergeBaseError, DeltaBaseError } from '@0disoft/banora/automation';
 import type { RecordController } from '@0disoft/banora/controller';
@@ -70,22 +71,24 @@ export function mountRecoveryControls(
     <button id="draft-board-only" class="button" type="button" hidden>Restore without revision history</button>
     <button id="draft-backup" class="button" type="button"><span>Back up draft</span> v1</button>
     <button id="draft-delete" class="button" type="button">Delete draft</button><button id="draft-delete-cancel" class="button" type="button" hidden>Cancel</button></div>
-    <div class="draft-actions"><button id="backup-save" class="button" type="button"><span>Download backup</span> v1</button>
+    <div class="draft-actions backup-actions">
     <button id="document-save" class="button" type="button"><span>Download backup</span> v3</button>
+    <button id="backup-save" class="button" type="button"><span>Download backup</span> v1</button>
     <button id="backup-open" class="button" type="button">Open backup</button><input id="backup-file" type="file" accept=".json,application/json" hidden/></div>
-    <button id="history-preview" class="button" type="button"><span>Preview changes</span> v3</button>
+    <div class="draft-actions history-actions"><button id="history-preview" class="button" type="button"><span>Preview changes</span> v3</button>
     <output class="small" id="history-budget" aria-live="polite"></output>
-    <div class="draft-actions"><button id="revision-capture" class="button" type="button" hidden>Save changes to history</button><button id="document-history" class="button" type="button">Revision history</button></div>
+    <button id="revision-capture" class="button" type="button" hidden>Save changes to history</button><button id="document-history" class="button" type="button">Revision history</button></div>
 <section id="revision-panel" hidden>
 <p class="small">Download a v3 backup to keep this history.</p>
-<label class="draft-selection">A<select id="revision-from"></select></label>
-<label class="draft-selection">B<select id="revision-to"></select></label>
+<div class="revision-pair"><label class="draft-selection">A<select id="revision-from"></select></label>
+<label class="draft-selection">B<select id="revision-to"></select></label></div>
 <output id="revision-count" class="small"></output>
 <pre id="revision-details"></pre>
 <div class="draft-actions">
 <button id="revision-prev" type="button" class="button">Previous page</button>
 <button id="revision-next" type="button" class="button">Next page</button>
 <button id="revision-restore" type="button" class="button"><span>Restore revision</span> B</button>
+</div><div class="draft-actions review-actions">
 <button id="revision-review" class="button" type="button"><span>Reuse analysis</span> A → B</button>
 <input id="revision-review-input" type="file" accept=".json,application/json" hidden/>
 <div id="merge-reviews" hidden>
@@ -94,6 +97,7 @@ export function mountRecoveryControls(
 <button type="button" class="button" id="review-combine"><span>Combine parent analyses</span> → B</button>
 </div>
 <output class="small" id="revision-reuse-count" aria-live="polite"></output>
+</div><div class="draft-actions exchange-actions">
 <button id="delta-export" class="button" type="button"><span>Export changes</span> B → ●</button>
 <button id="delta-open" class="button" type="button">Open changes</button>
 <button id="delta-bases" class="button" type="button"><span>Share revision fingerprints</span> A + B</button>
@@ -468,9 +472,8 @@ export function mountRecoveryControls(
           const keys = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
           const clip = (text: string) => (text.length > 120 ? text.slice(0, 120) + '…' : text);
           for (const key of keys) {
-            const old = JSON.stringify(a?.[key] ?? null),
-              next = JSON.stringify(b?.[key] ?? null);
-            if (old !== next) lines.push('  ' + key + ' ' + clip(old) + ' → ' + clip(next));
+            const change = propertyChange(key, a?.[key], b?.[key], 120);
+            if (change) lines.push('  ' + change);
           }
           const children = (view: typeof left) =>
             view
@@ -793,26 +796,30 @@ export function mountRecoveryControls(
           view.source(owner);
           preview.assertFresh();
           const controls = new Map<string, HTMLSelectElement>();
-          find('merge-summary').textContent =
-            preview.incomingRevision.slice(0, 12) +
-            ' → ' +
-            preview.localRevision.slice(0, 12) +
-            ' · ' +
-            translateUi('Common ancestor') +
-            ' #' +
-            session.listRevisions().findIndex((row) => row.revisionId === preview.commonRevision) +
-            ' · ' +
-            translateUi('Already applied') +
-            ' ' +
-            preview.alreadyAppliedRevisions +
-            ' · ' +
-            translateUi('Pending revisions') +
-            ' ' +
-            preview.pendingRevisions +
-            ' · Δ ' +
-            preview.incomingChanges +
-            ' · ⚠ ' +
-            preview.conflicts.length;
+          const summary = find('merge-summary');
+          const common = session
+            .listRevisions()
+            .findIndex((row) => row.revisionId === preview.commonRevision);
+          const references = document.createElement('small');
+          references.textContent =
+            preview.incomingRevision.slice(0, 12) + ' → ' + preview.localRevision.slice(0, 12);
+          summary.replaceChildren(references);
+          for (const text of [
+            translateUi('Common ancestor') + ' #' + common,
+            translateUi('Already applied') + ' ' + preview.alreadyAppliedRevisions,
+            translateUi('Pending revisions') + ' ' + preview.pendingRevisions,
+            'Δ ' + preview.incomingChanges,
+          ]) {
+            const item = document.createElement('span');
+            item.textContent = text;
+            summary.append(item);
+          }
+          if (preview.conflicts.length) {
+            const warning = document.createElement('strong');
+            warning.textContent =
+              translateUi('Conflict resolution') + ' ' + preview.conflicts.length;
+            summary.append(warning);
+          }
           const ready = () => {
             discardCandidate();
             mergePreview.disabled =
@@ -823,16 +830,18 @@ export function mountRecoveryControls(
             const label = document.createElement('label'),
               select = document.createElement('select');
             label.className = 'draft-selection';
-            label.textContent = conflict.key + ' · ' + conflict.base;
+            label.textContent =
+              conflict.property === 'C'
+                ? translateUi('Comments')
+                : (conflict.property ?? translateUi('Variations'));
+            label.title = conflict.key;
             select.add(new Option('—', ''));
-            select.add(new Option(translateUi('Local version') + ' · ' + conflict.local, 'local'));
-            select.add(
-              new Option(translateUi('Incoming version') + ' · ' + conflict.incoming, 'incoming'),
-            );
+            select.add(new Option(translateUi('Local version'), 'local'));
+            select.add(new Option(translateUi('Incoming version'), 'incoming'));
             select.addEventListener('change', ready);
             controls.set(conflict.key, select);
             label.append(select);
-            mergeChoices.append(label, conflictDetails(preview, conflict.key));
+            mergeChoices.append(conflictComparison(preview, conflict), label);
           }
           previewAction = async (current) => {
             discardCandidate();

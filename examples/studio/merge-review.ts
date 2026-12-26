@@ -13,7 +13,9 @@ function button(key: string, action: () => void) {
 }
 function locationText(locator: Detail['locator']) {
   return locator
-    ? '#' + (locator.gameIndex + 1) + ' / ' + locator.path.map((n) => n + 1).join('.')
+    ? '#' +
+        (locator.gameIndex + 1) +
+        (locator.path.length ? ' / ' + locator.path.map((n) => n + 1).join('.') : '')
     : 'SGF';
 }
 function pages(
@@ -47,7 +49,42 @@ function fullText(host: HTMLElement, text: string) {
     content.append(pre);
   });
 }
-export function conflictDetails(preview: Preview, key: string) {
+/** Keep comparable values visible. Defer large SGF trees and truncated text until requested. */
+export function conflictComparison(preview: Preview, conflict: Preview['conflicts'][number]) {
+  const comparison = document.createElement('dl');
+  comparison.className = 'merge-comparison';
+  const truncated =
+    !conflict.property ||
+    [conflict.base, conflict.local, conflict.incoming].some((text) => text.length >= 240);
+  const versions = truncated ? undefined : preview.inspectConflict(conflict.key);
+  for (const [side, title] of [
+    ['base', 'Common ancestor'],
+    ['local', 'Local version'],
+    ['incoming', 'Incoming version'],
+  ] as const) {
+    const column = document.createElement('div'),
+      term = document.createElement('dt'),
+      description = document.createElement('dd');
+    const detail = versions?.[side];
+    term.textContent = translateUi(title);
+    if (detail?.locator) {
+      const path = document.createElement('small');
+      path.textContent = locationText(detail.locator);
+      term.append(path);
+    }
+    description.textContent = detail
+      ? detail.text || '—'
+      : conflict[side] + (conflict[side].length >= 240 ? '…' : '');
+    column.append(term, description);
+    comparison.append(column);
+  }
+  const result = document.createDocumentFragment();
+  result.append(comparison);
+  if (truncated) result.append(conflictDetails(preview, conflict.key));
+  return result;
+}
+
+function conflictDetails(preview: Preview, key: string) {
   const details = document.createElement('details'),
     summary = document.createElement('summary'),
     body = document.createElement('div');
@@ -73,6 +110,33 @@ export function conflictDetails(preview: Preview, key: string) {
     }
   });
   return details;
+}
+
+export function propertyChange(
+  key: string,
+  before: readonly string[] | undefined,
+  after: readonly string[] | undefined,
+  limit?: number,
+) {
+  const comment = key === 'C' && (before?.length ?? 0) <= 1 && (after?.length ?? 0) <= 1;
+  function display(values: readonly string[] | undefined) {
+    const text = comment ? (values?.[0] ?? '∅') : JSON.stringify(values ?? null);
+    return limit && text.length > limit ? text.slice(0, limit) + '…' : text;
+  }
+  if (
+    before === after ||
+    (before &&
+      after &&
+      before.length === after.length &&
+      before.every((value, i) => value === after[i]))
+  )
+    return;
+  return (
+    (comment ? translateUi('Comments') + ' · ' : key + ' ') +
+    display(before) +
+    ' → ' +
+    display(after)
+  );
 }
 
 export function showMergeResult(host: HTMLElement, session: DocumentSession, base: string) {
@@ -106,9 +170,8 @@ export function showMergeResult(host: HTMLElement, session: DocumentSession, bas
       content.append(title);
       const lines: string[] = [];
       for (const key of new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])) {
-        const old = JSON.stringify(a?.[key] ?? null),
-          next = JSON.stringify(b?.[key] ?? null);
-        if (old !== next) lines.push(key + ' ' + old + ' → ' + next);
+        const change = propertyChange(key, a?.[key], b?.[key]);
+        if (change) lines.push(change);
       }
       const children = (source: typeof before) =>
         source

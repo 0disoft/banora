@@ -75,8 +75,8 @@ export function mountCourseControls(
     '</div>' +
     '<p id="course-status" role="status"></p>' +
     '<p id="course-storage-status" role="status" hidden></p>' +
-    '<details id="course-comparison" hidden><summary data-course="comparison"></summary>' +
-    '<p id="course-compare-summary" role="status"></p><ul id="course-compare-rows"></ul><div id="course-impact" hidden></div></details>' +
+    '<section id="course-comparison" hidden><h3 data-course="comparison"></h3>' +
+    '<p id="course-compare-summary" role="status"></p><ul id="course-compare-rows"></ul><div id="course-impact" hidden></div></section>' +
     '<div class="course-actions"><button type="button" class="button" id="course-import-history" data-course="importHistory"></button>' +
     '<button type="button" class="button" id="course-export-history" data-course="exportHistory"></button>' +
     '<input type="file" id="course-history-file" accept=".json,application/json" hidden></div>' +
@@ -94,7 +94,7 @@ export function mountCourseControls(
     '<button type="button" class="button" id="course-apply-delta" data-course="applyDelta"></button>' +
     '<input type="file" id="course-delta-files" accept=".banora-course,.banora-delta" multiple hidden>' +
     '</div><p data-course="applyDeltaHelp"></p></details>' +
-    '<details><summary data-course="trackSource"></summary><p data-course="trackHelp"></p><fieldset id="course-track-panel">' +
+    '<section class="source-tracking"><h3 data-course="trackSource"></h3><p data-course="trackHelp"></p><fieldset id="course-track-panel">' +
     '<button type="button" class="button" id="course-track" data-course="open"></button><input type="file" hidden id="course-track-input" accept=".banora-course">' +
     '<p hidden role="status" id="course-tracking-changed" data-course="trackingChanged"></p><div id="course-track-data" hidden><label class="draft-selection"><span data-course="chapter"></span><select id="course-linked-source"></select></label>' +
     '<p id="course-linked-info" class="small" aria-live="polite"></p><div class="course-actions">' +
@@ -103,7 +103,7 @@ export function mountCourseControls(
     '<div id="course-update-info" class="small" aria-live="polite"></div><div id="course-track-impact" hidden></div><div class="course-actions">' +
     '<button type="button" class="button" id="course-save-edition" data-course="saveEdition"></button>' +
     '<button type="button" class="button" id="course-save-package" data-course="savePackageCopy"></button>' +
-    '<button type="button" class="button" id="course-save-update" data-course="saveSourceDelta"></button></div></div></fieldset></details>' +
+    '<button type="button" class="button" id="course-save-update" data-course="saveSourceDelta"></button></div></div></fieldset></section>' +
     '<details><summary data-course="legacyOptions"></summary><div class="course-actions">' +
     '<button type="button" class="button" id="course-legacy-save" data-course="legacySave"></button>' +
     '<button type="button" class="button" id="course-legacy-publish" data-course="legacyPublish"></button>' +
@@ -345,7 +345,7 @@ export function mountCourseControls(
 
   function renderComparison() {
     renderCourseImpact(find('impact'), impact);
-    const panel = find<HTMLDetailsElement>('comparison');
+    const panel = find('comparison');
     panel.hidden = !report;
     const status = find('compare-summary');
     const rows = find('compare-rows');
@@ -359,7 +359,6 @@ export function mountCourseControls(
     if (!report) {
       status.textContent = '';
       rows.replaceChildren();
-      panel.open = false;
       return;
     }
     const totals = new Map<keyof typeof labels, number>();
@@ -1140,7 +1139,6 @@ export function mountCourseControls(
         report = comparison.comparison;
         impact = comparison.impact;
         renderComparison();
-        find<HTMLDetailsElement>('comparison').open = true;
         message();
       });
     },

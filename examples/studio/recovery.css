@@ -1,0 +1,199 @@
+#drafts-dialog {
+  width: min(670px, calc(100vw - 24px));
+  padding: clamp(16px, 3vw, 30px);
+  background: var(--paper);
+  color: var(--ink);
+  border: 0;
+}
+#drafts-dialog:has(#revision-panel:not([hidden])) {
+  width: min(960px, calc(100vw - 24px));
+}
+#drafts-dialog h2 {
+  font-size: 22px;
+  margin: 0 0 14px;
+  letter-spacing: -0.03em;
+}
+#drafts-dialog .draft-actions {
+  gap: 8px;
+  margin-top: 10px;
+}
+#drafts-dialog .button {
+  font-size: 14px;
+  min-height: 38px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+#drafts-dialog .checkbox {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#drafts-dialog .checkbox input {
+  flex: none;
+}
+#drafts-dialog .draft-selection {
+  font-weight: 600;
+  color: var(--ink);
+}
+#drafts-dialog select {
+  max-width: 100%;
+  font-size: 14px;
+  font-weight: 450;
+}
+#drafts-dialog :is(.backup-actions, .exchange-actions, #revision-panel, #merge-panel) {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  margin-top: 18px;
+}
+#drafts-dialog :is(#document-save, #draft-restore, #merge-apply, #review-combine):enabled,
+#course-dialog :is(#course-refresh-source, #course-save-update):enabled {
+  background: var(--accent);
+  color: white;
+}
+#drafts-dialog :is(#document-save, #draft-restore, #merge-apply, #review-combine):enabled:hover,
+#course-dialog :is(#course-refresh-source, #course-save-update):enabled:hover {
+  background: var(--ink);
+}
+#drafts-dialog #draft-delete:enabled {
+  background: transparent;
+  color: #a03120;
+}
+#drafts-dialog .history-actions {
+  align-items: center;
+}
+#history-budget:not(:empty),
+#revision-reuse-count:not(:empty) {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+#draft-message:empty,
+#revision-details:empty {
+  display: none;
+}
+#draft-message:not(:empty),
+#course-tracking-changed:not([hidden]) {
+  color: #823c17;
+  background: #fff0d7;
+  padding: 10px 14px;
+  font-weight: 600;
+}
+#revision-panel .revision-pair,
+#merge-reviews:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 10px;
+  width: 100%;
+}
+.revision-pair .draft-selection {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  margin: 0;
+}
+#merge-reviews label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+#merge-reviews input {
+  max-width: 100%;
+  min-width: 0;
+}
+#review-combine {
+  grid-column: 1/-1;
+  justify-self: start;
+}
+#revision-details,
+#merge-panel pre {
+  font: 14px/1.65 var(--studio-ui-font);
+  background: #eff3f0;
+  padding: 12px;
+}
+.merge-comparison {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  margin-top: 20px;
+}
+.merge-comparison dt {
+  font-weight: 650;
+  font-size: 14px;
+  color: var(--accent);
+}
+.merge-comparison dd {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  white-space: pre-wrap;
+}
+#merge-panel details,
+#merge-result {
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+}
+#merge-panel summary {
+  font-size: 14px;
+  color: var(--muted);
+}
+#drafts-dialog .dialog-actions {
+  margin-top: 16px;
+}
+@media (max-width: 600px) {
+  .merge-comparison {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  #drafts-dialog .draft-actions {
+    gap: 6px;
+  }
+  #drafts-dialog .button {
+    padding-inline: 10px;
+  }
+}
+
+#drafts-dialog .button:disabled {
+  opacity: 1;
+  color: #677572;
+  background: #edf0ec;
+}
+
+.merge-comparison dt small {
+  display: block;
+  color: var(--muted);
+  font-weight: 450;
+  max-height: 4em;
+  overflow: auto;
+}
+#merge-choices .draft-selection {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: center;
+}
+
+#merge-panel h3 {
+  margin: 4px 0 8px;
+}
+#merge-panel #merge-summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+#merge-summary small {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--muted);
+}
+#merge-summary strong {
+  color: #953917;
+}
+#merge-preview {
+  margin-top: 14px;
+}
+#merge-choices .draft-selection {
+  margin-bottom: 8px;
+}

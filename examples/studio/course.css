@@ -180,8 +180,9 @@
 
 #course-track-panel {
   min-width: 0;
-  border: 1px solid var(--line, #ddd);
-  border-radius: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 #course-linked-source {
   width: 100%;
@@ -190,4 +191,29 @@
 #course-linked-info,
 #course-update-info {
   overflow-wrap: anywhere;
+}
+
+#course-dialog :is(.source-tracking, #course-comparison) {
+  border-top: 1px solid var(--border);
+  padding-block: 16px;
+  margin-top: 16px;
+}
+#course-dialog :is(.source-tracking, #course-comparison) h3 {
+  font-size: 18px;
+  margin: 0 0 10px;
+}
+#course-dialog .source-tracking > p {
+  color: var(--muted);
+  line-height: 1.65;
+}
+#course-track-panel #course-track {
+  margin-bottom: 12px;
+}
+#course-update-info p {
+  margin: 6px 0;
+  line-height: 1.65;
+  font-variant-numeric: tabular-nums;
+}
+#course-update-info p:last-child {
+  color: var(--muted);
 }

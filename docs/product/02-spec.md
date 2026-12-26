@@ -1,5 +1,18 @@
 # Product Specification
 
+## Studio record review
+
+The board stays between the game notes and board tabs on desktop. During
+playback the variation list keeps nearby continuations in view. On narrow
+screens, game information and notes follow the board before sizing and
+image export. The narrowest playback layout puts speed, move count and
+sound on the second row.
+
+Local drafts separates saved drafts, v3 and v1 backups, and revision
+actions. The merge view shows the common, local and incoming values before
+a choice is made. Full SGF and truncated values have a paged detail view.
+Source tracking and the selected course comparison stay expanded.
+
 ## 3.4 Updating lessons from the second merge parent
 
 In Source tracking a linked course can advance from the direct second
