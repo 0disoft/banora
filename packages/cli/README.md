@@ -1,5 +1,18 @@
 # Banora CLI
 
+## Combine two parent reviews (3.3)
+
+```sh
+banora document-review-merge --input merged.json --left first.json --right second.json --output combined.json
+```
+
+Use document-history to check parent order. The head must be a two-parent
+merge, or select one with --to ID. Use Studio scoring and the first parent's
+engine and limits. Omit --output to inspect zero-based left, right, shared,
+conflicts and pending indices. Conflicts also appear in pending. If nothing
+can be reused, no file is written. Open the result on the merged record and
+run the remaining analysis. The command does not launch KataGo.
+
 ## Send only new revisions (3.2)
 
 On the receiver, replace A and B with existing revision IDs. Send known.json

@@ -1,5 +1,28 @@
 # SDK Public API
 
+## 3.3 Analysis from two direct parents
+
+Call await AnalysisReview.rebaseMerge(session, revisionId, leftText,
+rightText, from?) from the analysis entry. Supply two analysis-review/v1
+archives in parentRevisionIds order. The merge may be inactive. The optional
+locator selects the target line. The default follows the merged selection
+and first children. The API uses Studio scoring defaults.
+
+Each file must pass openRevision against its assigned parent, including
+branch, context fingerprints and result validation. Files contain no
+revision ID. Identical input histories cannot establish authorship or
+distinguish copied files. Persistent node IDs come from the verified
+document, never from move coordinates. The first archive sets the engine,
+provider and limits. A different model, configuration, provider, budget,
+rules, komi or move history cannot contribute mismatching rows.
+
+The result contains a fresh review and zero-based arrays left, right,
+shared, conflicts and pending. Identical normalized answers count once as
+shared. Conflicts are a subset of pending. Unavailable positions are not
+queued. Call review.run(provider, identity) to fill pending rows or save()
+when at least one answer is ready. Reuse counts describe the initial plan
+and are not persisted. Neither parent is modified.
+
 ## 2.4 Revision research
 
 PositionResearch from the record-search entry retains one completed index.

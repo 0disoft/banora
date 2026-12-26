@@ -140,6 +140,12 @@ export const esUi = {
   'Incoming version': 'Versión recibida',
   'Cannot merge these changes.': 'No se pueden combinar estos cambios.',
   'Conflict resolution': 'Resolver conflictos',
+  'Combine parent analyses': 'Combinar análisis de origen',
+  Shared: 'Común',
+  'Conflicting results': 'Resultados en conflicto',
+  Reanalyze: 'Volver a analizar',
+  'Check both review files and parent order.':
+    'Comprueba el orden y los archivos de los dos orígenes.',
   'Reuse analysis': 'Reutilizar análisis',
   'No matching analysis.': 'No hay análisis coincidentes.',
   'Revision history': 'Historial de revisiones',

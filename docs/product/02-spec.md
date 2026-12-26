@@ -1,5 +1,16 @@
 # Product Specification
 
+## 3.3 Analysis after a merge
+
+In Studio history, choose a two-parent merge as B. Match each saved review
+to the parent number beside its file picker. Combine parent analyses writes
+a separate review for B's selected line. The first parent sets the engine
+and limits. Counts beside each revision exclude shared results. Conflicts
+are included in the reanalysis count. Open the new review on the merged
+record in Game Review and run pending positions with the same engine.
+If nothing matches, run a fresh review. Changing the target clears the files.
+No engine requests are made during file verification or export.
+
 ## 3.2 Offline transfer between reviewers
 
 In Studio revision history, select the two revisions A and B already held by

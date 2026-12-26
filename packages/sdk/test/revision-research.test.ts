@@ -1,3 +1,4 @@
+import { getRuleProfile } from '../src/rules.js';
 import { expect, test } from 'bun:test';
 import { DocumentSession } from '../src/document.js';
 import { RecordController } from '../src/controller.js';
@@ -276,4 +277,145 @@ test('forecast follows engine, komi, undo, annotation, extra moves and clear wit
   expect(forecast().reused).toBe(0);
   expect(requests).toHaveLength(2);
   c.dispose();
+});
+
+const studioPolicy = { scoring: getRuleProfile('japanese-territory').scoring };
+async function reviewed(session: DocumentSession, indices?: number[], identity = engine) {
+  const review = AnalysisReview.forRevision(session.getSnapshot(), studioPolicy);
+  await review.run(provider().host, identity, undefined, { indices });
+  return review.save();
+}
+async function mergePair() {
+  const left = DocumentSession.fromSgf('(;SZ[9]KM[6.5];B[aa])');
+  const right = DocumentSession.open(left.createCheckpoint());
+  const base = left.getSnapshot().revisionId;
+  left.transact({
+    baseRevision: base,
+    transactionId: 'note',
+    operations: [{ op: 'comment', text: 'left' }],
+  });
+  const target = right.getSnapshot().reference({ gameIndex: 0, path: [0] })!;
+  right.transact({
+    baseRevision: base,
+    transactionId: 'add',
+    operations: [
+      { op: 'select', target },
+      { op: 'play', point: { x: 1, y: 1 } },
+      { op: 'play', point: { x: 2, y: 2 } },
+    ],
+  });
+  const merged = (await left.previewMerge(await right.createDelta(base))).resolve();
+  const doc = DocumentSession.open(merged.createCheckpoint());
+  return { left, right, doc, id: doc.getSnapshot().revisionId };
+}
+test('merged review adopts the incoming continuation, preserving both archives and requesting only missing rows', async () => {
+  const { left, right, doc, id } = await mergePair();
+  const a = await reviewed(left, [0, 1]),
+    b = await reviewed(right, [1, 2]);
+  const combined = await AnalysisReview.rebaseMerge(doc, id, a, b);
+  expect(combined.left).toEqual([0]);
+  expect(combined.shared).toEqual([1]);
+  expect(combined.right).toEqual([2]);
+  expect(combined.pending).toEqual([3]);
+  expect(combined.review.referenceAt(2)).toEqual(
+    doc.getSnapshot().reference({ gameIndex: 0, path: [0, 0] }),
+  );
+  const saved = await combined.review.save();
+  const reopened = await AnalysisReview.openRevision(doc.getSnapshot(), studioPolicy, saved);
+  const { host, requests } = provider();
+  await reopened.run(host, engine);
+  expect(requests.map((r) => r.context.moves.length)).toEqual([3]);
+  expect(await reopened.save()).toBe(await reviewed(doc));
+  expect(await reviewed(left, [0, 1])).toBe(a);
+  expect(await reviewed(right, [1, 2])).toBe(b);
+  await expect(AnalysisReview.rebaseMerge(doc, id, b, a)).rejects.toThrow();
+  await expect(
+    AnalysisReview.rebaseMerge(doc, left.getSnapshot().revisionId, a, b),
+  ).rejects.toThrow();
+});
+test('conflicts are withheld and models, providers and malformed results cannot contaminate a merge', async () => {
+  const { left, right, doc, id } = await mergePair();
+  const a = await reviewed(left),
+    b = await reviewed(right);
+  const changed = JSON.parse(b);
+  changed.rows[1].result.root.scoreLeadBlack = 9;
+  const combined = await AnalysisReview.rebaseMerge(doc, id, a, JSON.stringify(changed));
+  expect(combined.conflicts).toEqual([1]);
+  expect(combined.pending).toEqual([1]);
+  expect(combined.review.rows[1]!.result).toBeUndefined();
+  expect(JSON.parse(await combined.review.save()).rows[1].result).toBeUndefined();
+  changed.rows[1].result.root.visits = -1;
+  await expect(AnalysisReview.rebaseMerge(doc, id, a, JSON.stringify(changed))).rejects.toThrow();
+  for (const identity of [
+    { ...engine, modelSha256: 'd'.repeat(64) },
+    { ...engine, engine: 'different' },
+    { ...engine, configSha256: 'e'.repeat(64) },
+  ]) {
+    const result = await AnalysisReview.rebaseMerge(
+      doc,
+      id,
+      a,
+      await reviewed(right, undefined, identity),
+    );
+    expect(result.right).toEqual([]);
+    expect(result.pending).toEqual([2, 3]);
+  }
+  const foreign = AnalysisReview.forRevision(right.getSnapshot(), studioPolicy);
+  await foreign.run({ ...provider().host, id: 'other' }, engine);
+  expect((await AnalysisReview.rebaseMerge(doc, id, a, await foreign.save())).pending).toEqual([
+    2, 3,
+  ]);
+});
+test('a changed komi blocks the incoming analysis even on an adopted move', async () => {
+  const editor = new RecordController({ sgf: '(;SZ[9]KM[6.5])' });
+  const left = DocumentSession.migrate(editor.createCheckpoint()),
+    capture = left.bindEditor(editor);
+  const right = DocumentSession.open(left.createCheckpoint()),
+    base = left.getSnapshot().revisionId;
+  expect(editor.setGameInfo({ komi: 7.5 }).ok).toBe(true);
+  capture();
+  right.transact({
+    transactionId: 'add',
+    baseRevision: base,
+    operations: [{ op: 'play', point: null }],
+  });
+  const doc = (await left.previewMerge(await right.createDelta(base))).resolve();
+  const result = await AnalysisReview.rebaseMerge(
+    doc,
+    doc.getSnapshot().revisionId,
+    await reviewed(left),
+    await reviewed(right),
+  );
+  expect(result.left).toEqual([0]);
+  expect(result.right).toEqual([]);
+  expect(result.pending).toEqual([1]);
+  const { host, requests } = provider();
+  await result.review.run(host, engine);
+  expect(requests.map((r) => r.context.komi)).toEqual([7.5]);
+});
+test('removed moves never donate rows to a surviving branch with the same final coordinate', async () => {
+  const left = DocumentSession.fromSgf('(;SZ[9](;B[aa];W[bb])(;B[cc];W[bb]))');
+  const right = DocumentSession.open(left.createCheckpoint()),
+    base = left.getSnapshot().revisionId;
+  const target = left.getSnapshot().reference({ gameIndex: 0, path: [0] })!;
+  left.transact({
+    transactionId: 'remove',
+    baseRevision: base,
+    operations: [{ op: 'select', target }, { op: 'remove' }],
+  });
+  right.transact({
+    transactionId: 'note',
+    baseRevision: base,
+    operations: [{ op: 'comment', text: 'keep' }],
+  });
+  const doc = (await left.previewMerge(await right.createDelta(base))).resolve();
+  const result = await AnalysisReview.rebaseMerge(
+    doc,
+    doc.getSnapshot().revisionId,
+    await reviewed(left, [0]),
+    await reviewed(right),
+  );
+  expect(result.shared).toEqual([0]);
+  expect(result.right).toEqual([]);
+  expect(result.pending).toEqual([1, 2]);
 });

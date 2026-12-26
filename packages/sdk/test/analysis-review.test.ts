@@ -1,3 +1,5 @@
+import { DocumentSession } from '../src/document.js';
+import { getRuleProfile } from '../src/rules.js';
 import { expect, spyOn, test } from 'bun:test';
 import { RecordController } from '../src/controller.js';
 import {
@@ -626,4 +628,49 @@ test('live answers do not evict forecast hits midway through a full-cache run', 
   expect(calls).toBe(3);
   expect(run.rows[3]?.origin).toBe('cache');
   c.dispose();
+});
+
+test('a fully disputed merge queues a fresh request and cannot export either answer', async () => {
+  const left = DocumentSession.fromSgf('(;SZ[9])'),
+    right = DocumentSession.open(left.createCheckpoint());
+  const base = left.getSnapshot().revisionId;
+  const policy = { scoring: getRuleProfile('japanese-territory').scoring };
+  const archive = async (doc: DocumentSession, lead: number, visits = 16) => {
+    doc.transact({
+      baseRevision: base,
+      transactionId: 'note' + lead,
+      operations: [{ op: 'comment', text: String(lead) }],
+    });
+    const review = AnalysisReview.forRevision(doc.getSnapshot(), policy, { maxVisits: visits });
+    await review.run({ id: 'fixture', analyze: async (request) => answer(request, lead) }, engine);
+    return review.save();
+  };
+  const a = await archive(left, 1),
+    b = await archive(right, 2);
+  const preview = await left.previewMerge(await right.createDelta(base));
+  const merged = preview.resolve({ [preview.conflicts[0]!.key]: 'local' });
+  const id = merged.getSnapshot().revisionId;
+  const result = await AnalysisReview.rebaseMerge(merged, id, a, b);
+  expect(result.conflicts).toEqual([0]);
+  expect(result.pending).toEqual([0]);
+  expect(result.review.readyCount).toBe(0);
+  await expect(result.review.save()).rejects.toThrow();
+  const requests: AnalysisRequest[] = [];
+  await result.review.run(
+    {
+      id: 'fixture',
+      analyze: async (request) => {
+        requests.push(request);
+        return answer(request, 3);
+      },
+    },
+    engine,
+  );
+  expect(requests).toHaveLength(1);
+  expect(result.review.rows[0]!.result?.root.scoreLeadBlack).toBe(3);
+  const other = AnalysisReview.forRevision(right.getSnapshot(), policy, { maxVisits: 32 });
+  await other.run({ id: 'fixture', analyze: async (request) => answer(request, 2) }, engine);
+  const different = await AnalysisReview.rebaseMerge(merged, id, a, await other.save());
+  expect(different.left).toEqual([0]);
+  expect(different.conflicts).toEqual([]);
 });

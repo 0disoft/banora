@@ -1,5 +1,13 @@
 # SDK Compatibility
 
+## Upgrade from 3.2.0 to 3.3.0
+
+Update the SDK, adapters and CLI together. No checkpoint, delta or analysis
+file conversion is required. Keep the original reviews. To roll back, open
+the combined analysis-review/v1 file against the merged record in 3.2,
+or use document-review-rebase with one original archive. Incomplete legacy
+captures cannot prove both direct parents. Use a single source or reanalyze.
+
 ## Upgrade from 3.1.0 to 3.2.0
 
 Update the SDK, adapters and CLI together. Checkpoint v3 and delta v2 stay

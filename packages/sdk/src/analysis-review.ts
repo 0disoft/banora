@@ -1,5 +1,5 @@
 import { getRuleProfile } from './rules.js';
-import type { DocumentSnapshot } from './document.js';
+import type { DocumentSession, DocumentSnapshot } from './document.js';
 import { revisionSource } from './revision-source.js';
 import type { ControllerState, RecordController } from './controller.js';
 import type { Color, Point } from './core.js';
@@ -307,20 +307,70 @@ export class AnalysisReview {
   }
   /** Use Studio's scoring policy and the target selection, retaining the source engine and limits. */
   static async rebaseArchive(from: DocumentSnapshot, to: DocumentSnapshot, text: string) {
-    const settings = (snapshot: DocumentSnapshot) => {
-      const rules = revisionSource(snapshot).controller.getState().position.rules;
-      return {
-        scoring: getRuleProfile(
-          rules.passStones
-            ? 'aga-area'
-            : rules.suicide === 'allow'
-              ? 'tromp-taylor'
-              : 'japanese-territory',
-        ).scoring,
-      };
+    const prior = await AnalysisReview.openRevision(from, AnalysisReview.#settings(from), text);
+    return prior.rebaseRevision(to, AnalysisReview.#settings(to));
+  }
+  static #settings(snapshot: DocumentSnapshot) {
+    const rules = revisionSource(snapshot).controller.getState().position.rules;
+    return {
+      scoring: getRuleProfile(
+        rules.passStones
+          ? 'aga-area'
+          : rules.suicide === 'allow'
+            ? 'tromp-taylor'
+            : 'japanese-territory',
+      ).scoring,
     };
-    const prior = await AnalysisReview.openRevision(from, settings(from), text);
-    return prior.rebaseRevision(to, settings(to));
+  }
+  /** The first parent sets the engine, provider and request limits for the new review. */
+  static async rebaseMerge(
+    session: DocumentSession,
+    revisionId: string,
+    leftText: string,
+    rightText: string,
+    from?: RecordLocator,
+  ) {
+    const parents = session
+      .listRevisions()
+      .find((row) => row.revisionId === revisionId)?.parentRevisionIds;
+    if (parents?.length !== 2) throw new TypeError('Expected a two-parent merge revision');
+    const target = session.getRevision(revisionId);
+    const open = (id: string, text: string) => {
+      const snapshot = session.getRevision(id);
+      return AnalysisReview.openRevision(snapshot, AnalysisReview.#settings(snapshot), text);
+    };
+    const left = await open(parents[0]!, leftText);
+    const right = await open(parents[1]!, rightText);
+    const review = AnalysisReview.forRevision(
+      target,
+      AnalysisReview.#settings(target),
+      left.limits,
+      from,
+    );
+    review.#engine = left.#engine;
+    review.#providerId = left.#providerId;
+    const first = left.#candidateFor(review),
+      second = right.#candidateFor(review);
+    const sources = {
+      left: [] as number[],
+      right: [] as number[],
+      shared: [] as number[],
+      conflicts: [] as number[],
+    };
+    for (const [index, row] of review.#rows.entries()) {
+      if (row.status !== 'queued') continue;
+      const a = first(index)?.result,
+        b = second(index)?.result;
+      if (a && b && JSON.stringify(resultPayload(a)) !== JSON.stringify(resultPayload(b))) {
+        sources.conflicts.push(index);
+        continue;
+      }
+      const result = a ?? b;
+      if (!result) continue;
+      sources[a && b ? 'shared' : a ? 'left' : 'right'].push(index);
+      review.#set(index, 'ready', result, 'file');
+    }
+    return { review, ...sources, pending: review.plan().positions };
   }
   referenceAt(index: number) {
     const row = this.#rows[index];
@@ -341,31 +391,38 @@ export class AnalysisReview {
       providerId = this.#providerId;
     next.#engine = engine;
     next.#providerId = providerId;
-    const previous = revisionSource(this.#revision);
-    const target = revisionSource(snapshot);
-    const rows = new Map(this.#rows.map((row, i) => [previous.names.get(row.nodeId)!, i]));
+    const candidate = this.#candidateFor(next);
     for (const [index, row] of next.#rows.entries()) {
       if (row.status !== 'queued') continue;
-      const oldIndex = rows.get(target.names.get(row.nodeId)!);
-      if (oldIndex === undefined) continue;
+      const result = candidate(index);
+      if (result)
+        next.#set(index, 'ready', result.result, result.origin === 'file' ? 'file' : 'cache');
+    }
+    return next;
+  }
+  #candidateFor(next: AnalysisReview) {
+    const previous = revisionSource(this.#revision!);
+    const target = revisionSource(next.#revision!);
+    const rows = new Map(this.#rows.map((row, i) => [previous.names.get(row.nodeId)!, i]));
+    return (index: number) => {
+      const oldIndex = rows.get(target.names.get(next.#rows[index]!.nodeId)!);
+      if (oldIndex === undefined) return;
       const old = this.#rows[oldIndex]!;
-      if (old.status !== 'ready' || !old.result) continue;
+      if (old.status !== 'ready' || !old.result) return;
       const context = next.#contexts[index]!;
       if (
-        this.#reuseKey(this.#contexts[oldIndex]!, engine, providerId) !==
-        next.#reuseKey(context, engine, providerId)
+        this.#reuseKey(this.#contexts[oldIndex]!, this.#engine!, this.#providerId!) !==
+        next.#reuseKey(context, next.#engine!, next.#providerId!)
       )
-        continue;
-      const request = next.#request(index, providerId);
+        return;
+      const request = next.#request(index, next.#providerId!);
       const result = normalizeAnalysisResult(request, {
         ...resultPayload(old.result),
         requestId: request.id,
         contextKey: context.key,
       });
-      if (result.ok)
-        next.#set(index, 'ready', result.result, old.origin === 'file' ? 'file' : 'cache');
-    }
-    return next;
+      if (result.ok) return { result: result.result, origin: old.origin };
+    };
   }
   #reuseKey(context: AnalysisContext, engine: AnalysisEngineIdentity, providerId: string) {
     return JSON.stringify([

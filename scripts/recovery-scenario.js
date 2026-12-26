@@ -448,7 +448,7 @@ async (rootPage, studioControl, version) => {
   const historyKey = (await rootPage.locator('#document-save').textContent())?.includes('v3')
     ? 'document-history-v3'
     : 'document-history';
-  if (version === 'remerge' || version === 'compact') {
+  if (version === 'remerge' || version === 'compact' || version === 'reviews') {
     const ctx = await rootPage.context().browser().newContext({ locale: 'en-US' });
     try {
       const tab = await ctx.newPage();
@@ -487,7 +487,7 @@ async (rootPage, studioControl, version) => {
       await tab.locator('#drafts-dialog').waitFor({ state: 'hidden' });
       await openDrafts(tab);
       await tab.locator('#document-history').click();
-      if (version === 'compact') {
+      if (version === 'compact' || version === 'reviews') {
         const receive = async (action) => {
           const ready = tab.waitForEvent('download');
           await action();
@@ -495,6 +495,81 @@ async (rootPage, studioControl, version) => {
           for await (const part of await (await ready).createReadStream()) parts.push(part);
           return JSON.parse(Buffer.concat(parts));
         };
+
+        if (version === 'reviews') {
+          const archives = await tab.evaluate(async (checkpoint) => {
+            const { DocumentSession, AnalysisReview, getRuleProfile } =
+              await import('/sdk/index.js');
+            const doc = DocumentSession.open(checkpoint);
+            const target = doc.getSnapshot().revisionId;
+            const parents = doc.listRevisions().find((r) => r.current).parentRevisionIds;
+            const result = [];
+            for (const id of parents) {
+              const review = AnalysisReview.forRevision(doc.getRevision(id), {
+                scoring: getRuleProfile('japanese-territory').scoring,
+              });
+              await review.run(
+                {
+                  id: 'fixture',
+                  async analyze(request) {
+                    return {
+                      requestId: request.id,
+                      contextKey: request.context.key,
+                      root: { winProbabilityBlack: 0.45, scoreLeadBlack: 1, visits: 16 },
+                      candidates: [
+                        {
+                          move: null,
+                          rank: 0,
+                          principalVariation: [null],
+                          scoreLeadBlack: 1,
+                          winProbabilityBlack: 0.45,
+                          visits: 16,
+                        },
+                      ],
+                    };
+                  },
+                },
+                {
+                  engine: 'fixture',
+                  executableSha256: 'a'.repeat(64),
+                  modelSha256: 'b'.repeat(64),
+                  configSha256: 'c'.repeat(64),
+                },
+              );
+              result.push(JSON.parse(await review.save()));
+            }
+            return { target, result };
+          }, pair.checkpoint);
+          await tab.locator('#revision-to').selectOption(archives.target);
+          await tab.locator('#review-left').setInputFiles(file(archives.result[0]));
+          await tab.locator('#review-right').setInputFiles(file(archives.result[1]));
+          const combined = await receive(() => tab.locator('#review-combine').click());
+          if (
+            JSON.stringify(combined.rows) !== JSON.stringify(archives.result[0].rows) ||
+            !(await tab.locator('#revision-reuse-count').textContent()).includes('Shared 1')
+          )
+            throw Error('Incorrect review handoff');
+          await tab.evaluate(
+            async ({ checkpoint, combined }) => {
+              const { DocumentSession, AnalysisReview, getRuleProfile } =
+                await import('/sdk/index.js');
+              const review = await AnalysisReview.openRevision(
+                DocumentSession.open(checkpoint).getSnapshot(),
+                { scoring: getRuleProfile('japanese-territory').scoring },
+                JSON.stringify(combined),
+              );
+              if (review.readyCount !== 1 || review.plan().positions.length)
+                throw Error('Downloaded review could not be resumed');
+            },
+            { checkpoint: pair.checkpoint, combined },
+          );
+          await tab.locator('#revision-to').selectOption(pair.left);
+          if (
+            (await tab.locator('#merge-reviews').isVisible()) ||
+            (await tab.locator('#review-left').inputValue())
+          )
+            throw Error('Stale parent files');
+        }
         await tab.locator('#revision-from').selectOption(pair.left);
         await tab.locator('#revision-to').selectOption(pair.right);
         const offer = await receive(() => tab.locator('#delta-bases').click());

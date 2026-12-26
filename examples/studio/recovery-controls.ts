@@ -88,6 +88,11 @@ export function mountRecoveryControls(
 <button id="revision-restore" type="button" class="button"><span>Restore revision</span> B</button>
 <button id="revision-review" class="button" type="button"><span>Reuse analysis</span> A → B</button>
 <input id="revision-review-input" type="file" accept=".json,application/json" hidden/>
+<div id="merge-reviews" hidden>
+<label><span id="review-left-id"></span> <input id="review-left" type="file" accept=".json,application/json"/></label>
+<label><span id="review-right-id"></span> <input id="review-right" type="file" accept=".json,application/json"/></label>
+<button type="button" class="button" id="review-combine"><span>Combine parent analyses</span> → B</button>
+</div>
 <output class="small" id="revision-reuse-count" aria-live="polite"></output>
 <button id="delta-export" class="button" type="button"><span>Export changes</span> B → ●</button>
 <button id="delta-open" class="button" type="button">Open changes</button>
@@ -438,6 +443,13 @@ export function mountRecoveryControls(
     let page = 0;
     function compare() {
       find('revision-reuse-count').textContent = '';
+      const parents = revisions.find((row) => row.revisionId === to.value)?.parentRevisionIds ?? [];
+      find('merge-reviews').hidden = parents.length !== 2;
+      for (const [i, side] of ['left', 'right'].entries()) {
+        find<HTMLInputElement>('review-' + side).value = '';
+        find('review-' + side + '-id').textContent =
+          parents.length === 2 ? '#' + numbers.get(parents[i]!) : '';
+      }
       const diff = session.compareRevisions(from.value, to.value);
       const left = session.getRevision(diff.from),
         right = session.getRevision(diff.to);
@@ -606,44 +618,110 @@ export function mountRecoveryControls(
       const file = reviewInput.files?.[0];
       reviewInput.value = '';
       if (!file) return;
-      void operation('recovery-export', async (task) => {
-        const view = revisionView!;
-        const { board, session } = view.source(task);
-        const a = from.value,
-          b = to.value;
-        const active = () =>
-          task.current() &&
-          dialog.open &&
-          view === revisionView &&
-          from.value === a &&
-          to.value === b;
-        const output = find('revision-reuse-count');
-        output.textContent = '';
-        try {
-          const { AnalysisReview, ANALYSIS_REVIEW_LIMITS } =
-            await import('@0disoft/banora/analysis');
-          if (file.size > ANALYSIS_REVIEW_LIMITS.bytes) throw new RangeError();
-          const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
-          if (!active()) return;
-          const next = await AnalysisReview.rebaseArchive(
-            session.getRevision(a),
-            session.getRevision(b),
-            text,
-          );
-          const payload = next.readyCount ? await next.save() : null;
-          if (!active()) return;
-          view.source(task);
-          output.textContent =
-            translateUi('Reuse analysis') + ' · ' + next.readyCount + ' / ' + next.rows.length;
-          if (payload) downloadBackup(payload, board.filename, true);
-          else setUiText(message, 'No matching analysis.');
-        } catch {
-          if (active()) setUiText(message, 'No matching analysis.');
-        }
-      });
+      reuse(file);
     },
     { signal },
   );
+  const leftFile = find<HTMLInputElement>('review-left'),
+    rightFile = find<HTMLInputElement>('review-right');
+  for (const input of [leftFile, rightFile])
+    input.addEventListener(
+      'change',
+      () => {
+        find('revision-reuse-count').textContent = '';
+      },
+      { signal },
+    );
+  find('review-combine').addEventListener(
+    'click',
+    () => {
+      const left = leftFile.files?.[0],
+        right = rightFile.files?.[0];
+      if (!left || !right) {
+        setUiText(message, 'Check both review files and parent order.');
+        return;
+      }
+      reuse(left, right);
+    },
+    { signal },
+  );
+  function reuse(file: File, second?: File) {
+    void operation('recovery-export', async (task) => {
+      const view = revisionView!;
+      const { board, session } = view.source(task);
+      const a = from.value,
+        b = to.value;
+      const active = () =>
+        task.current() &&
+        dialog.open &&
+        view === revisionView &&
+        from.value === a &&
+        (!second || (leftFile.files?.[0] === file && rightFile.files?.[0] === second)) &&
+        to.value === b;
+      const output = find('revision-reuse-count');
+      output.textContent = '';
+      try {
+        const { AnalysisReview, ANALYSIS_REVIEW_LIMITS } = await import('@0disoft/banora/analysis');
+        const read = async (input: File) => {
+          if (input.size > ANALYSIS_REVIEW_LIMITS.bytes) throw new RangeError();
+          return new TextDecoder('utf-8', { fatal: true }).decode(await input.arrayBuffer());
+        };
+        const text = await read(file);
+        if (!active()) return;
+        const merged = second
+          ? await AnalysisReview.rebaseMerge(session, b, text, await read(second))
+          : undefined;
+        const next =
+          merged?.review ??
+          (await AnalysisReview.rebaseArchive(
+            session.getRevision(a),
+            session.getRevision(b),
+            text,
+          ));
+        const payload = next.readyCount ? await next.save() : null;
+        if (!active()) return;
+        view.source(task);
+        output.textContent =
+          translateUi('Reuse analysis') + ' · ' + next.readyCount + ' / ' + next.rows.length;
+        if (merged) {
+          output.textContent +=
+            ' · ' +
+            find('review-left-id').textContent +
+            ' ' +
+            merged.left.length +
+            ' · ' +
+            find('review-right-id').textContent +
+            ' ' +
+            merged.right.length +
+            ' · ' +
+            translateUi('Shared') +
+            ' ' +
+            merged.shared.length +
+            ' · ' +
+            translateUi('Conflicting results') +
+            ' ' +
+            merged.conflicts.length +
+            ' · ' +
+            translateUi('Reanalyze') +
+            ' ' +
+            merged.pending.length;
+        }
+        if (payload)
+          downloadBackup(
+            payload,
+            merged ? board.filename.replace(/\.sgf$/i, '') + '.merged.sgf' : board.filename,
+            true,
+          );
+        else setUiText(message, 'No matching analysis.');
+      } catch {
+        if (active())
+          setUiText(
+            message,
+            second ? 'Check both review files and parent order.' : 'No matching analysis.',
+          );
+      }
+    });
+  }
   const deltaInput = find<HTMLInputElement>('delta-input');
   find('delta-open').addEventListener('click', () => deltaInput.click(), { signal });
   deltaInput.addEventListener(

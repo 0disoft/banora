@@ -1,5 +1,22 @@
 # Validation
 
+## 3.3.0 analysis reuse across two parents
+
+Windows, Node 24.24 and Bun 1.5. On a 9x9 game with komi 6.5 and four
+positions, a local KataGo process using examples/katago-cli/analysis.cfg
+and a 16-visit limit produced answers for rows 0 and 1 on the first parent
+and row 2 on the incoming continuation. Counting analysis requests on stdin
+after preparing these archives gave 4 for a fresh run, 2 for one parent
+and 1 for a saved and reopened combined review. All four rows were ready.
+These counts depend on available matching archives and exclude source
+preparation. CLI output reopened with only row 3 pending. Swapped branch
+files and overwriting an input with --force were rejected.
+
+SDK tests exercise foreign continuations, deleted branches with a matching
+coordinate, changed komi, model, provider, limits and configuration, invalid
+results, conflicting answers and a fresh run after complete disagreement.
+The Studio recovery scenario checks two parent pickers, download and reset.
+
 ## 3.2.0 multi-base delivery
 
 Windows, Node 24.24, three warmups and 20 measured samples per process,

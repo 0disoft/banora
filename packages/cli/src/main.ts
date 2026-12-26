@@ -56,6 +56,7 @@ const commands = {
     'offset',
     'limit',
   ],
+  'document-review-merge': ['input', 'to', 'left', 'right', 'output', 'force'],
   'document-review-rebase': ['input', 'from', 'to', 'review', 'output', 'force'],
   'document-history': ['input'],
   'document-bases': ['input', 'revisions', 'output', 'force'],
@@ -327,7 +328,11 @@ async function main(): Promise<string> {
     if (typeof flags.input !== 'string') throw new CliError('usage', 'Expected --input.');
     const input = json(await read(flags.input, DOCUMENT_AUTOMATION_SCHEMA.maxBytes));
     const info = { schemaVersion: 'banora.cli/v3', ok: true, kind: command };
-    if (command === 'document-position-search' || command === 'document-review-rebase') {
+    if (
+      command === 'document-position-search' ||
+      command === 'document-review-merge' ||
+      command === 'document-review-rebase'
+    ) {
       const document = DocumentSession.open(input);
       const target =
         typeof flags.to === 'string' ? document.getRevision(flags.to) : document.getSnapshot();
@@ -338,14 +343,35 @@ async function main(): Promise<string> {
         const { index, ...metrics } = await research.update(target);
         return stringifyResponse({ ...info, ...metrics, ...positionPage(index, flags) });
       }
-      if (!from || typeof flags.review !== 'string')
-        throw new CliError('usage', 'Expected --from and --review.');
       const { AnalysisReview, ANALYSIS_REVIEW_LIMITS } = await import('@0disoft/banora/analysis');
-      const archive = new TextDecoder('utf-8', { fatal: true }).decode(
-        await read(flags.review, ANALYSIS_REVIEW_LIMITS.bytes),
-      );
-      const next = await AnalysisReview.rebaseArchive(from, target, archive);
+      const archive = async (path: string) =>
+        new TextDecoder('utf-8', { fatal: true }).decode(
+          await read(path, ANALYSIS_REVIEW_LIMITS.bytes),
+        );
+      const prepare = async () => {
+        if (command === 'document-review-merge') {
+          if (typeof flags.left !== 'string' || typeof flags.right !== 'string')
+            throw new CliError('usage', 'Expected --left and --right in parent order.');
+          const left = await archive(flags.left),
+            right = await archive(flags.right);
+          try {
+            return await AnalysisReview.rebaseMerge(document, target.revisionId, left, right);
+          } catch {
+            throw new CliError(
+              'input',
+              'Select a two-parent merge and check both review files in parent order.',
+            );
+          }
+        }
+        if (!from || typeof flags.review !== 'string')
+          throw new CliError('usage', 'Expected --from and --review.');
+        return {
+          review: await AnalysisReview.rebaseArchive(from, target, await archive(flags.review)),
+        };
+      };
+      const { review: next, ...sources } = await prepare();
       const report = {
+        ...sources,
         ...info,
         documentId: target.documentId,
         revisionId: target.revisionId,
