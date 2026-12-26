@@ -135,6 +135,34 @@ async (root, _studio, url) => {
     });
     await open(second);
     await choose(second, 'Partial.sgf');
+    if (new URL(url).searchParams.has('deleteActive')) {
+      const before = await selector(second, 'game-name').textContent();
+      await second.evaluate(() => {
+        const transaction = IDBDatabase.prototype.transaction;
+        IDBDatabase.prototype.transaction = function (stores, mode, ...rest) {
+          if (
+            this.name === 'banora.studio.drafts' &&
+            mode === 'readonly' &&
+            stores.includes('drafts')
+          ) {
+            IDBDatabase.prototype.transaction = transaction;
+            throw new DOMException('Storage access denied', 'SecurityError');
+          }
+          return transaction.call(this, stores, mode, ...rest);
+        };
+      });
+      await click(second, 'review-restore');
+      await second.waitForFunction(() => !document.getElementById('review-restore').disabled);
+      const failure = await selector(second, 'review-status').textContent();
+      assert(
+        failure.includes('Local storage unavailable'),
+        'Unexpected restore failure: ' + failure,
+      );
+      assert(
+        (await selector(second, 'game-name').textContent()) === before,
+        'Failed restore replaced the board',
+      );
+    }
     await click(second, 'review-restore');
     await wait(second, 'review-status', 'Local review restored');
     await wait(second, 'review-count', '4 / 7');

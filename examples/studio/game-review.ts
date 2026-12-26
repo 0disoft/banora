@@ -22,6 +22,7 @@ import {
   getUiLocale,
   setUiText,
   subscribeUiLanguage,
+  translateUi,
 } from '../ui-language.js';
 import type { StudioKataGoConnection } from './katago-connection.js';
 import type { KataGoDiagnostic } from './katago-diagnostics.js';
@@ -30,7 +31,7 @@ import type { StudioBoard, StudioTabTask, StudioWorkspace } from './workspace.js
 import { ReviewJournal } from './review-journal.js';
 import type { ReviewLease } from './review-journal.js';
 import { DraftError } from './draft-store.js';
-import type { ReviewJobEntry } from './draft-store.js';
+import type { DraftErrorCode, ReviewJobEntry } from './draft-store.js';
 import { mountReviewPractice } from './review-practice.js';
 import type { ReviewPuzzleAuthoring } from './puzzle-author-controls.js';
 import { createReviewGraph } from './review-graph.js';
@@ -43,6 +44,12 @@ import './game-review.css';
 
 type Label = FeatureKey<'review'>;
 const label = featureText('review');
+const readFailures: Partial<Record<DraftErrorCode, string>> = {
+  unavailable: 'Local storage unavailable. Download a backup.',
+  blocked: 'Close other Studio tabs and retry.',
+  timeout: 'Storage timed out. Retry or download a backup.',
+  quota: 'Storage full. Delete a draft or download a backup.',
+};
 const moveUnavailableLabel = {
   incomplete: 'pendingLoss',
   'candidate-missing': 'candidate-missing',
@@ -179,7 +186,7 @@ export function mountGameReview(
   let view: AnalysisView | undefined;
   let selected = -1;
   let frame = 0;
-  type ReviewNotice = Label | { diagnostic: KataGoDiagnostic };
+  type ReviewNotice = Label | { diagnostic: KataGoDiagnostic } | { storage: string };
   let notice: ReviewNotice | undefined;
   let lease: ReviewLease | undefined;
   let storageNotice: Label | undefined;
@@ -283,7 +290,9 @@ export function mountGameReview(
       ? ''
       : typeof message === 'string'
         ? label(message)
-        : formatKataGoDiagnostic(message.diagnostic);
+        : 'storage' in message
+          ? translateUi(message.storage)
+          : formatKataGoDiagnostic(message.diagnostic);
   }
   function render() {
     practice.update(review, tasks.owner);
@@ -807,7 +816,15 @@ export function mountGameReview(
     () => {
       void withFile(async (task) => {
         const requestedId = savedJobs.value;
-        const job = await journal.restore(requestedId);
+        let job;
+        try {
+          job = await journal.restore(requestedId);
+        } catch (error) {
+          if (!(error instanceof DraftError) || error.code === 'invalid') throw error;
+          if (task.current())
+            announce({ storage: readFailures[error.code] ?? 'Check local storage.' });
+          return;
+        }
         if (!task.current()) return;
         if (!job) {
           await refreshJobs();
