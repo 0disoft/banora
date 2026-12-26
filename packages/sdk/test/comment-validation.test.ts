@@ -1,4 +1,5 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
+import * as sgfModule from '../src/sgf.js';
 import { RecordController } from '../src/controller.js';
 import { buildCommentBatch } from '../src/comment-batch.js';
 import { parseSgf, serializeSgf } from '../src/sgf.js';
@@ -307,6 +308,41 @@ test('repeated batch probes use exact raw exports and preserve final byte and va
     expect(controller.redo().ok).toBe(true);
     expect(controller.getState().dirty).toBe(false);
   } finally {
+    controller.dispose();
+  }
+});
+
+test('revised previews reuse the imported export and retain full rejection offsets', () => {
+  const sgf = '(;SZ[9]C[old]' + ';B[];W[]'.repeat(500) + ')';
+  const limits = { maxValueLength: 6 };
+  const controller = new RecordController({ sgf, limits });
+  const before = controller.getState();
+  const nodeId = before.node.id;
+  const invalid = [{ nodeId, text: 'too long' }];
+  const full = parseSgf(serializeSgf(buildCommentBatch(before.record, invalid).record), limits);
+  if (full.ok) throw Error('Expected a rejected export');
+  const parse = spyOn(sgfModule, 'parseSgf');
+  try {
+    const first = controller.previewComments([{ nodeId, text: 'first' }]);
+    if (!first.ok) throw Error('First preview rejected');
+    for (const text of ['second', '한글', '']) {
+      const revised = controller.previewComments([{ nodeId, text }]);
+      if (!revised.ok) throw Error('Revised preview rejected');
+      expect(revised.preview.record.games[0]!.properties.C).toEqual(text ? [text] : undefined);
+    }
+    expect(parse.mock.calls.filter(([text]) => text.length >= sgf.length)).toHaveLength(1);
+    expect(controller.previewComments(invalid)).toEqual({
+      ok: false,
+      reason: 'limit',
+      diagnostics: full.diagnostics,
+    });
+    expect(controller.getState()).toBe(before);
+    expect(controller.applyComments(first.preview).ok).toBe(true);
+    expect(controller.getState().node.properties.C).toEqual(['first']);
+    expect(controller.undo().ok).toBe(true);
+    expect(controller.getState().record).toBe(before.record);
+  } finally {
+    parse.mockRestore();
     controller.dispose();
   }
 });

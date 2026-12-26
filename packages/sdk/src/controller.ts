@@ -569,12 +569,7 @@ export class RecordController {
         return this.#index;
       });
       if (preview.edits.length) {
-        const diagnostics = this.#validation.validate(
-          this.#record,
-          this.#index,
-          preview.record,
-          preview.edits,
-        );
+        const diagnostics = this.#validation.validatePreview(this.#index, preview);
         if (diagnostics) return { ok: false, reason: 'limit', diagnostics };
       }
       this.#commentPreviews.add(preview);

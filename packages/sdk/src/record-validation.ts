@@ -1,3 +1,4 @@
+import type { CommentBatchPreview } from './comment-batch.js';
 import { createSgfNode, DEFAULT_SGF_LIMITS, parseSgf, serializeSgf } from './sgf.js';
 import type { SgfDiagnostic, SgfLimits, SgfNode, SgfRecord } from './sgf.js';
 import type { RecordIndex } from './record-runtime.js';
@@ -6,10 +7,29 @@ import { validatedGameInfoByteDelta } from './game-info.js';
 export class RecordValidation {
   #serialized = new Map<SgfRecord, string>();
   #validatedExports = new WeakMap<SgfRecord, number>();
+  #previewBytes = new WeakMap<SgfRecord, number>();
   constructor(private readonly limits: Partial<SgfLimits>) {}
   clear() {
     this.#serialized.clear();
   }
+  validatePreview(index: RecordIndex, preview: CommentBatchPreview) {
+    const { source, record, edits } = preview;
+    if (this.#validatedExports.has(source)) return this.validate(source, index, record, edits);
+
+    // A discarded preview leaves the same immutable import active. Prove its
+    // canonical export once, without changing diagnostics for direct edits.
+    let bytes = this.#previewBytes.get(source);
+    if (bytes === undefined) {
+      const text = this.serialize(source);
+      if (!parseSgf(text, this.limits).ok) return this.validate(source, index, record);
+      bytes = new TextEncoder().encode(text).length;
+      this.#previewBytes.set(source, bytes);
+    }
+    // Preserve full collection offsets for rejected previews of an import.
+    if (this.validate(source, index, record, edits, undefined, bytes))
+      return this.validate(source, index, record);
+  }
+
   /** Only internal builders may supply a comment or game information edit for incremental validation. */
   validate(
     record: SgfRecord,
@@ -17,8 +37,8 @@ export class RecordValidation {
     candidate: SgfRecord,
     comments?: readonly { nodeId: string; after: string }[],
     gameInfo?: { before: SgfNode; after: SgfNode },
+    bytes = this.#validatedExports.get(record),
   ): readonly SgfDiagnostic[] | undefined {
-    let bytes = this.#validatedExports.get(record);
     const gameInfoDelta =
       gameInfo && bytes !== undefined
         ? validatedGameInfoByteDelta(gameInfo.before, gameInfo.after, this.limits)
