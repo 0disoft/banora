@@ -12,7 +12,12 @@ import {
   recordLocatorFor,
 } from './sgf.js';
 import type { RecordLocator, SgfDiagnostic, SgfLimits, SgfNode, SgfRecord } from './sgf.js';
-import { documentForks, controllerImports, RecordImports } from './record-import.js';
+import {
+  documentForks,
+  controllerImports,
+  RecordImports,
+  type CheckpointPayload,
+} from './record-import.js';
 import {
   indexRecord,
   refreshCommentIndex,
@@ -855,19 +860,13 @@ export class RecordController {
     record: SgfRecord,
     selected: string,
     baseline: SgfRecord,
-    recovery?: {
-      rules: RulePolicy;
-      positions: RecordPositionCache;
-      serialized?: readonly [string, string];
-      dirty?: boolean;
-      index?: RecordIndex;
-    },
+    recovery?: CheckpointPayload,
   ): void {
     this.endEditGroup();
     this.#record = record;
     this.#recordGeneration++;
     this.#selected = selected;
-    if (recovery) this.#rules = recovery.rules;
+    if (recovery) this.#rules = recovery.value.rules;
     this.#imports.invalidate();
     this.#undo = [];
     this.#redo = [];
@@ -876,12 +875,10 @@ export class RecordController {
     this.#baselineContent = new WeakMap();
     this.#validation.clear();
     this.#reindex(false, recovery?.index, recovery?.positions);
-    if (recovery) {
-      if (recovery.serialized) {
-        this.#validation.rememberSerialized(record, recovery.serialized[0]);
-        if (baseline !== record)
-          this.#validation.rememberSerialized(baseline, recovery.serialized[1]);
-      }
+    if (recovery?.serialized) {
+      this.#validation.rememberSerialized(record, recovery.serialized[0]);
+      if (baseline !== record)
+        this.#validation.rememberSerialized(baseline, recovery.serialized[1]);
     }
     if (recovery?.dirty === undefined) this.#refreshDirty();
     else this.#dirty = recovery.dirty;
@@ -911,12 +908,7 @@ export class RecordController {
     const parsed = prepareRecordCheckpoint(input, this.#limits, positions);
     if (!parsed.ok)
       return { ok: false, reason: 'invalid-checkpoint', diagnostics: parsed.diagnostics };
-    if (this.#dirty && !options.discardChanges) return { ok: false, reason: 'unsaved-changes' };
-    this.#replaceRecord(parsed.record, parsed.node.id, parsed.baseline, {
-      rules: parsed.value.rules,
-      positions,
-    });
-    return { ok: true };
+    return this.#restoreCheckpoint({ ...parsed, positions }, options);
   }
   /** Prepare a checkpoint in the SDK's worker when available, without changing the board. */
   prepareCheckpointAsync(
@@ -934,14 +926,15 @@ export class RecordController {
     this.#assertLive();
     const prepared = this.#imports.checkpoint(preview);
     if (!prepared) return { ok: false, reason: 'stale-preview' };
+    return this.#restoreCheckpoint(prepared, options);
+  }
+
+  #restoreCheckpoint(
+    prepared: CheckpointPayload,
+    options: { discardChanges?: boolean },
+  ): CommandResult {
     if (this.#dirty && !options.discardChanges) return { ok: false, reason: 'unsaved-changes' };
-    this.#replaceRecord(prepared.record, prepared.node.id, prepared.baseline, {
-      rules: prepared.value.rules,
-      positions: prepared.positions,
-      serialized: prepared.serialized,
-      dirty: prepared.dirty,
-      index: prepared.index,
-    });
+    this.#replaceRecord(prepared.record, prepared.node.id, prepared.baseline, prepared);
     return { ok: true };
   }
   prepareExport(): ExportTicket {

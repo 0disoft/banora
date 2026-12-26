@@ -19,7 +19,7 @@ import type {
   RecordImportPreview,
 } from './controller.js';
 
-type CheckpointPayload = Extract<RecordCheckpointResult, { ok: true }> & {
+export type CheckpointPayload = Extract<RecordCheckpointResult, { ok: true }> & {
   positions: RecordPositionCache;
   serialized?: readonly [string, string];
   dirty?: boolean;
