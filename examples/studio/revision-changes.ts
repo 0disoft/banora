@@ -1,0 +1,50 @@
+import type { DocumentSnapshot, NodeReference } from '@0disoft/banora/automation';
+
+function equal(left?: readonly string[], right?: readonly string[]) {
+  return (
+    left === right ||
+    (left && right && left.length === right.length && left.every((v, i) => v === right[i]))
+  );
+}
+
+/** Only call for references reported by compareRevisions on the visible page. */
+export function describeChange(
+  before: DocumentSnapshot,
+  after: DocumentSnapshot,
+  ref: NodeReference,
+) {
+  const a = before.getNode(ref),
+    b = after.getNode(ref);
+  const properties = [];
+  for (const key of new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])) {
+    if (!equal(a?.[key], b?.[key])) properties.push({ key, before: a?.[key], after: b?.[key] });
+  }
+  const children = (view: DocumentSnapshot) => view.getChildren(ref).map((child) => child.nodeId);
+  const old = children(before),
+    next = children(after);
+  return {
+    kind: !a ? '+' : !b ? '−' : 'Δ',
+    nodeId: ref.nodeId,
+    from: before.locate(ref),
+    to: after.locate(ref),
+    properties,
+    children: equal(old, next) ? undefined : { before: old, after: next },
+  };
+}
+
+function boundary(text: string, index: number) {
+  return index > 0 && /[\uDC00-\uDFFF]/.test(text.charAt(index)) ? index - 1 : index;
+}
+
+export function differenceWindow(before: string, after: string) {
+  const limit = 120;
+  if (Math.max(before.length, after.length) <= limit) return { before, after, clipped: false };
+  let first = 0;
+  while (first < before.length && before[first] === after[first]) first++;
+  const start = boundary(before, Math.max(0, first - 40));
+  function excerpt(text: string) {
+    const end = boundary(text, start + limit);
+    return (start ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : '');
+  }
+  return { before: excerpt(before), after: excerpt(after), clipped: true };
+}

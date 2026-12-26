@@ -170,6 +170,7 @@ const keys = [
   'Pending revisions',
   'Share a new backup before merging this incomplete history.',
   'Common ancestor',
+  'Identical displayed values',
   'Compare full text',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?',
   'Download backup',

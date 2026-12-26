@@ -168,6 +168,7 @@ export const japaneseUi = {
   'Share a new backup before merging this incomplete history.':
     '履歴が不完全です。新しいバックアップを共有してからマージしてください。',
   'Common ancestor': '共通の基準版',
+  'Identical displayed values': '表示値は同じです',
   'Compare full text': '全文を比較',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
     '次回の自動保存で保存済みの履歴が削除されます。先に v3 バックアップを保存してください。履歴を無効にしますか？',

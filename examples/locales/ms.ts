@@ -166,6 +166,7 @@ export const msUi = {
   'Share a new backup before merging this incomplete history.':
     'Kongsi sandaran baharu sebelum menggabungkan sejarah yang tidak lengkap ini.',
   'Common ancestor': 'Versi asal bersama',
+  'Identical displayed values': 'Nilai yang dipaparkan sama',
   'Compare full text': 'Bandingkan teks penuh',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
     'Simpanan automatik seterusnya akan memadam sejarah tersimpan. Muat turun sandaran v3 dahulu. Matikan sejarah?',

@@ -1,4 +1,5 @@
-import type { DocumentSession } from '@0disoft/banora/automation';
+import { describeChange, differenceWindow } from './revision-changes.js';
+import type { DocumentSession, DocumentSnapshot } from '@0disoft/banora/automation';
 import { translateUi } from '../ui-language.js';
 
 type Preview = Awaited<ReturnType<DocumentSession['previewMerge']>>;
@@ -112,31 +113,90 @@ function conflictDetails(preview: Preview, key: string) {
   return details;
 }
 
-export function propertyChange(
-  key: string,
-  before: readonly string[] | undefined,
-  after: readonly string[] | undefined,
-  limit?: number,
-) {
-  const comment = key === 'C' && (before?.length ?? 0) <= 1 && (after?.length ?? 0) <= 1;
-  function display(values: readonly string[] | undefined) {
-    const text = comment ? (values?.[0] ?? '∅') : JSON.stringify(values ?? null);
-    return limit && text.length > limit ? text.slice(0, limit) + '…' : text;
-  }
-  if (
-    before === after ||
-    (before &&
-      after &&
-      before.length === after.length &&
-      before.every((value, i) => value === after[i]))
-  )
-    return;
+function position(locator: Detail['locator']) {
+  return locator ? locationText(locator) : '∅';
+}
+
+export function selectionChange(before: DocumentSnapshot, after: DocumentSnapshot) {
   return (
-    (comment ? translateUi('Comments') + ' · ' : key + ' ') +
-    display(before) +
+    '◎ ' +
+    position(before.locate(before.selection)) +
     ' → ' +
-    display(after)
+    position(after.locate(after.selection))
   );
+}
+
+function valuePair(host: HTMLElement, label: string, before: string, after: string) {
+  const preview = differenceWindow(before, after);
+  const field = document.createElement('div');
+  field.className = 'revision-field';
+  const name = document.createElement('span');
+  name.textContent = label;
+  field.append(name);
+  const sides = [document.createElement('div'), document.createElement('div')];
+  function render(expanded: boolean) {
+    sides.forEach((side, i) => {
+      side.replaceChildren();
+      const prefix = document.createElement('b');
+      prefix.textContent = i ? 'B' : 'A';
+      side.append(prefix);
+      const body = document.createElement('div');
+      if (expanded) fullText(body, i ? after : before);
+      else body.textContent = i ? preview.after : preview.before;
+      side.append(body);
+    });
+  }
+  if (preview.clipped) {
+    const toggle = button('Compare full text', () => {
+      const expanded = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', String(expanded));
+      toggle.textContent = translateUi(expanded ? 'Close comparison' : 'Compare full text');
+      render(expanded);
+    });
+    toggle.setAttribute('aria-expanded', 'false');
+    field.append(toggle);
+  }
+  field.append(...sides);
+  render(false);
+  host.append(field);
+}
+
+export function appendChange(host: HTMLElement, change: ReturnType<typeof describeChange>) {
+  const row = document.createElement('div');
+  row.className = 'revision-change';
+  const title = document.createElement('strong');
+  title.textContent =
+    change.kind +
+    ' ' +
+    change.nodeId +
+    ' · A ' +
+    position(change.from) +
+    ' → B ' +
+    position(change.to);
+  row.append(title);
+  for (const { key, before, after } of change.properties) {
+    const comment = key === 'C' && (before?.length ?? 0) <= 1 && (after?.length ?? 0) <= 1;
+    function display(values: readonly string[] | undefined) {
+      if (!values) return '∅';
+      if (!comment || values.length !== 1) return JSON.stringify(values);
+      const text = values[0]!;
+      return text === '∅' || !text.trim() ? JSON.stringify(text) : text;
+    }
+    valuePair(row, comment ? translateUi('Comments') : key, display(before), display(after));
+  }
+  if (change.children) {
+    valuePair(
+      row,
+      translateUi('Variations'),
+      change.children.before.join(', ') || '∅',
+      change.children.after.join(', ') || '∅',
+    );
+  } else if (!change.properties.length && change.kind === 'Δ') {
+    const note = document.createElement('div');
+    note.textContent = translateUi('Identical displayed values');
+    row.append(note);
+  }
+  host.append(row);
 }
 
 export function showMergeResult(host: HTMLElement, session: DocumentSession, base: string) {
@@ -152,36 +212,12 @@ export function showMergeResult(host: HTMLElement, session: DocumentSession, bas
     diff.removed.length +
     '   Δ' +
     diff.modified.length +
-    ' · ◎ ' +
-    locationText(before.locate(diff.before)) +
-    ' → ' +
-    locationText(after.locate(diff.after));
+    ' · ' +
+    selectionChange(before, after);
   host.replaceChildren(info);
   pages(host, Math.ceil(rows.length / 8), (page, content) => {
     for (const ref of rows.slice(page * 8, page * 8 + 8)) {
-      const a = before.getNode(ref),
-        b = after.getNode(ref);
-      const title = document.createElement('strong');
-      title.textContent =
-        (!a ? '+ ' : !b ? '− ' : 'Δ ') +
-        ref.nodeId +
-        ' · ' +
-        locationText((a ? before : after).locate(ref));
-      content.append(title);
-      const lines: string[] = [];
-      for (const key of new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])) {
-        const change = propertyChange(key, a?.[key], b?.[key]);
-        if (change) lines.push(change);
-      }
-      const children = (source: typeof before) =>
-        source
-          .getChildren(ref)
-          .map((child) => child.nodeId)
-          .join(', ');
-      const old = children(before),
-        next = children(after);
-      if (old !== next) lines.push('↳ ' + old + ' → ' + next);
-      fullText(content, lines.join('\n'));
+      appendChange(content, describeChange(before, after, ref));
     }
   });
   host.hidden = false;

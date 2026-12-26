@@ -170,6 +170,7 @@ export const ruUi = {
   'Share a new backup before merging this incomplete history.':
     'История неполная. Перед слиянием поделитесь новой резервной копией.',
   'Common ancestor': 'Общая версия',
+  'Identical displayed values': 'Отображаемые значения совпадают',
   'Compare full text': 'Сравнить полный текст',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
     'Следующее автосохранение удалит историю. Сначала скачайте копию v3. Отключить историю?',

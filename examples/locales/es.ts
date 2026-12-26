@@ -172,6 +172,7 @@ export const esUi = {
   'Share a new backup before merging this incomplete history.':
     'Comparte una nueva copia antes de combinar este historial incompleto.',
   'Common ancestor': 'Versión común',
+  'Identical displayed values': 'Valores mostrados idénticos',
   'Compare full text': 'Comparar texto completo',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
     'El próximo guardado automático borrará el historial guardado. Descarga primero una copia v3. ¿Desactivar el historial?',

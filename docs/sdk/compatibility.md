@@ -1,5 +1,12 @@
 # SDK Compatibility
 
+## Upgrade from 3.4.0 to 3.5.0
+
+Install matching SDK, CLI and adapter versions. Only Studio's presentation
+of revision comparisons and merge results changes. Public SDK calls, CLI
+output, checkpoint, delta, analysis and course formats are unchanged.
+No migration is needed. The same backups still open on 3.4.0.
+
 ## Upgrade from 3.3.0 to 3.4.0
 
 Install matching SDK, CLI and adapter versions. The course/v3, BANORD2,

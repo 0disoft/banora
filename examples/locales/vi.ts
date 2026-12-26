@@ -167,6 +167,7 @@ export const viUi = {
   'Share a new backup before merging this incomplete history.':
     'Hãy chia sẻ bản sao lưu mới trước khi hợp nhất lịch sử chưa đầy đủ này.',
   'Common ancestor': 'Phiên bản gốc chung',
+  'Identical displayed values': 'Giá trị hiển thị giống nhau',
   'Compare full text': 'So sánh toàn văn',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
     'Lần tự động lưu tiếp theo sẽ xóa lịch sử đã lưu. Hãy tải bản sao v3 trước. Tắt lịch sử?',

@@ -13,6 +13,22 @@ actions. The merge view shows the common, local and incoming values before
 a choice is made. Full SGF and truncated values have a paged detail view.
 Source tracking and the selected course comparison stay expanded.
 
+## 3.5 Revision and merge comparisons
+
+Studio compares the same decoded SGF properties and ordered child IDs in
+both views. A is the starting revision (local before a merge) and B is the
+destination (proposed merge result). Game and branch numbers start at one.
+A missing side uses ∅. A selection-only change updates the ◎ line without
+creating a node edit. When the SDK reports a modification but exposed
+values and children match, Studio says “Identical displayed values” and
+does not infer the original SGF spelling.
+
+Revision history lists additions, removals and modifications in pages of
+ten. Merge results list removals, modifications and additions in pages of
+eight. Long values show context around the first difference. Use Compare
+full text on a field to read both sides in pages, then Close comparison to
+return to the excerpt. Changing pages or revisions discards the expansion.
+
 ## 3.4 Updating lessons from the second merge parent
 
 In Source tracking a linked course can advance from the direct second

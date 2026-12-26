@@ -197,3 +197,42 @@
 #merge-choices .draft-selection {
   margin-bottom: 8px;
 }
+
+.revision-change {
+  border-top: 1px solid var(--border);
+  padding-block: 10px;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  font: 14px/1.55 var(--studio-ui-font);
+}
+.revision-change strong {
+  color: var(--accent);
+}
+.revision-field {
+  margin-top: 8px;
+}
+.revision-field > span {
+  font-weight: 600;
+  margin-right: 10px;
+}
+.revision-field > div {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr);
+  white-space: pre-wrap;
+  margin-top: 4px;
+}
+.revision-field b {
+  color: var(--muted);
+}
+#drafts-dialog .revision-field pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 0;
+  max-height: none;
+  font: inherit;
+  background: transparent;
+}
+.revision-field output {
+  margin-inline: 6px;
+}

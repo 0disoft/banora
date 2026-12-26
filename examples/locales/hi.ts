@@ -165,6 +165,7 @@ export const hiUi = {
   'Share a new backup before merging this incomplete history.':
     'इस अधूरे इतिहास को मिलाने से पहले नया बैकअप साझा करें।',
   'Common ancestor': 'साझा मूल संस्करण',
+  'Identical displayed values': 'दिखाए गए मान समान हैं',
   'Compare full text': 'पूरा पाठ तुलना करें',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
     'अगली बार स्वतः सहेजने पर सहेजा गया इतिहास मिट जाएगा। पहले v3 बैकअप डाउनलोड करें। इतिहास बंद करें?',

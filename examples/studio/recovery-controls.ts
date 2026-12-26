@@ -1,5 +1,11 @@
 import './recovery.css';
-import { propertyChange, conflictComparison, showMergeResult } from './merge-review.js';
+import { describeChange } from './revision-changes.js';
+import {
+  appendChange,
+  selectionChange,
+  conflictComparison,
+  showMergeResult,
+} from './merge-review.js';
 import { DraftHistory, verifiedHistory } from './draft-history.js';
 import { DocumentSession, MergeBaseError, DeltaBaseError } from '@0disoft/banora/automation';
 import type { RecordController } from '@0disoft/banora/controller';
@@ -83,7 +89,7 @@ export function mountRecoveryControls(
 <div class="revision-pair"><label class="draft-selection">A<select id="revision-from"></select></label>
 <label class="draft-selection">B<select id="revision-to"></select></label></div>
 <output id="revision-count" class="small"></output>
-<pre id="revision-details"></pre>
+<div id="revision-details"></div>
 <div class="draft-actions">
 <button id="revision-prev" type="button" class="button">Previous page</button>
 <button id="revision-next" type="button" class="button">Next page</button>
@@ -464,27 +470,11 @@ export function mountRecoveryControls(
           (page + 1) +
           ' / ' +
           Math.max(1, Math.ceil(rows.length / size));
-        const lines = ['◎ ' + diff.before.nodeId + ' → ' + diff.after.nodeId];
-        for (const target of rows.slice(page * size, (page + 1) * size)) {
-          const a = left.getNode(target),
-            b = right.getNode(target);
-          lines.push((!a ? '+ ' : !b ? '− ' : 'Δ ') + target.nodeId);
-          const keys = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
-          const clip = (text: string) => (text.length > 120 ? text.slice(0, 120) + '…' : text);
-          for (const key of keys) {
-            const change = propertyChange(key, a?.[key], b?.[key], 120);
-            if (change) lines.push('  ' + change);
-          }
-          const children = (view: typeof left) =>
-            view
-              .getChildren(target)
-              .map((child) => child.nodeId)
-              .join(', ');
-          const old = children(left),
-            next = children(right);
-          if (old !== next) lines.push('  ↳ ' + clip(old) + ' → ' + clip(next));
-        }
-        find('revision-details').textContent = lines.join('\n');
+        const details = find('revision-details');
+        details.replaceChildren(selectionChange(left, right));
+        details.scrollTop = 0;
+        for (const target of rows.slice(page * size, (page + 1) * size))
+          appendChange(details, describeChange(left, right, target));
         find<HTMLButtonElement>('revision-prev').disabled = page === 0;
         find<HTMLButtonElement>('revision-next').disabled = (page + 1) * size >= rows.length;
         restoreButton.disabled = to.value === base;

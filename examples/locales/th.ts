@@ -165,6 +165,7 @@ export const thUi = {
   'Share a new backup before merging this incomplete history.':
     'แชร์ข้อมูลสำรองใหม่ก่อนรวมประวัติที่ไม่สมบูรณ์นี้',
   'Common ancestor': 'รุ่นต้นทางร่วม',
+  'Identical displayed values': 'ค่าที่แสดงเหมือนกัน',
   'Compare full text': 'เปรียบเทียบข้อความทั้งหมด',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
     'การบันทึกอัตโนมัติครั้งถัดไปจะลบประวัติที่บันทึกไว้ โปรดดาวน์โหลดสำเนา v3 ก่อน ปิดประวัติไหม',

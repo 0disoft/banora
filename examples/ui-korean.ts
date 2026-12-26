@@ -166,6 +166,7 @@ export const koreanUi = {
   'Share a new backup before merging this incomplete history.':
     '병합 이력이 불완전합니다. 새 백업을 공유한 뒤 병합하세요.',
   'Common ancestor': '공통 기준판',
+  'Identical displayed values': '표시값 동일',
   'Compare full text': '원문 비교',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
     '다음 자동 저장 때 저장된 이력이 삭제됩니다. 먼저 v3 백업을 내려받으세요. 이력 저장을 끌까요?',

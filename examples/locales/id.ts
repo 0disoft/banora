@@ -168,6 +168,7 @@ export const idUi = {
   'Share a new backup before merging this incomplete history.':
     'Bagikan cadangan baru sebelum menggabungkan riwayat yang tidak lengkap ini.',
   'Common ancestor': 'Versi dasar bersama',
+  'Identical displayed values': 'Nilai yang ditampilkan sama',
   'Compare full text': 'Bandingkan teks lengkap',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
     'Penyimpanan otomatis berikutnya akan menghapus riwayat tersimpan. Unduh cadangan v3 dahulu. Nonaktifkan riwayat?',

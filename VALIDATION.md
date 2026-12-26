@@ -1,5 +1,20 @@
 # Validation
 
+## 3.5.0 Studio revision and merge comparison
+
+After building examples, run `bun scripts/browser-smoke.ts --recovery-only`
+with `--browser=chrome` and `--browser=firefox`. Chrome 159 and Firefox 162
+passed. A second game with a reordered branch, a deletion and nine pass
+moves produced the same twelve changes in both views (10+2 versus 8+4).
+A selection change alone showed both game numbers. In a two-parent merge,
+long Korean comments with emoji showed the differing suffix, expanded to
+the exact decoded values and collapsed again in both views. The existing
+common-revision, cancellation and saved-parent checks also ran.
+
+`scripts/revision-changes.test.ts` checks stable references, decoded values,
+raw-only edits and UTF-16 excerpt boundaries. The comparison remains
+synchronous. No stored data migration or registry publication is involved.
+
 ## 3.4.0 release candidate review
 
 Windows, Node 24.24, Bun 1.5. The examples build and check passed with

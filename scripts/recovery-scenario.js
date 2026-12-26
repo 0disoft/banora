@@ -1,5 +1,7 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
 async (rootPage, studioControl, version) => {
+  const comparison = version === 'comparison';
+  if (comparison) version = 'graph';
   const address = new URL(rootPage.url()).origin;
   let page = await rootPage.context().newPage();
   await page.goto(`${address}/studio/`);
@@ -458,7 +460,8 @@ async (rootPage, studioControl, version) => {
     try {
       const tab = await ctx.newPage();
       await tab.goto(address + '/studio/');
-      const pair = await tab.evaluate(async () => {
+      const prefix = comparison ? '긴 해설🙂'.repeat(42) : '';
+      const pair = await tab.evaluate(async (start) => {
         const { DocumentSession } = await import('/sdk/index.js');
         const a = DocumentSession.fromSgf('(;SZ[9])');
         const b = DocumentSession.open(a.createCheckpoint());
@@ -467,7 +470,7 @@ async (rootPage, studioControl, version) => {
           doc.transact({
             transactionId: text,
             baseRevision: base,
-            operations: [{ op: 'comment', text }],
+            operations: [{ op: 'comment', text: start + text }],
           }).revisionId;
         const left = edit(a, 'left'),
           right = edit(b, 'right');
@@ -481,12 +484,100 @@ async (rootPage, studioControl, version) => {
           checkpoint: (await join(a, b)).createCheckpoint(),
           delta: await (await join(b, a)).createDelta(base),
         };
-      });
+      }, prefix);
+      async function checkChange(selector) {
+        const row = tab.locator(selector + ' .revision-change');
+        await expect(row).toHaveCount(1);
+        const text = await row.textContent();
+        if (
+          !text.includes('A #1 → B #1') ||
+          !text.includes('🙂left') ||
+          !text.includes('🙂right') ||
+          text.includes(prefix) ||
+          text.includes('�')
+        )
+          throw Error('Expected a compact, Unicode-safe comparison at the first difference');
+        const toggle = row.locator('button[aria-expanded]');
+        await toggle.click();
+        const values = await row.locator('pre').allTextContents();
+        if (values[0] !== prefix + 'left' || values[1] !== prefix + 'right')
+          throw Error('Full comparison lost comment text');
+        await toggle.click();
+        await expect(row.locator('pre')).toHaveCount(0);
+      }
       const file = (value) => ({
         name: 'exchange.json',
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify(value)),
       });
+      if (comparison) {
+        const extra = await ctx.newPage();
+        await extra.goto(address + '/studio/');
+        const fixture = await extra.evaluate(async () => {
+          const { DocumentSession } = await import('/sdk/index.js');
+          const doc = DocumentSession.fromSgf('(;SZ[9])(;SZ[9](;B[aa])(;B[bb])(;B[cc]))');
+          const start = doc.getSnapshot();
+          const root = start.reference({ gameIndex: 1, path: [] });
+          const [, keep, remove] = start.getChildren(root);
+          const base = doc.transact({
+            transactionId: 'position',
+            baseRevision: start.revisionId,
+            operations: [{ op: 'select', target: root }],
+          }).revisionId;
+          const checkpoint = doc.createCheckpoint();
+          const head = doc.transact({
+            transactionId: 'branches',
+            baseRevision: base,
+            operations: [
+              { op: 'select', target: remove },
+              { op: 'remove' },
+              { op: 'select', target: keep },
+              { op: 'reorder', index: 0 },
+              { op: 'comment', text: 'ordered' },
+              ...Array.from({ length: 9 }, () => ({ op: 'play', point: null })),
+            ],
+          }).revisionId;
+          return { checkpoint, base, head, delta: await doc.createDelta(base) };
+        });
+        await openDrafts(extra);
+        await extra.locator('#backup-file').setInputFiles(file(fixture.checkpoint));
+        await extra.locator('#drafts-dialog').waitFor({ state: 'hidden' });
+        await openDrafts(extra);
+        await extra.locator('#document-history').click();
+        await expect(extra.locator('#revision-details')).toHaveText('◎ #2 → #1');
+        await extra.locator('#delta-input').setInputFiles(file(fixture.delta));
+        await extra.locator('#merge-preview').click();
+        const merged = extra.locator('#merge-result .revision-change');
+        await expect(merged).toHaveCount(8);
+        const first = await merged.allTextContents();
+        if (
+          !first[0].startsWith('− ') ||
+          !first.some((text) => text.includes('A #2 / 2 → B #2 / 1')) ||
+          !first.some((text) => text.includes('Variations'))
+        )
+          throw Error('Unexpected merge order or locations');
+        await extra.locator('#merge-result > button').last().click();
+        await expect(merged).toHaveCount(4);
+        const all = first.concat(await merged.allTextContents());
+        await extra.locator('#merge-apply').click();
+        await extra.locator('#drafts-dialog').waitFor({ state: 'hidden' });
+        await openDrafts(extra);
+        await extra.locator('#document-history').click();
+        await extra.locator('#revision-from').selectOption(fixture.base);
+        await extra.locator('#revision-to').selectOption(fixture.head);
+        const normal = extra.locator('#revision-details .revision-change');
+        await expect(normal).toHaveCount(10);
+        const pageOne = await normal.allTextContents();
+        await extra.locator('#revision-next').click();
+        await expect(normal).toHaveCount(2);
+        if (
+          !pageOne[0].startsWith('+ ') ||
+          JSON.stringify(pageOne.concat(await normal.allTextContents()).sort()) !==
+            JSON.stringify(all.sort())
+        )
+          throw Error('Revision and merge rows disagree');
+        await extra.close();
+      }
       await openDrafts(tab);
       await tab.locator('#backup-file').setInputFiles(file(pair.checkpoint));
       await tab.locator('#drafts-dialog').waitFor({ state: 'hidden' });
@@ -577,6 +668,7 @@ async (rootPage, studioControl, version) => {
         }
         await tab.locator('#revision-from').selectOption(pair.left);
         await tab.locator('#revision-to').selectOption(pair.right);
+        if (comparison) await checkChange('#revision-details');
         if (version === 'graph') {
           if (await tab.locator('#delta-compact').isDisabled())
             throw Error('Second parent cannot use an offer');
@@ -618,12 +710,13 @@ async (rootPage, studioControl, version) => {
       if (await tab.locator('#merge-apply').isEnabled())
         throw Error('Old preview remained applicable');
       await tab.locator('#merge-preview').click();
+      if (comparison) await checkChange('#merge-result');
       await tab.locator('#merge-apply').click();
       await tab.locator('#unsaved button[value="cancel"]').click();
-      await expect(tab.locator('#comment')).toHaveValue('left');
+      await expect(tab.locator('#comment')).toHaveValue(prefix + 'left');
       await tab.locator('#merge-apply').click();
       await tab.locator('#unsaved button[value="discard"]').click();
-      await expect(tab.locator('#comment')).toHaveValue('right');
+      await expect(tab.locator('#comment')).toHaveValue(prefix + 'right');
       await openDrafts(tab);
       const ready = tab.waitForEvent('download');
       await tab.locator('#document-save').click();

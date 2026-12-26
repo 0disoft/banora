@@ -166,6 +166,7 @@ export const chineseUi = {
   'Share a new backup before merging this incomplete history.':
     '合并历史不完整。请先共享新备份再合并。',
   'Common ancestor': '共同基准版本',
+  'Identical displayed values': '显示值相同',
   'Compare full text': '比较全文',
   'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
     '下次自动保存将删除已保存的历史记录。请先下载 v3 备份。要关闭历史记录吗？',
