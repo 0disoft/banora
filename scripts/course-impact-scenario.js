@@ -88,5 +88,49 @@ async (page) => {
   await loc('chapter').selectOption({ index: 1 });
   if (!(await download('source')).equals(Buffer.from(study)))
     throw Error('Comparing changed the other chapter source');
+
+  await loc('issue-assignment').click();
+  const pendingId = await loc('assignment').inputValue();
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, ...args) {
+      if (this.name === 'drafts' && value?.id?.[0] === 'course-publication-history')
+        throw new DOMException('History quota', 'QuotaExceededError');
+      return put.call(this, value, ...args);
+    };
+    window.addEventListener(
+      'restore-history-storage',
+      () => {
+        IDBObjectStore.prototype.put = put;
+      },
+      { once: true },
+    );
+  });
+  let pending;
+  try {
+    await download('publish');
+    await status('history-status', 'Publication history is available for this session.');
+    const temporary = JSON.parse(await download('export-history')).publications;
+    pending = temporary.find(({ publication }) => publication.assignmentId === pendingId);
+    if (!pending || assignments.includes(pendingId))
+      throw Error('Session export lost the assignment published during quota failure');
+  } finally {
+    await page.evaluate(() => window.dispatchEvent(new Event('restore-history-storage')));
+  }
+
+  const verifyMergedHistory = async () => {
+    const recovered = JSON.parse(await download('export-history')).publications;
+    if (
+      recovered.length !== 3 ||
+      ![...publications, pending].every((record) =>
+        recovered.some((entry) => JSON.stringify(entry) === JSON.stringify(record)),
+      )
+    )
+      throw Error('Recovery lost, changed or duplicated a publication');
+  };
+  await verifyMergedHistory();
+  await page.reload();
+  await open();
+  await verifyMergedHistory();
   return 'banora-course-impact-complete';
 };
