@@ -1,5 +1,12 @@
 # Release
 
+## 2.6.0 Local Candidate
+
+Use the [2.5.0 baseline](../../scripts/release-upgrade-baseline.json).
+Verify both the default board-only path and opt-in history in the Studio
+recovery scenario. Check interrupted writes, tab ownership, recovery after
+reopening, stale links and deletion. No database version bump is needed.
+
 ## 2.5.0 Local Candidate
 
 Use the [2.4.0 baseline](../../scripts/release-upgrade-baseline.json).

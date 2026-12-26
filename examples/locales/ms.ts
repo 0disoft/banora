@@ -144,6 +144,9 @@ export const msUi = {
   'Remaining after save (revisions / work / bytes)': 'Baki selepas simpan (semakan / kerja / bait)',
   'History full. Download the current board without history.':
     'Sejarah penuh. Muat turun papan tanpa sejarah dengan v1.',
+  'Autosave revision history for this record': 'Autosimpan sejarah semakan rekod ini',
+  'Restore without revision history': 'Pulihkan tanpa sejarah semakan',
+  'Save changes to history': 'Simpan perubahan dalam sejarah',
   'Download backup': 'Muat turun sandaran',
   'Open backup': 'Buka sandaran',
   'Invalid draft': 'Draf tidak sah',

@@ -1,3 +1,4 @@
+import type { DocumentCheckpoint } from '@0disoft/banora/automation';
 import type { RecordCheckpoint } from '@0disoft/banora/checkpoint';
 import type { StudyProject } from '@0disoft/banora/study-project';
 import { ANALYSIS_REVIEW_LIMITS } from '@0disoft/banora/analysis';
@@ -83,6 +84,7 @@ export interface DraftListing {
 }
 
 /** Studio-owned local storage. Two stores keep listings independent of SGF payload size. */
+const historyKey = (id: string) => [id, 'document-history'];
 const studyKey = (id: string) => [id, 'study-attachments'];
 const reviewSlot = ['local-review-job'];
 const reviewSource = ['local-review-source'];
@@ -529,8 +531,37 @@ export class DraftStore {
       });
     });
   }
-  /** Compare revisions inside the same serialized read/write transaction. */
-  save(draft: StudioDraft, expectedRevision: number, study?: StudyDraftSnapshot): Promise<void> {
+  async readHistory(id: string, revision: number, token: unknown): Promise<unknown> {
+    if (typeof token !== 'string' || !token) throw new DraftError('invalid');
+    const blob = await this.#transaction<Blob>('readonly', (transaction, result, fail) => {
+      const drafts = transaction.objectStore('drafts');
+      const current = drafts.get(id);
+      current.onsuccess = guarded(fail, () => {
+        if (current.result?.revision !== revision || current.result?.historyToken !== token)
+          return fail(new DraftError('conflict'));
+        const request = drafts.get(historyKey(id));
+        request.onsuccess = guarded(fail, () => {
+          const row = request.result;
+          if (
+            row?.revision !== revision ||
+            row.historyToken !== token ||
+            !(row.data instanceof Blob) ||
+            row.data.size > DRAFT_BACKUP_BYTES
+          )
+            return fail(new DraftError('invalid'));
+          result(row.data);
+        });
+      });
+    });
+    return JSON.parse(await blob.text());
+  }
+  /** Compare revisions and replace the checkpoint, attachments and history atomically. */
+  save(
+    draft: StudioDraft,
+    expectedRevision: number,
+    study?: StudyDraftSnapshot,
+    history?: DocumentCheckpoint,
+  ): Promise<void> {
     if (
       !isDraftEntry(draft) ||
       draft.revision !== expectedRevision + 1 ||
@@ -538,6 +569,8 @@ export class DraftStore {
       expectedRevision < 0
     )
       return Promise.reject(new DraftError('invalid'));
+    const data = history && new Blob([JSON.stringify(history)]);
+    if (data && data.size > DRAFT_BACKUP_BYTES) return Promise.reject(new DraftError('invalid'));
     return this.#transaction('readwrite', (transaction, result, fail) => {
       const entries = transaction.objectStore('entries');
       const existing = entries.get(draft.id);
@@ -558,11 +591,20 @@ export class DraftStore {
           }
           const { checkpoint, study: _study, ...entry } = draft;
           const drafts = transaction.objectStore('drafts');
+          const link = data ? { historyToken: crypto.randomUUID() } : {};
+          if (data)
+            drafts.put({ id: historyKey(draft.id), revision: draft.revision, ...link, data });
+          else drafts.delete(historyKey(draft.id));
           const previousAttachments = existing.result?.attachmentsId;
           if (study) {
             const { attachmentsId, title, positions, puzzles, review } = study;
             entries.put({ ...entry, attachmentsId });
-            drafts.put({ ...entry, checkpoint, study: { title, positions, attachmentsId } });
+            drafts.put({
+              ...entry,
+              ...link,
+              checkpoint,
+              study: { title, positions, attachmentsId },
+            });
             if (attachmentsId !== previousAttachments) {
               // Blob-backed archives avoid serializing the full review in the IndexedDB request.
               // Keep a string if UTF-8 decoding would change any of its code units.
@@ -577,7 +619,7 @@ export class DraftStore {
             }
           } else {
             entries.put(entry);
-            drafts.put({ ...entry, checkpoint });
+            drafts.put({ ...entry, ...link, checkpoint });
             drafts.delete(studyKey(draft.id));
           }
           result(undefined);
@@ -601,6 +643,7 @@ export class DraftStore {
         transaction.objectStore('entries').delete(id);
         transaction.objectStore('drafts').delete(id);
         transaction.objectStore('drafts').delete(studyKey(id));
+        transaction.objectStore('drafts').delete(historyKey(id));
         result(undefined);
       });
     });

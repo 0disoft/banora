@@ -1,5 +1,24 @@
 # Validation
 
+## 2.6.0 Opt-in draft history
+
+Windows Node 24 and Bun 1.5 passed build:examples and check, including
+793 tests, packed SDK consumers and 626 CLI checks. The release-upgrade
+probe built the original consumer and checked portable files through
+2.5.0 to 2.6.0 and back to 2.5.0.
+
+Chrome 159 and Firefox 162 passed the recovery scenario with the worker
+write, fallback writer quota failure after the history put, last good
+recovery, stale link rejection, explicit board-only restore and deletion.
+In separate probes on both browsers a v2 backup with siblings, a selected
+variation and redo was recovered after closing the page. The exported
+journal matched the input and the SDK replayed redo. Under one origin
+the 2.5 Studio build restored the 2.6 board and wrote a new v1 draft;
+2.6 opened that draft without adopting unrelated history.
+
+These checks cover page reopen, not an OS crash or browser eviction.
+No new latency measurements for large journals were taken.
+
 ## 2.5.0 Compact document history
 
 Windows Node 24.24.0 and Bun 1.5.0 passed build:examples, check (791 tests,

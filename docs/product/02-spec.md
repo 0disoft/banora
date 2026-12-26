@@ -1,5 +1,29 @@
 # Product Specification
 
+## 2.6 Opt-in local revision recovery
+
+Local drafts → Autosave revision history for this record shares the same
+bound document as v2 backup, revision restore and merge. It starts with the
+current board if there is no document. The setting belongs to this board
+and record generation. Switching tabs flushes the outgoing owner. Opening
+another record starts with history autosave off. Restoring a linked draft
+restores its setting. The global autosave switch always takes precedence.
+
+Viewing history does not append an edit. With pending changes, use Save
+changes to history before comparing. A successful autosave groups changes
+since the last capture into one journal revision. This preserves document
+branches, selection and redo, not the editor's transient keystroke stack.
+History limits still apply. Turning off the record option writes the current
+draft without the linked history on the next successful save. Keep a v2
+download before opting out or clearing browser data.
+
+The v1 IndexedDB database stores the bounded v2 checkpoint under an array
+key in drafts. One revision-checked transaction writes the draft, link,
+history and study changes. Local restore verifies the link, revision and
+materialized checkpoint before replacement. On broken history, explicitly
+choose Restore without revision history to recover the v1 draft. Removing
+a draft also removes its history. Portable draft backups remain v1.
+
 ## 2.5 History costs and compact edits
 
 In Local drafts, Preview changes v2 estimates the remaining revisions,
@@ -67,12 +91,12 @@ continue to use their existing formats.
 
 ## 2.1 Persistent revision history
 
-Local drafts → Revision history captures pending manual changes as one
-in-memory revision and lists all recorded branches. A and B select endpoints.
+Local drafts → Revision history lists all recorded branches. Since 2.6,
+pending manual changes require explicit capture or enabled history autosave. A and B select endpoints.
 The preview shows additions, deletions, changed SGF properties, ordered child
 IDs and the selected node. Restore revision B uses the normal board replacement
 and dirty-state approval flow. The previous head stays in the journal.
-Download a v2 backup to persist the result. Browser autosave and SGF exports
+Download a v2 backup to persist the result. Default autosave and SGF exports
 do not store the journal. A first capture starts history at the current board.
 History is scoped to the owning board and invalidated by replacement.
 

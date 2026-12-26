@@ -504,6 +504,7 @@ async function importRecord(
       feedback?.(false);
       return;
     }
+    recoveryControls.beforeReplace();
     const result = workspace.replaceRecord(
       task,
       approved,
@@ -587,6 +588,7 @@ async function openCheckpoint(
   try {
     const approved = await mayReplace(task);
     if (!approved || !task.current()) return;
+    recoveryControls.beforeReplace();
     const result = workspace.replaceRecord(
       task,
       approved,

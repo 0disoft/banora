@@ -445,6 +445,96 @@ async (rootPage, studioControl) => {
   await page.locator('#draft-close').click();
 
   // Isolate lifecycle races from the capacity fixtures and real saved drafts above.
+  const historyContext = await rootPage.context().browser().newContext({ locale: 'en-US' });
+  try {
+    const originalPage = await historyContext.newPage();
+    await originalPage.goto(address + '/studio/');
+    await openDrafts(originalPage);
+    await expect(originalPage.locator('#history-autosave')).not.toBeChecked();
+    await originalPage.locator('#history-autosave').check();
+    await expect(originalPage.locator('#draft-status')).toHaveText('Draft saved');
+    await originalPage.locator('#draft-close').click();
+    await originalPage.locator('#comment').fill('persisted revision');
+    await originalPage.locator('#comment').blur();
+    await expect(originalPage.locator('#draft-status')).toHaveText('Draft saved');
+    const stored = await records(originalPage);
+    const id = stored.entries[0].id;
+    const linked = stored.drafts.find(
+      (row) => Array.isArray(row.id) && row.id[1] === 'document-history',
+    );
+    if (!linked || linked.revision !== stored.entries[0].revision || !linked.historyToken)
+      throw Error('Missing atomic history');
+    // Force the fallback writer and abort after the sidecar put, before the v1 put.
+    await originalPage.evaluate(() => {
+      Object.defineProperty(window, 'Worker', { value: undefined });
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (value, ...args) {
+        if (this.name === 'drafts' && value.checkpoint && value.historyToken)
+          throw new DOMException('History quota fixture', 'QuotaExceededError');
+        return put.call(this, value, ...args);
+      };
+    });
+    await originalPage.locator('#comment').fill('must not replace last good revision');
+    await originalPage.locator('#comment').blur();
+    await expect(originalPage.locator('#draft-status')).toContainText('Storage full.');
+    const failed = await records(originalPage);
+    if (
+      failed.entries[0].revision !== linked.revision ||
+      failed.drafts.some((row) => row.historyToken !== linked.historyToken)
+    )
+      throw Error('Partial history survived a failed checkpoint write');
+    await originalPage.close();
+    const reopened = await historyContext.newPage();
+    await reopened.goto(address + '/studio/');
+    await openDrafts(reopened);
+    await choose(reopened, id);
+    await reopened.locator('#draft-restore').click();
+    await expect(reopened.locator('#comment')).toHaveValue('persisted revision');
+    await openDrafts(reopened);
+    await expect(reopened.locator('#history-autosave')).toBeChecked();
+    await reopened.locator('#document-history').click();
+    await expect(reopened.locator('#revision-to option')).toHaveCount(2);
+    await reopened.evaluate(async (draftId) => {
+      await new Promise((resolve, reject) => {
+        const request = indexedDB.open('banora.studio.drafts', 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction('drafts', 'readwrite');
+          const drafts = tx.objectStore('drafts');
+          const row = drafts.get([draftId, 'document-history']);
+          row.onsuccess = () => drafts.put({ ...row.result, revision: row.result.revision + 1 });
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onabort = () => reject(tx.error);
+        };
+      });
+    }, id);
+    const fallback = await historyContext.newPage();
+    await fallback.goto(address + '/studio/');
+    await openDrafts(fallback);
+    await choose(fallback, id);
+    await fallback.locator('#draft-restore').click();
+    await expect(fallback.locator('#draft-board-only')).toBeVisible();
+    await expect(fallback.locator('#comment')).toHaveValue('');
+    await fallback.locator('#draft-board-only').click();
+    await expect(fallback.locator('#comment')).toHaveValue('persisted revision');
+    await openDrafts(fallback);
+    await expect(fallback.locator('#history-autosave')).not.toBeChecked();
+    await fallback.close();
+    await choose(reopened, id);
+    await reopened.locator('#draft-delete').click();
+    await reopened.locator('#draft-delete').click();
+    await expect(reopened.locator('#draft-message')).toHaveText('Draft deleted.');
+    const after = await records(reopened);
+    if (after.drafts.some((row) => row.id === id || row.id[0] === id))
+      throw Error('History survived deletion');
+  } finally {
+    await historyContext.close();
+  }
+
   const lifecycleContext = await rootPage.context().browser().newContext({ locale: 'en-US' });
   const lifecycle = await lifecycleContext.newPage();
   lifecycle.on('pageerror', (error) => errors.push(error.message));

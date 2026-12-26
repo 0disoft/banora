@@ -146,6 +146,9 @@ export const japaneseUi = {
   'Remaining after save (revisions / work / bytes)': '保存後の残量（履歴数 / 作業量 / バイト）',
   'History full. Download the current board without history.':
     '履歴の上限です。v1 で現在の盤面だけを保存してください。',
+  'Autosave revision history for this record': 'この棋譜の変更履歴を自動保存',
+  'Restore without revision history': '履歴なしで復元',
+  'Save changes to history': '変更を履歴に保存',
   'Download backup': 'バックアップを保存',
   'Open backup': 'バックアップを開く',
   'Invalid draft': '無効な下書き',

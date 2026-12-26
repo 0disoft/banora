@@ -148,6 +148,10 @@ export const esUi = {
     'Saldo tras guardar (revisiones / trabajo / bytes)',
   'History full. Download the current board without history.':
     'Historial lleno. Descarga el tablero sin historial con v1.',
+  'Autosave revision history for this record':
+    'Guardar el historial de esta partida automáticamente',
+  'Restore without revision history': 'Restaurar sin historial',
+  'Save changes to history': 'Guardar cambios en el historial',
   'Download backup': 'Descargar copia',
   'Open backup': 'Abrir copia',
   'Invalid draft': 'Borrador inválido',

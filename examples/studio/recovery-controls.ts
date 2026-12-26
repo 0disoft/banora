@@ -1,3 +1,4 @@
+import { DraftHistory, verifiedHistory } from './draft-history.js';
 import { DocumentSession } from '@0disoft/banora/automation';
 import type { RecordController } from '@0disoft/banora/controller';
 import type { RecordCheckpoint } from '@0disoft/banora/checkpoint';
@@ -22,6 +23,7 @@ const statusText: Record<AutosaveStatus, string> = {
   idle: '',
   saving: 'Saving draft…',
   saved: 'Draft saved',
+  historyFull: 'History full. Download the current board without history.',
   off: 'Autosave off',
   unavailable: 'Local storage unavailable. Download a backup.',
   blocked: 'Close other Studio tabs and retry.',
@@ -59,9 +61,11 @@ export function mountRecoveryControls(
     <dialog id="drafts-dialog" aria-labelledby="draft-title"><h2 id="draft-title">Local drafts</h2>
     <div class="draft-actions"><label class="checkbox"><input id="draft-autosave" type="checkbox" checked/><span>Autosave on this browser</span></label>
     <button id="draft-retry" class="button" type="button">Retry</button></div>
+    <label class="checkbox"><input id="history-autosave" type="checkbox"/><span>Autosave revision history for this record</span></label>
     <label class="draft-selection"><span>Saved drafts</span><select id="draft-list"></select></label>
     <div class="draft-actions"><button id="draft-refresh" class="button" type="button">Refresh</button>
     <button id="draft-restore" class="button" type="button">Restore draft</button>
+    <button id="draft-board-only" class="button" type="button" hidden>Restore without revision history</button>
     <button id="draft-backup" class="button" type="button">Back up draft</button>
     <button id="draft-delete" class="button" type="button">Delete draft</button><button id="draft-delete-cancel" class="button" type="button" hidden>Cancel</button></div>
     <div class="draft-actions"><button id="backup-save" class="button" type="button"><span>Download backup</span> v1</button>
@@ -69,7 +73,7 @@ export function mountRecoveryControls(
     <button id="backup-open" class="button" type="button">Open backup</button><input id="backup-file" type="file" accept=".json,application/json" hidden/></div>
     <button id="history-preview" class="button" type="button"><span>Preview changes</span> v2</button>
     <output class="small" id="history-budget" aria-live="polite"></output>
-    <div class="draft-actions"><button id="document-history" class="button" type="button">Revision history</button></div>
+    <div class="draft-actions"><button id="revision-capture" class="button" type="button" hidden>Save changes to history</button><button id="document-history" class="button" type="button">Revision history</button></div>
 <section id="revision-panel" hidden>
 <p class="small">Download a v2 backup to keep this history.</p>
 <label class="draft-selection">A<select id="revision-from"></select></label>
@@ -111,6 +115,10 @@ export function mountRecoveryControls(
   let entries = new Map<string, DraftEntry | null>();
   toggle.checked = options.autosave;
   let checkpointCompletion: ReturnType<StudioDiagnostics['begin']> | undefined;
+  const histories = new DraftHistory();
+  const historyToggle = find<HTMLInputElement>('history-autosave');
+  const captureButton = find<HTMLButtonElement>('revision-capture');
+  const boardOnly = find<HTMLButtonElement>('draft-board-only');
   const autosave = new DraftAutosave(
     controller,
     options.filename,
@@ -138,6 +146,7 @@ export function mountRecoveryControls(
     },
     {
       ownerKey: () => workspace.active.draftOwner,
+      captureHistory: () => histories.capture(workspace.active),
       captureStudy: () => options.study.captureDraft(workspace.active),
     },
   );
@@ -162,6 +171,9 @@ export function mountRecoveryControls(
     find<HTMLButtonElement>('document-history').disabled = busy;
     find<HTMLButtonElement>('document-save').disabled = busy;
     find<HTMLButtonElement>('history-preview').disabled = busy;
+    historyToggle.disabled = busy || !toggle.checked;
+    captureButton.disabled = busy;
+    boardOnly.disabled = busy;
     find('revision-panel').toggleAttribute('inert', busy);
     list.disabled = busy;
     find('draft-delete-cancel').hidden = !deletion;
@@ -172,6 +184,7 @@ export function mountRecoveryControls(
     deletion = undefined;
   }
   async function refresh(): Promise<void> {
+    boardOnly.hidden = true;
     resetDeletion();
     controls();
     const sequence = ++listSequence;
@@ -208,6 +221,7 @@ export function mountRecoveryControls(
     value: unknown,
     state: ReturnType<RecordController['getState']>,
     task: StudioTabTask,
+    history?: DocumentSession,
   ): Promise<void> {
     if (!task.current() || !dialog.open) return;
     if (task.target.board.controller.getState() !== state) {
@@ -245,6 +259,7 @@ export function mountRecoveryControls(
         return;
       }
       await options.replace(prepared.preview, draft.filename, task, () => {
+        if (history) histories.attach(board, history, true);
         options.study.restoreStudy(board, prepared);
         closeAfterRestore();
       });
@@ -259,13 +274,16 @@ export function mountRecoveryControls(
       const session = DocumentSession.open(value);
       const board = task.target.board;
       await options.replace(session.exportLegacy(), 'document.sgf', task, () => {
-        attach(board.controller, session);
+        histories.attach(board, session);
         closeAfterRestore();
       });
       return;
     }
     const prepared = prepareDraftRestore(value);
-    await options.replace(prepared.checkpoint, prepared.filename, task, closeAfterRestore);
+    await options.replace(prepared.checkpoint, prepared.filename, task, () => {
+      if (history) histories.attach(task.target.board, history, true);
+      closeAfterRestore();
+    });
   }
   async function operation(
     kind: 'replace' | 'recovery-export' | 'draft-delete',
@@ -323,38 +341,15 @@ export function mountRecoveryControls(
       if (url) setTimeout(() => URL.revokeObjectURL(url!), 30_000);
     }
   }
-  const editors = new WeakMap<
-    RecordController,
-    {
-      session: DocumentSession;
-      generation: number;
-      save: ReturnType<DocumentSession['bindEditor']>;
-    }
-  >();
-  function attach(editor: RecordController, session: DocumentSession) {
-    const entry = {
-      session,
-      generation: editor.getState().recordGeneration,
-      save: session.bindEditor(editor),
-    };
-    editors.set(editor, entry);
-    return entry;
-  }
-  function editorEntry(editor: RecordController) {
-    const previous = editors.get(editor);
-    return previous?.generation === editor.getState().recordGeneration
-      ? previous
-      : attach(editor, DocumentSession.migrate(editor.createCheckpoint()));
-  }
   const panel = find('revision-panel'),
     from = find<HTMLSelectElement>('revision-from'),
     to = find<HTMLSelectElement>('revision-to');
   const restoreButton = find<HTMLButtonElement>('revision-restore');
   let revisionView: ReturnType<typeof createRevisionView> | undefined;
   const budgetOutput = find('history-budget');
-  function previewHistory(editor: RecordController) {
+  function previewHistory(board: StudioBoard) {
     budgetOutput.textContent = '';
-    const { save } = editorEntry(editor);
+    const { save } = histories.entry(board);
     const value = save.preview();
     const amounts = [value.remainingRevisions, value.remainingWork, value.remainingBytes];
     budgetOutput.textContent =
@@ -369,10 +364,16 @@ export function mountRecoveryControls(
   }
   function createRevisionView(board: StudioBoard) {
     const editor = board.controller;
-    const entry = editorEntry(editor);
-    const save = previewHistory(editor);
-    if (!save) return;
-    save();
+    const entry = histories.entry(board);
+    if (
+      JSON.stringify(entry.session.exportLegacy()) !== JSON.stringify(editor.createCheckpoint())
+    ) {
+      captureButton.hidden = false;
+      captureButton.focus();
+      setUiText(message, 'Save changes to history');
+      return;
+    }
+    captureButton.hidden = true;
     const state = editor.getState(),
       session = entry.session;
     const base = session.getSnapshot().revisionId;
@@ -486,9 +487,10 @@ export function mountRecoveryControls(
           return;
         }
         const target = to.value;
+        const enabled = histories.enabled(board);
         await options.replace(session.exportRevision(target), board.filename, task, () => {
           session.restoreRevision(target, base);
-          attach(editor, session);
+          histories.attach(board, session, enabled);
           dialog.close();
         });
       },
@@ -630,8 +632,9 @@ export function mountRecoveryControls(
             choices[key] = choice;
           }
           const merged = preview.resolve(choices);
+          const enabled = histories.enabled(board);
           await options.replace(merged.exportLegacy(), board.filename, current, () => {
-            attach(board.controller, merged);
+            histories.attach(board, merged, enabled);
             dialog.close();
           });
         };
@@ -692,11 +695,26 @@ export function mountRecoveryControls(
     },
     { signal },
   );
+  captureButton.addEventListener(
+    'click',
+    () => {
+      try {
+        const save = previewHistory(workspace.active);
+        if (!save) return;
+        save();
+        setUiText(message, '');
+        find('document-history').click();
+      } catch (error) {
+        failure(error);
+      }
+    },
+    { signal },
+  );
   find('history-preview').addEventListener(
     'click',
     () => {
       try {
-        previewHistory(workspace.active.controller);
+        previewHistory(workspace.active);
       } catch (error) {
         failure(error);
       }
@@ -707,9 +725,9 @@ export function mountRecoveryControls(
     'click',
     () => {
       const task = workspace.beginTask('recovery-export');
-      const { controller: editor, filename } = task.target.board;
+      const { filename } = task.target.board;
       try {
-        const save = previewHistory(editor);
+        const save = previewHistory(task.target.board);
         if (!save) return;
         downloadBackup(save(), filename.replace(/\.sgf$/i, '') + '.v2.sgf');
       } catch (error) {
@@ -748,7 +766,10 @@ export function mountRecoveryControls(
         const data = await store.get(id);
         if (task.current() && dialog.open) {
           if (data === undefined) throw new DraftError('invalid');
-          downloadBackup(data, filename);
+          if (isDraftEntry(data) && 'historyToken' in data) {
+            const { historyToken: _token, ...portable } = data;
+            downloadBackup(portable, filename);
+          } else downloadBackup(data, filename);
         }
       });
     },
@@ -758,6 +779,9 @@ export function mountRecoveryControls(
     'click',
     () => {
       budgetOutput.textContent = '';
+      captureButton.hidden = true;
+      boardOnly.hidden = true;
+      historyToggle.checked = histories.enabled(workspace.active);
       if (!dialog.open) dialog.showModal();
       setUiText(message, '');
       void refresh();
@@ -783,7 +807,22 @@ export function mountRecoveryControls(
     'change',
     () => {
       autosave.setEnabled(toggle.checked);
+      controls();
       options.onAutosaveChange(toggle.checked);
+    },
+    { signal },
+  );
+  historyToggle.addEventListener(
+    'change',
+    () => {
+      try {
+        histories.enable(workspace.active, historyToggle.checked);
+        autosave.studyChanged();
+        void autosave.flush();
+      } catch (error) {
+        historyToggle.checked = histories.enabled(workspace.active);
+        failure(error);
+      }
     },
     { signal },
   );
@@ -813,17 +852,36 @@ export function mountRecoveryControls(
     },
     { signal },
   );
-  find('draft-restore').addEventListener(
-    'click',
+  function restoreStored(skipHistory: boolean) {
+    const id = list.value;
+    boardOnly.hidden = true;
+    void operation('replace', async (task) => {
+      const state = task.target.board.controller.getState();
+      const value = await store.get(id);
+      let history: DocumentSession | undefined;
+      if (!skipHistory && isDraftEntry(value) && 'historyToken' in value) {
+        try {
+          if (value.id !== id) throw new DraftError('invalid');
+          const input = await store.readHistory(id, value.revision, value.historyToken);
+          if (!task.current() || !dialog.open) return;
+          history = verifiedHistory(input, prepareDraftRestore(value).checkpoint);
+        } catch (error) {
+          if (task.current() && dialog.open && list.value === id) boardOnly.hidden = false;
+          throw error;
+        }
+      }
+      await restore(value, state, task, history);
+    });
+  }
+  list.addEventListener(
+    'change',
     () => {
-      const id = list.value;
-      void operation('replace', async (task) => {
-        const state = task.target.board.controller.getState();
-        await restore(await store.get(id), state, task);
-      });
+      boardOnly.hidden = true;
     },
     { signal },
   );
+  find('draft-restore').addEventListener('click', () => restoreStored(false), { signal });
+  boardOnly.addEventListener('click', () => restoreStored(true), { signal });
   find('draft-delete').addEventListener(
     'click',
     () => {
@@ -889,6 +947,9 @@ export function mountRecoveryControls(
   );
   controls();
   return {
+    beforeReplace() {
+      if (histories.enabled(workspace.active)) void autosave.flush();
+    },
     studyChanged: () => autosave.studyChanged(),
     dispose() {
       if (disposed) return;

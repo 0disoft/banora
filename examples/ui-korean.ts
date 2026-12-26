@@ -144,6 +144,9 @@ export const koreanUi = {
   'Remaining after save (revisions / work / bytes)': '저장 후 잔여량 (리비전 / 작업량 / 바이트)',
   'History full. Download the current board without history.':
     '이력 한도를 초과합니다. v1 백업으로 현재 판만 저장하세요.',
+  'Autosave revision history for this record': '이 기보의 변경 이력 자동 저장',
+  'Restore without revision history': '변경 이력 없이 복구',
+  'Save changes to history': '변경 내용을 이력에 저장',
   'Download backup': '백업 저장',
   'Open backup': '백업 열기',
   'Invalid draft': '손상된 초안',

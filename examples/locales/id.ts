@@ -146,6 +146,9 @@ export const idUi = {
     'Sisa setelah disimpan (revisi / kerja / byte)',
   'History full. Download the current board without history.':
     'Riwayat penuh. Unduh papan tanpa riwayat dengan v1.',
+  'Autosave revision history for this record': 'Simpan riwayat revisi catatan ini secara otomatis',
+  'Restore without revision history': 'Pulihkan tanpa riwayat',
+  'Save changes to history': 'Simpan perubahan ke riwayat',
   'Download backup': 'Unduh cadangan',
   'Open backup': 'Buka cadangan',
   'Invalid draft': 'Draf tidak valid',

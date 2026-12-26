@@ -148,6 +148,9 @@ export const ruUi = {
     'Остаток после сохранения (версии / работа / байты)',
   'History full. Download the current board without history.':
     'История заполнена. Скачайте доску без истории в v1.',
+  'Autosave revision history for this record': 'Автосохранение истории этой партии',
+  'Restore without revision history': 'Восстановить без истории',
+  'Save changes to history': 'Записать изменения в историю',
   'Download backup': 'Скачать копию',
   'Open backup': 'Открыть копию',
   'Invalid draft': 'Недопустимый черновик',

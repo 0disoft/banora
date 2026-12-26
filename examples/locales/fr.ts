@@ -150,6 +150,10 @@ export const frUi = {
     'Solde après sauvegarde (révisions / travail / octets)',
   'History full. Download the current board without history.':
     'Historique plein. Téléchargez le plateau sans historique en v1.',
+  'Autosave revision history for this record':
+    'Enregistrer automatiquement les versions de cette partie',
+  'Restore without revision history': 'Restaurer sans historique',
+  'Save changes to history': 'Ajouter les modifications à l’historique',
   'Download backup': 'Télécharger la sauvegarde',
   'Open backup': 'Ouvrir la sauvegarde',
   'Invalid draft': 'Brouillon invalide',

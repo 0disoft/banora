@@ -1,3 +1,5 @@
+import { DraftHistory, verifiedHistory } from '../examples/studio/draft-history.js';
+import { DocumentSession } from '@0disoft/banora/automation';
 import { expect, spyOn, test } from 'bun:test';
 import { RecordController } from '@0disoft/banora/controller';
 import { DraftAutosave } from '../examples/studio/draft-session.js';
@@ -507,4 +509,99 @@ test('draft failures are actionable and retry is explicit; unchanged initializat
   await autosave.close();
   expect(count).toBe(2);
   controller.dispose();
+});
+
+test('a queued history stays paired with the outgoing board and stale completion cannot publish success', async () => {
+  const ws = new StudioWorkspace(),
+    a = ws.active,
+    histories = new DraftHistory();
+  histories.enable(a, true);
+  const saved: string[] = [];
+  let finish!: () => void;
+  const first = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const auto = new DraftAutosave(
+    ws.controller,
+    () => ws.active.filename,
+    {
+      async save(draft, expected, _study, history) {
+        saved.push(draft.id);
+        if (saved.length === 1) {
+          expect(expected).toBe(0);
+          expect(history?.revisions).toHaveLength(1);
+          expect(verifiedHistory(history, draft.checkpoint).exportLegacy().sgf).toContain('C[A]');
+          await first;
+        } else expect(history).toBeUndefined();
+      },
+    },
+    true,
+    () => {},
+    { ownerKey: () => ws.active.draftOwner, captureHistory: () => histories.capture(ws.active) },
+  );
+  const stop = ws.beforeSwitch(() => {
+    void auto.flush();
+  });
+  try {
+    a.controller.setComment('A');
+    const b = ws.add(9);
+    expect(histories.enabled(b)).toBe(false);
+    b.controller.setComment('B');
+    const done = auto.flush();
+    expect(auto.getStatus()).toBe('saving');
+    finish();
+    await done;
+    expect(new Set(saved).size).toBe(2);
+    expect(auto.getStatus()).toBe('saved');
+    ws.select(a.id);
+    expect(histories.entry(a).save().revisions).toHaveLength(1);
+    expect(
+      a.controller.loadCheckpoint(b.controller.createCheckpoint(), { discardChanges: true }).ok,
+    ).toBe(true);
+    expect(histories.enabled(a)).toBe(false);
+    expect(histories.capture(a)).toBeUndefined();
+  } finally {
+    finish();
+    stop();
+    await auto.close();
+    ws.dispose();
+  }
+});
+test('a restored history keeps a sibling, selected branch and redo, rejecting mismatched heads', () => {
+  const ws = new StudioWorkspace(),
+    board = ws.active,
+    owner = new DraftHistory();
+  const session = DocumentSession.fromSgf('(;SZ[9](;B[aa])(;B[bb]))');
+  const root = session.getSnapshot(),
+    branch = root.reference({ gameIndex: 0, path: [1] })!;
+  session.transact({
+    baseRevision: root.revisionId,
+    transactionId: 'sibling',
+    operations: [{ op: 'comment', text: 'first' }],
+  });
+  session.undo();
+  session.transact({
+    baseRevision: root.revisionId,
+    transactionId: 'select',
+    operations: [{ op: 'select', target: branch }],
+  });
+  session.transact({
+    baseRevision: session.getSnapshot().revisionId,
+    transactionId: 'future',
+    operations: [{ op: 'comment', text: 'redo' }],
+  });
+  session.undo();
+  const checkpoint = session.exportLegacy();
+  expect(board.controller.loadCheckpoint(checkpoint, { discardChanges: true }).ok).toBe(true);
+  owner.attach(board, session, true);
+  const history = owner.capture(board);
+  expect(() => verifiedHistory(history, new RecordController().createCheckpoint())).toThrow();
+  const restored = verifiedHistory(history, checkpoint);
+  expect(restored.listRevisions()).toHaveLength(4);
+  expect(restored.getSnapshot().selection).toEqual(branch);
+  expect(restored.redo()).toBe(true);
+  expect(restored.getSnapshot().getNode(branch)?.C).toEqual(['redo']);
+  owner.enable(board, false);
+  expect(owner.capture(board)).toBeUndefined();
+  ws.dispose();
 });

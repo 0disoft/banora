@@ -143,6 +143,9 @@ export const thUi = {
   'Remaining after save (revisions / work / bytes)': 'คงเหลือหลังบันทึก (รุ่น / งาน / ไบต์)',
   'History full. Download the current board without history.':
     'ประวัติเต็ม ดาวน์โหลดกระดานโดยไม่มีประวัติด้วย v1',
+  'Autosave revision history for this record': 'บันทึกประวัติการแก้ไขของเกมนี้โดยอัตโนมัติ',
+  'Restore without revision history': 'กู้คืนโดยไม่มีประวัติ',
+  'Save changes to history': 'บันทึกการแก้ไขลงในประวัติ',
   'Download backup': 'ดาวน์โหลดสำรอง',
   'Open backup': 'เปิดสำรอง',
   'Invalid draft': 'แบบร่างไม่ถูกต้อง',

@@ -144,6 +144,9 @@ export const chineseUi = {
   'Remaining after save (revisions / work / bytes)': '保存后剩余（版本 / 工作量 / 字节）',
   'History full. Download the current board without history.':
     '历史记录已满。请用 v1 下载当前棋局。',
+  'Autosave revision history for this record': '自动保存此棋谱的版本历史',
+  'Restore without revision history': '不恢复版本历史',
+  'Save changes to history': '将更改保存到历史记录',
   'Download backup': '下载备份',
   'Open backup': '打开备份',
   'Invalid draft': '无效草稿',

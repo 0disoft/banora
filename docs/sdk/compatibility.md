@@ -1,5 +1,15 @@
 # SDK Compatibility
 
+## Upgrade from 2.5.0 to 2.6.0
+
+Install all five packages together (SDK range >=2.6.0 <2.7.0). No public
+SDK API, CLI protocol or portable schema changes. Studio reuses IndexedDB
+version 1. Older Studio builds read the v1 board but do not maintain the
+optional history record. Download a v2 backup before rolling back to the
+2.5.0 package family. An older writer replacing the board cannot reattach
+the previous history without the matching link and revision. Deleting
+through an older client may leave an unreferenced history record.
+
 ## Upgrade from 2.4.0 to 2.5.0
 
 Install the five packages together (SDK range >=2.5.0 <2.6.0).

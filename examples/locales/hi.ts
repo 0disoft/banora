@@ -143,6 +143,9 @@ export const hiUi = {
   'Remaining after save (revisions / work / bytes)': 'सहेजने के बाद शेष (संशोधन / कार्य / बाइट)',
   'History full. Download the current board without history.':
     'इतिहास भर गया है। v1 में बिना इतिहास के बोर्ड डाउनलोड करें।',
+  'Autosave revision history for this record': 'इस खेल का संशोधन इतिहास अपने आप सहेजें',
+  'Restore without revision history': 'इतिहास के बिना बहाल करें',
+  'Save changes to history': 'बदलाव इतिहास में सहेजें',
   'Download backup': 'बैकअप डाउनलोड',
   'Open backup': 'बैकअप खोलें',
   'Invalid draft': 'अमान्य मसौदा',

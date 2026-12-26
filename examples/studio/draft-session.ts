@@ -1,8 +1,9 @@
+import type { DocumentCheckpoint } from '@0disoft/banora/automation';
 import type { RecordController, ControllerState } from '@0disoft/banora/controller';
 import { DraftError, safeDraftFilename } from './draft-store.js';
 import type { DraftStore, StudioDraft, DraftErrorCode, StudyDraftSnapshot } from './draft-store.js';
 
-export type AutosaveStatus = 'idle' | 'saving' | 'saved' | 'off' | DraftErrorCode;
+export type AutosaveStatus = 'idle' | 'saving' | 'saved' | 'off' | 'historyFull' | DraftErrorCode;
 export interface AutosaveRuntime {
   readonly now?: () => number;
   readonly createId?: () => string;
@@ -24,7 +25,10 @@ export class DraftAutosave {
   #needsSave = false;
   #status: AutosaveStatus = 'idle';
   #timer: (() => void) | undefined;
-  #queued = new Map<Owner, { epoch: number; draft: StudioDraft; study?: StudyDraftSnapshot }>();
+  #queued = new Map<
+    Owner,
+    { epoch: number; draft: StudioDraft; history?: DocumentCheckpoint; study?: StudyDraftSnapshot }
+  >();
   #running: Promise<void> | undefined;
   #closed = false;
   #unsubscribe: () => void;
@@ -39,6 +43,7 @@ export class DraftAutosave {
     private readonly changed: (status: AutosaveStatus) => void,
     private readonly session?: {
       ownerKey(): object;
+      captureHistory?(): DocumentCheckpoint | undefined;
       captureStudy?(): StudyDraftSnapshot | undefined;
     },
     private readonly runtime: AutosaveRuntime = {},
@@ -152,6 +157,7 @@ export class DraftAutosave {
         return this.#running ?? Promise.resolve();
       this.#queued.set(this.#owner, {
         epoch: this.#epoch,
+        history: this.session?.captureHistory?.(),
         study: this.session?.captureStudy?.(),
         draft: {
           schemaVersion: 'banora.studio-draft/v1',
@@ -163,8 +169,12 @@ export class DraftAutosave {
         },
       });
       this.#capturedEpoch = this.#epoch;
-    } catch {
-      this.#publish('invalid');
+    } catch (error) {
+      this.#publish(
+        error instanceof TypeError && error.message === 'Document history limit'
+          ? 'historyFull'
+          : 'invalid',
+      );
       // A failed new capture must not let callers close storage under accepted work.
       return this.#running ?? Promise.resolve();
     }
@@ -187,7 +197,8 @@ export class DraftAutosave {
       // A prior write may have finished since this checkpoint was queued.
       const draft = { ...job.draft, revision: job.owner.revision + 1 };
       try {
-        if (job.study) await this.store.save(draft, job.owner.revision, job.study);
+        if (job.history) await this.store.save(draft, job.owner.revision, job.study, job.history);
+        else if (job.study) await this.store.save(draft, job.owner.revision, job.study);
         else await this.store.save(draft, job.owner.revision);
         job.owner.revision = draft.revision;
         if (job.owner === this.#owner && job.epoch === this.#epoch && this.enabled) {

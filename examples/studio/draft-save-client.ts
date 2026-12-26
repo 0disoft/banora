@@ -1,34 +1,37 @@
+import type { DocumentCheckpoint } from '@0disoft/banora/automation';
 import { DraftError } from './draft-store.js';
 import type { DraftErrorCode, DraftStore, StudioDraft, StudyDraftSnapshot } from './draft-store.js';
 
 export interface DraftSaveRequest {
   draft: StudioDraft;
   expectedRevision: number;
-  study: StudyDraftSnapshot;
+  study?: StudyDraftSnapshot;
+  history?: DocumentCheckpoint;
 }
 
 /** Keep the first large attachment write off the UI thread. Later metadata writes reuse it. */
 export function draftAutosavePort(store: DraftStore): Pick<DraftStore, 'save'> {
   const savedAttachments = new WeakSet<StudyDraftSnapshot['puzzles']>();
   return {
-    async save(draft, expectedRevision, study) {
+    async save(draft, expectedRevision, study, history) {
       if (
-        !study ||
         typeof Worker === 'undefined' ||
-        savedAttachments.has(study.puzzles) ||
-        (study.review?.archive.length ?? 0) < 1024 * 1024
+        (!history &&
+          (!study ||
+            savedAttachments.has(study.puzzles) ||
+            (study.review?.archive.length ?? 0) < 1024 * 1024))
       )
-        return store.save(draft, expectedRevision, study);
+        return store.save(draft, expectedRevision, study, history);
 
       let worker: Worker;
       try {
         worker = new Worker(new URL('./draft-save-worker.ts', import.meta.url), { type: 'module' });
       } catch {
-        return store.save(draft, expectedRevision, study);
+        return store.save(draft, expectedRevision, study, history);
       }
       try {
-        await writeDraft(worker, { draft, expectedRevision, study });
-        savedAttachments.add(study.puzzles);
+        await writeDraft(worker, { draft, expectedRevision, study, history });
+        if (study) savedAttachments.add(study.puzzles);
       } finally {
         worker.terminate();
       }
