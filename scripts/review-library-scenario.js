@@ -172,6 +172,7 @@ async (root, _studio, url) => {
     await wait(first, 'game-name', 'Independent');
     await wait(first, 'review-status', 'Local review restored');
     await wait(first, 'review-count', '7 / 7');
+    if (new URL(url).searchParams.has('deleteActive')) await choose(second, 'Partial.sgf');
     await choose(first, 'Partial.sgf');
     first.once('dialog', (dialog) => dialog.accept());
     await click(first, 'review-remove');
@@ -184,6 +185,27 @@ async (root, _studio, url) => {
       (await titles(first)).some((label) => label.includes('Independent.sgf')),
       'Deleting one job removed a different job',
     );
+    if (new URL(url).searchParams.has('deleteActive')) {
+      second.once('dialog', (dialog) => dialog.accept());
+      await click(second, 'review-remove');
+      await jobs(second)
+        .locator('option')
+        .filter({ hasText: 'Partial.sgf' })
+        .waitFor({ state: 'detached' });
+      await second.waitForFunction(() => !document.getElementById('review-saved-jobs').disabled);
+      assert(
+        (await selector(second, 'review-storage-status').textContent()).includes(
+          'Review progress saved',
+        ),
+        'Removing an already deleted copy reported a conflict on the independent review',
+      );
+      await wait(second, 'review-status', 'recovery copy deleted');
+      assert(
+        (await titles(second)).some((label) => label.includes('Independent.sgf')),
+        'Repeated deletion lost the independent recovery copy',
+      );
+      await wait(second, 'review-count', '7 / 7');
+    }
     for (let index = 2; index <= 5; index++) {
       await click(first, 'review-close');
       await click(first, 'new');

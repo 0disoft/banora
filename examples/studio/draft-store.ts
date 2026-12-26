@@ -508,6 +508,7 @@ export class DraftStore {
     return this.#withReviewCatalog('readwrite', (store, jobs, legacy, result, fail) => {
       const current = jobs.find(({ id }) => id === entry.id);
       const old = legacy?.id === entry.id ? legacy : undefined;
+      if (!current && !old) return result(undefined);
       if ((current?.revision ?? old?.revision) !== entry.revision)
         return fail(new DraftError('conflict'));
       if (old) {
