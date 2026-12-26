@@ -1,5 +1,13 @@
 # SDK Compatibility
 
+## Upgrade from 3.6.0 to 3.7.0
+
+Update the SDK, CLI and adapters together. Conflict paging and filters
+are Studio UI state. No public API, conflict keys, journal formats or
+saved data change. A completed merge still records explicit choices in
+the v3 checkpoint. Keep the source backups and reopen them in 3.6.0 to
+roll back. Unapproved choices are never written to disk.
+
 ## Upgrade from 3.5.0 to 3.6.0
 
 Install matching SDK, CLI and adapter versions. DocumentSession adds

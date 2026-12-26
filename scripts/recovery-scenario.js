@@ -1,6 +1,7 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
 async (rootPage, studioControl, version) => {
-  const asyncComparison = version === 'async-comparison';
+  const bulkReview = version === 'bulk-review';
+  const asyncComparison = bulkReview || version === 'async-comparison';
   const comparison = asyncComparison || version === 'comparison';
   if (comparison) version = 'graph';
   const address = new URL(rootPage.url()).origin;
@@ -511,6 +512,147 @@ async (rootPage, studioControl, version) => {
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify(value)),
       });
+      if (bulkReview) {
+        const bulk = await ctx.newPage();
+        await bulk.goto(address + '/studio/');
+        const data = await bulk.evaluate(async () => {
+          const { DocumentSession } = await import('/sdk/index.js');
+          function makeConflicts(count) {
+            const sgf =
+              '(;SZ[9]N[base]' +
+              Array.from({ length: count - 1 }, (_, i) => '(;C[base' + i + '])').join('') +
+              ')';
+            const local = DocumentSession.fromSgf(sgf),
+              remote = DocumentSession.open(local.createCheckpoint());
+            const base = local.getSnapshot();
+            const nodeIds = [base.selection, ...base.getChildren(base.selection)].map(
+              (node) => node.nodeId,
+            );
+            for (const [session, side] of [
+              [local, 'local'],
+              [remote, 'incoming'],
+            ]) {
+              const data = session.exportLegacy();
+              session.transact({
+                transactionId: side,
+                baseRevision: base.revisionId,
+                operations: [
+                  {
+                    op: 'capture',
+                    checkpoint: { ...data, sgf: data.sgf.replaceAll('base', side) },
+                    nodeIds,
+                  },
+                ],
+              });
+            }
+            return { local, remote, base };
+          }
+          const { local, remote, base } = makeConflicts(512);
+          return {
+            checkpoint: local.createCheckpoint(),
+            delta: await remote.createDelta(base.revisionId),
+          };
+        });
+        await openDrafts(bulk);
+        await bulk.locator('#backup-file').setInputFiles(file(data.checkpoint));
+        await bulk.locator('#drafts-dialog').waitFor({ state: 'hidden' });
+        await openDrafts(bulk);
+        await bulk.locator('#document-history').click();
+        const send = () => bulk.locator('#delta-input').setInputFiles(file(data.delta));
+        const counts = bulk.locator('#conflict-counts');
+        const choices = bulk.locator('#merge-choices select[data-conflict]');
+        const preview = bulk.locator('#merge-preview'),
+          apply = bulk.locator('#merge-apply');
+        await send();
+        await expect(counts).toHaveText('Total 512 · Resolved 0 · Unresolved 512');
+        await expect(choices).toHaveCount(8);
+        await bulk.setViewportSize({ width: 320, height: 700 });
+        if (
+          !(await bulk
+            .locator('#merge-choices')
+            .evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+        )
+          throw Error('Conflict choices overflowed mobile layout');
+        await bulk.setViewportSize({ width: 1440, height: 960 });
+        await expect(bulk.locator('#merge-choices .merge-comparison dd')).toHaveCount(24);
+        await choices.first().selectOption('local');
+        await bulk.locator('#conflict-next').click();
+        await expect(bulk.locator('#conflict-page')).toHaveText('2 / 64');
+        await bulk.locator('#conflict-prev').click();
+        await expect(choices.first()).toHaveValue('local');
+        await bulk.locator('#merge-cancel').click();
+        await send();
+        await expect(counts).toHaveText('Total 512 · Resolved 0 · Unresolved 512');
+        await expect(choices.first()).toHaveValue('');
+        await bulk.locator('#conflict-filter').selectOption('C');
+        const reviewed = await bulk.evaluate(() => {
+          const seen = new Set();
+          for (let page = 0; page < 64; page++) {
+            for (const select of document.querySelectorAll(
+              '#merge-choices select[data-conflict]',
+            )) {
+              if (select.value) throw Error('Implicit decision');
+              seen.add(select.dataset.conflict);
+              select.value = 'incoming';
+              select.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            const next = document.getElementById('conflict-next');
+            if (next.disabled) break;
+            next.click();
+          }
+          return seen.size;
+        });
+        if (reviewed !== 511) throw Error('Incomplete comment pages');
+        await expect(counts).toHaveText('Total 512 · Resolved 511 · Unresolved 1');
+        await expect(preview).toBeDisabled();
+        await expect(apply).toBeDisabled();
+        await bulk.locator('#conflict-jump').click();
+        await expect(bulk.locator('#conflict-filter')).toHaveValue('');
+        await expect(bulk.locator('#conflict-page')).toHaveText('1 / 64');
+        if (!(await choices.first().evaluate((el) => el === document.activeElement)))
+          throw Error('Lost unresolved focus');
+        await expect(choices.nth(1)).toHaveValue('incoming');
+        await choices.first().selectOption('local');
+        await expect(counts).toHaveText('Total 512 · Resolved 512 · Unresolved 0');
+        await preview.click();
+        await expect(apply).not.toBeDisabled();
+        await choices.first().selectOption('incoming');
+        await expect(apply).toBeDisabled();
+        await expect(bulk.locator('#merge-result')).not.toBeVisible();
+        await preview.click();
+        await apply.click();
+        await bulk.locator('#unsaved').waitFor();
+        // Simulate a queued change during confirmation, even if the final value agrees.
+        await choices.first().evaluate((select) => {
+          for (const value of ['local', 'incoming']) {
+            select.value = value;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        });
+        await bulk.locator('#unsaved button[value="discard"]').click();
+        await expect(bulk.locator('#draft-message')).toHaveText('Cannot merge these changes.');
+        await expect(apply).toBeDisabled();
+        await expect(bulk.locator('#merge-result')).not.toBeVisible();
+        await preview.click();
+        await apply.click();
+        await bulk.locator('#unsaved button[value="discard"]').click();
+        await openDrafts(bulk);
+        const download = bulk.waitForEvent('download');
+        await bulk.locator('#document-save').click();
+        const parts = [];
+        for await (const chunk of await (await download).createReadStream()) parts.push(chunk);
+        const saved = JSON.parse(Buffer.concat(parts));
+        const decisions = Object.values(saved.revisions.at(-1).merge.choices);
+        if (decisions.length !== 512 || decisions.some((value) => value !== 'incoming'))
+          throw Error('Lost paged choices');
+        await bulk.locator('#document-history').click();
+        await send();
+        await bulk.locator('#merge-panel').waitFor();
+        await expect(choices).toHaveCount(0);
+        await expect(preview).toBeDisabled();
+        await expect(apply).toBeDisabled();
+        await bulk.close();
+      }
       if (comparison) {
         const extra = await ctx.newPage();
         await extra.goto(address + '/studio/');

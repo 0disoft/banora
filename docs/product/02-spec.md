@@ -13,6 +13,27 @@ actions. The merge view shows the common, local and incoming values before
 a choice is made. Full SGF and truncated values have a paged detail view.
 Source tracking and the selected course comparison stay expanded.
 
+## 3.7 Reviewing merge conflicts
+
+Open a delta from Revision history and, if asked, choose the common
+revision. Each conflict starts undecided. Compare the common, local and
+incoming versions, then choose a side. Studio shows up to eight conflicts
+at a time and keeps choices when navigating or filtering by SGF property
+or coupled property group. Variations represents a tree conflict.
+
+The counts cover every page and property. Next unresolved follows the
+original order, wraps around, and clears the filter if the next unresolved
+conflict is hidden. The selected field receives focus. No choice is
+inferred from a filter or page. Preview changes requires every decision,
+including those outside the current filter. Inspect the resulting revision
+comparison before applying. Changing a choice invalidates the candidate,
+even if you later return to the same choice. Preview the result again.
+
+Cancel preview, changing the common revision, replacing the document,
+closing history or opening another delta discards the decisions. They are
+local to the preview until a merge is approved. An already applied delta
+cannot be applied a second time. The 512-conflict limit is unchanged.
+
 ## 3.6 Cancellable comparison
 
 Revision history keeps single-page first-parent comparisons synchronous.

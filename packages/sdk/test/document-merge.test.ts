@@ -771,3 +771,70 @@ test('independent merges of one delivery can be exchanged even at equal journal 
   expect(merged.undo()).toBe(true);
   expect(merged.exportLegacy()).toEqual(a.exportLegacy());
 });
+
+function makeConflicts(count: number) {
+  const sgf =
+    '(;SZ[9]N[base]' +
+    Array.from({ length: count - 1 }, (_, i) => '(;C[base' + i + '])').join('') +
+    ')';
+  const local = DocumentSession.fromSgf(sgf),
+    remote = DocumentSession.open(local.createCheckpoint());
+  const base = local.getSnapshot();
+  const nodeIds = [base.selection, ...base.getChildren(base.selection)].map((node) => node.nodeId);
+  for (const [session, side] of [
+    [local, 'local'],
+    [remote, 'incoming'],
+  ] as const) {
+    const data = session.exportLegacy();
+    session.transact({
+      transactionId: side,
+      baseRevision: base.revisionId,
+      operations: [
+        { op: 'capture', checkpoint: { ...data, sgf: data.sgf.replaceAll('base', side) }, nodeIds },
+      ],
+    });
+  }
+  return { local, remote, base };
+}
+test('all 512 choices are required, keyed to the preview, and stale approvals cannot publish', async () => {
+  const { local, remote, base } = makeConflicts(512);
+  const delta = await remote.createDelta(base.revisionId);
+  const preview = await local.previewMerge(delta);
+  expect(preview.conflicts).toHaveLength(512);
+  for (const { key } of preview.conflicts) {
+    const detail = preview.inspectConflict(key);
+    expect(detail.base.text).toContain('base');
+    expect(detail.local.text).toContain('local');
+    expect(detail.incoming.text).toContain('incoming');
+  }
+  expect(() => preview.inspectConflict('missing')).toThrow('Unknown merge conflict');
+  const [first, ...rest] = preview.conflicts;
+  const choices = Object.fromEntries(rest.map((item) => [item.key, 'incoming' as const]));
+  expect(() => preview.resolve(choices)).toThrow('Unresolved merge conflicts');
+  const approved = { ...choices, [first!.key]: 'local' as const };
+  const merged = preview.resolve(approved);
+  expect(merged.exportLegacy().sgf).toContain('N[local]');
+  expect(merged.exportLegacy().sgf.match(/C\[incoming/g)).toHaveLength(511);
+  const replay = DocumentSession.open(merged.createCheckpoint());
+  const duplicate = await replay.previewMerge(delta);
+  expect(duplicate.mode).toBe('unchanged');
+  expect(duplicate.resolve().createCheckpoint()).toEqual(merged.createCheckpoint());
+  edit(local, 'late', comment('new local change'));
+  expect(() => preview.assertFresh()).toThrow('Stale revision');
+  expect(() => preview.inspectConflict(first!.key)).toThrow('Stale revision');
+  expect(() => preview.resolve(approved)).toThrow('Stale revision');
+  expect(local.exportLegacy().sgf).toContain('C[new local change]');
+});
+
+test('one conflict requires a decision and overflow refuses the entire preview', async () => {
+  const one = makeConflicts(1);
+  const single = await one.local.previewMerge(await one.remote.createDelta(one.base.revisionId));
+  expect(single.conflicts).toHaveLength(1);
+  expect(() => single.resolve()).toThrow('Unresolved merge conflicts');
+  const many = makeConflicts(513);
+  const before = many.local.createCheckpoint();
+  await expect(
+    many.local.previewMerge(await many.remote.createDelta(many.base.revisionId)),
+  ).rejects.toThrow('Too many merge conflicts');
+  expect(many.local.createCheckpoint()).toEqual(before);
+});

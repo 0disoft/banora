@@ -1,7 +1,12 @@
 import { historyBudget, type HistoryBudget } from './document-budget.js';
 export type { HistoryBudget } from './document-budget.js';
 import { revisionSources } from './revision-source.js';
-import { planMerge, sameProperties, type MergeChoice } from './document-merge.js';
+import {
+  planMerge,
+  sameProperties,
+  type MergeChoice,
+  type MergeConflict,
+} from './document-merge.js';
 export type { MergeChoice, MergeConflict } from './document-merge.js';
 import { RecordController } from './controller.js';
 import type { CommandResult } from './controller.js';
@@ -1219,9 +1224,11 @@ export class DocumentSession {
     const mergeIndependentDeletions = options.mergeIndependentDeletions === true;
     const plan =
       duplicate || fast ? null : planMerge(common, head, incoming, mergeIndependentDeletions);
+    let conflictIndex: Map<string, MergeConflict> | undefined;
     function inspectConflict(key: string) {
       assertFresh();
-      const conflict = plan?.conflicts.find((item) => item.key === key);
+      conflictIndex ??= new Map(plan?.conflicts.map((item) => [item.key, item]));
+      const conflict = conflictIndex.get(key);
       if (!conflict) throw new RangeError('Unknown merge conflict');
       const { nodeId, property } = conflict;
       function detail(source: Frame) {

@@ -1,11 +1,7 @@
 import './recovery.css';
+import { mountConflictChoices } from './merge-choices.js';
 import { describeChange, comparisonPages } from './revision-changes.js';
-import {
-  appendChange,
-  selectionChange,
-  conflictComparison,
-  showMergeResult,
-} from './merge-review.js';
+import { appendChange, selectionChange, showMergeResult } from './merge-review.js';
 import { DraftHistory, verifiedHistory } from './draft-history.js';
 import { DocumentSession, MergeBaseError, DeltaBaseError } from '@0disoft/banora/automation';
 import type { RecordController } from '@0disoft/banora/controller';
@@ -855,7 +851,6 @@ export function mountRecoveryControls(
           if (!owner.current() || !dialog.open || revisionView !== view) return;
           view.source(owner);
           preview.assertFresh();
-          const controls = new Map<string, HTMLSelectElement>();
           const summary = find('merge-summary');
           const common = session
             .listRevisions()
@@ -874,43 +869,13 @@ export function mountRecoveryControls(
             item.textContent = text;
             summary.append(item);
           }
-          if (preview.conflicts.length) {
-            const warning = document.createElement('strong');
-            warning.textContent =
-              translateUi('Conflict resolution') + ' ' + preview.conflicts.length;
-            summary.append(warning);
-          }
-          const ready = () => {
+          const snapshot = mountConflictChoices(mergeChoices, preview, (complete) => {
             discardCandidate();
-            mergePreview.disabled =
-              preview.mode === 'unchanged' ||
-              [...controls.values()].some((select) => !select.value);
-          };
-          for (const conflict of preview.conflicts) {
-            const label = document.createElement('label'),
-              select = document.createElement('select');
-            label.className = 'draft-selection';
-            label.textContent =
-              conflict.property === 'C'
-                ? translateUi('Comments')
-                : (conflict.property ?? translateUi('Variations'));
-            label.title = conflict.key;
-            select.add(new Option('—', ''));
-            select.add(new Option(translateUi('Local version'), 'local'));
-            select.add(new Option(translateUi('Incoming version'), 'incoming'));
-            select.addEventListener('change', ready);
-            controls.set(conflict.key, select);
-            label.append(select);
-            mergeChoices.append(conflictComparison(preview, conflict), label);
-          }
+            mergePreview.disabled = preview.mode === 'unchanged' || !complete;
+          });
           previewAction = async (current) => {
             view.source(current);
-            const choices: Record<string, 'local' | 'incoming'> = Object.create(null);
-            for (const [key, select] of controls) {
-              const choice = select.value;
-              if (choice !== 'local' && choice !== 'incoming') throw new Error('Missing choice');
-              choices[key] = choice;
-            }
+            const { choices, assertCurrent } = snapshot();
             const merged = preview.resolve(choices);
             const diff = await merged.compareRevisionsAsync(
               preview.localRevision,
@@ -925,7 +890,7 @@ export function mountRecoveryControls(
             )
               return;
             view.source(current);
-            preview.assertFresh();
+            assertCurrent();
             showMergeResult(mergeResult, merged, diff);
             mergeApply.disabled = false;
             mergeAction = async (approval) => {
@@ -938,9 +903,7 @@ export function mountRecoveryControls(
                   selector?.value !== requested
                 )
                   throw Error('Stale merge');
-                preview.assertFresh();
-                for (const [key, select] of controls)
-                  if (choices[key] !== select.value) throw new Error('Stale merge');
+                assertCurrent();
               };
               guard();
 
@@ -957,7 +920,6 @@ export function mountRecoveryControls(
               );
             };
           };
-          ready();
           mergePanel.hidden = false;
           mergePanel.scrollIntoView({ block: 'nearest' });
         }

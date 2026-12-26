@@ -1,5 +1,25 @@
 # Validation
 
+## 3.7.0 Paged conflict review
+
+Build the examples and run `bun scripts/browser-smoke.ts --recovery-only`
+with `--browser=chrome` and `--browser=firefox`. The 3.7 fixture uses a
+root N conflict and 511 child comments. Navigate away and back, cancel,
+reopen, filter to C and choose 511 incoming values across 64 pages. The
+unresolved name must still block preview. Jump to it, change a decision
+after preview and again during confirmation. Check the downloaded journal
+for all 512 choices and reopen the same delivery to check duplicate handling.
+Check overflow at 320 px. The SDK document-merge and document-delta tests
+cover no conflicts, a single choice, full capacity, 513 conflicts, stale
+inspection and approval after local edits, replay and duplicate delivery.
+
+In a Windows Node 24 experiment using the same 512-conflict shape,
+inspectConflict for every key took 16.73 ms p95 on 3.6.0 and 3.05 ms
+with the lazy preview-local lookup map on 3.7.0. The last eight keys took
+0.48 ms and 0.10 ms respectively. Each measurement used five warm-ups and
+50 timed passes over the same preview. These are warm SDK inspection times
+and exclude preview creation, index initialization and browser rendering.
+
 ## 3.6.0 Cooperative revision comparison
 
 Build examples and run `bun scripts/browser-smoke.ts --recovery-only`

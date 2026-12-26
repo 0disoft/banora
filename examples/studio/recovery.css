@@ -236,3 +236,33 @@
 .revision-field output {
   margin-inline: 6px;
 }
+
+.conflict-toolbar:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  border-block: 1px solid var(--border);
+  padding: 10px 0;
+}
+#merge-panel #conflict-counts {
+  flex: 1 1 100%;
+  margin: 0;
+  font-weight: 600;
+}
+#conflict-filter {
+  max-width: 100%;
+  min-width: 0;
+}
+#merge-choices .draft-actions:not([hidden]) {
+  align-items: center;
+  justify-content: center;
+}
+#merge-choices .draft-selection {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  #merge-choices .draft-selection {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
