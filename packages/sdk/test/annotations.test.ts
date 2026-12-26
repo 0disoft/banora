@@ -129,6 +129,29 @@ describe('node-local freehand annotations', () => {
     controller.previous();
     expect(controller.getState().strokes).toEqual(state.strokes);
   });
+  test('removing a stroke keeps the original SGF escapes of later strokes', () => {
+    const first = wire({ id: 'first' });
+    const last = wire({ id: 'last' });
+    const escaped = (values: string[]) => sgf(values).replace('"id":"last"', '"id"\\:"last"');
+    const source = escaped([first, wire(), last]);
+    const controller = new RecordController({ sgf: source });
+    try {
+      expect(controller.prepareExport().text).toBe(source);
+      expect(controller.removeStroke('ink1').ok).toBe(true);
+      expect(controller.prepareExport().text).toBe(escaped([first, last]));
+      expect(controller.removeStroke('first').ok).toBe(true);
+      const saved = controller.createCheckpoint();
+      expect(saved.sgf).toBe(escaped([last]));
+      expect(controller.undo().ok).toBe(true);
+      expect(controller.prepareExport().text).toBe(escaped([first, last]));
+      expect(controller.redo().ok).toBe(true);
+      expect(controller.loadCheckpoint(saved, { discardChanges: true }).ok).toBe(true);
+      expect(controller.getState().strokes.map((stroke) => stroke.id)).toEqual(['last']);
+      expect(controller.prepareExport().text).toBe(escaped([last]));
+    } finally {
+      controller.dispose();
+    }
+  });
   test('removal/clear restore ordered IDs and export baseline; empty operations are no-ops', () => {
     const controller = new RecordController({ sgf: sgf([wire()]) });
     controller.addStroke(line);

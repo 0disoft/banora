@@ -738,21 +738,23 @@ export class RecordController {
     const state = this.getState();
     const index = state.strokes.findIndex((stroke) => stroke.id === id);
     if (index < 0) return { ok: true };
-    const values = [...state.node.properties.BPN!];
-    values.splice(index, 1);
-    return this.#replaceStrokes(values);
+    return this.#removeStrokes(index);
   }
   clearStrokes(): CommandResult {
     this.#assertLive();
     if (!this.getState().strokes.length) return { ok: true };
-    return this.#replaceStrokes([]);
+    return this.#removeStrokes();
   }
-  #replaceStrokes(values: readonly string[]): CommandResult {
+  #removeStrokes(index?: number): CommandResult {
     const node = this.getState().node;
     const properties = { ...node.properties };
-    if (values.length) properties.BPN = values;
-    else delete properties.BPN;
-    return this.#edit(createSgfNode(node.id, properties, node.children, node.rawProperties));
+    const raw = { ...node.rawProperties };
+    for (const fields of [properties, raw]) {
+      const kept = index === undefined ? undefined : fields.BPN?.filter((_, i) => i !== index);
+      if (kept?.length) fields.BPN = kept;
+      else delete fields.BPN;
+    }
+    return this.#edit(createSgfNode(node.id, properties, node.children, raw));
   }
   setMarker(point: Point, kind: MarkerKind | null, label = 'A'): CommandResult {
     this.#assertLive();
