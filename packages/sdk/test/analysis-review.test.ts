@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { RecordController } from '../src/controller.js';
 import {
   AnalysisError,
@@ -39,6 +39,32 @@ const until = async (condition: () => boolean) => {
   }
   throw Error('Expected analysis requests were not made');
 };
+
+test('a transient fingerprint failure allows the same review to resume saving and exporting', async () => {
+  const controller = new RecordController({ sgf: '(;SZ[9]KM[6.5];B[aa];W[bb])' });
+  const review = new AnalysisReview(controller, settings);
+  await review.run({ id: 'fixture', analyze: async (request) => answer(request) }, engine);
+  const failure = new DOMException('Digest interrupted', 'OperationError');
+  const digest = spyOn(crypto.subtle, 'digest').mockRejectedValueOnce(failure);
+  try {
+    const attempts = await Promise.allSettled([review.progressUpdate(), review.save()]);
+    for (const attempt of attempts) {
+      if (attempt.status !== 'rejected') throw Error('Expected fingerprint failure');
+      expect(attempt.reason).toBe(failure);
+    }
+  } finally {
+    digest.mockRestore();
+  }
+  const update = await review.progressUpdate();
+  expect(update.rows.map(({ index }) => index)).toEqual([0, 1, 2]);
+  const resumed = await AnalysisReview.openProgress(
+    controller,
+    settings,
+    await review.saveProgress(),
+  );
+  expect(await resumed.save()).toBe(await review.save());
+  await validateAnalysisReviewArchive(controller, settings, await review.save());
+});
 
 test('attachment validation accepts alternate layouts and preserves archive read errors', async () => {
   const controller = new RecordController({ sgf: '(;SZ[9]KM[6.5];B[aa];W[bb])' });

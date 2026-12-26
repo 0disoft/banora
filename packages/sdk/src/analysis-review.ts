@@ -1083,7 +1083,10 @@ export class AnalysisReview {
         );
       }
       return hashes;
-    })());
+    })().catch((error) => {
+      this.#fingerprints = undefined;
+      throw error;
+    }));
   }
 
   async #serialize(format: string, allowEmpty: boolean): Promise<string> {
