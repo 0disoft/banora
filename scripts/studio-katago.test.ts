@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { AnalysisReview } from '@0disoft/banora/analysis';
+import { RecordController } from '@0disoft/banora/controller';
 import { StudioKataGoConnection } from '../examples/studio/katago-connection.js';
 import { serveLocalStudio } from '../examples/katago-cli/studio.js';
 
@@ -83,6 +85,15 @@ test('local Studio serves only its build and admits one same-origin analysis soc
 });
 
 test('an identity retry cannot consume the delayed reply from a timed-out socket', async () => {
+  const current = {
+    engine: 'KataGo-fixture',
+    executableSha256: 'a'.repeat(64),
+    modelSha256: 'b'.repeat(64),
+    configSha256: 'c'.repeat(64),
+  };
+  const previous = { ...current, modelSha256: 'd'.repeat(64) };
+  const pending = new Set<string>();
+  let connections = 0;
   let requests = 0;
   let sendLate: (() => void) | undefined;
   const server = Bun.serve({
@@ -92,32 +103,51 @@ test('an identity retry cannot consume the delayed reply from a timed-out socket
       if (!listener.upgrade(request)) return new Response(null, { status: 400 });
     },
     websocket: {
+      open() {
+        connections++;
+      },
       message(socket, data) {
-        if (JSON.parse(String(data)).action !== 'identify') return;
-        const reply = (profile: string) =>
-          socket.send(JSON.stringify({ type: 'banora.review-engine/v1', engine: null, profile }));
+        const request = JSON.parse(String(data));
+        if (request.action !== 'identify') {
+          if (request.id.startsWith('review-')) pending.add(request.id);
+          return;
+        }
+        const reply = (profile: string, engine: typeof current) =>
+          socket.send(JSON.stringify({ type: 'banora.review-engine/v1', engine, profile }));
         if (++requests === 1) {
           sendLate = () => {
-            if (socket.readyState === 1) reply('Previous');
+            if (socket.readyState === 1) reply('Previous', previous);
           };
           return;
         }
         sendLate?.();
-        reply('Current');
+        reply('Current', current);
       },
     },
   });
   const original = Object.getOwnPropertyDescriptor(globalThis, 'location');
   const connection = new StudioKataGoConnection();
+  const controller = new RecordController({ sgf: '(;SZ[9];B[aa])' });
+  const review = new AnalysisReview(controller, { profile: 'japanese-territory' });
   try {
     Object.defineProperty(globalThis, 'location', { configurable: true, value: server.url });
+    const provider = await connection.connect();
+    const running = review.run(provider, previous);
     await expect(connection.identify()).rejects.toThrow('Local KataGo identity unavailable');
     expect(connection.failure).toBe('timeout');
-    await connection.identify();
+    expect(connection.state).toBe('unavailable');
+    expect(pending.size).toBe(2);
+    await running;
+    expect(review.rows.map((row) => row.status)).toEqual(['error', 'error']);
+    expect(review.plan().positions).toEqual([0, 1]);
+    expect(await connection.identify()).toEqual(current);
+    expect(connections).toBe(2);
+    expect(await connection.connect()).not.toBe(provider);
     expect(connection.profile).toBe('Current');
     expect(requests).toBe(2);
   } finally {
     connection.disconnect();
+    controller.dispose();
     if (original) Object.defineProperty(globalThis, 'location', original);
     else Reflect.deleteProperty(globalThis, 'location');
     await server.stop(true);
