@@ -56,10 +56,10 @@ export const features = {
     trackHelp:
       'Buka kursus, sunting rekaman di draf lokal dan muat cadangan v2 di sini. Simpan cadangan untuk pembaruan berikutnya. Draf tidak berubah.',
     extractSource: 'Unduh rekaman asli',
-    refreshSource: 'Periksa sumber baru',
+    refreshSource: 'Periksa satu atau beberapa sumber baru',
     saveEdition: 'Unduh kursus tertaut',
     savePackageCopy: 'Unduh salinan yang bisa diedit',
-    saveSourceDelta: 'Unduh perubahan',
+    saveSourceDelta: 'Verifikasi dan unduh perubahan',
     applyDeltaHelp:
       'Pilih kedua file bersama-sama untuk mengunduh salinan terverifikasi dari kursus yang diperbarui.',
     'invalid-delta': 'Pilih satu update yang valid dan kursus dasarnya.',
@@ -138,6 +138,8 @@ export const features = {
     remaining: 'Masih digunakan oleh bab',
     publication: 'Edisi yang diterbitkan',
     practice: 'Latihan',
+    unconfirmed:
+      'Dampak pada tugas belum terkonfirmasi. Riwayat penerbitan tidak ada atau tidak lengkap.',
     noPublications: 'Tidak ada catatan publikasi yang merujuk pada sumber yang berubah.',
   },
   results: {

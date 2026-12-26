@@ -1,5 +1,14 @@
 # SDK Compatibility
 
+## Upgrade from 2.8.0 to 2.9.0
+
+Install all five packages together (SDK range >=2.9.0 <2.10.0).
+The course entry adds refreshCourseSources, COURSE_REFRESH_BYTES and
+createVerifiedEditionDelta. Existing refreshCourseEdition, package v2,
+edition v3, delta v2 and CLI calls retain their contracts. No IndexedDB
+migration is needed. Retain the original edition for rollback. Reinstall
+the 2.8.0 family and revert batch callers to the single-source API.
+
 ## Upgrade from 2.7.0 to 2.8.0
 
 Install all five packages together (SDK range >=2.8.0 <2.9.0).

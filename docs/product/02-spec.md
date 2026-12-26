@@ -1,5 +1,22 @@
 # Product Specification
 
+## 2.9 Review and deliver a multi-source course revision
+
+In Course lessons → Source tracking, open one course. Choose the matching
+chapter for a single file, or select several linked v2 backups or v2
+studies together. Batches match by document ID and start from the same
+base. Inputs share a 96 MiB allowance and cannot exceed 12 files. A new
+selection replaces any previous proposal. Duplicate documents, unrelated
+history, missing assigned material or conflicting source bytes reject the
+whole batch. No intermediate edition is downloaded.
+
+Review the revision list, changed chapters and positions, puzzle impact
+and recorded assignments. Missing or temporary publication history is
+marked unconfirmed. Verify and download changes pins the reviewed base
+and target and replays the update before download. Closing the dialog
+cancels the job. Keep the original course and authoring files. The editor,
+old publications and submitted learner results remain unchanged.
+
 ## 2.8 Forecasted review requests and multi-board research
 
 In the Studio review planner, Check engine requests explicitly connects

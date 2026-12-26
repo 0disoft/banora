@@ -95,8 +95,8 @@ export function mountCourseControls(
     '<div id="course-track-data" hidden><label class="draft-selection"><span data-course="chapter"></span><select id="course-linked-source"></select></label>' +
     '<p id="course-linked-info" class="small" aria-live="polite"></p><div class="course-actions">' +
     '<button type="button" class="button" id="course-extract-source" data-course="extractSource"></button>' +
-    '<button type="button" class="button" id="course-refresh-source" data-course="refreshSource"></button><input type="file" id="course-refresh-input" hidden accept=".json,application/json"></div>' +
-    '<p id="course-update-info" class="small" aria-live="polite"></p><div class="course-actions">' +
+    '<button type="button" class="button" id="course-refresh-source" data-course="refreshSource"></button><input type="file" id="course-refresh-input" multiple hidden accept=".json,application/json"></div>' +
+    '<div id="course-update-info" class="small" aria-live="polite"></div><div id="course-track-impact" hidden></div><div class="course-actions">' +
     '<button type="button" class="button" id="course-save-edition" data-course="saveEdition"></button>' +
     '<button type="button" class="button" id="course-save-package" data-course="savePackageCopy"></button>' +
     '<button type="button" class="button" id="course-save-update" data-course="saveSourceDelta"></button></div></div></fieldset></details>' +
@@ -647,6 +647,7 @@ export function mountCourseControls(
     linked.replaceChildren();
     find('track-data').hidden = true;
     find('update-info').textContent = '';
+    renderCourseImpact(find('track-impact'));
     find('linked-info').textContent = '';
   }
   function renderTracking() {
@@ -662,18 +663,34 @@ export function mountCourseControls(
       .filter(Boolean)
       .join(' · ');
     find<HTMLButtonElement>('extract-source').disabled = !source.extractable;
-    const update = refreshed?.update;
-    find('update-info').textContent = update
-      ? [
+    const info = find('update-info');
+    info.replaceChildren();
+    if (refreshed) {
+      for (const update of refreshed.updates) {
+        const row = document.createElement('p');
+        row.textContent = [
+          update.documentId.slice(0, 12),
           update.fromRevision.slice(0, 12) + ' → ' + update.toRevision.slice(0, 12),
           'Δ ' + update.chapters.length,
           ...update.chapters,
           ...update.publications.map((pub) => pub.assignmentId),
         ]
           .filter(Boolean)
-          .join(' · ')
-      : '';
-    find<HTMLButtonElement>('save-update').disabled = !update?.changed;
+          .join(' · ');
+        info.append(row);
+      }
+      const hashes = document.createElement('p');
+      hashes.textContent =
+        'SHA-256 · ' +
+        refreshed.baseDigest.slice(0, 12) +
+        ' → ' +
+        refreshed.targetDigest.slice(0, 12);
+      info.append(hashes);
+    }
+    renderCourseImpact(find('track-impact'), refreshed?.impact, refreshed?.hasHistory);
+    find<HTMLButtonElement>('save-update').disabled = !refreshed?.updates.some(
+      (update) => update.changed,
+    );
   }
   on('track', () => trackInput.click());
   trackInput.addEventListener(
@@ -735,24 +752,28 @@ export function mountCourseControls(
   refreshInput.addEventListener(
     'change',
     () => {
-      const source = refreshInput.files?.[0];
+      const sources = Array.from(refreshInput.files ?? []);
       refreshInput.value = '';
-      if (!source || work || !tracked) return;
+      if (!sources.length || work || !tracked) return;
       const edition = tracked.edition,
         expected = linked.value;
       refreshed = undefined;
       renderTracking();
       void run(async (signal) => {
+        const history = await autosave.history();
+        signal.throwIfAborted();
         const result = await worker.run(
           {
             kind: 'course-refresh-source',
-            input: { edition, source, history: (await autosave.history()).entries },
+            input: { edition, sources, history: history.entries },
           },
           signal,
         );
         signal.throwIfAborted();
-        if (result.update.previousSha256 !== expected) throw new TypeError('Wrong source');
-        refreshed = result;
+        if (tracked?.edition !== edition || linked.value !== expected) return;
+        if (sources.length === 1 && result.updates[0]?.previousSha256 !== expected)
+          throw new TypeError('Wrong source');
+        refreshed = { ...result, hasHistory: result.hasHistory && !history.temporary };
         renderTracking();
         message();
       });
@@ -767,10 +788,17 @@ export function mountCourseControls(
   });
   on('save-update', () => {
     if (!tracked || !refreshed) return;
-    const input = { base: tracked.edition, target: refreshed.edition };
+    const reviewed = refreshed;
+    const input = {
+      base: tracked.edition,
+      target: reviewed.edition,
+      baseDigest: reviewed.baseDigest,
+      targetDigest: reviewed.targetDigest,
+    };
     void run(async (signal) => {
       const delta = await worker.run({ kind: 'course-edition-delta', input }, signal);
       signal.throwIfAborted();
+      if (refreshed !== reviewed || tracked?.edition !== input.base) return;
       download('source.banora-delta', delta);
       message('saved');
     });
@@ -1249,6 +1277,7 @@ export function mountCourseControls(
     storageMessage(storageNotice);
     renderLibrary();
     renderComparison();
+    renderTracking();
     results.render();
     render();
   }

@@ -1,7 +1,11 @@
 import type { CourseRevisionImpact } from '@0disoft/banora/course';
 import { featureText } from '../ui-language.js';
 
-export function renderCourseImpact(root: HTMLElement, impact?: CourseRevisionImpact) {
+export function renderCourseImpact(
+  root: HTMLElement,
+  impact?: CourseRevisionImpact,
+  hasHistory = true,
+) {
   root.hidden = !impact;
   root.replaceChildren();
   if (!impact) return;
@@ -54,5 +58,6 @@ export function renderCourseImpact(root: HTMLElement, impact?: CourseRevisionImp
       ].join(' · '),
     ),
   );
-  if (impact.sources.length && !impact.publications.length) paragraph(label('noPublications'));
+  if (!hasHistory) paragraph(label('unconfirmed'));
+  else if (impact.sources.length && !impact.publications.length) paragraph(label('noPublications'));
 }

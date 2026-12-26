@@ -55,10 +55,10 @@ export const features = {
     trackHelp:
       '打开教材，在本地草稿中编辑棋谱，然后在此加载 v2 备份。请保留备份用于后续更新。下载不会改变当前草稿。',
     extractSource: '下载原始棋谱',
-    refreshSource: '检查更新的来源',
+    refreshSource: '检查一个或多个更新的来源',
     saveEdition: '下载关联教材',
     savePackageCopy: '下载可编辑副本',
-    saveSourceDelta: '下载更改',
+    saveSourceDelta: '验证并下载更改',
     applyDeltaHelp: '选择两个文件一起下载更新课程的验证副本。',
     'invalid-delta': '选择一个有效的更新和其基本课程。',
     'wrong-base': '此更新需要另一个基础宣言。',
@@ -131,6 +131,7 @@ export const features = {
     remaining: '仍在使用的章节',
     publication: '出版版',
     practice: '练习',
+    unconfirmed: '发布记录缺失或不完整，无法确认对作业的影响。',
     noPublications: '没有记录的出版物引用变更的来源。',
   },
   results: {

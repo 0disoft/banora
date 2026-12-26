@@ -1,5 +1,25 @@
 # Course lessons
 
+## Linked source batches
+
+Use the course entry point with the same base and all changed documents:
+
+```ts
+const candidate = await refreshCourseSources(file, texts, history, signal);
+const approved = await reviewChanges(candidate.updates, candidate.impact, candidate.hasHistory);
+if (!approved) throw new Error("Review cancelled");
+const update = await createVerifiedEditionDelta(
+  candidate.base, candidate.edition, candidate, signal
+);
+```
+
+The host supplies reviewChanges and must stop if approval is declined.
+Keep the approved digest pair with that candidate. This checks byte
+identity and does not establish the author's identity. The linked
+edition contains projected study materials, not the author's journal.
+Recipients can use applyEditionDelta on the same base. See the
+[public API](public-api.md) for input limits and rejection rules.
+
 In Studio, choose **Course lessons** from the board menu. Add study files or the
 current study, then select the positions and puzzles to publish in each chapter.
 **Replace source and reselect** clears the old selections. **Select matching

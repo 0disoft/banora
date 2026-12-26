@@ -464,7 +464,11 @@ async function studySmoke(): Promise<void> {
     await localStudioScenario('study-project', 'banora-study-project-complete');
 }
 async function courseSmoke(): Promise<void> {
-  if (supports('>=0.10.0')) await scenario('course', 'banora-course-complete', { isolated: true });
+  if (supports('>=0.10.0'))
+    await scenario('course', 'banora-course-complete', {
+      isolated: true,
+      input: supports('>=2.9.0') ? 'batch' : undefined,
+    });
   if (supports('>=0.19.0')) {
     await scenario('course-library', 'banora-course-library-complete', { isolated: true });
     await scenario('course-preview', 'banora-course-preview-complete', {

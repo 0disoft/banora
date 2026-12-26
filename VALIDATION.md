@@ -1,5 +1,31 @@
 # Validation
 
+## 2.9.0 Multi-source revision and verified delivery
+
+Windows Node 24 and Bun 1.5 passed build:examples and check (802 tests,
+packed SDK consumers and 626 CLI checks). The original consumer and
+portable files passed release-upgrade from 2.8.0 to 2.9.0 and back.
+A temporary run of the same probe with the 2.4.0 baseline f860570 also
+passed the round trip. Both older SDKs applied a three-source update
+to the exact reviewed bytes. A combined UTF-8 input of 96 MiB plus one
+byte was rejected.
+
+Chrome 159 and Firefox 162 passed the course scenario including batch
+selection, updated edition download, delta replay and invalidation on
+duplicate input. Separate probes covered three source files, a missing
+history notice, matching assignment history, reversed input order and
+closing the dialog during verification with no additional download.
+SDK tests covered a bad last revision, conflicting targets, missing
+selections, cancellation, changed approval inputs and altered deltas.
+
+One Node run changed a caption in each of two sources. One was the
+32 MiB study-performance-fixture.ts project (verified SHA-256), the other
+a small single-position project. After preparing inputs, candidate creation
+and impact review took 7.85 s and delta generation with replay took 10.77 s.
+Cumulative process peak RSS including setup was 1,051 MiB. The 33,564,237
+byte delta was slightly larger than the 33,564,025 byte base since both
+source blobs changed. This is not a browser or maximum-batch measurement.
+
 ## 2.8.0 Request forecasts and tab research
 
 Windows Node 24 and Bun 1.5 passed build:examples, check (800 tests,

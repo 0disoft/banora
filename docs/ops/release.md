@@ -1,5 +1,12 @@
 # Release
 
+## 2.9.0 Local Candidate
+
+Use the [2.8.0 baseline](../../scripts/release-upgrade-baseline.json).
+The course browser smoke adds batch refresh, verified download, exact
+replay and rejection of a duplicate source on 2.9 or later. Exercise
+same-course publication filtering and reversed input order separately.
+
 ## 2.8.0 Local Candidate
 
 Use the [2.7.0 baseline](../../scripts/release-upgrade-baseline.json).

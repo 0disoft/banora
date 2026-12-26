@@ -59,10 +59,10 @@ export const features = {
     trackHelp:
       'Ouvrez un cours, modifiez la partie dans les brouillons locaux et importez ici la sauvegarde v2. Gardez-la pour les mises à jour. Le brouillon reste intact.',
     extractSource: 'Télécharger la partie',
-    refreshSource: 'Vérifier la source modifiée',
+    refreshSource: 'Vérifier une ou plusieurs sources modifiées',
     saveEdition: 'Télécharger le cours lié',
     savePackageCopy: 'Télécharger la copie modifiable',
-    saveSourceDelta: 'Télécharger les modifications',
+    saveSourceDelta: 'Vérifier et télécharger les modifications',
     applyDeltaHelp:
       'Sélectionnez les deux fichiers ensemble pour télécharger une copie vérifiée du cours mis à jour.',
     'invalid-delta': 'Choisissez une mise à jour valide et son cours de base.',
@@ -143,6 +143,8 @@ export const features = {
     remaining: 'Utilisé par les chapitres',
     publication: 'Édition publiée',
     practice: 'Entraînement',
+    unconfirmed:
+      'Impact sur les devoirs non confirmé. Historique des publications absent ou incomplet.',
     noPublications: 'Aucune publication enregistrée ne fait référence aux sources modifiées.',
   },
   results: {

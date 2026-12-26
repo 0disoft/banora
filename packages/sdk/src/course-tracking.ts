@@ -1,3 +1,4 @@
+import { COURSE_LIMITS } from './course-internal.js';
 import { parseSgf, serializeSgf } from './sgf.js';
 import type { CourseLessonCompiler } from './course.js';
 import {
@@ -77,7 +78,14 @@ export async function trackEdition(
     ? checkEdition(unpacked.metadata, bundle)
     : await courseBindings(bundle);
   const edition = unpacked ? file : await packEdition('BANORA3\n', bindings, legacyPackage);
-  return { bundle, bindings, edition, legacyPackage, report: describe(bundle, bindings, history) };
+  return {
+    bundle,
+    bindings,
+    edition,
+    legacyPackage,
+    history,
+    report: describe(bundle, bindings, history),
+  };
 }
 async function sourceStudy(bundle: CoursePackage, sha: string) {
   const bytes = await bundle.sources.get(sha)!.arrayBuffer();
@@ -185,26 +193,19 @@ function remap(
     };
   });
 }
-export async function refreshSource(
-  file: Blob,
+export const COURSE_REFRESH_BYTES = 96 * 1024 * 1024;
+
+async function prepareSource(
+  tracked: Awaited<ReturnType<typeof trackEdition>>,
   text: string,
   compiler: CourseLessonCompiler,
-  history: readonly CoursePublicationRecord[],
 ) {
-  const limit = 96 * 1024 * 1024;
-  requireValid(
-    typeof text === 'string' &&
-      text.length <= limit &&
-      new TextEncoder().encode(text).length <= limit,
-    'Source file too large',
-  );
   const data = JSON.parse(text.replace(/^\uFEFF/, ''));
   const study: StudyDocument | undefined =
     data?.schemaVersion === 'banora.study-project/v2' ? data : undefined;
   const session = DocumentSession.open(study ? study.checkpoint : data);
   const { revisionId, documentId } = session.getSnapshot();
-  const tracked = await trackEdition(file, compiler, history);
-  const { bundle, bindings, report } = tracked;
+  const { bundle, report } = tracked;
   const matched = report.sources.filter((item) => item.documentId === documentId);
   requireValid(matched.length === 1, 'Expected one linked document');
   const source = matched[0]!;
@@ -244,56 +245,111 @@ export async function refreshSource(
     chapters: changed ? source.chapters.map((ch) => ch.id) : [],
     assignmentId: report.assignmentId,
     publications: changed ? source.publications : [],
-    reusedSources: bundle.sources.size - Number(!unchanged),
   };
-  if (!changed)
-    return {
-      base: tracked.edition,
-      edition: tracked.edition,
-      legacyPackage: tracked.legacyPackage,
-      update,
-    };
   const binding = { documentId, revisionId, sha256, positions };
-  const manifest = {
-    ...bindings,
-    sources: bindings.sources.map((item) => (item.sha256 === source.sha256 ? binding : item)),
-  };
   const ids = positions.map((position) => position.id);
   const index = new Map(ids.map((id, i) => [id, i]));
-  for (const chapter of source.chapters) {
-    const selection = chapter.positions.map((id) => {
-      const at = index.get(id);
-      requireValid(at !== undefined, 'Missing selected position');
-      return at;
-    });
-    await compiler.createChapter(
-      blob,
-      { id: chapter.id, title: chapter.title, positions: selection, puzzles: chapter.puzzles },
-      sha256,
-    );
+  if (changed)
+    for (const chapter of source.chapters) {
+      const selection = chapter.positions.map((id) => {
+        const at = index.get(id);
+        requireValid(at !== undefined, 'Missing selected position');
+        return at;
+      });
+      await compiler.createChapter(
+        blob,
+        { id: chapter.id, title: chapter.title, positions: selection, puzzles: chapter.puzzles },
+        sha256,
+      );
+    }
+  return { binding, blob, ids, update, rewrite: !unchanged || !sameTargets };
+}
+
+/** Plan each replacement against the original bindings, never an intermediate package. */
+export async function refreshSources(
+  file: Blob,
+  input: readonly string[],
+  compiler: CourseLessonCompiler,
+  history: readonly CoursePublicationRecord[],
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted();
+  requireValid(
+    Array.isArray(input) && input.length > 0 && input.length <= COURSE_LIMITS.chapters,
+    'Invalid source count',
+  );
+  const texts = Array.from(input);
+  let remaining = COURSE_REFRESH_BYTES;
+  const encoder = new TextEncoder();
+  for (const text of texts) {
+    requireValid(typeof text === 'string' && text.length <= remaining, 'Source file too large');
+    remaining -= encoder.encode(text).length;
+    requireValid(remaining >= 0, 'Source file too large');
   }
-  const sources = new Map(bundle.sources);
-  sources.delete(source.sha256);
-  sources.set(sha256, blob);
-  const legacyPackage =
-    unchanged && sameTargets
-      ? tracked.legacyPackage
-      : writeCoursePackageFile({
-          sources,
-          manifest: {
-            ...bundle.manifest,
-            sources: bundle.manifest.sources.map((item) =>
-              item.sha256 === source.sha256 ? { sha256, bytes: blob.size, positionIds: ids } : item,
-            ),
-            chapters: bundle.manifest.chapters.map((ch) =>
-              ch.sourceSha256 === source.sha256 ? { ...ch, sourceSha256: sha256 } : ch,
-            ),
-          },
-        });
-  return {
-    base: tracked.edition,
-    edition: await packEdition('BANORA3\n', manifest, legacyPackage),
-    legacyPackage,
-    update,
+  const tracked = await trackEdition(file, compiler, history);
+  const { bundle, bindings, edition: base } = tracked;
+  const plans = new Map<string, Awaited<ReturnType<typeof prepareSource>>>();
+  const hashes = new Set<string>();
+  for (const text of texts) {
+    signal?.throwIfAborted();
+    const plan = await prepareSource(tracked, text, compiler);
+    const key = plan.update.previousSha256;
+    requireValid(!plans.has(key), 'Duplicate source document');
+    requireValid(!hashes.has(plan.binding.sha256), 'Duplicate target source');
+    hashes.add(plan.binding.sha256);
+    plans.set(key, plan);
+  }
+  signal?.throwIfAborted();
+  const ordered = bindings.sources.flatMap((item) => plans.get(item.sha256) ?? []);
+  const reusedSources =
+    bundle.sources.size -
+    ordered.filter((p) => p.binding.sha256 !== p.update.previousSha256).length;
+  const updates = ordered.map((plan) => ({ ...plan.update, reusedSources }));
+  let legacyPackage = tracked.legacyPackage;
+  if (ordered.some((plan) => plan.rewrite)) {
+    const sources = new Map(bundle.sources);
+    for (const plan of ordered) {
+      sources.delete(plan.update.previousSha256);
+      sources.set(plan.binding.sha256, plan.blob);
+    }
+    legacyPackage = writeCoursePackageFile({
+      sources,
+      manifest: {
+        ...bundle.manifest,
+        sources: bundle.manifest.sources.map((item) => {
+          const plan = plans.get(item.sha256);
+          return plan
+            ? { sha256: plan.binding.sha256, bytes: plan.blob.size, positionIds: plan.ids }
+            : item;
+        }),
+        chapters: bundle.manifest.chapters.map((ch) => {
+          const plan = plans.get(ch.sourceSha256);
+          return plan ? { ...ch, sourceSha256: plan.binding.sha256 } : ch;
+        }),
+      },
+    });
+  }
+  const manifest = {
+    ...bindings,
+    sources: bindings.sources.map((item) => plans.get(item.sha256)?.binding ?? item),
   };
+  const edition = updates.some((item) => item.changed)
+    ? await packEdition('BANORA3\n', manifest, legacyPackage)
+    : base;
+  signal?.throwIfAborted();
+  return { base, edition, legacyPackage, updates, tracked };
+}
+export async function refreshSource(
+  file: Blob,
+  text: string,
+  compiler: CourseLessonCompiler,
+  history: readonly CoursePublicationRecord[],
+) {
+  const { base, edition, legacyPackage, updates } = await refreshSources(
+    file,
+    [text],
+    compiler,
+    history,
+  );
+  return { base, edition, legacyPackage, update: updates[0]! };
 }

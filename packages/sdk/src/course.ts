@@ -1,4 +1,5 @@
-import { trackEdition, extractSource, refreshSource } from './course-tracking.js';
+import { trackEdition, extractSource, refreshSource, refreshSources } from './course-tracking.js';
+export { COURSE_REFRESH_BYTES } from './course-tracking.js';
 import {
   courseBindings,
   checkEdition,
@@ -1201,14 +1202,28 @@ export async function openCourseEdition(file: Blob) {
   return { manifest, legacyPackage: payload };
 }
 export async function createEditionDelta(base: Blob, target: Blob) {
+  return buildEditionDelta(base, target);
+}
+async function buildEditionDelta(
+  base: Blob,
+  target: Blob,
+  expected?: { baseDigest: string; targetDigest: string },
+  signal?: AbortSignal,
+) {
   const before = await openCourseEdition(base),
     after = await openCourseEdition(target);
+  signal?.throwIfAborted();
+  const baseDigest = await editionDigest(base),
+    targetDigest = await editionDigest(target);
+  if (expected && (expected.baseDigest !== baseDigest || expected.targetDigest !== targetDigest))
+    throw new TypeError('Reviewed course changed');
+  signal?.throwIfAborted();
   const delta = await createCourseDelta(before.legacyPackage, after.legacyPackage);
   return packEdition(
     'BANORD2\n',
     {
-      base: await editionDigest(base),
-      target: await editionDigest(target),
+      base: baseDigest,
+      target: targetDigest,
       manifest: after.manifest,
     },
     delta,
@@ -1254,4 +1269,44 @@ export function refreshCourseEdition(
   history: readonly CoursePublicationRecord[] = [],
 ) {
   return refreshSource(file, text, new CourseLessonCompiler(), history);
+}
+
+/** Prepare one reviewed candidate. The returned base is always the v3 edition. */
+export async function refreshCourseSources(
+  file: Blob,
+  texts: readonly string[],
+  history: readonly CoursePublicationRecord[] = [],
+  signal?: AbortSignal,
+) {
+  const compiler = new CourseLessonCompiler();
+  const { tracked, ...candidate } = await refreshSources(file, texts, compiler, history, signal);
+  const records = tracked.history.filter(
+    (row) => row.publication.courseId === tracked.report.courseId,
+  );
+  const draft = await compiler.open(candidate.legacyPackage);
+  signal?.throwIfAborted();
+  const impact = await compiler.compareImpact(tracked.legacyPackage, draft, records);
+  signal?.throwIfAborted();
+  const baseDigest = await editionDigest(candidate.base);
+  const targetDigest =
+    candidate.base === candidate.edition ? baseDigest : await editionDigest(candidate.edition);
+  signal?.throwIfAborted();
+  return { ...candidate, impact, hasHistory: records.length > 0, baseDigest, targetDigest };
+}
+
+/** Replay the exact delta before exposing it for delivery. */
+export async function createVerifiedEditionDelta(
+  base: Blob,
+  target: Blob,
+  approval: { readonly baseDigest: string; readonly targetDigest: string },
+  signal?: AbortSignal,
+) {
+  const { baseDigest, targetDigest } = approval;
+  signal?.throwIfAborted();
+  const delta = await buildEditionDelta(base, target, { baseDigest, targetDigest }, signal);
+  signal?.throwIfAborted();
+  // applyEditionDelta verifies the reconstructed bytes against the pinned target digest.
+  await applyEditionDelta(base, delta);
+  signal?.throwIfAborted();
+  return delta;
 }

@@ -57,10 +57,10 @@ export const englishFeatures = {
     trackHelp:
       'Open a course, edit its record in Local drafts and return the v2 backup here. Keep that backup for future changes. Downloads do not change the open draft.',
     extractSource: 'Download source record',
-    refreshSource: 'Check updated source',
+    refreshSource: 'Check one or more updated sources',
     saveEdition: 'Download linked course',
     savePackageCopy: 'Download editable copy',
-    saveSourceDelta: 'Download changes',
+    saveSourceDelta: 'Verify and download changes',
     applyDeltaHelp: 'Select both files together to download a verified copy of the updated course.',
     'invalid-delta': 'Choose one valid update and its base course.',
     'wrong-base': 'This update requires a different base manifest.',
@@ -136,6 +136,7 @@ export const englishFeatures = {
     remaining: 'Still used by chapters',
     publication: 'Published edition',
     practice: 'Practice',
+    unconfirmed: 'Assignment impact is unconfirmed. Publication history is missing or incomplete.',
     noPublications: 'No recorded publications reference the changed sources.',
   },
   results: {

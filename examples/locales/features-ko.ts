@@ -58,10 +58,10 @@ export const koreanFeatures = {
     trackHelp:
       '교재를 열고 로컬 초안에서 원본 기보를 편집한 뒤 v2 백업을 여기서 불러오세요. 다음 갱신에도 이 백업이 필요합니다. 다운로드해도 작업 중인 초안은 그대로 유지됩니다.',
     extractSource: '원본 기보 다운로드',
-    refreshSource: '수정한 원본 확인',
+    refreshSource: '수정한 원본 한 개 또는 여러 개 확인',
     saveEdition: '연결된 교재 다운로드',
     savePackageCopy: '편집용 사본 다운로드',
-    saveSourceDelta: '변경분 다운로드',
+    saveSourceDelta: '변경분 검증 후 다운로드',
     applyDeltaHelp: '두 파일을 함께 선택하면 검증된 개정 교재 사본을 다운로드합니다.',
     'invalid-delta': '올바른 변경분 하나와 기준 교재를 선택하세요.',
     'wrong-base': '이 변경분이 요구하는 기준 매니페스트와 다릅니다.',
@@ -137,6 +137,7 @@ export const koreanFeatures = {
     remaining: '이 원본을 계속 사용하는 장',
     publication: '발행 판본',
     practice: '개인 연습',
+    unconfirmed: '발행 기록이 없거나 불완전해 과제에 미치는 영향을 확인할 수 없습니다.',
     noPublications: '변경된 원본을 참조하는 기록된 발행본이 없습니다.',
   },
   results: {

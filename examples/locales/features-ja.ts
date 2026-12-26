@@ -58,10 +58,10 @@ export const features = {
     trackHelp:
       '教材を開き、ローカル下書きで棋譜を編集して v2 バックアップをここで読み込みます。次の更新のためにバックアップを保管してください。下書きは変更されません。',
     extractSource: '元の棋譜を保存',
-    refreshSource: '更新した原本を確認',
+    refreshSource: '更新した原本をまとめて確認',
     saveEdition: '連携教材を保存',
     savePackageCopy: '編集用コピーを保存',
-    saveSourceDelta: '差分を保存',
+    saveSourceDelta: '差分を検証して保存',
     applyDeltaHelp:
       '両方のファイルを一緒に選択して、更新された講座の検証されたコピーをダウンロードします。',
     'invalid-delta': '1 つの有効な更新プログラムとそのベース講座を選択します。',
@@ -140,6 +140,7 @@ export const features = {
     remaining: 'まだ使われている章',
     publication: '出版版',
     practice: '練習',
+    unconfirmed: '発行履歴がないか不完全なため、課題への影響は未確認です。',
     noPublications: '記録された出版物は、変更された情報源を参照していない。',
   },
   results: {

@@ -8,6 +8,8 @@ import {
   inspectCourseEdition,
   extractCourseSource,
   refreshCourseEdition,
+  refreshCourseSources,
+  createVerifiedEditionDelta,
   createEditionDelta,
   applyEditionDelta,
   openCourseBundle,
@@ -222,4 +224,104 @@ test('a legacy source without SGF headers opens, keeps exact bytes on no-op and 
   const updated = await refreshCourseEdition(file, JSON.stringify(session.createCheckpoint()));
   const bundle = await openCourseBundle(updated.legacyPackage);
   expect(await bundle.sources.get(updated.update.sha256)!.text()).toContain('XX[retain]');
+});
+
+async function batch() {
+  const { draft, text } = await fixture();
+  const compiler = new CourseLessonCompiler();
+  const third = await compiler.createChapter(new Blob([text.replace('Original', 'Third')]), {
+    id: 'third',
+    positions: [0],
+    puzzles: [],
+  });
+  const input = { ...draft, chapters: [...draft.chapters, third] };
+  const record = coursePublicationRecord(await compiler.prepare(input))!;
+  const edition = await migrateCourseEdition(await compiler.savePackage(input));
+  const sources = await Promise.all(
+    ['first', 'other', 'third'].map((chapter) => extractCourseSource(edition, chapter)),
+  );
+  const texts = sources.map((doc, i) => {
+    const session = DocumentSession.open(doc.checkpoint);
+    session.transact({
+      transactionId: 'edit' + i,
+      baseRevision: doc.checkpoint.revisionId,
+      operations: [{ op: 'comment', text: 'updated ' + i }],
+    });
+    return JSON.stringify(session.createCheckpoint());
+  });
+  return { edition, record, sources, texts };
+}
+test('three sources share one deterministic edition, correct assignment impact and verified delta', async () => {
+  const { edition, texts, record } = await batch();
+  const foreign = {
+    ...record,
+    publication: { ...record.publication, courseId: crypto.randomUUID() },
+  };
+  const candidate = await refreshCourseSources(edition, texts, [record, foreign]);
+  const reverse = await refreshCourseSources(edition, [...texts].reverse(), [foreign]);
+  expect(candidate.hasHistory).toBe(true);
+  expect(reverse.hasHistory).toBe(false);
+  expect(reverse.impact.publications).toEqual([]);
+  expect(candidate.impact.publications.map((p) => p.publication)).toEqual([record.publication]);
+  expect(candidate.impact.publications[0]!.chapters).toEqual(['first', 'second', 'other', 'third']);
+  expect(candidate.updates.flatMap((row) => row.chapters)).toEqual([
+    'first',
+    'second',
+    'other',
+    'third',
+  ]);
+  expect(candidate.updates.every((row) => row.reusedSources === 0)).toBe(true);
+  expect(reverse.updates.map((row) => row.documentId)).toEqual(
+    candidate.updates.map((row) => row.documentId),
+  );
+  expect(await reverse.edition.arrayBuffer()).toEqual(await candidate.edition.arrayBuffer());
+  const delta = await createVerifiedEditionDelta(edition, candidate.edition, candidate);
+  expect(await (await applyEditionDelta(edition, delta)).arrayBuffer()).toEqual(
+    await candidate.edition.arrayBuffer(),
+  );
+  const noop = await refreshCourseSources(candidate.edition, texts);
+  expect(noop.baseDigest).toBe(noop.targetDigest);
+  expect(noop.updates.every((row) => !row.changed)).toBe(true);
+  const partial = await refreshCourseSources(edition, texts.slice(0, 1));
+  expect(partial.updates[0]!.reusedSources).toBe(2);
+  await expect(createVerifiedEditionDelta(edition, partial.edition, candidate)).rejects.toThrow(
+    'changed',
+  );
+  await expect(
+    createVerifiedEditionDelta(partial.edition, candidate.edition, candidate),
+  ).rejects.toThrow('changed');
+  const altered = new Uint8Array(await delta.arrayBuffer());
+  altered[altered.length - 1] = altered[altered.length - 1]! ^ 1;
+  await expect(applyEditionDelta(edition, new Blob([altered]))).rejects.toThrow();
+});
+test('reject a bad last source, duplicate documents, identical targets, missing selections and cancellation atomically', async () => {
+  const { edition, sources, texts } = await batch();
+  const before = await edition.arrayBuffer();
+  const wrong = { ...sources[2]!.checkpoint, initialRevisionId: 'other', revisionId: 'other' };
+  await expect(
+    refreshCourseSources(edition, [...texts.slice(0, 2), JSON.stringify(wrong)]),
+  ).rejects.toThrow('descend');
+  await expect(refreshCourseSources(edition, [...texts, texts[0]!])).rejects.toThrow('Duplicate');
+  const collisions = sources
+    .slice(0, 2)
+    .map((doc) => JSON.stringify({ ...doc, title: 'Identical' }));
+  await expect(refreshCourseSources(edition, collisions)).rejects.toThrow('Duplicate target');
+  await expect(
+    refreshCourseSources(edition, [
+      texts[0]!,
+      JSON.stringify({ ...sources[1]!, positions: sources[1]!.positions.slice(0, 1) }),
+    ]),
+  ).rejects.toThrow('Missing selected');
+  await expect(refreshCourseSources(edition, [])).rejects.toThrow();
+  await expect(refreshCourseSources(edition, Array(13).fill(texts[0]))).rejects.toThrow('count');
+  const abort = new AbortController();
+  const pending = refreshCourseSources(edition, texts, [], abort.signal);
+  abort.abort();
+  await expect(pending).rejects.toThrow();
+  expect(await edition.arrayBuffer()).toEqual(before);
+  const again = await refreshCourseSources(edition, texts);
+  await expect(
+    createVerifiedEditionDelta(edition, again.edition, again, abort.signal),
+  ).rejects.toThrow();
+  expect(again.updates).toHaveLength(3);
 });

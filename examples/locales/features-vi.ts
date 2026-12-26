@@ -56,10 +56,10 @@ export const features = {
     trackHelp:
       'Mở khóa học, sửa biên bản trong bản nháp cục bộ và nhập bản sao v2 ở đây. Giữ bản sao cho lần sau. Bản nháp không thay đổi.',
     extractSource: 'Tải biên bản gốc',
-    refreshSource: 'Kiểm tra nguồn mới',
+    refreshSource: 'Kiểm tra một hoặc nhiều nguồn đã sửa',
     saveEdition: 'Tải khóa học liên kết',
     savePackageCopy: 'Tải bản có thể sửa',
-    saveSourceDelta: 'Tải thay đổi',
+    saveSourceDelta: 'Xác minh và tải thay đổi',
     applyDeltaHelp:
       'Chọn cả hai tập tin cùng nhau để tải xuống một bản sao đã xác minh của khóa học cập nhật.',
     'invalid-delta': 'Chọn một bản cập nhật hợp lệ và khóa học cơ bản của nó.',
@@ -136,6 +136,7 @@ export const features = {
     remaining: 'Vẫn được sử dụng bởi chapters',
     publication: 'Published Phiên bản',
     practice: 'Luyện tập',
+    unconfirmed: 'Chưa xác nhận ảnh hưởng tới bài tập do thiếu lịch sử xuất bản.',
     noPublications: 'Không có ấn phẩm ghi lại tham chiếu đến các nguồn đã thay đổi.',
   },
   results: {

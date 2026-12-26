@@ -60,10 +60,10 @@ export const features = {
     trackHelp:
       'Abre un curso, edita la partida en borradores locales e importa aquí la copia v2. Consérvala para futuras actualizaciones. El borrador no cambia.',
     extractSource: 'Descargar partida original',
-    refreshSource: 'Comprobar fuente actualizada',
+    refreshSource: 'Comprobar una o varias fuentes actualizadas',
     saveEdition: 'Descargar curso vinculado',
     savePackageCopy: 'Descargar copia editable',
-    saveSourceDelta: 'Descargar cambios',
+    saveSourceDelta: 'Verificar y descargar cambios',
     applyDeltaHelp:
       'Seleccione ambos archivos juntos para descargar una copia verificada del curso actualizado.',
     'invalid-delta': 'Seleccione una actualización válida y su curso de base.',
@@ -143,6 +143,8 @@ export const features = {
     remaining: 'Se utiliza en los capítulos',
     publication: 'Edición publicada',
     practice: 'Práctica',
+    unconfirmed:
+      'Impacto en las tareas sin confirmar. Falta el historial de publicaciones o está incompleto.',
     noPublications:
       'Ninguna de las publicaciones registradas hace referencia a las fuentes cambiadas.',
   },

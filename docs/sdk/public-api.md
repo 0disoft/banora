@@ -56,7 +56,20 @@ course v2 and edition v3 Blobs.
   to a recipient with the same base. applyEditionDelta also accepts a
   portable v2 base and derives its deterministic edition.
 
-Only one matching document is accepted. The stored revision must be on
+- Since 2.9, refreshCourseSources(file, texts, history?, signal?) accepts
+  one to twelve v2 JSON strings up to COURSE_REFRESH_BYTES (96 MiB UTF-8
+  combined). Returns base, edition, legacyPackage, updates in base source
+  order, impact, hasHistory, baseDigest and targetDigest. Each update's
+  reusedSources counts unchanged source bytes across the entire batch.
+  Only records for the same course are included. hasHistory indicates
+  at least one matching record and cannot prove history is complete.
+- createVerifiedEditionDelta(base, edition, approval, signal?) takes the
+  reviewed baseDigest and targetDigest in approval, checks both inputs,
+  and returns a delta Blob only after replay verifies the target digest.
+  Cancellation is checked between stages. Pass the normalized base from
+  the candidate for originally unlinked inputs.
+
+Each submitted document must match exactly one source. The stored revision must be on
 the active path with matching checkpoint content, selection, rules and
 position bindings. Existing positions follow node references through SGF
 reordering. Repeated targets need unambiguous captions. Missing assigned

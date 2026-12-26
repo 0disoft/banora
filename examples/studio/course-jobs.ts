@@ -4,8 +4,9 @@ import {
   COURSE_LIMITS,
   inspectCourseEdition,
   extractCourseSource,
-  refreshCourseEdition,
-  createEditionDelta,
+  refreshCourseSources,
+  COURSE_REFRESH_BYTES,
+  createVerifiedEditionDelta,
   applyEditionDelta,
   CourseDeltaError,
   CourseLessonCompiler,
@@ -92,10 +93,10 @@ export type CourseJobInputs = {
   'course-extract-source': { edition: Blob; chapter: string };
   'course-refresh-source': {
     edition: Blob;
-    source: File;
+    sources: readonly File[];
     history: readonly CoursePublicationRecord[];
   };
-  'course-edition-delta': { base: Blob; target: Blob };
+  'course-edition-delta': { base: Blob; target: Blob; baseDigest: string; targetDigest: string };
   'course-create-delta': { base: File; draft: CourseDraft };
   'course-apply-delta': readonly [File, File];
   'course-publish': LessonInput;
@@ -122,7 +123,7 @@ export type CourseJobOutputs = {
   'course-save-legacy': Blob;
   'course-track': Awaited<ReturnType<typeof inspectCourseEdition>>;
   'course-extract-source': Blob;
-  'course-refresh-source': Awaited<ReturnType<typeof refreshCourseEdition>>;
+  'course-refresh-source': Awaited<ReturnType<typeof refreshCourseSources>>;
   'course-edition-delta': Blob;
   'course-create-delta': Blob;
   'course-apply-delta': Blob;
@@ -321,16 +322,20 @@ export function createCourseJobs() {
       return new Blob([JSON.stringify(source.checkpoint)], { type: 'application/json' });
     }
     if (job.kind === 'course-refresh-source') {
-      const { edition, source, history } = job.input;
-      if (source.size > 96 * 1024 * 1024) throw new RangeError('Study source too large');
-      return refreshCourseEdition(
-        edition,
-        new TextDecoder('utf-8', { fatal: true }).decode(await source.arrayBuffer()),
-        history,
-      );
+      const { edition, sources, history } = job.input;
+      if (
+        !sources.length ||
+        sources.length > COURSE_LIMITS.chapters ||
+        sources.reduce((sum, file) => sum + file.size, 0) > COURSE_REFRESH_BYTES
+      )
+        throw new RangeError('Study source limit');
+      const texts: string[] = [];
+      const decoder = new TextDecoder('utf-8', { fatal: true });
+      for (const file of sources) texts.push(decoder.decode(await file.arrayBuffer()));
+      return refreshCourseSources(edition, texts, history);
     }
     if (job.kind === 'course-edition-delta')
-      return createEditionDelta(job.input.base, job.input.target);
+      return createVerifiedEditionDelta(job.input.base, job.input.target, job.input);
     if (job.kind === 'course-create-delta') {
       const target = await compiler.savePackage(sourceDraft(job.input.draft));
       return compiler.createDelta(job.input.base, target);

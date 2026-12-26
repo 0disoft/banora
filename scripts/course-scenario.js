@@ -1,5 +1,5 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
-async (page) => {
+async (page, _studioControl, version) => {
   const verify = (condition, message) => {
     if (!condition) throw Error(message);
   };
@@ -192,6 +192,58 @@ async (page) => {
       'Open the revised lesson',
       !currentFormat && (await lesson('progress-export').count()) ? 'Solved 1' : 'Solved 0',
     );
+    if (version === 'batch') {
+      const binary = async (download) => {
+        const chunks = [];
+        for await (const part of await download.createReadStream()) chunks.push(part);
+        return Buffer.concat(chunks);
+      };
+      const base = await binary(await downloaded('course-save'));
+      await page.locator('[data-course="trackSource"]').click();
+      await loc('course-track-input').setInputFiles(file('base.banora-course', base));
+      await loc('course-track-data').waitFor();
+      const inputs = [];
+      for (let i = 0; i < 2; i++) {
+        await loc('course-linked-source').selectOption({ index: i });
+        const cp = JSON.parse(await readDownload(await downloaded('course-extract-source')));
+        const revisionId = 'revised' + i;
+        cp.revisions.push({
+          baseRevision: cp.revisionId,
+          revisionId,
+          transactionId: 'edit' + i,
+          operations: [{ op: 'comment', text: 'Teacher revision ' + i }],
+        });
+        cp.revisionId = revisionId;
+        inputs.push(file('source' + i + '.json', JSON.stringify(cp)));
+      }
+      await loc('course-refresh-input').setInputFiles(inputs.reverse());
+      await loc('course-update-info').filter({ hasText: 'revised0' }).waitFor();
+      verify(
+        (await loc('course-update-info').textContent()).includes('revised1'),
+        'Batch omitted a revision',
+      );
+      const candidate = await binary(await downloaded('course-save-edition'));
+      const delta = await binary(await downloaded('course-save-update'));
+      const applied = page.waitForEvent('download');
+      await loc('course-delta-files').setInputFiles([
+        file('base.banora-course', base),
+        file('changes.banora-delta', delta),
+      ]);
+      verify(
+        candidate.equals(await binary(await applied)),
+        'Replayed edition differs from reviewed candidate',
+      );
+      await loc('course-refresh-input').setInputFiles([
+        inputs[0],
+        file('duplicate.json', inputs[0].buffer),
+      ]);
+      await loc('course-status').filter({ hasText: 'Could not' }).waitFor();
+      verify(
+        (await loc('course-save-update').isDisabled()) &&
+          !(await loc('course-update-info').textContent()),
+        'Rejected update retained a stale candidate',
+      );
+    }
     verify(!remote.length && !errors.length, JSON.stringify({ remote, errors }));
     await learner.close();
     await loc('course-close').click();
