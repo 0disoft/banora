@@ -1,6 +1,6 @@
 import type { RecordController } from './controller.js';
 import type { SgfNode } from './sgf.js';
-import { createSgfNode, serializeSgf, recordLocatorFor } from './sgf.js';
+import { createSgfNode, serializeSgf, recordLocatorFor, isSgfPass, sgfBoardSize } from './sgf.js';
 import type { DocumentOperation } from './document.js';
 
 export type MergeChoice = 'local' | 'incoming';
@@ -20,18 +20,25 @@ function tree({ controller, names }: Source) {
   const { record, node } = controller.getState();
   const nodes = new Map<string, SgfNode>();
   const edges = new Map<string, string[]>();
-  const pending = [...record.games];
-  while (pending.length) {
-    const item = pending.pop()!;
-    const id = names.get(item.id)!;
-    nodes.set(id, item);
-    edges.set(
-      id,
-      item.children.map((child) => names.get(child.id)!),
-    );
-    for (const child of item.children) pending.push(child);
+  const passes = new Set<string>();
+  for (const root of [...record.games].reverse()) {
+    const { width, height } = sgfBoardSize(root);
+    const pending = [root];
+    while (pending.length) {
+      const item = pending.pop()!;
+      const id = names.get(item.id)!;
+      if (isSgfPass(item.properties.B?.[0] ?? item.properties.W?.[0], width, height))
+        passes.add(id);
+      nodes.set(id, item);
+      edges.set(
+        id,
+        item.children.map((child) => names.get(child.id)!),
+      );
+      for (const child of item.children) pending.push(child);
+    }
   }
   return {
+    passes,
     nodes,
     edges,
     roots: record.games.map((root) => names.get(root.id)!),
@@ -100,20 +107,26 @@ function combineBranches(base: Tree, left: Tree, right: Tree) {
     }
     if (same(a, original)) continue;
     if (!original.every((v, i) => a[i] === v && b[i] === v)) return null;
-    const added = new Set(a.slice(original.length).map((child) => move(left.nodes.get(child)!)));
-    if (added.has(null)) return null;
-    for (const child of b.slice(original.length)) {
-      const value = move(right.nodes.get(child)!);
-      if (!value || added.has(value)) return null;
-      added.add(value);
+    const added = new Set<string>();
+    for (const [side, children] of [
+      [left, a],
+      [right, b],
+    ] as const) {
+      for (const child of children.slice(original.length)) {
+        const value = move(side, child);
+        if (!value || added.has(value)) return null;
+        added.add(value);
+      }
     }
     edges.set(id, [...a, ...b.slice(original.length)]);
   }
   return edges;
 }
-function move(node: SgfNode) {
-  const p = node.properties;
-  return p.B ? 'B' + p.B[0] : p.W ? 'W' + p.W[0] : null;
+function move(side: Tree, id: string) {
+  const p = side.nodes.get(id)!.properties;
+  const color = p.B ? 'B' : p.W ? 'W' : null;
+  if (!color) return null;
+  return color + (side.passes.has(id) ? '' : p[color]![0]);
 }
 function describe(t: Tree) {
   return t.nodes.size + ' · ' + t.checkpoint.sgf.slice(0, 240);

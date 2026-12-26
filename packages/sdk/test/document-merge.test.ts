@@ -249,3 +249,47 @@ test('a deletion cannot silently discard a raw-only SGF edit', async () => {
   expect(preview.conflicts[0]?.key).toBe('tree');
   expect(preview.resolve({ tree: 'incoming' }).exportLegacy().sgf).toContain('XX[x\\:y]');
 });
+
+test('concurrent additions reject duplicate moves on either side and compare passes per game', async () => {
+  async function previews(size: number, a: string[], b: string[]) {
+    const left = DocumentSession.fromSgf('(;SZ[19])(;SZ[' + size + '])');
+    const right = DocumentSession.open(left.createCheckpoint());
+    const root = left.getSnapshot();
+    const second = root.reference({ gameIndex: 1, path: [] })!;
+    for (const [side, moves, label] of [
+      [left, a, 'left'],
+      [right, b, 'right'],
+    ] as const) {
+      const sgf =
+        '(;SZ[19])(;SZ[' +
+        size +
+        ']' +
+        moves.map((v, i) => '(;B[' + v + ']C[' + label + i + '])').join('') +
+        ')';
+      edit(side, label, {
+        op: 'capture',
+        checkpoint: { ...side.exportLegacy(), sgf },
+        nodeIds: [root.selection.nodeId, second.nodeId, ...moves.map(() => null)],
+      });
+    }
+    return [
+      await left.previewMerge(await right.createDelta(root.revisionId)),
+      await right.previewMerge(await left.createDelta(root.revisionId), automatic),
+    ];
+  }
+  for (const plans of [await previews(9, ['aa', 'aa'], ['bb']), await previews(19, [''], ['tt'])]) {
+    for (const plan of plans) {
+      expect(plan.conflicts.map((c) => c.key)).toEqual(['tree']);
+      expect(() => plan.resolve()).toThrow('Unresolved merge conflicts');
+      expect(plan.resolve({ tree: 'local' }).exportLegacy().sgf).not.toEqual(
+        plan.resolve({ tree: 'incoming' }).exportLegacy().sgf,
+      );
+    }
+  }
+  for (const plan of await previews(20, [''], ['tt'])) {
+    expect(plan.conflicts).toEqual([]);
+    const sgf = plan.resolve().exportLegacy().sgf;
+    expect(sgf).toContain('B[]');
+    expect(sgf).toContain('B[tt]');
+  }
+});
