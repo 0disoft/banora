@@ -1,0 +1,180 @@
+{
+  "a": {
+    "schemaVersion": "banora.checkpoint/v2",
+    "documentId": "7b52d419-85fc-4982-9893-838ee4df272f",
+    "initialRevisionId": "57966ff1-0671-426b-810e-9da2961da282",
+    "origin": {
+      "schemaVersion": "banora.checkpoint/v1",
+      "sgf": "(;CA[UTF-8]FF[4]GM[1]SZ[9]XX[keep])\n",
+      "baselineSgf": "(;CA[UTF-8]FF[4]GM[1]SZ[9]XX[keep])\n",
+      "selection": {
+        "gameIndex": 0,
+        "path": []
+      },
+      "rules": {
+        "suicide": "forbid",
+        "ko": "simple",
+        "passStones": false
+      }
+    },
+    "revisions": [
+      {
+        "transactionId": "one",
+        "baseRevision": "57966ff1-0671-426b-810e-9da2961da282",
+        "operations": [
+          {
+            "op": "play",
+            "point": {
+              "x": 1,
+              "y": 1
+            }
+          }
+        ],
+        "revisionId": "02f71f39-2ce2-4adc-bcc2-f810742d7f8d"
+      }
+    ],
+    "revisionId": "02f71f39-2ce2-4adc-bcc2-f810742d7f8d",
+    "redo": []
+  },
+  "delta": {
+    "schemaVersion": "banora.document-delta/v1",
+    "documentId": "7b52d419-85fc-4982-9893-838ee4df272f",
+    "baseRevision": "57966ff1-0671-426b-810e-9da2961da282",
+    "baseDigest": "1f6cd99df93c16b079d668a060a6316ed5efa97dd19a843a1be241169e7ecf19",
+    "entries": [
+      {
+        "index": 0,
+        "entry": {
+          "transactionId": "two",
+          "baseRevision": "57966ff1-0671-426b-810e-9da2961da282",
+          "operations": [
+            {
+              "op": "play",
+              "point": {
+                "x": 2,
+                "y": 2
+              }
+            }
+          ],
+          "revisionId": "2643c865-53f1-4e82-a7a4-b453c435509e"
+        }
+      }
+    ],
+    "digest": "cd28670bf5e9ba8c3fd8f7f8c66786c2c44c716b18e696f26742a5a0ebe81e46"
+  },
+  "merged": {
+    "schemaVersion": "banora.checkpoint/v2",
+    "documentId": "7b52d419-85fc-4982-9893-838ee4df272f",
+    "initialRevisionId": "57966ff1-0671-426b-810e-9da2961da282",
+    "origin": {
+      "schemaVersion": "banora.checkpoint/v1",
+      "sgf": "(;CA[UTF-8]FF[4]GM[1]SZ[9]XX[keep])\n",
+      "baselineSgf": "(;CA[UTF-8]FF[4]GM[1]SZ[9]XX[keep])\n",
+      "selection": {
+        "gameIndex": 0,
+        "path": []
+      },
+      "rules": {
+        "suicide": "forbid",
+        "ko": "simple",
+        "passStones": false
+      }
+    },
+    "revisions": [
+      {
+        "transactionId": "one",
+        "baseRevision": "57966ff1-0671-426b-810e-9da2961da282",
+        "operations": [
+          {
+            "op": "play",
+            "point": {
+              "x": 1,
+              "y": 1
+            }
+          }
+        ],
+        "revisionId": "02f71f39-2ce2-4adc-bcc2-f810742d7f8d"
+      },
+      {
+        "transactionId": "merge_cd28670bf5e9ba8c3fd8f7f8c66786c2c44c716b18e696f26742a5a0ebe81e46_1",
+        "baseRevision": "02f71f39-2ce2-4adc-bcc2-f810742d7f8d",
+        "operations": [
+          {
+            "op": "capture",
+            "checkpoint": {
+              "schemaVersion": "banora.checkpoint/v1",
+              "sgf": "(;CA[UTF-8]FF[4]GM[1]SZ[9]XX[keep](;B[bb])(;B[cc]))\n",
+              "baselineSgf": "(;CA[UTF-8]FF[4]GM[1]SZ[9]XX[keep])\n",
+              "selection": {
+                "gameIndex": 0,
+                "path": [0]
+              },
+              "rules": {
+                "suicide": "forbid",
+                "ko": "simple",
+                "passStones": false
+              }
+            },
+            "nodeIds": ["n1", "02f71f39-2ce2-4adc-bcc2-f810742d7f8d_e1", null]
+          }
+        ],
+        "revisionId": "6fd0b6c1-7ab5-466a-8a52-4cb31c05aa79"
+      },
+      {
+        "transactionId": "three",
+        "baseRevision": "6fd0b6c1-7ab5-466a-8a52-4cb31c05aa79",
+        "operations": [
+          {
+            "op": "play",
+            "point": null
+          }
+        ],
+        "revisionId": "5f075188-f2d2-4617-8d19-43aece6e1529"
+      },
+      {
+        "transactionId": "four",
+        "baseRevision": "6fd0b6c1-7ab5-466a-8a52-4cb31c05aa79",
+        "operations": [
+          {
+            "op": "play",
+            "point": {
+              "x": 4,
+              "y": 4
+            }
+          }
+        ],
+        "revisionId": "c1a824ca-e0ac-4a87-87e2-0ccca23585f0"
+      }
+    ],
+    "revisionId": "6fd0b6c1-7ab5-466a-8a52-4cb31c05aa79",
+    "redo": ["c1a824ca-e0ac-4a87-87e2-0ccca23585f0"]
+  },
+  "refs": [
+    {
+      "documentId": "7b52d419-85fc-4982-9893-838ee4df272f",
+      "gameId": "n1",
+      "nodeId": "n1"
+    },
+    {
+      "documentId": "7b52d419-85fc-4982-9893-838ee4df272f",
+      "gameId": "n1",
+      "nodeId": "02f71f39-2ce2-4adc-bcc2-f810742d7f8d_e1"
+    },
+    {
+      "documentId": "7b52d419-85fc-4982-9893-838ee4df272f",
+      "gameId": "n1",
+      "nodeId": "02f71f39-2ce2-4adc-bcc2-f810742d7f8d_e1"
+    },
+    {
+      "documentId": "7b52d419-85fc-4982-9893-838ee4df272f",
+      "gameId": "n1",
+      "nodeId": "5f075188-f2d2-4617-8d19-43aece6e1529_e257"
+    },
+    {
+      "documentId": "7b52d419-85fc-4982-9893-838ee4df272f",
+      "gameId": "n1",
+      "nodeId": "c1a824ca-e0ac-4a87-87e2-0ccca23585f0_e385"
+    }
+  ],
+  "sgf": "(;CA[UTF-8]FF[4]GM[1]SZ[9]XX[keep](;B[bb])(;B[cc]))\n"
+}

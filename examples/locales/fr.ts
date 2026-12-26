@@ -142,8 +142,12 @@ export const frUi = {
   'No matching analysis.': 'Aucune analyse correspondante.',
   'Revision history': 'Historique des versions',
   'Restore revision': 'Restaurer la version',
-  'Download a v2 backup to keep this history.':
-    'Téléchargez une sauvegarde v2 pour conserver cet historique.',
+  'Convert this v2 backup to a v3 copy? Missing merge parents cannot be recovered.':
+    'Convertir la sauvegarde v2 en copie v3 ? Les parents de fusion perdus ne seront pas récupérés.',
+  'This copy omits revision history and stable references. Download v1?':
+    'Cette copie exclut l’historique et les références stables. Télécharger la v1 ?',
+  'Download a v3 backup to keep this history.':
+    'Téléchargez une sauvegarde v3 pour conserver cet historique.',
   'Restore draft': 'Restaurer le brouillon',
   'Delete draft': 'Supprimer le brouillon',
   'Remaining after save (revisions / work / bytes)':
@@ -156,8 +160,8 @@ export const frUi = {
   'Save changes to history': 'Ajouter les modifications à l’historique',
   'Common ancestor': 'Version commune',
   'Compare full text': 'Comparer le texte intégral',
-  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
-    'La prochaine sauvegarde automatique effacera l’historique enregistré. Téléchargez une copie v2 avant de continuer. Désactiver l’historique ?',
+  'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
+    'La prochaine sauvegarde automatique effacera l’historique enregistré. Téléchargez une copie v3 avant de continuer. Désactiver l’historique ?',
   'Download backup': 'Télécharger la sauvegarde',
   'Open backup': 'Ouvrir la sauvegarde',
   'Invalid draft': 'Brouillon invalide',

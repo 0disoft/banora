@@ -139,8 +139,12 @@ export const japaneseUi = {
   'No matching analysis.': '一致する解析がありません。',
   'Revision history': '変更履歴',
   'Restore revision': 'この版を復元',
-  'Download a v2 backup to keep this history.':
-    '履歴を保存するには v2 バックアップをダウンロードしてください。',
+  'Convert this v2 backup to a v3 copy? Missing merge parents cannot be recovered.':
+    'v2 バックアップを v3 のコピーに変換しますか？失われたマージ親は復元できません。',
+  'This copy omits revision history and stable references. Download v1?':
+    '履歴と固定参照は含まれません。v1 をダウンロードしますか？',
+  'Download a v3 backup to keep this history.':
+    '履歴を保存するには v3 バックアップをダウンロードしてください。',
   'Restore draft': '下書きを復元',
   'Delete draft': '下書きを削除',
   'Remaining after save (revisions / work / bytes)': '保存後の残量（履歴数 / 作業量 / バイト）',
@@ -151,8 +155,8 @@ export const japaneseUi = {
   'Save changes to history': '変更を履歴に保存',
   'Common ancestor': '共通の基準版',
   'Compare full text': '全文を比較',
-  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
-    '次回の自動保存で保存済みの履歴が削除されます。先に v2 バックアップを保存してください。履歴を無効にしますか？',
+  'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
+    '次回の自動保存で保存済みの履歴が削除されます。先に v3 バックアップを保存してください。履歴を無効にしますか？',
   'Download backup': 'バックアップを保存',
   'Open backup': 'バックアップを開く',
   'Invalid draft': '無効な下書き',

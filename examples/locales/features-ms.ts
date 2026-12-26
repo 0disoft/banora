@@ -56,11 +56,12 @@ export const features = {
     applyDelta: 'Pilih asas dan kemas kini',
     trackSource: 'Penjejakan sumber',
     trackHelp:
-      'Buka kursus, sunting rekod dalam draf tempatan dan muatkan sandaran v2 di sini. Simpan sandaran untuk kemas kini seterusnya. Draf tidak berubah.',
+      'Buka kursus, sunting rekod dalam draf tempatan dan muatkan sandaran v3 di sini. Simpan sandaran untuk kemas kini seterusnya. Draf tidak berubah.',
     extractSource: 'Muat turun rekod asal',
     trackingChanged: 'Sejarah penerbitan berubah. Buka semula kursus dan semak sumbernya.',
+    'merged-source': 'Sumber daripada induk kedua gabungan. Gunakan sandaran cabang utama.',
     invalidSources:
-      'Kemas kini gagal. Untuk satu fail pilih bab yang sepadan. Untuk beberapa fail pilih satu sandaran v2 bagi setiap sumber edisi ini.',
+      'Kemas kini gagal. Untuk satu fail pilih bab yang sepadan. Untuk beberapa fail pilih satu sandaran v3 bagi setiap sumber edisi ini.',
     refreshSource: 'Semak satu atau beberapa sumber dikemas kini',
     saveEdition: 'Muat turun kursus terpaut',
     savePackageCopy: 'Muat turun salinan boleh sunting',

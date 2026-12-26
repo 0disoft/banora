@@ -70,13 +70,13 @@ export function mountRecoveryControls(
     <button id="draft-backup" class="button" type="button"><span>Back up draft</span> v1</button>
     <button id="draft-delete" class="button" type="button">Delete draft</button><button id="draft-delete-cancel" class="button" type="button" hidden>Cancel</button></div>
     <div class="draft-actions"><button id="backup-save" class="button" type="button"><span>Download backup</span> v1</button>
-    <button id="document-save" class="button" type="button"><span>Download backup</span> v2</button>
+    <button id="document-save" class="button" type="button"><span>Download backup</span> v3</button>
     <button id="backup-open" class="button" type="button">Open backup</button><input id="backup-file" type="file" accept=".json,application/json" hidden/></div>
-    <button id="history-preview" class="button" type="button"><span>Preview changes</span> v2</button>
+    <button id="history-preview" class="button" type="button"><span>Preview changes</span> v3</button>
     <output class="small" id="history-budget" aria-live="polite"></output>
     <div class="draft-actions"><button id="revision-capture" class="button" type="button" hidden>Save changes to history</button><button id="document-history" class="button" type="button">Revision history</button></div>
 <section id="revision-panel" hidden>
-<p class="small">Download a v2 backup to keep this history.</p>
+<p class="small">Download a v3 backup to keep this history.</p>
 <label class="draft-selection">A<select id="revision-from"></select></label>
 <label class="draft-selection">B<select id="revision-to"></select></label>
 <output id="revision-count" class="small"></output>
@@ -275,8 +275,18 @@ export function mountRecoveryControls(
       value &&
       typeof value === 'object' &&
       'schemaVersion' in value &&
-      value.schemaVersion === 'banora.checkpoint/v2'
+      (value.schemaVersion === 'banora.checkpoint/v3' ||
+        value.schemaVersion === 'banora.checkpoint/v2')
     ) {
+      if (
+        value.schemaVersion === 'banora.checkpoint/v2' &&
+        !window.confirm(
+          translateUi(
+            'Convert this v2 backup to a v3 copy? Missing merge parents cannot be recovered.',
+          ),
+        )
+      )
+        return;
       const session = DocumentSession.open(value);
       const board = task.target.board;
       await options.replace(session.exportLegacy(), 'document.sgf', task, () => {
@@ -391,15 +401,18 @@ export function mountRecoveryControls(
     let parent: string | null = base;
     for (const row of [...revisions].reverse())
       if (row.revisionId === parent) {
-        parent = row.parentRevisionId;
+        parent = row.parentRevisionIds[0] ?? null;
         if (parent) ancestors.add(parent);
       }
     const numbers = new Map(revisions.map((item, i) => [item.revisionId, i]));
     for (const select of [from, to]) {
       select.replaceChildren(
         ...revisions.map((item, i) => {
-          const parent =
-            item.parentRevisionId === null ? '' : ' ← #' + numbers.get(item.parentRevisionId);
+          const parent = item.parentRevisionIds.length
+            ? ' ← ' +
+              item.parentRevisionIds.map((id) => '#' + numbers.get(id)).join(' + ') +
+              (item.incompleteProvenance ? ' + ?' : '')
+            : '';
           return new Option(
             (item.current ? '● ' : '') +
               '#' +
@@ -416,7 +429,7 @@ export function mountRecoveryControls(
     }
     from.value = base;
     to.value =
-      revisions.find((item) => item.current)?.parentRevisionId ?? revisions.at(-1)!.revisionId;
+      revisions.find((item) => item.current)?.parentRevisionIds[0] ?? revisions.at(-1)!.revisionId;
     let page = 0;
     function compare() {
       find('revision-reuse-count').textContent = '';
@@ -776,7 +789,7 @@ export function mountRecoveryControls(
       try {
         const save = previewHistory(task.target.board);
         if (!save) return;
-        downloadBackup(save(), filename.replace(/\.sgf$/i, '') + '.v2.sgf');
+        downloadBackup(save(), filename.replace(/\.sgf$/i, '') + '.v3.sgf');
       } catch (error) {
         failure(error);
       } finally {
@@ -785,7 +798,13 @@ export function mountRecoveryControls(
     },
     { signal },
   );
+  function allowLegacyExport() {
+    return window.confirm(
+      translateUi('This copy omits revision history and stable references. Download v1?'),
+    );
+  }
   function download(): void {
+    if (histories.hasHistory(workspace.active) && !allowLegacyExport()) return;
     const task = workspace.beginTask('recovery-export');
     const { controller: source, filename } = task.target.board;
     try {
@@ -814,6 +833,7 @@ export function mountRecoveryControls(
         if (task.current() && dialog.open) {
           if (data === undefined) throw new DraftError('invalid');
           if (isDraftEntry(data) && 'historyToken' in data) {
+            if (!allowLegacyExport()) return;
             const { historyToken: _token, ...portable } = data;
             downloadBackup(portable, filename);
           } else downloadBackup(data, filename);
@@ -868,7 +888,7 @@ export function mountRecoveryControls(
           histories.enabled(workspace.active) &&
           !window.confirm(
             translateUi(
-              'The next autosave will remove saved history. Download a v2 backup first. Turn off history?',
+              'The next autosave will remove saved history. Download a v3 backup first. Turn off history?',
             ),
           )
         ) {

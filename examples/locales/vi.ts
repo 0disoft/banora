@@ -138,7 +138,11 @@ export const viUi = {
   'No matching analysis.': 'Không có phân tích phù hợp.',
   'Revision history': 'Lịch sử phiên bản',
   'Restore revision': 'Khôi phục phiên bản',
-  'Download a v2 backup to keep this history.': 'Tải bản sao lưu v2 để giữ lịch sử.',
+  'Convert this v2 backup to a v3 copy? Missing merge parents cannot be recovered.':
+    'Tạo bản sao v3 từ bản sao lưu v2? Không thể khôi phục nhánh cha đã mất.',
+  'This copy omits revision history and stable references. Download v1?':
+    'Bản sao này không có lịch sử và tham chiếu cố định. Tải v1 xuống?',
+  'Download a v3 backup to keep this history.': 'Tải bản sao lưu v3 để giữ lịch sử.',
   'Restore draft': 'Khôi phục bản nháp',
   'Delete draft': 'Xóa bản nháp',
   'Remaining after save (revisions / work / bytes)':
@@ -150,8 +154,8 @@ export const viUi = {
   'Save changes to history': 'Lưu thay đổi vào lịch sử',
   'Common ancestor': 'Phiên bản gốc chung',
   'Compare full text': 'So sánh toàn văn',
-  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
-    'Lần tự động lưu tiếp theo sẽ xóa lịch sử đã lưu. Hãy tải bản sao v2 trước. Tắt lịch sử?',
+  'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
+    'Lần tự động lưu tiếp theo sẽ xóa lịch sử đã lưu. Hãy tải bản sao v3 trước. Tắt lịch sử?',
   'Download backup': 'Tải bản sao lưu',
   'Open backup': 'Mở bản sao lưu',
   'Invalid draft': 'Bản nháp không hợp lệ',

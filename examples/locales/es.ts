@@ -140,8 +140,12 @@ export const esUi = {
   'No matching analysis.': 'No hay análisis coincidentes.',
   'Revision history': 'Historial de revisiones',
   'Restore revision': 'Restaurar revisión',
-  'Download a v2 backup to keep this history.':
-    'Descarga una copia v2 para conservar el historial.',
+  'Convert this v2 backup to a v3 copy? Missing merge parents cannot be recovered.':
+    '¿Convertir la copia v2 en otra v3? No se recuperarán los padres de fusión perdidos.',
+  'This copy omits revision history and stable references. Download v1?':
+    'Esta copia omite el historial y las referencias estables. ¿Descargar v1?',
+  'Download a v3 backup to keep this history.':
+    'Descarga una copia v3 para conservar el historial.',
   'Restore draft': 'Restaurar borrador',
   'Delete draft': 'Eliminar borrador',
   'Remaining after save (revisions / work / bytes)':
@@ -154,8 +158,8 @@ export const esUi = {
   'Save changes to history': 'Guardar cambios en el historial',
   'Common ancestor': 'Versión común',
   'Compare full text': 'Comparar texto completo',
-  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
-    'El próximo guardado automático borrará el historial guardado. Descarga primero una copia v2. ¿Desactivar el historial?',
+  'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
+    'El próximo guardado automático borrará el historial guardado. Descarga primero una copia v3. ¿Desactivar el historial?',
   'Download backup': 'Descargar copia',
   'Open backup': 'Abrir copia',
   'Invalid draft': 'Borrador inválido',

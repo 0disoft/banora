@@ -176,6 +176,7 @@ export interface InspectedCourseDraft extends CourseSourceDraft {
 
 export type CourseCheckIssue = {
   readonly code:
+    | 'merged-source'
     | 'invalid-course'
     | 'course-limit'
     | 'source-limit'

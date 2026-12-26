@@ -544,6 +544,7 @@ await writeFile(
     operations: [{ op: 'comment', text: 'continued' }],
   }),
 );
+const graphDocuments = Bun.semver.satisfies(cli(['--version']).version, '>=3.0.0');
 if (Bun.semver.satisfies(cli(['--version']).version, '>=2.0.0')) {
   const migrated = cli(
     ['document-migrate', '--input', '-'],
@@ -551,7 +552,7 @@ if (Bun.semver.satisfies(cli(['--version']).version, '>=2.0.0')) {
     JSON.stringify(checkpointResult.checkpoint),
   );
   const request = {
-    schemaVersion: 'banora.automation/v2',
+    schemaVersion: graphDocuments ? 'banora.automation/v3' : 'banora.automation/v2',
     checkpoint: migrated.checkpoint,
     transaction: {
       baseRevision: migrated.checkpoint.revisionId,
@@ -561,7 +562,7 @@ if (Bun.semver.satisfies(cli(['--version']).version, '>=2.0.0')) {
   };
   const edited = cli(['document-run', '--input', '-'], 0, JSON.stringify(request));
   check(
-    edited.schemaVersion === 'banora.cli/v2' &&
+    edited.schemaVersion === (graphDocuments ? 'banora.cli/v3' : 'banora.cli/v2') &&
       edited.receipt.revisionId === edited.checkpoint.revisionId,
     'Missing document receipt or CLI envelope',
   );
@@ -603,7 +604,11 @@ if (Bun.semver.satisfies(cli(['--version']).version, '>=2.0.0')) {
     const history = cli(['document-history', '--input', '-'], 0, input);
     const [base, head] = history.revisions;
     check(
-      history.revisions.length === 2 && head.current && head.parentRevisionId === base.revisionId,
+      history.revisions.length === 2 &&
+        head.current &&
+        (graphDocuments
+          ? head.parentRevisionIds.length === 1 && head.parentRevisionIds[0] === base.revisionId
+          : head.parentRevisionId === base.revisionId),
       'Incorrect document history',
     );
     const diff = cli(
@@ -1018,18 +1023,18 @@ if (Bun.semver.satisfies(expectedCliVersion, '>=0.10.0')) {
         'class-reading',
         '--checkpoint',
         '--output',
-        'record-v2.json',
+        'record-v3.json',
       ]);
       check(
         extracted.documentId === original.sources[0].documentId,
         'Missing linked course source',
       );
-      const input = JSON.parse(await readFile(resolve(directory, 'record-v2.json'), 'utf8'));
+      const input = JSON.parse(await readFile(resolve(directory, 'record-v3.json'), 'utf8'));
       cli(
-        ['document-run', '--input', '-', '--output', 'advanced-v2.json'],
+        ['document-run', '--input', '-', '--output', 'advanced-v3.json'],
         0,
         JSON.stringify({
-          schemaVersion: 'banora.automation/v2',
+          schemaVersion: graphDocuments ? 'banora.automation/v3' : 'banora.automation/v2',
           checkpoint: input,
           transaction: {
             baseRevision: input.revisionId,
@@ -1043,7 +1048,7 @@ if (Bun.semver.satisfies(expectedCliVersion, '>=0.10.0')) {
         '--input',
         sourceFile,
         '--source',
-        'advanced-v2.json',
+        'advanced-v3.json',
       ];
       const changed = cli([...args, '--output', 'tracked.banora-course']);
       check(changed.update.chapters[0] === 'class-reading', 'Missing affected chapter');

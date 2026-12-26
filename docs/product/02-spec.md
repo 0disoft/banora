@@ -1,5 +1,16 @@
 # Product Specification
 
+## 3.0 Preserve both sides of an offline review
+
+Document sessions retain ordered parent IDs and adopted node identities.
+Selecting a merged record must show both parents. Undo uses the local parent.
+A user may explicitly open either revision. A migrated historical merge with
+no recorded second parent shows + ? and never infers an identity from coordinates.
+The default document backup is v3. Plain board export remains v1 and asks
+before dropping saved document history. Keep all original files for rollback.
+A source reachable only through a second parent cannot refresh a course yet.
+New document history is linked atomically under a separate v3 draft key.
+
 ## 2.9 Review and deliver a multi-source course revision
 
 In Course lessons → Source tracking, open one course. Choose the matching

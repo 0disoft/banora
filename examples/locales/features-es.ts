@@ -58,12 +58,13 @@ export const features = {
     applyDelta: 'Seleccione base y actualización',
     trackSource: 'Seguimiento de fuentes',
     trackHelp:
-      'Abre un curso, edita la partida en borradores locales e importa aquí la copia v2. Consérvala para futuras actualizaciones. El borrador no cambia.',
+      'Abre un curso, edita la partida en borradores locales e importa aquí la copia v3. Consérvala para futuras actualizaciones. El borrador no cambia.',
     extractSource: 'Descargar partida original',
     trackingChanged:
       'Cambió el historial de publicación. Vuelve a abrir el curso y revisa las fuentes.',
+    'merged-source': 'El origen procede del segundo padre de la fusión. Usa la rama principal.',
     invalidSources:
-      'No se pudo actualizar. Para un archivo, elige su capítulo. Para varios, elige una copia v2 por fuente de esta edición.',
+      'No se pudo actualizar. Para un archivo, elige su capítulo. Para varios, elige una copia v3 por fuente de esta edición.',
     refreshSource: 'Comprobar una o varias fuentes actualizadas',
     saveEdition: 'Descargar curso vinculado',
     savePackageCopy: 'Descargar copia editable',

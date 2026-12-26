@@ -139,7 +139,11 @@ export const idUi = {
   'No matching analysis.': 'Tidak ada analisis yang cocok.',
   'Revision history': 'Riwayat revisi',
   'Restore revision': 'Pulihkan revisi',
-  'Download a v2 backup to keep this history.': 'Unduh cadangan v2 untuk menyimpan riwayat.',
+  'Convert this v2 backup to a v3 copy? Missing merge parents cannot be recovered.':
+    'Buat salinan v3 dari cadangan v2? Induk gabungan yang hilang tidak dapat dipulihkan.',
+  'This copy omits revision history and stable references. Download v1?':
+    'Salinan ini tidak memuat riwayat dan referensi tetap. Unduh v1?',
+  'Download a v3 backup to keep this history.': 'Unduh cadangan v3 untuk menyimpan riwayat.',
   'Restore draft': 'Pulihkan draf',
   'Delete draft': 'Hapus draf',
   'Remaining after save (revisions / work / bytes)':
@@ -151,8 +155,8 @@ export const idUi = {
   'Save changes to history': 'Simpan perubahan ke riwayat',
   'Common ancestor': 'Versi dasar bersama',
   'Compare full text': 'Bandingkan teks lengkap',
-  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
-    'Penyimpanan otomatis berikutnya akan menghapus riwayat tersimpan. Unduh cadangan v2 dahulu. Nonaktifkan riwayat?',
+  'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
+    'Penyimpanan otomatis berikutnya akan menghapus riwayat tersimpan. Unduh cadangan v3 dahulu. Nonaktifkan riwayat?',
   'Download backup': 'Unduh cadangan',
   'Open backup': 'Buka cadangan',
   'Invalid draft': 'Draf tidak valid',

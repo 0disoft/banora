@@ -1,4 +1,4 @@
-import { COURSE_LIMITS } from './course-internal.js';
+import { COURSE_LIMITS, reportIssue } from './course-internal.js';
 import { parseSgf, serializeSgf } from './sgf.js';
 import type { CourseLessonCompiler } from './course.js';
 import {
@@ -132,7 +132,7 @@ function bind(
 ): StudyDocument {
   return {
     ...project,
-    schemaVersion: 'banora.study-project/v2',
+    schemaVersion: 'banora.study-project/v3',
     checkpoint,
     positions: project.positions.map((position, i) => ({
       ...position,
@@ -149,7 +149,7 @@ export async function extractSource(file: Blob, chapterId: string, compiler: Cou
   requireValid(source.extractable, 'Keep using the original authoring document');
   const project = await sourceStudy(bundle, source.sha256);
   const session = DocumentSession.open({
-    schemaVersion: 'banora.checkpoint/v2',
+    schemaVersion: 'banora.checkpoint/v3',
     origin: project.checkpoint,
     documentId: source.documentId,
     initialRevisionId: source.revisionId,
@@ -202,7 +202,18 @@ async function prepareSource(
 ) {
   const data = JSON.parse(text.replace(/^\uFEFF/, ''));
   const study: StudyDocument | undefined =
-    data?.schemaVersion === 'banora.study-project/v2' ? data : undefined;
+    data?.schemaVersion === 'banora.study-project/v3' ||
+    data?.schemaVersion === 'banora.study-project/v2'
+      ? data
+      : undefined;
+  if (study)
+    requireValid(
+      data.checkpoint?.schemaVersion ===
+        (data.schemaVersion === 'banora.study-project/v2'
+          ? 'banora.checkpoint/v2'
+          : 'banora.checkpoint/v3'),
+      'Incompatible study checkpoint',
+    );
   const session = DocumentSession.open(study ? study.checkpoint : data);
   const { revisionId, documentId } = session.getSnapshot();
   const { bundle, report } = tracked;
@@ -210,12 +221,13 @@ async function prepareSource(
   requireValid(matched.length === 1, 'Expected one linked document');
   const source = matched[0]!;
   const old = await sourceStudy(bundle, source.sha256);
-  let head: string | null = revisionId;
-  for (const row of [...session.listRevisions()].reverse()) {
-    if (head === source.revisionId) break;
-    if (row.revisionId === head) head = row.parentRevisionId;
-  }
-  requireValid(head === source.revisionId, 'Update does not descend from the stored revision');
+  const ancestry = session.ancestryOf(source.revisionId);
+  if (ancestry === 'merged')
+    throw reportIssue(
+      { code: 'merged-source' },
+      new TypeError('Source belongs to the second merge parent. Use the original primary branch.'),
+    );
+  requireValid(ancestry === 'primary', 'Update does not descend from the stored revision');
   validateOrigin(session, source, old);
   const project = study ?? bind(old, source, data);
   const next = await projectStudySource(project, session);

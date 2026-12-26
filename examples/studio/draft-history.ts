@@ -17,6 +17,9 @@ export class DraftHistory {
     { session: DocumentSession; save: ReturnType<DocumentSession['bindEditor']> }
   >();
   #enabled = new WeakSet<object>();
+  hasHistory(board: StudioBoard) {
+    return (this.#entries.get(board.draftOwner)?.session.listRevisions().length ?? 0) > 1;
+  }
   enabled(board: StudioBoard) {
     return this.#enabled.has(board.draftOwner);
   }

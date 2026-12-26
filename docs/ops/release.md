@@ -1,5 +1,12 @@
 # Release
 
+## 3.0.0 local candidate
+
+Verify v2 backup import on a copy, restore both parents after divergence,
+retry the delta, reject incorrect parents and confirm first-parent undo.
+Retain original 2.9 files and a separate browser profile for rollback.
+Do not promote until the SDK, CLI and three adapters pass as one family.
+
 ## 2.9.0 Local Candidate
 
 Use the [2.8.0 baseline](../../scripts/release-upgrade-baseline.json).

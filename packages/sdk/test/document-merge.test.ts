@@ -339,3 +339,185 @@ test('different valid raw spellings still require a choice when the decoded edit
   expect(preview.resolve({ [key]: 'local' }).exportLegacy().sgf).toContain('C[x:y]');
   expect(preview.resolve({ [key]: 'incoming' }).exportLegacy().sgf).toContain('C[x\\:y]');
 });
+test('a divergent merge retains both parents, imported node identity and deterministic replay', async () => {
+  const { local, other, base } = fixture();
+  const root = local.createCheckpoint();
+  const left = edit(local, 'left', { op: 'play', point: { x: 4, y: 4 } });
+  const right = edit(other, 'right', { op: 'play', point: { x: 5, y: 5 } });
+  const ref = other.getSnapshot().selection;
+  const delta = await other.createDelta(base);
+  const result = (await local.previewMerge(delta)).resolve();
+  const saved = result.createCheckpoint();
+  const merged = DocumentSession.open(saved);
+  const head = merged.getSnapshot().revisionId;
+  expect(saved.schemaVersion).toBe('banora.checkpoint/v3');
+  expect(merged.listRevisions().at(-1)?.parentRevisionIds).toEqual([
+    left.revisionId,
+    right.revisionId,
+  ]);
+  expect(merged.exportRevision(right.revisionId)).toEqual(other.exportLegacy());
+  expect(merged.exportRevision(left.revisionId)).toEqual(local.exportLegacy());
+  expect(merged.getSnapshot().getNode(ref)?.B).toEqual(['ff']);
+  expect(merged.ancestryOf(right.revisionId)).toBe('merged');
+  expect(merged.undo()).toBe(true);
+  expect(merged.getSnapshot().revisionId).toBe(left.revisionId);
+  const resumed = DocumentSession.open(merged.createCheckpoint());
+  expect(resumed.redo()).toBe(true);
+  expect(resumed.getSnapshot().revisionId).toBe(head);
+  expect(resumed.restoreRevision(right.revisionId, head).selection).toEqual(ref);
+  expect(resumed.redo()).toBe(false);
+  const full = await result.createDelta(base);
+  expect(full.schemaVersion).toBe('banora.document-delta/v2');
+  const replay = (await DocumentSession.open(root).previewMerge(full)).resolve();
+  expect(replay.createCheckpoint()).toEqual(saved);
+  expect((await replay.previewMerge(delta)).mode).toBe('unchanged');
+  for (const parent of [local, other]) {
+    const patch = await result.createDelta(parent.getSnapshot().revisionId);
+    const restored = (await parent.previewMerge(patch)).resolve();
+    expect(restored.exportLegacy()).toEqual(result.exportLegacy());
+    expect(restored.getSnapshot().getNode(ref)?.B).toEqual(['ff']);
+    expect(restored.listRevisions().at(-1)?.parentRevisionIds).toEqual([
+      left.revisionId,
+      right.revisionId,
+    ]);
+  }
+  const join = saved.revisions.at(-1)!;
+  const invalid = (overrides: object) =>
+    DocumentSession.open({
+      ...saved,
+      revisions: [...saved.revisions.slice(0, -1), { ...join, ...overrides }],
+    });
+  for (const parent of ['missing', left.revisionId, head])
+    expect(() => invalid({ parentRevisionIds: [left.revisionId, parent] })).toThrow();
+  expect(() => invalid({ merge: { ...join.merge, commonRevision: right.revisionId } })).toThrow();
+  const capture = join.operations[0];
+  if (capture?.op !== 'capture') throw Error('Missing merge mapping');
+  expect(() =>
+    invalid({
+      operations: [
+        { ...capture, nodeIds: capture.nodeIds.map((id) => (id === ref.nodeId ? 'forged' : id)) },
+      ],
+    }),
+  ).toThrow();
+  expect(() =>
+    DocumentSession.open({ ...saved, revisions: [join, ...saved.revisions.slice(0, -1)] }),
+  ).toThrow();
+  expect(result.createCheckpoint()).toEqual(saved);
+});
+
+test('a v3 merge revalidates the recorded conflict choice against both parents', async () => {
+  const { local, other, base } = fixture();
+  edit(local, 'mine', comment('left'));
+  edit(other, 'theirs', comment('right'));
+  const preview = await local.previewMerge(await other.createDelta(base));
+  const key = preview.conflicts[0]!.key;
+  const saved = preview.resolve({ [key]: 'incoming' }).createCheckpoint();
+  expect(DocumentSession.open(saved).exportLegacy().sgf).toContain('C[right]');
+  const entry = saved.revisions.at(-1)!;
+  expect(() =>
+    DocumentSession.open({
+      ...saved,
+      revisions: [
+        ...saved.revisions.slice(0, -1),
+        { ...entry, merge: { ...entry.merge, choices: { [key]: 'local' } } },
+      ],
+    }),
+  ).toThrow('Merge capture');
+});
+
+test('2.9 backups retain legacy IDs, incomplete provenance, sibling revisions and redo', async () => {
+  const fixture = await Bun.file(new URL('./fixtures/document-2.9.json', import.meta.url)).json();
+  const original = JSON.stringify(fixture);
+  const converted = DocumentSession.migrate(fixture.merged);
+  const saved = converted.createCheckpoint();
+  expect(saved.schemaVersion).toBe('banora.checkpoint/v3');
+  const restored = DocumentSession.open(saved);
+  expect(restored.listRevisions().map((r) => r.selection)).toEqual(fixture.refs);
+  expect(
+    restored
+      .listRevisions()
+      .filter((r) => r.incompleteProvenance)
+      .map((r) => r.revisionId),
+  ).toEqual([fixture.merged.revisionId]);
+  expect(restored.exportLegacy().sgf).toBe(fixture.sgf);
+  expect(restored.redo()).toBe(true);
+  expect(restored.getSnapshot().selection).toEqual(fixture.refs.at(-1));
+  const copy = DocumentSession.open(fixture.a);
+  const merged = (await copy.previewMerge(fixture.delta)).resolve();
+  expect(merged.exportLegacy().sgf).toBe(fixture.sgf);
+  expect(merged.listRevisions().at(-1)?.parentRevisionIds).toHaveLength(2);
+  expect((await converted.previewMerge(fixture.delta)).mode).toBe('unchanged');
+  expect(JSON.stringify(fixture)).toBe(original);
+});
+test('multi-base delta verifies each supplied parent and excludes unrelated siblings', async () => {
+  const { local, other, base } = fixture();
+  const a = edit(local, 'a', { op: 'play', point: { x: 4, y: 4 } });
+  const b = edit(other, 'b', { op: 'play', point: { x: 5, y: 5 } });
+  const merged = (await local.previewMerge(await other.createDelta(base))).resolve();
+  const file = merged.createCheckpoint();
+  const receiver = DocumentSession.open({
+    ...file,
+    revisionId: a.revisionId,
+    revisions: file.revisions.slice(0, -1),
+  });
+  const bases = [
+    ...(await merged.createDelta(a.revisionId)).bases,
+    ...(await merged.createDelta(b.revisionId)).bases,
+  ];
+  const body = {
+    schemaVersion: 'banora.document-delta/v2',
+    documentId: file.documentId,
+    bases,
+    head: file.revisionId,
+    entries: file.revisions.slice(-1),
+  };
+  const seal = async (value: typeof body) => ({
+    ...value,
+    digest: new Bun.CryptoHasher('sha256').update(JSON.stringify(value)).digest('hex'),
+  });
+  const delta = await seal(body);
+  expect((await receiver.previewMerge(delta)).resolve().createCheckpoint()).toEqual(file);
+  await expect(
+    receiver.previewMerge(await seal({ ...body, bases: bases.slice(0, 1) })),
+  ).rejects.toThrow('lineage');
+  await expect(
+    receiver.previewMerge(
+      await seal({ ...body, bases: [bases[0]!, { ...bases[1]!, digest: '0'.repeat(64) }] }),
+    ),
+  ).rejects.toThrow('wrong base');
+  expect(receiver.getSnapshot().revisionId).toBe(a.revisionId);
+});
+
+test('a merge that exceeds the combined history budget leaves its parents untouched', async () => {
+  const { local, other, base } = fixture();
+  for (let i = 0; i < 255; i++) edit(local, 'step' + i, comment('step' + i));
+  edit(other, 'remote', { op: 'play', point: null });
+  const before = local.createCheckpoint();
+  const preview = await local.previewMerge(await other.createDelta(base));
+  expect(() => preview.resolve()).toThrow('Document history limit');
+  expect(local.createCheckpoint()).toEqual(before);
+  expect(other.listRevisions()).toHaveLength(2);
+});
+
+test('replacing a deleted move in one transaction cannot redirect its old reference', async () => {
+  const { local, base, other } = fixture();
+  edit(local, 'create', { op: 'play', point: { x: 4, y: 4 } });
+  const removed = local.getSnapshot().selection;
+  const replacement = edit(
+    local,
+    'replace',
+    { op: 'remove' },
+    { op: 'play', point: { x: 5, y: 5 } },
+  );
+  for (const doc of [
+    local,
+    DocumentSession.open(local.createCheckpoint()),
+    (await other.previewMerge(await local.createDelta(base))).resolve(),
+  ]) {
+    const view = doc.getSnapshot();
+    expect(view.getNode(removed)).toBeNull();
+    expect(view.locate(removed)).toBeNull();
+    expect(view.selection.nodeId).toBe(replacement.revisionId + '_p1');
+    expect(view.getNode(view.selection)?.B).toEqual(['ff']);
+  }
+});

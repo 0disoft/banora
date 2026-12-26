@@ -1,5 +1,25 @@
 # SDK Compatibility
 
+## Upgrade from 2.9.0 to 3.0.0
+
+Upgrade the SDK, CLI and framework adapters together. Consumers must read
+parentRevisionIds (zero to two IDs), use banora.automation/v3 for document
+transactions, and expect banora.cli/v3 for document commands. Record-only
+automation stays at v1. DocumentSession.open accepts v2 and v3 backups.
+Use document-migrate --input old.json --output copy.json to upgrade v2.
+Keep the input and its v1 deltas. Open the migrated copy before adopting it.
+A revision marked incompleteProvenance has no recoverable second parent.
+Study documents embed matching checkpoint versions. Use openStudyDocument
+then serializeStudyDocument to convert v2 to v3. Existing SGF, course
+containers, analysis and lesson progress retain their formats.
+
+Studio writes [draftId, "document-history-v3"] in the same transaction as
+the draft and attachments. Previous history links read the old key.
+Restore into a separate draft, and retain the 2.9.0 database and files.
+Rollback requires the original 2.9.0 packages and copies. Keep v3 work
+separately. document-export produces only the current board, without
+revision identities, merge decisions or redo. No lossless downgrade exists.
+
 ## Upgrade from 2.8.0 to 2.9.0
 
 Install all five packages together (SDK range >=2.9.0 <2.10.0).

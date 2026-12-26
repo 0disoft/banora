@@ -54,11 +54,12 @@ export const features = {
     applyDelta: 'Pilih basis dan update',
     trackSource: 'Pelacakan sumber',
     trackHelp:
-      'Buka kursus, sunting rekaman di draf lokal dan muat cadangan v2 di sini. Simpan cadangan untuk pembaruan berikutnya. Draf tidak berubah.',
+      'Buka kursus, sunting rekaman di draf lokal dan muat cadangan v3 di sini. Simpan cadangan untuk pembaruan berikutnya. Draf tidak berubah.',
     extractSource: 'Unduh rekaman asli',
     trackingChanged: 'Riwayat publikasi berubah. Buka kembali kursus dan periksa sumbernya.',
+    'merged-source': 'Sumber berasal dari induk kedua penggabungan. Gunakan cadangan cabang utama.',
     invalidSources:
-      'Tidak dapat memperbarui. Untuk satu berkas pilih bab yang sesuai. Untuk beberapa berkas pilih satu cadangan v2 per sumber edisi ini.',
+      'Tidak dapat memperbarui. Untuk satu berkas pilih bab yang sesuai. Untuk beberapa berkas pilih satu cadangan v3 per sumber edisi ini.',
     refreshSource: 'Periksa satu atau beberapa sumber baru',
     saveEdition: 'Unduh kursus tertaut',
     savePackageCopy: 'Unduh salinan yang bisa diedit',

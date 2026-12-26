@@ -1,5 +1,23 @@
 # Validation
 
+## 3.0.0 document graph transition
+
+Windows, Node 24.24 and Bun 1.5. The examples build and check passed
+(823 tests, packed SDK and 629 installed CLI checks). The packed React,
+Vue and Svelte consumers passed type and server rendering checks.
+Chrome 159 and Firefox 162 ran recovery and publication impact on the
+production build. In isolated browser profiles both also opened a 2.9
+backup, merged its v1 delta and downloaded and reopened a two-parent v3
+checkpoint. An old draft retained its original bytes and revision after
+a separate v3 autosave. A 2.9 reader reopened the original fixture after
+CLI migration, with matching revision snapshots and redo.
+
+The fixed input in packages/sdk/test/fixtures/document-2.9.json was created
+with 6ded5b5. The document merge tests cover old allocation ordinals,
+unrecoverable historical merge provenance, changed decisions, sibling order,
+multiple bases, stale references and the joint history limit. These checks
+do not establish a lossless downgrade of new merge graphs.
+
 ## 2.9.0 final roadmap verification
 
 Windows, Node 24.24, Bun 1.5. The examples build and check passed

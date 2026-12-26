@@ -85,7 +85,7 @@ test('invalid transaction, foreign game, invalid history and stale automation do
     expect(() => session.transact({ ...tx, operations: [{ op: 'select', target }] })).toThrow();
   }
   const request = {
-    schemaVersion: 'banora.automation/v2',
+    schemaVersion: 'banora.automation/v3',
     checkpoint: before,
     transaction: { ...tx, operations: [{ op: 'play', point: null }] },
   };
@@ -113,10 +113,20 @@ async function project() {
     positions: [{ target: locator, caption: 'Diagram' }],
   });
 }
-test('study v2 preserves caption and resolves the authored node after reordering', async () => {
+test('study v3 preserves caption and resolves the authored node after reordering', async () => {
   const original = await project(),
     doc = await migrateStudyDocument(serializeStudyProject(original));
   expect(await exportLegacyStudyDocument(doc)).toEqual(original);
+  const legacy = {
+    ...doc,
+    schemaVersion: 'banora.study-project/v2',
+    checkpoint: { ...doc.checkpoint, schemaVersion: 'banora.checkpoint/v2' },
+  };
+  const converted = await migrateStudyDocument(JSON.stringify(legacy));
+  expect(converted).toEqual(doc);
+  await expect(
+    openStudyDocument(JSON.stringify({ ...legacy, checkpoint: doc.checkpoint })),
+  ).rejects.toThrow('Invalid study document');
   const session = DocumentSession.open(doc.checkpoint);
   session.transact({
     baseRevision: doc.checkpoint.revisionId,
@@ -231,11 +241,11 @@ test('durable history compares sibling revisions and restores the original IDs w
   });
   const saved = DocumentSession.open(session.createCheckpoint());
   expect(
-    saved.listRevisions().map((item) => [item.transactionId, item.parentRevisionId, item.current]),
+    saved.listRevisions().map((item) => [item.transactionId, item.parentRevisionIds, item.current]),
   ).toEqual([
-    [null, null, false],
-    ['remove', initial.revisionId, false],
-    ['edit', initial.revisionId, true],
+    [null, [], false],
+    ['remove', [initial.revisionId], false],
+    ['edit', [initial.revisionId], true],
   ]);
   const diff = saved.compareRevisions(remove.revisionId, edit.revisionId);
   expect(diff.added).toEqual([first]);
@@ -372,7 +382,7 @@ test('operation cap accepts 127 and 128 edits but rejects 129 without consuming 
   expect(doc.getSnapshot().revisionId).toBe(head.revisionId);
 });
 
-test('study v2 bounds the number of references before resolving the first target', async () => {
+test('study v3 bounds the number of references before resolving the first target', async () => {
   const doc = await migrateStudyDocument(serializeStudyProject(await project()));
   const positions = Array.from({ length: 33 }, () => ({
     target: { ...doc.positions[0]!.target, nodeId: 'missing' },
@@ -381,7 +391,7 @@ test('study v2 bounds the number of references before resolving the first target
     'Unsupported or malformed study project',
   );
 });
-test('study v2 stops expanding paths at the selection budget before resolving another target', async () => {
+test('study v3 stops expanding paths at the selection budget before resolving another target', async () => {
   const session = DocumentSession.fromSgf('(;SZ[9]' + ';C[x]'.repeat(4013) + ')');
   const snapshot = session.getSnapshot();
   const at = (depth: number) => ({
@@ -389,7 +399,7 @@ test('study v2 stops expanding paths at the selection budget before resolving an
   });
   const exact = Array.from({ length: 25 }, (_, i) => at(3988 + i));
   const doc = {
-    schemaVersion: 'banora.study-project/v2' as const,
+    schemaVersion: 'banora.study-project/v3' as const,
     title: 'Study',
     checkpoint: session.createCheckpoint(),
     positions: exact,

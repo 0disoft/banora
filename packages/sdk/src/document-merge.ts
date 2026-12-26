@@ -283,7 +283,7 @@ export function planMerge(
     return {
       op: 'capture',
       checkpoint: { ...left.checkpoint, selection, sgf: serializeSgf(record) },
-      nodeIds: order.map((id) => (left.nodes.has(id) ? id : null)),
+      nodeIds: order,
     };
   }
   return { conflicts: Object.freeze(conflicts.map((item) => Object.freeze(item))), capture };

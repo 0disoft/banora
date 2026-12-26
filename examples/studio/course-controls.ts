@@ -767,7 +767,7 @@ export function mountCourseControls(
         signal,
       );
       signal.throwIfAborted();
-      download('source.v2.banora.json', source);
+      download('source.v3.banora.json', source);
       message('saved');
     });
   });

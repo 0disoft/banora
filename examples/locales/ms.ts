@@ -138,7 +138,11 @@ export const msUi = {
   'No matching analysis.': 'Tiada analisis sepadan.',
   'Revision history': 'Sejarah semakan',
   'Restore revision': 'Pulihkan semakan',
-  'Download a v2 backup to keep this history.': 'Muat turun sandaran v2 untuk menyimpan sejarah.',
+  'Convert this v2 backup to a v3 copy? Missing merge parents cannot be recovered.':
+    'Tukar sandaran v2 kepada salinan v3? Induk gabungan yang hilang tidak dapat dipulihkan.',
+  'This copy omits revision history and stable references. Download v1?':
+    'Salinan ini tidak menyertakan sejarah dan rujukan tetap. Muat turun v1?',
+  'Download a v3 backup to keep this history.': 'Muat turun sandaran v3 untuk menyimpan sejarah.',
   'Restore draft': 'Pulihkan draf',
   'Delete draft': 'Padam draf',
   'Remaining after save (revisions / work / bytes)': 'Baki selepas simpan (semakan / kerja / bait)',
@@ -149,8 +153,8 @@ export const msUi = {
   'Save changes to history': 'Simpan perubahan dalam sejarah',
   'Common ancestor': 'Versi asal bersama',
   'Compare full text': 'Bandingkan teks penuh',
-  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
-    'Simpanan automatik seterusnya akan memadam sejarah tersimpan. Muat turun sandaran v2 dahulu. Matikan sejarah?',
+  'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
+    'Simpanan automatik seterusnya akan memadam sejarah tersimpan. Muat turun sandaran v3 dahulu. Matikan sejarah?',
   'Download backup': 'Muat turun sandaran',
   'Open backup': 'Buka sandaran',
   'Invalid draft': 'Draf tidak sah',

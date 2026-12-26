@@ -329,3 +329,25 @@ test('reject a bad last source, duplicate documents, identical targets, missing 
   ).rejects.toThrow();
   expect(again.updates).toHaveLength(3);
 });
+test('a course bound only to the second merge parent needs its primary branch', async () => {
+  const { edition, doc } = await fixture();
+  const root = doc.checkpoint.revisionId;
+  const a = DocumentSession.open(doc.checkpoint);
+  const b = DocumentSession.open(doc.checkpoint);
+  a.transact({
+    transactionId: 'local',
+    baseRevision: root,
+    operations: [{ op: 'comment', text: 'local' }],
+  });
+  b.transact({
+    transactionId: 'source',
+    baseRevision: root,
+    operations: [{ op: 'comment', text: 'source' }],
+  });
+  const published = await refreshCourseEdition(edition, JSON.stringify(b.createCheckpoint()));
+  const plan = await a.previewMerge(await b.createDelta(root));
+  const merged = plan.resolve({ [plan.conflicts[0]!.key]: 'incoming' });
+  await expect(
+    refreshCourseEdition(published.edition, JSON.stringify(merged.createCheckpoint())),
+  ).rejects.toThrow('second merge parent');
+});

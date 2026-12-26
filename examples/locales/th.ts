@@ -137,7 +137,11 @@ export const thUi = {
   'No matching analysis.': 'ไม่พบผลวิเคราะห์ที่ตรงกัน',
   'Revision history': 'ประวัติการแก้ไข',
   'Restore revision': 'กู้คืนเวอร์ชัน',
-  'Download a v2 backup to keep this history.': 'ดาวน์โหลดข้อมูลสำรอง v2 เพื่อเก็บประวัติ',
+  'Convert this v2 backup to a v3 copy? Missing merge parents cannot be recovered.':
+    'แปลงข้อมูลสำรอง v2 เป็นสำเนา v3 ไหม ไม่สามารถกู้คืนประวัติการรวมที่หายไปได้',
+  'This copy omits revision history and stable references. Download v1?':
+    'สำเนานี้ไม่มีประวัติและข้อมูลอ้างอิงถาวร ดาวน์โหลด v1 ไหม',
+  'Download a v3 backup to keep this history.': 'ดาวน์โหลดข้อมูลสำรอง v3 เพื่อเก็บประวัติ',
   'Restore draft': 'กู้คืนแบบร่าง',
   'Delete draft': 'ลบแบบร่าง',
   'Remaining after save (revisions / work / bytes)': 'คงเหลือหลังบันทึก (รุ่น / งาน / ไบต์)',
@@ -148,8 +152,8 @@ export const thUi = {
   'Save changes to history': 'บันทึกการแก้ไขลงในประวัติ',
   'Common ancestor': 'รุ่นต้นทางร่วม',
   'Compare full text': 'เปรียบเทียบข้อความทั้งหมด',
-  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
-    'การบันทึกอัตโนมัติครั้งถัดไปจะลบประวัติที่บันทึกไว้ โปรดดาวน์โหลดสำเนา v2 ก่อน ปิดประวัติไหม',
+  'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
+    'การบันทึกอัตโนมัติครั้งถัดไปจะลบประวัติที่บันทึกไว้ โปรดดาวน์โหลดสำเนา v3 ก่อน ปิดประวัติไหม',
   'Download backup': 'ดาวน์โหลดสำรอง',
   'Open backup': 'เปิดสำรอง',
   'Invalid draft': 'แบบร่างไม่ถูกต้อง',

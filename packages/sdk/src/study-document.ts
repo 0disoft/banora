@@ -7,16 +7,20 @@ export interface StudyDocument extends Omit<
   StudyProject,
   'schemaVersion' | 'checkpoint' | 'positions'
 > {
-  readonly schemaVersion: 'banora.study-project/v2';
+  readonly schemaVersion: 'banora.study-project/v3';
   readonly checkpoint: DocumentCheckpoint;
   readonly positions: readonly { readonly target: NodeReference; readonly caption?: string }[];
 }
 export async function migrateStudyDocument(text: string): Promise<StudyDocument> {
+  if (text.length > 96 * 1024 * 1024 || new TextEncoder().encode(text).length > 96 * 1024 * 1024)
+    throw new RangeError('Study document too large');
+  if (JSON.parse(text.replace(/^\uFEFF/, ''))?.schemaVersion === 'banora.study-project/v2')
+    return openStudyDocument(text);
   const project = await openStudyProject(text);
   const session = DocumentSession.migrate(project.checkpoint);
   return {
     ...project,
-    schemaVersion: 'banora.study-project/v2',
+    schemaVersion: 'banora.study-project/v3',
     checkpoint: session.createCheckpoint(),
     positions: project.positions.map((position) => ({
       ...position,
@@ -25,7 +29,7 @@ export async function migrateStudyDocument(text: string): Promise<StudyDocument>
   };
 }
 export async function exportLegacyStudyDocument(project: StudyDocument): Promise<StudyProject> {
-  if (project.schemaVersion !== 'banora.study-project/v2')
+  if (project.schemaVersion !== 'banora.study-project/v3')
     throw new TypeError('Invalid study document');
   return projectStudySource(project, DocumentSession.open(project.checkpoint));
 }
@@ -33,7 +37,7 @@ export function projectStudySource(
   project: StudyDocument,
   session: DocumentSession,
 ): Promise<StudyProject> {
-  // A short v2 reference can expand into a deep v1 locator before legacy validation.
+  // A short document reference can expand into a deep v1 locator before legacy validation.
   const source = project.positions;
   if (!Array.isArray(source) || source.length > RECORD_SELECTION_LIMITS.positions)
     throw new TypeError('Unsupported or malformed study project');
@@ -58,12 +62,23 @@ export function projectStudySource(
 export async function openStudyDocument(text: string): Promise<StudyDocument> {
   if (text.length > 96 * 1024 * 1024 || new TextEncoder().encode(text).length > 96 * 1024 * 1024)
     throw new RangeError('Study document too large');
-  const project: StudyDocument = JSON.parse(text);
-  await exportLegacyStudyDocument(project);
+  const input = JSON.parse(text.replace(/^\uFEFF/, ''));
+  const legacy = input?.schemaVersion === 'banora.study-project/v2';
+  if (
+    (!legacy && input?.schemaVersion !== 'banora.study-project/v3') ||
+    input?.checkpoint?.schemaVersion !== (legacy ? 'banora.checkpoint/v2' : 'banora.checkpoint/v3')
+  )
+    throw new TypeError('Invalid study document');
+  const session = DocumentSession.open(input.checkpoint);
+  const project: StudyDocument = {
+    ...input,
+    schemaVersion: 'banora.study-project/v3',
+    checkpoint: session.createCheckpoint(),
+  };
+  await projectStudySource(project, session);
   return project;
 }
 export async function serializeStudyDocument(project: StudyDocument) {
   const text = JSON.stringify(project);
-  await openStudyDocument(text);
-  return text;
+  return JSON.stringify(await openStudyDocument(text));
 }

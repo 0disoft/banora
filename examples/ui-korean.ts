@@ -138,7 +138,11 @@ export const koreanUi = {
   'No matching analysis.': '일치하는 분석이 없습니다.',
   'Revision history': '리비전 기록',
   'Restore revision': '리비전 복원',
-  'Download a v2 backup to keep this history.': '기록을 보관하려면 v2 백업을 다운로드하세요.',
+  'Convert this v2 backup to a v3 copy? Missing merge parents cannot be recovered.':
+    'v2 백업을 v3 사본으로 변환할까요? 누락된 병합 부모는 복원할 수 없습니다.',
+  'This copy omits revision history and stable references. Download v1?':
+    '이력과 고정 참조가 제외됩니다. v1 사본을 내려받을까요?',
+  'Download a v3 backup to keep this history.': '기록을 보관하려면 v3 백업을 다운로드하세요.',
   'Restore draft': '초안 복원',
   'Delete draft': '초안 삭제',
   'Remaining after save (revisions / work / bytes)': '저장 후 잔여량 (리비전 / 작업량 / 바이트)',
@@ -149,8 +153,8 @@ export const koreanUi = {
   'Save changes to history': '변경 내용을 이력에 저장',
   'Common ancestor': '공통 기준판',
   'Compare full text': '원문 비교',
-  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
-    '다음 자동 저장 때 저장된 이력이 삭제됩니다. 먼저 v2 백업을 내려받으세요. 이력 저장을 끌까요?',
+  'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
+    '다음 자동 저장 때 저장된 이력이 삭제됩니다. 먼저 v3 백업을 내려받으세요. 이력 저장을 끌까요?',
   'Download backup': '백업 저장',
   'Open backup': '백업 열기',
   'Invalid draft': '손상된 초안',

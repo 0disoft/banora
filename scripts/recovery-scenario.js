@@ -445,6 +445,9 @@ async (rootPage, studioControl) => {
   await page.locator('#draft-close').click();
 
   // Isolate lifecycle races from the capacity fixtures and real saved drafts above.
+  const historyKey = (await rootPage.locator('#document-save').textContent())?.includes('v3')
+    ? 'document-history-v3'
+    : 'document-history';
   const historyContext = await rootPage.context().browser().newContext({ locale: 'en-US' });
   try {
     const originalPage = await historyContext.newPage();
@@ -459,9 +462,7 @@ async (rootPage, studioControl) => {
     await expect(originalPage.locator('#draft-status')).toHaveText('Draft saved');
     const stored = await records(originalPage);
     const id = stored.entries[0].id;
-    const linked = stored.drafts.find(
-      (row) => Array.isArray(row.id) && row.id[1] === 'document-history',
-    );
+    const linked = stored.drafts.find((row) => Array.isArray(row.id) && row.id[1] === historyKey);
     if (!linked || linked.revision !== stored.entries[0].revision || !linked.historyToken)
       throw Error('Missing atomic history');
     // Force the fallback writer and abort after the sidecar put, before the v1 put.
@@ -497,24 +498,27 @@ async (rootPage, studioControl) => {
     await expect(reopened.locator('#history-autosave')).toBeChecked();
     await reopened.locator('#document-history').click();
     await expect(reopened.locator('#revision-to option')).toHaveCount(2);
-    await reopened.evaluate(async (draftId) => {
-      await new Promise((resolve, reject) => {
-        const request = indexedDB.open('banora.studio.drafts', 1);
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const db = request.result;
-          const tx = db.transaction('drafts', 'readwrite');
-          const drafts = tx.objectStore('drafts');
-          const row = drafts.get([draftId, 'document-history']);
-          row.onsuccess = () => drafts.put({ ...row.result, revision: row.result.revision + 1 });
-          tx.oncomplete = () => {
-            db.close();
-            resolve();
+    await reopened.evaluate(
+      async ([draftId, key]) => {
+        await new Promise((resolve, reject) => {
+          const request = indexedDB.open('banora.studio.drafts', 1);
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => {
+            const db = request.result;
+            const tx = db.transaction('drafts', 'readwrite');
+            const drafts = tx.objectStore('drafts');
+            const row = drafts.get([draftId, key]);
+            row.onsuccess = () => drafts.put({ ...row.result, revision: row.result.revision + 1 });
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+            tx.onabort = () => reject(tx.error);
           };
-          tx.onabort = () => reject(tx.error);
-        };
-      });
-    }, id);
+        });
+      },
+      [id, historyKey],
+    );
     const fallback = await historyContext.newPage();
     await fallback.goto(address + '/studio/');
     await openDrafts(fallback);

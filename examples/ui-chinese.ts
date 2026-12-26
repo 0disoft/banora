@@ -138,7 +138,11 @@ export const chineseUi = {
   'No matching analysis.': '没有匹配的分析。',
   'Revision history': '修订历史',
   'Restore revision': '恢复修订版本',
-  'Download a v2 backup to keep this history.': '请下载 v2 备份以保留历史记录。',
+  'Convert this v2 backup to a v3 copy? Missing merge parents cannot be recovered.':
+    '将 v2 备份转换为 v3 副本？无法恢复缺失的合并父版本。',
+  'This copy omits revision history and stable references. Download v1?':
+    '此副本不含修订历史和固定引用。下载 v1 吗？',
+  'Download a v3 backup to keep this history.': '请下载 v3 备份以保留历史记录。',
   'Restore draft': '恢复草稿',
   'Delete draft': '删除草稿',
   'Remaining after save (revisions / work / bytes)': '保存后剩余（版本 / 工作量 / 字节）',
@@ -149,8 +153,8 @@ export const chineseUi = {
   'Save changes to history': '将更改保存到历史记录',
   'Common ancestor': '共同基准版本',
   'Compare full text': '比较全文',
-  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
-    '下次自动保存将删除已保存的历史记录。请先下载 v2 备份。要关闭历史记录吗？',
+  'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
+    '下次自动保存将删除已保存的历史记录。请先下载 v3 备份。要关闭历史记录吗？',
   'Download backup': '下载备份',
   'Open backup': '打开备份',
   'Invalid draft': '无效草稿',

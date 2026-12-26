@@ -50,14 +50,14 @@ course v2 and edition v3 Blobs.
 - extractCourseSource(file, chapterId) bootstraps a StudyDocument for
   content-bound sources. Store the study and its checkpoint privately.
   Authored or advanced sources require their existing document journal.
-- refreshCourseEdition(file, text, history?) takes a checkpoint/v2 or
-  study-project/v2 JSON string. It returns the normalized base, edition,
+- refreshCourseEdition(file, text, history?) takes a checkpoint/v3 or
+  study-project/v3 JSON string. Matching legacy v2 inputs are also accepted. It returns the normalized base, edition,
   legacyPackage and update report. Send createEditionDelta(base, edition)
   to a recipient with the same base. applyEditionDelta also accepts a
   portable v2 base and derives its deterministic edition.
 
 - Since 2.9, refreshCourseSources(file, texts, history?, signal?) accepts
-  one to twelve v2 JSON strings up to COURSE_REFRESH_BYTES (96 MiB UTF-8
+  one to twelve document JSON strings up to COURSE_REFRESH_BYTES (96 MiB UTF-8
   combined). Returns base, edition, legacyPackage, updates in base source
   order, impact, hasHistory, baseDigest and targetDigest. Each update's
   reusedSources counts unchanged source bytes across the entire batch.
@@ -85,7 +85,7 @@ and added source bytes, not a binary diff within a changed study. An
 unchanged reapplication returns the existing edition. The legacyPackage
 projection excludes revision links and is suitable for existing editors.
 
-CLI commands return banora.cli/v2. Use document-course-inspect --input FILE
+CLI commands return banora.cli/v3. Use document-course-inspect --input FILE
 [--history FILE], document-course-source --input FILE --chapter ID
 [--checkpoint] --output FILE and document-course-refresh --input FILE
 --source FILE [--history FILE] [--delta] --output FILE. Source export
@@ -93,14 +93,15 @@ defaults to a study, and --checkpoint exports its record for Studio.
 Refresh defaults to a linked edition. Use --delta for an update and
 document-course-apply --base FILE --input UPDATE --output FILE to apply it.
 
-## 2.2 Offline document delta and three-way merge
+## 3.0 Offline document delta and three-way merge
 
-Use await session.createDelta(baseRevision) to produce banora.document-delta/v1
+Use await session.createDelta(baseRevision) to produce banora.document-delta/v2
 from a strict ancestor to the current head. The JSON contains documentId,
-baseRevision, baseDigest, indexed journal entries and digest. Only direct
-ancestors are included. Original ordinals reproduce local move IDs even
-across omitted branches. Preserve JSON key order. Use an environment with
-Web Crypto. Digests detect changed content and do not authenticate authors.
+bases (revisionId and digest pairs), head, parent-first entries and digest.
+The writer supplies one base. Readers verify all supplied bases and accept
+only entries needed by the target head. Incoming merges must reproduce their
+capture, including the ordered node IDs, from both parents and stored decisions.
+Keep JSON key order. Use Web Crypto. Digests detect changed content and do not authenticate authors.
 
 Since 2.7, pass { mergeIndependentDeletions: true } as the optional
 second argument to previewMerge to combine disjoint subtree deletions at
@@ -133,25 +134,28 @@ and save its createCheckpoint() output explicitly.
   edits and joins distinct appended moves. Coupled SGF setup/move, marker and
   assessment properties are resolved as groups. A deletion versus an edit,
   competing branch order or ambiguous additions require a tree choice.
-  Divergent merges use one v2 capture with a single local parent. Local IDs
-  survive. Incoming-only nodes receive local IDs. Exchange a new shared
-  checkpoint before starting a further round of divergent work.
+  Divergent merges preserve both parents and adopted node IDs. The first
+  parent drives undo and redo. To inspect the second, use getRevision.
+  A merge adds incoming dependencies and one resolution to the history budget.
+  Legacy v1 deltas are verified against their original base and replayed
+  with the old allocation ordinals. Historical captures cannot reconstruct
+  missing parents. Use a fresh shared backup for such incomplete history.
 - Existing journal and 64 MiB limits apply. Resolve at most 512 property
   conflicts including any tree choice. Large or conflicting files can be
   rejected before adoption. Keep both source backups.
 
-CLI commands use banora.cli/v2 responses. Produce a standalone delta with
+CLI commands use banora.cli/v3 responses. Produce a standalone delta with
 document-delta --input edited.json --base ANCESTOR --output changes.json.
 Inspect with document-merge-preview --input local.json --delta changes.json.
 Apply with document-merge --input local.json --delta changes.json --base
 LOCAL_REVISION [--choices decisions.json] --output merged.json.
 The base for application is the local head returned by the preview.
-The output file is an ordinary v2 checkpoint.
+The output file is a v3 document checkpoint.
 
 ## 2.1 Revision history
 
 DocumentSession.listRevisions() returns frozen rows in journal order including
-the origin and inactive branches. Each row exposes revisionId, parentRevisionId,
+the origin and inactive branches. Each row exposes revisionId, parentRevisionIds, incompleteProvenance,
 transactionId, selection, changedNodeCount and current. getRevision(id) reads
 the immutable snapshot without changing the live head. exportRevision(id)
 produces a materialized legacy checkpoint for the specified revision.
@@ -165,21 +169,23 @@ not a byte comparison of SGF encoding or an analysis-settings comparison.
 
 restoreRevision(revisionId, baseRevision) checks the current revision before
 moving the head. An unknown target or stale base throws without publication.
-Restoring the current head is a no-op. Restoring an ancestor preserves a redo
+Restoring the current head is a no-op. Restoring a first-parent ancestor preserves a redo
 path to the old head. Other moves clear the redo stack while retaining every
 branch. The next edit branches from the restored revision. Use createCheckpoint()
 to persist the head. Restoration does not consume an extra revision slot.
 
-CLI commands accept --input FILE or --input - and return banora.cli/v2.
+CLI commands accept --input FILE or --input - and return banora.cli/v3.
 Use document-history to find IDs, document-compare --from ID --to ID to
 compare, and document-restore --base CURRENT_ID --revision TARGET_ID
 [--output NEW_FILE] to move the head. Without an output file the restored
 checkpoint is included in stdout. Input files are protected from replacement.
 
-## 2.0 Document API
+## 3.0 Document API
 
 Import DocumentSession from @0disoft/banora/automation or the root SDK.
-Use fromSgf(text), migrate(v1Checkpoint) or open(v2Checkpoint).
+Use fromSgf(text), migrate(v1OrV2Checkpoint) or open(v2OrV3Checkpoint).
+ancestryOf(id) returns primary (including the current head), merged or unrelated.
+Course refresh rejects sources reachable only via a merge parent.
 getSnapshot() returns a stable immutable view with selection, reference(locator),
 locate(ref), getNode(ref) for properties and getChildren(ref). subscribe(listener)
 returns an unsubscribe function and reports subsequent head changes.
@@ -207,16 +213,21 @@ redo chain. exportLegacy() materializes the current v1 checkpoint.
 The document budget is 64 MiB including reserved overhead, 256 revisions,
 128 operations per transaction and two million cumulative input nodes
 times operation counts. A capture costs the size of its complete checkpoint.
+New move IDs encode the revision and zero-based operation ordinal (_p).
+New editor capture IDs use the revision and preorder ordinal (_c).
+A legacyIndex preserves the original v2 allocation when replaying migrated entries.
+A join records its commonRevision, mergeIndependentDeletions policy, choices
+and ordered capture nodeIds. Replay verifies this mapping against both parents.
 Keep the full journal before starting a fresh document from a legacy export.
 
-executeDocumentAutomation accepts {schemaVersion: "banora.automation/v2",
-checkpoint, transaction}. CLI document-schema describes supported actions.
+executeDocumentAutomation accepts {schemaVersion: "banora.automation/v3",
+checkpoint, transaction} with a banora.checkpoint/v3 checkpoint. CLI document-schema describes supported actions.
 document-migrate, document-inspect, document-run and document-export take
 --input. With --output the file contains the checkpoint and stdout carries
-banora.cli/v2 metadata. The run input is the automation request.
+banora.cli/v3 metadata. The run input is the automation request.
 
 The study-project entry exposes migrateStudyDocument, openStudyDocument,
-serializeStudyDocument and exportLegacyStudyDocument. Positions use stable
+serializeStudyDocument and exportLegacyStudyDocument. The writer emits banora.study-project/v3. Positions use stable
 references. Unresolved positions block export. The course entry exposes
 migrateCourseEdition(packageBlob, optionalStudyDocumentsBySourceSha256),
 openCourseEdition, createEditionDelta and applyEditionDelta. Supply matching

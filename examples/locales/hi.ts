@@ -137,7 +137,11 @@ export const hiUi = {
   'No matching analysis.': 'मेल खाता विश्लेषण नहीं मिला।',
   'Revision history': 'संशोधन इतिहास',
   'Restore revision': 'संशोधन बहाल करें',
-  'Download a v2 backup to keep this history.': 'इतिहास रखने के लिए v2 बैकअप डाउनलोड करें।',
+  'Convert this v2 backup to a v3 copy? Missing merge parents cannot be recovered.':
+    'v2 बैकअप की v3 प्रति बनाएँ? खोए हुए मर्ज पैरेंट बहाल नहीं होंगे।',
+  'This copy omits revision history and stable references. Download v1?':
+    'इतिहास और स्थायी संदर्भ शामिल नहीं होंगे। v1 डाउनलोड करें?',
+  'Download a v3 backup to keep this history.': 'इतिहास रखने के लिए v3 बैकअप डाउनलोड करें।',
   'Restore draft': 'मसौदा बहाल करें',
   'Delete draft': 'मसौदा हटाएँ',
   'Remaining after save (revisions / work / bytes)': 'सहेजने के बाद शेष (संशोधन / कार्य / बाइट)',
@@ -148,8 +152,8 @@ export const hiUi = {
   'Save changes to history': 'बदलाव इतिहास में सहेजें',
   'Common ancestor': 'साझा मूल संस्करण',
   'Compare full text': 'पूरा पाठ तुलना करें',
-  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
-    'अगली बार स्वतः सहेजने पर सहेजा गया इतिहास मिट जाएगा। पहले v2 बैकअप डाउनलोड करें। इतिहास बंद करें?',
+  'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
+    'अगली बार स्वतः सहेजने पर सहेजा गया इतिहास मिट जाएगा। पहले v3 बैकअप डाउनलोड करें। इतिहास बंद करें?',
   'Download backup': 'बैकअप डाउनलोड',
   'Open backup': 'बैकअप खोलें',
   'Invalid draft': 'अमान्य मसौदा',

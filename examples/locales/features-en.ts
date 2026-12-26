@@ -55,11 +55,13 @@ export const englishFeatures = {
     applyDelta: 'Choose base and update',
     trackSource: 'Source tracking',
     trackHelp:
-      'Open a course, edit its record in Local drafts and return the v2 backup here. Keep that backup for future changes. Downloads do not change the open draft.',
+      'Open a course, edit its record in Local drafts and return the v3 backup here. Keep that backup for future changes. Downloads do not change the open draft.',
     extractSource: 'Download source record',
     trackingChanged: 'Publication history changed. Reopen the course and check its sources again.',
+    'merged-source':
+      'This source is on the second merge parent. Use a backup from the primary branch.',
     invalidSources:
-      'Could not update. For one file, select the matching chapter. For multiple files, select one v2 backup per source from this edition.',
+      'Could not update. For one file, select the matching chapter. For multiple files, select one v3 backup per source from this edition.',
     refreshSource: 'Check one or more updated sources',
     saveEdition: 'Download linked course',
     savePackageCopy: 'Download editable copy',

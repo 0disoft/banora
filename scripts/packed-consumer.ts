@@ -79,7 +79,26 @@ const playerSupport =
     (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
     '>=1.8.0',
   );
+const graphDocuments =
+  !release ||
+  Bun.semver.satisfies(
+    (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
+    '>=3.0.0',
+  );
 const consumer = `${
+  graphDocuments
+    ? `import {DocumentSession} from '@0disoft/banora/automation';
+const documentRoot=DocumentSession.fromSgf('(;SZ[9])');
+const fork=DocumentSession.open(documentRoot.createCheckpoint());
+const originId=fork.getSnapshot().revisionId;
+documentRoot.transact({baseRevision:originId, transactionId:'local', operations:[{op:'comment',text:'note'}]});
+const remote=fork.transact({baseRevision:originId, transactionId:'remote',operations:[{op:'play',point:null}]});
+const joined=(await documentRoot.previewMerge(await fork.createDelta(originId))).resolve().createCheckpoint();
+const reopenedGraph=DocumentSession.open(joined);
+if(joined.schemaVersion!=='banora.checkpoint/v3'||reopenedGraph.listRevisions().at(-1)?.parentRevisionIds[1]!==remote.revisionId||!reopenedGraph.getSnapshot().locate(fork.getSnapshot().selection))throw Error('Lost merge parent');
+`
+    : ''
+}${
   playerSupport
     ? `import {mountCoursePlayer,CourseReviewSession} from '@0disoft/banora/course-player';
 import type {CoursePlayerOptions} from '@0disoft/banora/course-player';

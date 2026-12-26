@@ -84,7 +84,7 @@ export interface DraftListing {
 }
 
 /** Studio-owned local storage. Two stores keep listings independent of SGF payload size. */
-const historyKey = (id: string) => [id, 'document-history'];
+const historyKey = (id: string) => [id, 'document-history-v3'];
 const studyKey = (id: string) => [id, 'study-attachments'];
 const reviewSlot = ['local-review-job'];
 const reviewSource = ['local-review-source'];
@@ -539,7 +539,9 @@ export class DraftStore {
       current.onsuccess = guarded(fail, () => {
         if (current.result?.revision !== revision || current.result?.historyToken !== token)
           return fail(new DraftError('conflict'));
-        const request = drafts.get(historyKey(id));
+        const request = drafts.get(
+          token.startsWith('v3:') ? historyKey(id) : [id, 'document-history'],
+        );
         request.onsuccess = guarded(fail, () => {
           const row = request.result;
           if (
@@ -591,7 +593,7 @@ export class DraftStore {
           }
           const { checkpoint, study: _study, ...entry } = draft;
           const drafts = transaction.objectStore('drafts');
-          const link = data ? { historyToken: crypto.randomUUID() } : {};
+          const link = data ? { historyToken: 'v3:' + crypto.randomUUID() } : {};
           if (data)
             drafts.put({ id: historyKey(draft.id), revision: draft.revision, ...link, data });
           else drafts.delete(historyKey(draft.id));
@@ -644,6 +646,7 @@ export class DraftStore {
         transaction.objectStore('drafts').delete(id);
         transaction.objectStore('drafts').delete(studyKey(id));
         transaction.objectStore('drafts').delete(historyKey(id));
+        transaction.objectStore('drafts').delete([id, 'document-history']);
         result(undefined);
       });
     });

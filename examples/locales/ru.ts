@@ -140,8 +140,12 @@ export const ruUi = {
   'No matching analysis.': 'Подходящего анализа нет.',
   'Revision history': 'История версий',
   'Restore revision': 'Восстановить версию',
-  'Download a v2 backup to keep this history.':
-    'Скачайте резервную копию v2, чтобы сохранить историю.',
+  'Convert this v2 backup to a v3 copy? Missing merge parents cannot be recovered.':
+    'Создать копию v3 из архива v2? Утраченных родителей слияния восстановить нельзя.',
+  'This copy omits revision history and stable references. Download v1?':
+    'Копия не содержит историю и постоянные ссылки. Скачать v1?',
+  'Download a v3 backup to keep this history.':
+    'Скачайте резервную копию v3, чтобы сохранить историю.',
   'Restore draft': 'Восстановить черновик',
   'Delete draft': 'Удалить черновик',
   'Remaining after save (revisions / work / bytes)':
@@ -153,8 +157,8 @@ export const ruUi = {
   'Save changes to history': 'Записать изменения в историю',
   'Common ancestor': 'Общая версия',
   'Compare full text': 'Сравнить полный текст',
-  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
-    'Следующее автосохранение удалит историю. Сначала скачайте копию v2. Отключить историю?',
+  'The next autosave will remove saved history. Download a v3 backup first. Turn off history?':
+    'Следующее автосохранение удалит историю. Сначала скачайте копию v3. Отключить историю?',
   'Download backup': 'Скачать копию',
   'Open backup': 'Открыть копию',
   'Invalid draft': 'Недопустимый черновик',

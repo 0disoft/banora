@@ -242,7 +242,7 @@ async function main(): Promise<string> {
             decoder.decode(await read(flags.history, course.COURSE_HISTORY_LIMITS.bytes)),
           )
         : [];
-    const info = { schemaVersion: 'banora.cli/v2', ok: true, kind: command };
+    const info = { schemaVersion: 'banora.cli/v3', ok: true, kind: command };
     if (command === 'document-course-inspect')
       return stringifyResponse({
         ...info,
@@ -315,7 +315,7 @@ async function main(): Promise<string> {
     return saveResponse(
       flags.output,
       content,
-      { schemaVersion: 'banora.cli/v2', ok: true, kind: command },
+      { schemaVersion: 'banora.cli/v3', ok: true, kind: command },
       inputPaths,
       flags.force === true,
     );
@@ -323,7 +323,7 @@ async function main(): Promise<string> {
   if (command.startsWith('document-')) {
     if (typeof flags.input !== 'string') throw new CliError('usage', 'Expected --input.');
     const input = json(await read(flags.input, DOCUMENT_AUTOMATION_SCHEMA.maxBytes));
-    const info = { schemaVersion: 'banora.cli/v2', ok: true, kind: command };
+    const info = { schemaVersion: 'banora.cli/v3', ok: true, kind: command };
     if (command === 'document-position-search' || command === 'document-review-rebase') {
       const document = DocumentSession.open(input);
       const target =
@@ -659,7 +659,7 @@ try {
         ? diagnosticError(known ? error.code : 'input')
         : {
             schemaVersion: process.argv[2]?.startsWith('document-')
-              ? 'banora.cli/v2'
+              ? 'banora.cli/v3'
               : 'banora.cli/v1',
             ok: false,
             error: {
