@@ -168,6 +168,28 @@ interface PatternTest {
   value: number;
 }
 
+// One bit per column. Keep the fourth two-bit code separate from empty points.
+function fillRowMasks(board: IndexedBoard, masks: Uint32Array) {
+  masks.fill(0, 0, board.height * 4);
+  let i = 0;
+  for (let y = 0; y < board.height; y++) {
+    for (let x = 0; x < board.width; x++, i++) {
+      const value = (board.cells[i >> 2]! >>> ((i & 3) * 2)) & 3;
+      const slot = y * 4 + value;
+      masks[slot] = masks[slot]! | (1 << x);
+    }
+  }
+}
+
+function maskedColumn(masks: Uint32Array, tests: PatternTest[], y: number, last: number) {
+  let possible = 0xffffffff >>> (31 - last);
+  for (const test of tests) {
+    possible &= masks[(test.y + y) * 4 + test.value]! >>> test.x;
+    if (!possible) return -1;
+  }
+  return 31 - Math.clz32(possible & -possible);
+}
+
 function matchingColumn(
   board: IndexedBoard,
   tests: PatternTest[],
@@ -275,14 +297,19 @@ export function compilePattern(pattern: PositionPattern, games: number) {
         );
     }
   }
+  const masks = region && shapes.size >= 4 ? new Uint32Array(52 * 4) : undefined;
   return (board: IndexedBoard) => {
     if (gameIndex !== undefined && board.gameIndex !== gameIndex) return false;
+    let rows: Uint32Array | undefined;
     for (const shape of shapes.values()) {
       const dx = board.width - shape.width,
         dy = board.height - shape.height;
+      if (dx < 0 || dy < 0) continue;
       if (!region && (dx !== 0 || dy !== 0)) continue;
       for (let y = 0; y <= dy; y++) {
-        const x = matchingColumn(board, shape.tests, y, dx);
+        const x = rows
+          ? maskedColumn(rows, shape.tests, y, dx)
+          : matchingColumn(board, shape.tests, y, dx);
         if (x < 0) continue;
         return (move: string) => {
           const point = pointFromSgf(move, board.width, board.height);
@@ -297,6 +324,11 @@ export function compilePattern(pattern: PositionPattern, games: number) {
           }
           return pointToSgf({ x: shape.mirror ? w - 1 - a : a, y: b });
         };
+      }
+      // Reuse rows when the packed scan needs multiple 16-column blocks and more orientations remain.
+      if (!rows && masks && dx >= 16 && board.width <= 32) {
+        fillRowMasks(board, masks);
+        rows = masks;
       }
     }
     return false;

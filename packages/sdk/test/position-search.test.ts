@@ -379,6 +379,31 @@ test('first orientation then row and column choose a single sample even if a lat
   }
 });
 
+test('rotated regional searches keep the last column across mask and packed widths', async () => {
+  const games = [19, 32, 33].flatMap((width) => {
+    const x = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'[width - 1];
+    return [`(;SZ[${width}:4]AB[${x}a]AW[${x}c];B[${x}b])`, `(;SZ[${width}:4]AB[${x}a]AW[ac])`];
+  });
+  const controller = new RecordController({ sgf: games.join('') });
+  try {
+    const index = createPositionIndex(controller.getState().record);
+    const pattern = { rows: ['X.O'], region: true, rotate: true };
+    for (const session of [
+      index.search(pattern),
+      await decodePositionIndex(encodePositionIndex(index)).searchAsync(pattern),
+    ]) {
+      expect(session.page().hits.map(({ target }) => target)).toEqual(
+        [0, 2, 4].map((gameIndex) => ({ gameIndex, path: [] })),
+      );
+      expect(session.continuations).toEqual([
+        { color: 'B', move: 'ba', samples: 3, wins: 0, decided: 0, offset: 0 },
+      ]);
+    }
+  } finally {
+    controller.dispose();
+  }
+});
+
 test('regional search preserves row boundaries and first coordinates across packed word offsets', async () => {
   const letters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const games: string[] = [];
