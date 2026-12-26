@@ -420,3 +420,31 @@ test('repeated legal-point queries stop at the batch computation budget', () => 
   }
   expect('sgf' in result).toBe(false);
 });
+
+test('reordering a selected branch keeps response and checkpoint locations independent', () => {
+  const target = { gameIndex: 1, path: [0, 1] };
+  const result = executeAutomation({
+    schemaVersion: 'banora.automation/v1',
+    kind: 'record',
+    sgf: '(;SZ[9])(;SZ[9];B[aa](;W[bb])(;W[cc];B[dd]))',
+    selection: { gameIndex: 1, path: [0, 1, 0] },
+    operations: [{ op: 'reorder-branch', target, index: 0 }],
+    includeCheckpoint: true,
+  });
+  if (!result.ok || result.kind !== 'record' || !result.checkpoint)
+    throw Error('Expected a checkpoint after branch reorder');
+  const expected = { gameIndex: 1, path: [0, 0, 0] };
+  expect(result.selection).toEqual(expected);
+  expect(result.checkpoint.selection).toEqual(expected);
+  expect(Object.isFrozen(result.checkpoint.selection.path)).toBe(true);
+  expect(Reflect.set(result.selection.path, 1, 1)).toBe(true);
+  expect(result.checkpoint.selection).toEqual(expected);
+  const restored = executeAutomation({
+    schemaVersion: 'banora.automation/v1',
+    kind: 'record',
+    checkpoint: result.checkpoint,
+  });
+  if (!restored.ok || restored.kind !== 'record') throw Error('Expected restored record');
+  expect(restored.selection).toEqual(expected);
+  expect(restored.snapshot.lastMove).toEqual({ x: 3, y: 3 });
+});

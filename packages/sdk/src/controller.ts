@@ -903,18 +903,13 @@ export class RecordController {
   createCheckpoint(): RecordCheckpoint {
     this.#assertLive();
     const state = this.getState();
-    let node = this.#record.games[state.gameIndex]!;
-    const path: number[] = [];
-    for (const id of state.path.slice(1)) {
-      const index = node.children.findIndex((child) => child.id === id);
-      path.push(index);
-      node = node.children[index]!;
-    }
+    const selection = recordLocatorFor(this.#record, state.gameIndex, state.path);
+    if (!selection) throw new RangeError('Record exceeds the portable checkpoint envelope.');
     const checkpoint: RecordCheckpoint = Object.freeze({
       schemaVersion: 'banora.checkpoint/v1',
       sgf: this.#validation.serialize(this.#record),
       baselineSgf: this.#validation.serialize(this.#baselineRecord),
-      selection: Object.freeze({ gameIndex: state.gameIndex, path: Object.freeze(path) }),
+      selection,
       rules: state.position.rules,
     });
     if (!matches(checkpoint, CHECKPOINT_SCHEMA))

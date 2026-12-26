@@ -1,7 +1,7 @@
 import { RecordController } from './controller.js';
 import type { MarkerKind, ConnectionKind, ControllerState, MoveAssessment } from './controller.js';
 import type { Point, SetupStone, Color } from './core.js';
-import { recordNodeAt, serializeSgf } from './sgf.js';
+import { recordLocatorFor, recordNodeAt, serializeSgf } from './sgf.js';
 import type { RecordLocator } from './sgf.js';
 import { recordSnapshot } from './record-snapshot.js';
 import { createBoardSnapshot } from './board-state.js';
@@ -72,14 +72,9 @@ const failure = (error: AutomationError) => ({
   error,
 });
 function locate(state: ControllerState): RecordLocator {
-  let node = state.record.games[state.gameIndex]!;
-  const path: number[] = [];
-  for (const id of state.path.slice(1)) {
-    const index = node.children.findIndex((child) => child.id === id);
-    path.push(index);
-    node = node.children[index]!;
-  }
-  return { gameIndex: state.gameIndex, path };
+  const selection = recordLocatorFor(state.record, state.gameIndex, state.path);
+  if (!selection) throw new RangeError('Invalid record selection.');
+  return { gameIndex: selection.gameIndex, path: [...selection.path] };
 }
 function recordResponse(
   state: ControllerState,
