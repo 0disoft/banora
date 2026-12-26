@@ -1,5 +1,20 @@
 # Validation
 
+## 3.4.0 course refresh after a merge
+
+Windows, Bun 1.5 and Node 24.24. The course tracking tests cover published
+second parents, indirect ancestors, differing source bytes, reordered
+variations and replaced moves with either fresh or retained IDs. Twelve
+linked sources update together. Replacing the last selection rejects the
+batch and retains the original bytes. On success the base plus BANORD2
+reproduces the entire approved edition byte for byte.
+
+Chromium 159 and Firefox 162 ran the course and course-impact scenarios.
+The latter checks chapter counts, actual downloads and replay, refusal
+of the twelfth file with zero partial downloads and invalidation when an
+independent IndexedDB write changes publication history between the initial
+read and the worker reply. These tests use isolated browser contexts.
+
 ## 3.3.0 analysis reuse across two parents
 
 Windows, Node 24.24 and Bun 1.5. On a 9x9 game with komi 6.5 and four

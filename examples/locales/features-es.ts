@@ -62,7 +62,11 @@ export const features = {
     extractSource: 'Descargar partida original',
     trackingChanged:
       'Cambió el historial de publicación. Vuelve a abrir el curso y revisa las fuentes.',
-    'merged-source': 'El origen procede del segundo padre de la fusión. Usa la rama principal.',
+    mergeAdopted: 'Adoptadas',
+    mergeRemoved: 'Eliminadas',
+    mergeUnverified: 'Sin verificar',
+    'merged-source':
+      'Actualización bloqueada. Comprueba el segundo padre directo y las posiciones seleccionadas.',
     invalidSources:
       'No se pudo actualizar. Para un archivo, elige su capítulo. Para varios, elige una copia v3 por fuente de esta edición.',
     refreshSource: 'Comprobar una o varias fuentes actualizadas',

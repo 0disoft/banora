@@ -174,7 +174,16 @@ export interface InspectedCourseDraft extends CourseSourceDraft {
   readonly chapters: readonly InspectedCourseChapter[];
 }
 
+export interface CourseMergeChapter {
+  readonly chapter: string;
+  readonly adopted: number;
+  readonly removed: number;
+  readonly unverified: number;
+  readonly assignments: readonly string[];
+}
+
 export type CourseCheckIssue = {
+  readonly mergeChapters?: readonly CourseMergeChapter[];
   readonly code:
     | 'merged-source'
     | 'invalid-course'

@@ -5,7 +5,11 @@ import {
   readCourseHistory,
   serializeCourseHistory,
 } from '@0disoft/banora/course';
-import type { CourseRevisionComparison, CourseRevisionImpact } from '@0disoft/banora/course';
+import type {
+  CourseMergeChapter,
+  CourseRevisionComparison,
+  CourseRevisionImpact,
+} from '@0disoft/banora/course';
 import type { StudyProject } from '@0disoft/banora/study-project';
 import {
   featureText,
@@ -399,12 +403,30 @@ export function mountCourseControls(
     overwrite.hidden = !storageConflict || !autosaveEnabled();
   }
 
+  function mergeSummary(rows: readonly CourseMergeChapter[]) {
+    return rows.map((row) =>
+      [
+        row.chapter,
+        label('mergeAdopted') + ' ' + row.adopted,
+        label('mergeRemoved') + ' ' + row.removed,
+        label('mergeUnverified') + ' ' + row.unverified,
+        ...row.assignments,
+      ].join(' · '),
+    );
+  }
   function message(value?: Label | StudyCourseIssue) {
     notice = value;
     const chapter = typeof value === 'object' ? value.chapter : undefined;
     const reason = value ? label(typeof value === 'string' ? value : value.code) : '';
     const title = chapter && (chapters.find(({ id }) => id === chapter)?.title ?? chapter);
-    find('status').textContent = title ? title + ' · ' + reason : reason;
+    const status = find('status');
+    status.textContent = title ? title + ' · ' + reason : reason;
+    if (typeof value === 'object' && 'mergeChapters' in value && value.mergeChapters)
+      for (const text of mergeSummary(value.mergeChapters)) {
+        const line = document.createElement('span');
+        line.textContent = text;
+        status.append(document.createElement('br'), line);
+      }
   }
 
   function availability() {
@@ -699,6 +721,11 @@ export function mountCourseControls(
           .filter(Boolean)
           .join(' · ');
         info.append(row);
+        for (const text of mergeSummary(update.mergeChapters ?? [])) {
+          const detail = document.createElement('p');
+          detail.textContent = text;
+          info.append(detail);
+        }
       }
       const hashes = document.createElement('p');
       hashes.textContent =
@@ -795,6 +822,8 @@ export function mountCourseControls(
             signal,
           );
           signal.throwIfAborted();
+          await readHistory();
+          signal.throwIfAborted();
           if (tracked?.edition !== edition || (sources.length === 1 && linked.value !== expected))
             return;
           if (sources.length === 1 && result.updates[0]?.previousSha256 !== expected)
@@ -809,12 +838,20 @@ export function mountCourseControls(
     },
     event,
   );
-  on('save-edition', () => {
-    if (tracked) download('tracked.banora-course', (refreshed ?? tracked).edition);
-  });
-  on('save-package', () => {
-    if (tracked) download('editable.banora-course', (refreshed ?? tracked).legacyPackage);
-  });
+  function saveTracked(editable: boolean) {
+    if (!tracked) return;
+    const candidate = refreshed ?? tracked;
+    void run(async (signal) => {
+      await readHistory();
+      signal.throwIfAborted();
+      if ((refreshed ?? tracked) !== candidate) return message();
+      if (editable) download('editable.banora-course', candidate.legacyPackage);
+      else download('tracked.banora-course', candidate.edition);
+      message('saved');
+    });
+  }
+  on('save-edition', () => saveTracked(false));
+  on('save-package', () => saveTracked(true));
   on('save-update', () => {
     if (!tracked || !refreshed) return;
     const reviewed = refreshed;
@@ -829,6 +866,8 @@ export function mountCourseControls(
       signal.throwIfAborted();
       if (refreshed !== reviewed) return message();
       const delta = await worker.run({ kind: 'course-edition-delta', input }, signal);
+      signal.throwIfAborted();
+      await readHistory();
       signal.throwIfAborted();
       if (refreshed !== reviewed || tracked?.edition !== input.base) return;
       download('source.banora-delta', delta);

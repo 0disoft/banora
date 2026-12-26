@@ -1,5 +1,23 @@
 # SDK Public API
 
+## 3.4 Course updates from a direct second parent
+
+refreshCourseEdition and refreshCourseSources accept a v3 merge whose
+second parent is the exact published revision. Existing primary ancestry
+is unchanged. A remote ancestor further back is insufficient. Both paths
+check stored SGF, baseline, selection, rules and all position bindings.
+For a merge, each selected line must preserve stable node identities, moves,
+setup, turn, board size and handicap. Sibling order and notes may change.
+
+Each affected update adds mergeChapters, an array of CourseMergeChapter.
+Each row contains chapter, adopted, removed, unverified and assignments
+(matching publication assignment IDs by course, chapter and source hash).
+Counts refer to selected diagrams. A missing node is removed. A retained
+ID with a different move or an unverifiable origin is unverified. On
+rejection, getCourseIssue(error) can return code merged-source with the
+same breakdown for the failing source. No partial edition is returned.
+Existing study, attachment, selection and package limits still apply.
+
 ## 3.3 Analysis from two direct parents
 
 Call await AnalysisReview.rebaseMerge(session, revisionId, leftText,
@@ -93,7 +111,8 @@ course v2 and edition v3 Blobs.
   the candidate for originally unlinked inputs.
 
 Each submitted document must match exactly one source. The stored revision must be on
-the active path with matching checkpoint content, selection, rules and
+the primary path or be the verified direct second parent of the head. Both
+paths require matching checkpoint content, selection, rules and
 position bindings. Existing positions follow node references through SGF
 reordering. Repeated targets need unambiguous captions. Missing assigned
 positions or puzzles, duplicate source identities and digest collisions
@@ -236,7 +255,7 @@ checkpoint is included in stdout. Input files are protected from replacement.
 Import DocumentSession from @0disoft/banora/automation or the root SDK.
 Use fromSgf(text), migrate(v1OrV2Checkpoint) or open(v2OrV3Checkpoint).
 ancestryOf(id) returns primary (including the current head), merged or unrelated.
-Course refresh rejects sources reachable only via a merge parent.
+Course refresh can verify a direct second parent since 3.4.
 getSnapshot() returns a stable immutable view with selection, reference(locator),
 locate(ref), getNode(ref) for properties and getChildren(ref). subscribe(listener)
 returns an unsubscribe function and reports subsequent head changes.

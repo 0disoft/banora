@@ -57,7 +57,10 @@ export const features = {
       'Buka kursus, sunting rekaman di draf lokal dan muat cadangan v3 di sini. Simpan cadangan untuk pembaruan berikutnya. Draf tidak berubah.',
     extractSource: 'Unduh rekaman asli',
     trackingChanged: 'Riwayat publikasi berubah. Buka kembali kursus dan periksa sumbernya.',
-    'merged-source': 'Sumber berasal dari induk kedua penggabungan. Gunakan cadangan cabang utama.',
+    mergeAdopted: 'Diterima',
+    mergeRemoved: 'Dihapus',
+    mergeUnverified: 'Belum terverifikasi',
+    'merged-source': 'Pembaruan diblokir. Periksa induk langsung kedua dan posisi terpilih.',
     invalidSources:
       'Tidak dapat memperbarui. Untuk satu berkas pilih bab yang sesuai. Untuk beberapa berkas pilih satu cadangan v3 per sumber edisi ini.',
     refreshSource: 'Periksa satu atau beberapa sumber baru',

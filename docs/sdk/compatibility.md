@@ -1,5 +1,14 @@
 # SDK Compatibility
 
+## Upgrade from 3.3.0 to 3.4.0
+
+Install matching SDK, CLI and adapter versions. The course/v3, BANORD2,
+study and checkpoint formats stay unchanged. Only a verified direct
+second-parent binding gains a new refresh path. Keep the original edition,
+assignment records and both authoring backups. Roll back by reopening
+the original edition and its assignments on 3.3. A migrated single-parent
+capture cannot recover missing ancestry. There is no storage migration.
+
 ## Upgrade from 3.2.0 to 3.3.0
 
 Update the SDK, adapters and CLI together. No checkpoint, delta or analysis

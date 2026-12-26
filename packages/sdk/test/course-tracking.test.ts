@@ -5,6 +5,7 @@ import { createStudyProject, serializeStudyProject } from '../src/study-project.
 import { migrateStudyDocument } from '../src/study-document.js';
 import {
   CourseLessonCompiler,
+  getCourseIssue,
   inspectCourseEdition,
   extractCourseSource,
   refreshCourseEdition,
@@ -329,7 +330,7 @@ test('reject a bad last source, duplicate documents, identical targets, missing 
   ).rejects.toThrow();
   expect(again.updates).toHaveLength(3);
 });
-test('a course bound only to the second merge parent needs its primary branch', async () => {
+test('a course bound to the verified direct second parent keeps chapter IDs and replays exactly', async () => {
   const { edition, doc } = await fixture();
   const root = doc.checkpoint.revisionId;
   const a = DocumentSession.open(doc.checkpoint);
@@ -347,7 +348,203 @@ test('a course bound only to the second merge parent needs its primary branch', 
   const published = await refreshCourseEdition(edition, JSON.stringify(b.createCheckpoint()));
   const plan = await a.previewMerge(await b.createDelta(root));
   const merged = plan.resolve({ [plan.conflicts[0]!.key]: 'incoming' });
+  const input = JSON.stringify(merged.createCheckpoint());
+  const result = await refreshCourseSources(published.edition, [input]);
+  expect(result.updates[0]!.mergeChapters).toEqual(
+    ['first', 'second'].map((chapter) => ({
+      chapter,
+      adopted: 1,
+      removed: 0,
+      unverified: 0,
+      assignments: [],
+    })),
+  );
+  const delta = await createVerifiedEditionDelta(published.edition, result.edition, result);
+  expect(await (await applyEditionDelta(published.edition, delta)).arrayBuffer()).toEqual(
+    await result.edition.arrayBuffer(),
+  );
+  const { report } = await inspectCourseEdition(result.edition);
+  expect(report.sources[0]!.revisionId).toBe(merged.getSnapshot().revisionId);
+  expect(report.sources[0]!.positions).toEqual(
+    (await inspectCourseEdition(edition)).report.sources[0]!.positions,
+  );
+  // An indirect second-parent ancestor still cannot stand in for the direct source.
+  b.transact({
+    transactionId: 'later',
+    baseRevision: b.getSnapshot().revisionId,
+    operations: [{ op: 'comment', text: 'later' }],
+  });
+  const indirect = await a.previewMerge(await b.createDelta(root));
+  const descendant = indirect.resolve({ [indirect.conflicts[0]!.key]: 'incoming' });
   await expect(
-    refreshCourseEdition(published.edition, JSON.stringify(merged.createCheckpoint())),
+    refreshCourseEdition(published.edition, JSON.stringify(descendant.createCheckpoint())),
   ).rejects.toThrow('second merge parent');
+});
+
+test('a second parent with the right ID but different stored material has unverified chapter origins', async () => {
+  const { edition, doc } = await fixture();
+  const root = doc.checkpoint.revisionId;
+  const b = DocumentSession.open(doc.checkpoint);
+  b.transact({
+    transactionId: 'external',
+    baseRevision: root,
+    operations: [{ op: 'comment', text: 'actual' }],
+  });
+  const cp = b.createCheckpoint();
+  const other = DocumentSession.open({
+    ...cp,
+    origin: { ...cp.origin, sgf: cp.origin.sgf.replace('keep', 'forged') },
+  });
+  const published = await refreshCourseEdition(edition, JSON.stringify(cp));
+  const local = DocumentSession.open({
+    ...doc.checkpoint,
+    origin: other.createCheckpoint().origin,
+  });
+  local.transact({
+    transactionId: 'edit',
+    baseRevision: root,
+    operations: [{ op: 'comment', text: 'local' }],
+  });
+  const plan = await local.previewMerge(await other.createDelta(root));
+  const merged = plan.resolve({ [plan.conflicts[0]!.key]: 'incoming' });
+  const issue = await refreshCourseSources(published.edition, [
+    JSON.stringify(merged.createCheckpoint()),
+  ]).then(() => undefined, getCourseIssue);
+  expect(issue?.code).toBe('merged-source');
+  expect(issue?.mergeChapters?.map((item) => item.unverified)).toEqual([1, 1]);
+});
+
+test('twelve parent deliveries are atomic when the last selected move is replaced', async () => {
+  const { text } = await fixture();
+  const compiler = new CourseLessonCompiler();
+  const chapters = await Promise.all(
+    Array.from({ length: 12 }, (_, i) =>
+      compiler.createChapter(new Blob([text.replace('Original', 'Source ' + i)]), {
+        id: 'ch' + i,
+        positions: [0],
+        puzzles: [],
+      }),
+    ),
+  );
+  const assignmentId = crypto.randomUUID();
+  const base = await migrateCourseEdition(
+    await compiler.savePackage({
+      title: 'Twelve',
+      courseId: crypto.randomUUID(),
+      assignmentId,
+      chapters,
+    }),
+  );
+  const parents: string[] = [],
+    inputs: string[] = [];
+  let bad = '';
+  for (const chapter of chapters) {
+    const source = await extractCourseSource(base, chapter.id);
+    const a = DocumentSession.open(source.checkpoint),
+      b = DocumentSession.open(source.checkpoint);
+    const root = source.checkpoint.revisionId;
+    b.transact({
+      transactionId: 'parent',
+      baseRevision: root,
+      operations: [{ op: 'comment', text: 'parent' }],
+    });
+    parents.push(JSON.stringify(b.createCheckpoint()));
+    const delta = await b.createDelta(root);
+    const target = source.positions[0]!.target;
+    a.transact({
+      transactionId: 'reorder',
+      baseRevision: root,
+      operations: [
+        { op: 'select', target },
+        { op: 'reorder', index: 1 },
+      ],
+    });
+    const merged = (await a.previewMerge(delta)).resolve();
+    inputs.push(JSON.stringify(merged.createCheckpoint()));
+    if (chapter.id === 'ch11') {
+      const replaced = DocumentSession.open(source.checkpoint);
+      replaced.transact({
+        transactionId: 'replace',
+        baseRevision: root,
+        operations: [
+          { op: 'select', target },
+          { op: 'remove' },
+          { op: 'play', point: { x: 0, y: 0 } },
+        ],
+      });
+      const changed = (await replaced.previewMerge(delta)).resolve();
+      expect(changed.getSnapshot().locate(target)).toBeNull();
+      bad = JSON.stringify(changed.createCheckpoint());
+    }
+  }
+  const published = await refreshCourseSources(base, parents);
+  const bytes = await published.edition.arrayBuffer();
+  const record = coursePublicationRecord(
+    await compiler.prepare(await compiler.open(published.legacyPackage)),
+  )!;
+  expect(record.publication.assignmentId).toBe(assignmentId);
+  const issue = await refreshCourseSources(
+    published.edition,
+    [...inputs.slice(0, 11), bad],
+    [record],
+  ).then(() => undefined, getCourseIssue);
+  expect(issue?.mergeChapters).toEqual([
+    {
+      chapter: 'ch11',
+      adopted: 0,
+      removed: 1,
+      unverified: 0,
+      assignments: [assignmentId],
+    },
+  ]);
+  expect(await published.edition.arrayBuffer()).toEqual(bytes);
+  const accepted = await refreshCourseSources(published.edition, inputs, [record]);
+  expect(accepted.updates.map((item) => item.mergeChapters?.[0]?.adopted)).toEqual(
+    Array(12).fill(1),
+  );
+  expect(accepted.impact.publications[0]!.chapters).toHaveLength(12);
+  const delta = await createVerifiedEditionDelta(published.edition, accepted.edition, accepted);
+  expect(await (await applyEditionDelta(published.edition, delta)).arrayBuffer()).toEqual(
+    await accepted.edition.arrayBuffer(),
+  );
+});
+
+test('a capture that keeps an identifier but replaces its move is not proof of adoption', async () => {
+  const { edition, doc } = await fixture();
+  const root = doc.checkpoint.revisionId;
+  const local = DocumentSession.open(doc.checkpoint),
+    remote = DocumentSession.open(doc.checkpoint);
+  remote.transact({
+    transactionId: 'parent',
+    baseRevision: root,
+    operations: [{ op: 'comment', text: 'external' }],
+  });
+  const parent = await refreshCourseEdition(edition, JSON.stringify(remote.createCheckpoint()));
+  const origin = local.exportLegacy();
+  const view = local.getSnapshot(),
+    first = view.reference({ gameIndex: 0, path: [] })!;
+  local.transact({
+    baseRevision: root,
+    transactionId: 'rewrite',
+    operations: [
+      {
+        op: 'capture',
+        checkpoint: { ...origin, sgf: origin.sgf.replace('B[aa]', 'B[cc]') },
+        nodeIds: [first.nodeId, ...view.getChildren(first).map((child) => child.nodeId)],
+      },
+    ],
+  });
+  const plan = await local.previewMerge(await remote.createDelta(root));
+  const merged = plan.resolve(Object.fromEntries(plan.conflicts.map((c) => [c.key, 'local'])));
+  expect(merged.getSnapshot().getNode(doc.positions[0]!.target)?.B).toEqual(['cc']);
+  const issue = await refreshCourseEdition(
+    parent.edition,
+    JSON.stringify(merged.createCheckpoint()),
+  ).then(() => undefined, getCourseIssue);
+  expect(
+    issue?.mergeChapters?.map((item) => [item.chapter, item.adopted, item.unverified]),
+  ).toEqual([
+    ['first', 0, 1],
+    ['second', 1, 0],
+  ]);
 });

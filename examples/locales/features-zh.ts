@@ -56,7 +56,10 @@ export const features = {
       '打开教材，在本地草稿中编辑棋谱，然后在此加载 v3 备份。请保留备份用于后续更新。下载不会改变当前草稿。',
     extractSource: '下载原始棋谱',
     trackingChanged: '发布历史已更改。请重新打开教材并检查源文件。',
-    'merged-source': '原始资料来自第二个合并父版本。请使用第一个父版本分支的备份。',
+    mergeAdopted: '已采用',
+    mergeRemoved: '已删除',
+    mergeUnverified: '来源未验证',
+    'merged-source': '更新已暂停。请检查合并的第二个直接父版本和收录位置。',
     invalidSources:
       '无法更新。单个文件请选择对应章节，多个文件请为此版本的每个来源选择一个 v3 备份。',
     refreshSource: '检查一个或多个更新的来源',

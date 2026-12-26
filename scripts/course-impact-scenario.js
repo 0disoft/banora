@@ -1,5 +1,5 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
-async (page) => {
+async (page, _control, version) => {
   const loc = (id) => page.locator('#course-' + id);
   const status = (id, text) => loc(id).filter({ hasText: text }).waitFor();
   const open = async () => {
@@ -132,5 +132,155 @@ async (page) => {
   await page.reload();
   await open();
   await verifyMergedHistory();
+  if (version === 'merge') {
+    const docs = await page.evaluate(
+      async ({ bytes, study }) => {
+        const { DocumentSession } = await import('/sdk/index.js');
+        const { CourseLessonCompiler, extractCourseSource, refreshCourseEdition } =
+          await import('/sdk/course.js');
+        const file = new Blob([new Uint8Array(bytes)]);
+        const source = await extractCourseSource(file, 'chapter-1');
+        const root = source.checkpoint.revisionId;
+        const b = DocumentSession.open(source.checkpoint);
+        b.transact({
+          transactionId: 'parent',
+          baseRevision: root,
+          operations: [{ op: 'comment', text: 'external' }],
+        });
+        const published = await refreshCourseEdition(file, JSON.stringify(b.createCheckpoint()));
+        const delta = await b.createDelta(root);
+        const merge = async (remove) => {
+          const a = DocumentSession.open(source.checkpoint);
+          const first = a.getSnapshot().reference({ gameIndex: 0, path: [] });
+          a.transact({
+            transactionId: 'local',
+            baseRevision: root,
+            operations: remove
+              ? [
+                  { op: 'select', target: source.positions[0].target },
+                  { op: 'remove' },
+                  { op: 'play', point: { x: 0, y: 0 } },
+                ]
+              : [
+                  { op: 'select', target: first },
+                  { op: 'comment', text: 'local' },
+                ],
+          });
+          const plan = await a.previewMerge(delta);
+          return JSON.stringify(
+            plan
+              .resolve(Object.fromEntries(plan.conflicts.map((c) => [c.key, 'local'])))
+              .createCheckpoint(),
+          );
+        };
+        const compiler = new CourseLessonCompiler();
+        const chapters = await Promise.all(
+          Array.from({ length: 12 }, (_, i) =>
+            compiler.createChapter(
+              new Blob([i === 11 ? study : study.replace('Opening study', 'Unit ' + i)]),
+              { id: 'unit' + i, positions: [0], puzzles: [] },
+            ),
+          ),
+        );
+        const course = await compiler.savePackage({
+          title: 'Batch',
+          courseId: crypto.randomUUID(),
+          chapters,
+        });
+        const batch = await refreshCourseEdition(course, JSON.stringify(b.createCheckpoint()));
+        const inputs = [];
+        for (const chapter of chapters.slice(0, 11)) {
+          const doc = await extractCourseSource(batch.edition, chapter.id);
+          const editor = DocumentSession.open(doc.checkpoint);
+          editor.transact({
+            transactionId: 'note',
+            baseRevision: doc.checkpoint.revisionId,
+            operations: [{ op: 'comment', text: 'new' }],
+          });
+          inputs.push(JSON.stringify(editor.createCheckpoint()));
+        }
+        return {
+          batch: [...new Uint8Array(await batch.edition.arrayBuffer())],
+          inputs,
+          base: [...new Uint8Array(await published.edition.arrayBuffer())],
+          valid: await merge(false),
+          replaced: await merge(true),
+        };
+      },
+      { bytes: [...original], study },
+    );
+    await page.locator('[data-course="trackSource"]').click();
+    const baseFile = upload('linked.banora-course', docs.base);
+    await loc('track-input').setInputFiles(baseFile);
+    await loc('track-data').waitFor();
+    const refresh = (text) => loc('refresh-input').setInputFiles(upload('merged.json', text));
+    await refresh(docs.valid);
+    await status('update-info', 'Adopted 1');
+    for (const id of ['chapter-1', 'chapter-2'])
+      await loc('update-info')
+        .getByText(new RegExp(id + '.*Adopted 1.*Removed 0.*Unverified 0'))
+        .waitFor();
+    const approved = await download('save-edition');
+    const delta = await download('save-update');
+    const replay = page.waitForEvent('download');
+    await loc('delta-files').setInputFiles([baseFile, upload('change.banora-delta', delta)]);
+    const chunks = [];
+    for await (const chunk of await (await replay).createReadStream()) chunks.push(chunk);
+    if (!approved.equals(Buffer.concat(chunks))) throw Error('Second-parent delta replay diverged');
+    const outputs = [];
+    page.on('download', (file) => outputs.push(file));
+    await refresh(docs.replaced);
+    await status('status', 'Removed 1');
+    if (!(await loc('save-update').isDisabled()) || (await loc('update-info').textContent()))
+      throw Error('Replaced node retained an approval');
+    await loc('track-input').setInputFiles(upload('batch.banora-course', docs.batch));
+    await status('linked-info', 'Batch');
+    await loc('refresh-input').setInputFiles(
+      [...docs.inputs, docs.replaced].map((text, i) => upload('unit' + i + '.json', text)),
+    );
+    await status('status', 'unit11');
+    if (
+      outputs.length ||
+      !(await loc('save-update').isDisabled()) ||
+      (await loc('update-info').textContent())
+    )
+      throw Error('A failed twelfth source produced partial output');
+    await loc('track-input').setInputFiles(baseFile);
+    await status('linked-info', 'Publication impact');
+    // Commit an independent IndexedDB history change after the initial read and before the real worker responds.
+    await page.evaluate(() => {
+      const send = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (job, ...args) {
+        if (job.kind !== 'course-refresh-source') return send.call(this, job, ...args);
+        Worker.prototype.postMessage = send;
+        const request = indexedDB.open('banora.studio.drafts');
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction('drafts', 'readwrite');
+          const store = tx.objectStore('drafts');
+          const read = store.get(['course-publication-history']);
+          read.onsuccess = () => {
+            const value = read.result;
+            const history = JSON.parse(value.text);
+            history.publications.pop();
+            store.put({ ...value, text: JSON.stringify(history) });
+          };
+          tx.oncomplete = () => {
+            db.close();
+            send.call(this, job, ...args);
+          };
+        };
+      };
+    });
+    await refresh(docs.valid);
+    await loc('tracking-changed').waitFor();
+    if (
+      outputs.length ||
+      !(await loc('save-update').isDisabled()) ||
+      (await loc('update-info').textContent()) ||
+      (await loc('track-data').isVisible())
+    )
+      throw Error('Stale history allowed partial publication');
+  }
   return 'banora-course-impact-complete';
 };

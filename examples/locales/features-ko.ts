@@ -59,7 +59,10 @@ export const koreanFeatures = {
       '교재를 열고 로컬 초안에서 원본 기보를 편집한 뒤 v3 백업을 여기서 불러오세요. 다음 갱신에도 이 백업이 필요합니다. 다운로드해도 작업 중인 초안은 그대로 유지됩니다.',
     extractSource: '원본 기보 다운로드',
     trackingChanged: '발행 이력이 변경되었습니다. 교재를 다시 열고 원본을 확인하세요.',
-    'merged-source': '두 번째 병합 부모의 원본입니다. 첫 번째 부모 계보의 백업을 사용하세요.',
+    mergeAdopted: '채택',
+    mergeRemoved: '삭제',
+    mergeUnverified: '출처 미확인',
+    'merged-source': '갱신을 보류했습니다. 병합의 둘째 부모와 수록 위치를 확인하세요.',
     invalidSources:
       '갱신할 수 없습니다. 파일이 하나면 해당 장을 선택하세요. 여러 개면 이 판본의 원본별로 v3 백업을 하나씩 선택하세요.',
     refreshSource: '수정한 원본 한 개 또는 여러 개 확인',

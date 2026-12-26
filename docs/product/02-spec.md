@@ -1,5 +1,19 @@
 # Product Specification
 
+## 3.4 Updating lessons from the second merge parent
+
+In Source tracking a linked course can advance from the direct second
+parent to the merge. Verify the published source, its selection, rules and
+stable references, then check each selected line through the merge. Keep
+sibling reorderings. Never substitute a new move at the same intersection.
+For each chapter show adopted, removed and unverified counts and matching
+published assignments. Block the batch on any unresolved selection.
+
+Recheck publication history after preparing the candidate, before saving
+a linked or editable copy and on both sides of delta generation. Discard
+approval when history changes. Keep issued lessons, progress and grading
+identifiers intact. Download new copies separately.
+
 ## 3.3 Analysis after a merge
 
 In Studio history, choose a two-parent merge as B. Match each saved review
@@ -39,7 +53,6 @@ A user may explicitly open either revision. A migrated historical merge with
 no recorded second parent shows + ? and never infers an identity from coordinates.
 The default document backup is v3. Plain board export remains v1 and asks
 before dropping saved document history. Keep all original files for rollback.
-A source reachable only through a second parent cannot refresh a course yet.
 New document history is linked atomically under a separate v3 draft key.
 
 ## 2.9 Review and deliver a multi-source course revision

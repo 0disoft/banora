@@ -59,7 +59,10 @@ export const features = {
       'Buka kursus, sunting rekod dalam draf tempatan dan muatkan sandaran v3 di sini. Simpan sandaran untuk kemas kini seterusnya. Draf tidak berubah.',
     extractSource: 'Muat turun rekod asal',
     trackingChanged: 'Sejarah penerbitan berubah. Buka semula kursus dan semak sumbernya.',
-    'merged-source': 'Sumber daripada induk kedua gabungan. Gunakan sandaran cabang utama.',
+    mergeAdopted: 'Diterima',
+    mergeRemoved: 'Dipadam',
+    mergeUnverified: 'Belum disahkan',
+    'merged-source': 'Kemas kini disekat. Semak induk langsung kedua dan kedudukan terpilih.',
     invalidSources:
       'Kemas kini gagal. Untuk satu fail pilih bab yang sepadan. Untuk beberapa fail pilih satu sandaran v3 bagi setiap sumber edisi ini.',
     refreshSource: 'Semak satu atau beberapa sumber dikemas kini',

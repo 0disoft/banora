@@ -1,3 +1,5 @@
+import { revisionSource } from './revision-source.js';
+import { RECORD_SELECTION_LIMITS } from './record-selection.js';
 import { COURSE_LIMITS, reportIssue } from './course-internal.js';
 import { parseSgf, serializeSgf } from './sgf.js';
 import type { CourseLessonCompiler } from './course.js';
@@ -195,6 +197,84 @@ function remap(
 }
 export const COURSE_REFRESH_BYTES = 96 * 1024 * 1024;
 
+type LinkedSource = Awaited<ReturnType<typeof trackEdition>>['report']['sources'][number];
+
+// Compare the actual line, not sibling indices. Captures can retain a name
+// while changing an earlier move or setup, invalidating every later diagram.
+function verifyMerge(
+  session: DocumentSession,
+  source: LinkedSource,
+  old: StudyProject,
+  history: readonly CoursePublicationRecord[],
+  courseId: string,
+) {
+  const head = session.getSnapshot();
+  const current = session.listRevisions().find((row) => row.current)!;
+  let verified = current.parentRevisionIds[1] === source.revisionId;
+  if (verified) {
+    try {
+      validateOrigin(session, source, old);
+    } catch {
+      verified = false;
+    }
+  }
+  const before = revisionSource(session.getRevision(source.revisionId));
+  const after = revisionSource(head);
+  const previous = before.controller.getState().record.games;
+  const next = after.controller.getState().record.games;
+  const statuses = new Map<string, 'adopted' | 'removed' | 'unverified'>();
+  let remaining = RECORD_SELECTION_LIMITS.pathSteps;
+  for (const [i, { id, target }] of source.positions.entries()) {
+    statuses.set(id, 'unverified');
+    if (!verified) continue;
+    const locator = head.locate(target);
+    if (!locator) {
+      statuses.set(id, 'removed');
+      continue;
+    }
+    const original = old.positions[i]!.target;
+    remaining -= locator.path.length;
+    if (remaining < 0 || original.path.length !== locator.path.length) continue;
+    let a = previous[original.gameIndex]!,
+      b = next[locator.gameIndex]!;
+    for (let depth = 0; ; depth++) {
+      if (
+        before.names.get(a.id) !== after.names.get(b.id) ||
+        ['B', 'W', 'AB', 'AW', 'AE', 'PL', 'SZ', 'HA'].some(
+          (prop) => JSON.stringify(a.properties[prop]) !== JSON.stringify(b.properties[prop]),
+        )
+      )
+        break;
+      if (depth === original.path.length) {
+        statuses.set(id, 'adopted');
+        break;
+      }
+      a = a.children[original.path[depth]!]!;
+      b = b.children[locator.path[depth]!]!;
+    }
+  }
+  const chapters = source.chapters.map((chapter) => {
+    const counts = { adopted: 0, removed: 0, unverified: 0 };
+    for (const id of chapter.positions) counts[statuses.get(id) ?? 'unverified']++;
+    const assignments = new Set<string>();
+    for (const { publication, chapters } of history) {
+      if (
+        publication.courseId === courseId &&
+        publication.assignmentId &&
+        chapters.some((item) => item.id === chapter.id && item.sourceSha256 === source.sha256)
+      )
+        assignments.add(publication.assignmentId);
+    }
+    return { chapter: chapter.id, ...counts, assignments: [...assignments] };
+  });
+  if (!verified || chapters.some((row) => row.removed || row.unverified))
+    throw reportIssue(
+      { code: 'merged-source', mergeChapters: chapters },
+      new TypeError('Cannot verify selected positions from the second merge parent'),
+    );
+  return chapters;
+}
+
 async function prepareSource(
   tracked: Awaited<ReturnType<typeof trackEdition>>,
   text: string,
@@ -222,13 +302,12 @@ async function prepareSource(
   const source = matched[0]!;
   const old = await sourceStudy(bundle, source.sha256);
   const ancestry = session.ancestryOf(source.revisionId);
-  if (ancestry === 'merged')
-    throw reportIssue(
-      { code: 'merged-source' },
-      new TypeError('Source belongs to the second merge parent. Use the original primary branch.'),
-    );
-  requireValid(ancestry === 'primary', 'Update does not descend from the stored revision');
-  validateOrigin(session, source, old);
+  requireValid(ancestry !== 'unrelated', 'Update does not descend from the stored revision');
+  const mergeChapters =
+    ancestry === 'merged'
+      ? verifyMerge(session, source, old, tracked.history, report.courseId)
+      : undefined;
+  if (!mergeChapters) validateOrigin(session, source, old);
   const project = study ?? bind(old, source, data);
   const next = await projectStudySource(project, session);
   const unchanged =
@@ -248,6 +327,7 @@ async function prepareSource(
   const positions = sameTargets ? source.positions : remap(source, project, old, sha256);
   const changed = revisionId !== source.revisionId || !unchanged || !sameTargets;
   const update = {
+    ...(mergeChapters && { mergeChapters }),
     documentId,
     fromRevision: source.revisionId,
     toRevision: revisionId,

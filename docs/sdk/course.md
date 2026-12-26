@@ -1,5 +1,17 @@
 # Course lessons
 
+## After merging a contributor's record
+
+Keep the linked edition issued from the contributor's revision. Open it
+under **Source tracking** and choose the v3 backup at the merge itself.
+The contributor's published revision must be the direct second parent.
+Check each chapter and assignment before downloading a new edition.
+If a selected move was removed or its origin is unverified, correct the
+source and check the whole batch again. Reopen the base if publication
+history changes. Retain both authoring backups separately from the course.
+For a study with analysis, attach a review valid for the merged line.
+The course reader validates the archive and never silently drops it.
+
 ## Linked source batches
 
 Use the course entry point with the same base and all changed documents:

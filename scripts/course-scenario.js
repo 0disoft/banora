@@ -209,6 +209,9 @@ async (page, _studioControl, version) => {
         const revisionId = 'revised' + i;
         cp.revisions.push({
           baseRevision: cp.revisionId,
+          ...(cp.schemaVersion === 'banora.checkpoint/v3' && {
+            parentRevisionIds: [cp.revisionId],
+          }),
           revisionId,
           transactionId: 'edit' + i,
           operations: [{ op: 'comment', text: 'Teacher revision ' + i }],

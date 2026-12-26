@@ -57,8 +57,10 @@ export const features = {
       'Mở khóa học, sửa biên bản trong bản nháp cục bộ và nhập bản sao v3 ở đây. Giữ bản sao cho lần sau. Bản nháp không thay đổi.',
     extractSource: 'Tải biên bản gốc',
     trackingChanged: 'Lịch sử xuất bản đã thay đổi. Mở lại khóa học và kiểm tra nguồn.',
-    'merged-source':
-      'Nguồn thuộc nhánh cha thứ hai khi hợp nhất. Hãy dùng bản sao lưu từ nhánh chính.',
+    mergeAdopted: 'Đã nhận',
+    mergeRemoved: 'Đã xóa',
+    mergeUnverified: 'Chưa xác minh',
+    'merged-source': 'Đã chặn cập nhật. Kiểm tra bản cha trực tiếp thứ hai và các thế cờ đã chọn.',
     invalidSources:
       'Không thể cập nhật. Với một tệp, chọn chương tương ứng. Với nhiều tệp, chọn một bản sao v3 cho mỗi nguồn của ấn bản này.',
     refreshSource: 'Kiểm tra một hoặc nhiều nguồn đã sửa',
