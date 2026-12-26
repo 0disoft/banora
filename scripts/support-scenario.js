@@ -22,6 +22,16 @@ async (rootPage, studioControl) => {
   const close = async () => page.locator('#support-close').click();
   const report = async () => JSON.parse(await page.locator('#diagnostic-json').textContent());
   const waitForStatus = (text) => page.locator('#status').filter({ hasText: text }).waitFor();
+  const searchPrivate = async () => {
+    await page.locator('#search-query').fill('Private');
+    await page.locator('#search-form button[type="submit"]').click();
+    await page.locator('#search-stop').waitFor({ state: 'hidden' });
+    const matches = await page.locator('#search-results mark').allTextContents();
+    check(
+      matches.length === 2 && matches.every((text) => text === 'Private'),
+      'Expected two matching comments',
+    );
+  };
   const upload = (sgf) =>
     page.locator('#file').setInputFiles({
       name: 'PrivateFilename.sgf',
@@ -45,8 +55,7 @@ async (rootPage, studioControl) => {
     await page.locator('#support-actions button').click();
     await page.locator('#search-dialog').waitFor({ state: 'visible' });
     check(!(await page.locator('#support-dialog').isVisible()), 'Help did not close before search');
-    await page.locator('#search-query').fill('Private');
-    await page.locator('#search-form button').click();
+    await searchPrivate();
     await page.locator('#search-close').click();
     await open();
     await page.locator('#diagnostic-enabled').check();
@@ -58,11 +67,19 @@ async (rootPage, studioControl) => {
     await page.locator('#comment').fill('PrivateEditedComment');
     await page.locator('#comment').blur();
     await studioControl(page, '#search-open', 'search', () => page.locator('#search-open').click());
-    await page.locator('#search-query').fill('Private');
-    await page.locator('#search-form button').click();
+    await searchPrivate();
     await page.locator('#search-select-page').click();
     await page.locator('#search-comment').fill('PrivateBatchComment');
     await page.locator('#search-preview').click();
+    const changes = await page.locator('#search-diff pre').allTextContents();
+    check(
+      changes.length === 4 &&
+        changes[0] === 'PrivateComment' &&
+        changes[1] === 'PrivateBatchComment' &&
+        changes[2] === 'PrivateEditedComment' &&
+        changes[3] === 'PrivateBatchComment',
+      'Batch preview did not show both private comment changes',
+    );
     await page.locator('#search-close').click();
     const dirty = await page.locator('#dirty').textContent();
     await open();
@@ -76,10 +93,10 @@ async (rootPage, studioControl) => {
       'Actual import failure missing',
     );
     check(
-      before.events.some((e) => e.operation === 'edit') &&
-        before.events.some((e) => e.operation === 'batch') &&
-        before.events.some((e) => e.operation === 'search'),
-      'Edit/search/batch evidence missing',
+      ['edit', 'batch', 'search'].every((operation) =>
+        before.events.some((e) => e.operation === operation && e.status === 'success'),
+      ),
+      'Successful edit/search/batch evidence missing',
     );
     check(
       !JSON.stringify(before).includes('Private'),
