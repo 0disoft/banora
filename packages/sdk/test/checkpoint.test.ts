@@ -1,4 +1,6 @@
 import { expect, spyOn, test } from 'bun:test';
+import { RecordNavigation } from '../src/record-navigation.js';
+import { indexRecord } from '../src/record-runtime.js';
 import { RecordController } from '../src/controller.js';
 import { CHECKPOINT_SCHEMA, parseRecordCheckpoint } from '../src/checkpoint.js';
 import { executeAutomation } from '../src/automation.js';
@@ -386,4 +388,52 @@ test('automation can emit and resume checkpoints without silently overriding the
       checkpoint: { ...created.checkpoint, baselineSgf: 'bad' },
     }),
   ).toMatchObject({ ok: false, error: { code: 'invalid-input' } });
+});
+
+test('locating many study positions scans a wide sibling list only once', () => {
+  const source = new RecordController({ sgf: '(;SZ[9]' + '(;B[])'.repeat(4096) + ')' });
+  try {
+    const { record, node } = source.getState();
+    const index = indexRecord(record);
+    let reads = 0;
+    const children = new Proxy(node.children, {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    index.nodes.set(node.id, { ...node, children });
+    const nav = new RecordNavigation(index);
+    expect(nav.locate(node.children[1]!.id)?.path).toEqual([1]);
+    expect(reads).toBeLessThanOrEqual(2);
+    for (let i = 4095; i >= 4064; i--) expect(nav.locate(node.children[i]!.id)?.path).toEqual([i]);
+    expect(reads).toBeLessThanOrEqual(4096);
+  } finally {
+    source.dispose();
+  }
+});
+
+test('wide study locators follow edits, reorder, removal and undo across games', () => {
+  const source = new RecordController({ sgf: '(;SZ[9])(;SZ[9];B[aa]' + '(;W[])'.repeat(64) + ')' });
+  try {
+    const root = source.getState().record.games[1]!;
+    const child = root.children[0]!.children[63]!;
+    const original = source.locateNode(child.id)!;
+    expect(original).toEqual({ gameIndex: 1, path: [0, 63] });
+    expect(source.goTo(child.id).ok).toBe(true);
+    expect(source.setComment('kept').ok).toBe(true);
+    expect(source.locateNode(child.id)).toEqual(original);
+    expect(source.reorderBranch(child.id, 0).ok).toBe(true);
+    expect(source.locateNode(child.id)).toEqual(source.createCheckpoint().selection);
+    expect(source.locateNode(child.id)?.path).toEqual([0, 0]);
+    expect(source.removeBranch(child.id).ok).toBe(true);
+    expect(source.locateNode(child.id)).toBeNull();
+    expect(source.undo().ok).toBe(true);
+    expect(source.locateNode(child.id)?.path).toEqual([0, 0]);
+    expect(source.undo().ok).toBe(true);
+    expect(source.locateNode(child.id)).toEqual(original);
+    expect(original.path).toEqual([0, 63]);
+  } finally {
+    source.dispose();
+  }
 });

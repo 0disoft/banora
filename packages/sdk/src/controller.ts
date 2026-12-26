@@ -215,10 +215,7 @@ export class RecordController {
   /** Locate an existing node without replaying a position or navigating. */
   locateNode(id: string): RecordLocator | null {
     this.#assertLive();
-    const game = this.#index.games.get(id);
-    return game === undefined
-      ? null
-      : recordLocatorFor(this.#record, game, this.#navigation.path(id));
+    return this.#navigation.locate(id);
   }
   #state(id: string): ControllerState {
     const node = this.#index.nodes.get(id)!;

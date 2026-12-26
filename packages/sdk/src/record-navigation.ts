@@ -1,4 +1,5 @@
 import type { Position, RulePolicy } from './core.js';
+import type { RecordLocator } from './sgf.js';
 import type { Stroke } from './annotations.js';
 import { applyRecordNode, initialRecordPosition } from './record-runtime.js';
 import type { RecordIndex } from './record-runtime.js';
@@ -20,6 +21,7 @@ export class RecordNavigation {
     { id: string; path: string[]; snapshot: readonly string[] }
   >();
 
+  #childOffsets = new Map<string, Map<string, number>>();
   #index: RecordIndex;
   #rules: Partial<RulePolicy> | undefined;
   constructor(
@@ -35,8 +37,39 @@ export class RecordNavigation {
   clear() {
     this.#positionCache.clear();
     this.#requestedPositions.clear();
+    this.#childOffsets.clear();
     this.#paths = new WeakMap();
   }
+  locate(id: string): RecordLocator | null {
+    const { games, nodes, parents } = this.#index;
+    const gameIndex = games.get(id);
+    if (gameIndex === undefined) return null;
+    const path: number[] = [];
+    let child = id;
+    for (let parent = parents.get(child); parent != null; parent = parents.get(child)) {
+      if (path.length >= 49_999) return null;
+      const siblings = nodes.get(parent)!.children;
+      if (siblings.length === 1) path.push(0);
+      else if (siblings.length <= 32) path.push(siblings.findIndex((node) => node.id === child));
+      else {
+        // This navigation instance owns one topology with unique node IDs.
+        // Extend the indexed prefix only as far as the requested sibling.
+        let offsets = this.#childOffsets.get(parent);
+        if (!offsets) this.#childOffsets.set(parent, (offsets = new Map()));
+        if (!offsets.has(child)) {
+          for (let i = offsets.size; i < siblings.length; i++) {
+            const key = siblings[i]!.id;
+            offsets.set(key, i);
+            if (key === child) break;
+          }
+        }
+        path.push(offsets.get(child)!);
+      }
+      child = parent;
+    }
+    return Object.freeze({ gameIndex, path: Object.freeze(path.reverse()) });
+  }
+
   path(id: string): readonly string[] {
     // Completed requests retain frozen paths with the same topology invalidation.
     const requested = this.#requestedPositions.get(id);
