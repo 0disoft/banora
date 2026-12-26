@@ -1,5 +1,15 @@
 # Product Specification
 
+## 3.9 Review failed course sources
+
+Keep the original edition intact. After a failed batch, show each failed
+file by its selection number and name, plus known chapters, recorded
+assignments and merge evidence. Unknown scope must remain explicit.
+Replace individual files, then recheck the entire selection against the
+same base and fresh history. Only a complete result can enter impact
+review. Closing tracking, changing the base or invalidating its history
+releases the selection. Full reselection remains available.
+
 ## Studio record review
 
 The board stays between the game notes and board tabs on desktop. During

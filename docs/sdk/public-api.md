@@ -1,5 +1,27 @@
 # SDK Public API
 
+## 3.9 Course source diagnostics
+
+The course entry exports CourseSourceCheck and
+checkCourseSources(file, texts, history?, signal?) returning a promise
+of a readonly array in input order. fileNumber is one-based. reason is
+null for an individually valid source with no detected collision.
+invalid-document covers decoding or opening a document, unlinked means
+no unique binding, origin means the stored revision could not be proved,
+merged-source reports failed second-parent verification, material covers
+study projection or conflicting stored material, and selection covers
+position mapping or chapter compilation. duplicate-document takes
+precedence over duplicate-target. Both members are flagged unless a
+more specific file failure already applies.
+
+chapters is null for unknown scope. Otherwise it lists potentially
+affected chapter IDs with matching recorded assignment IDs. An empty
+assignment list cannot prove absence of external distributions.
+mergeChapters carries available adoption evidence. No package, draft or
+approval is returned. Invalid counts, total byte limit, base, history
+and cancellation reject the call. Successful checks do not guarantee
+aggregate compilation or substitute for refreshCourseSources.
+
 ## 3.8 Analysis reuse evidence
 
 The analysis entry exports ReviewReuseDiagnostic. Read the frozen

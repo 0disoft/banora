@@ -12,6 +12,19 @@ history changes. Retain both authoring backups separately from the course.
 For a study with analysis, attach a review valid for the merged line.
 The course reader validates the archive and never silently drops it.
 
+## Repair a failed selection
+
+Studio keeps selected files in memory for this operation only. Replace
+the indicated files and choose Recheck all sources. For a duplicate pair,
+replace the unintended copy. Previously valid files are read again.
+Review the complete chapter and assignment impact before downloading
+changes. If history changed, reopen the original edition. You can always
+choose a new full selection. The original edition remains downloadable.
+
+SDK hosts can call checkCourseSources(file, texts, history, signal) for
+[per-file evidence](public-api.md). Keep input order and replace entries
+by fileNumber minus one. Run the complete refresh below after correction.
+
 ## Linked source batches
 
 Use the course entry point with the same base and all changed documents:

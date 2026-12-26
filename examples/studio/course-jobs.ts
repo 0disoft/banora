@@ -5,6 +5,7 @@ import {
   inspectCourseEdition,
   extractCourseSource,
   refreshCourseSources,
+  checkCourseSources,
   COURSE_REFRESH_BYTES,
   createVerifiedEditionDelta,
   applyEditionDelta,
@@ -123,7 +124,9 @@ export type CourseJobOutputs = {
   'course-save-legacy': Blob;
   'course-track': Awaited<ReturnType<typeof inspectCourseEdition>>;
   'course-extract-source': Blob;
-  'course-refresh-source': Awaited<ReturnType<typeof refreshCourseSources>>;
+  'course-refresh-source':
+    | Awaited<ReturnType<typeof refreshCourseSources>>
+    | { checks: Awaited<ReturnType<typeof checkCourseSources>> };
   'course-edition-delta': Blob;
   'course-create-delta': Blob;
   'course-apply-delta': Blob;
@@ -331,8 +334,21 @@ export function createCourseJobs() {
         throw new RangeError('Study source limit');
       const texts: string[] = [];
       const decoder = new TextDecoder('utf-8', { fatal: true });
-      for (const file of sources) texts.push(decoder.decode(await file.arrayBuffer()));
-      return refreshCourseSources(edition, texts, history);
+      for (const file of sources) {
+        try {
+          texts.push(decoder.decode(await file.arrayBuffer()));
+        } catch {
+          texts.push('');
+        }
+      }
+      // Keep the successful path single-pass. Only a failed batch needs detailed diagnostics.
+      try {
+        return await refreshCourseSources(edition, texts, history);
+      } catch (error) {
+        const checks = await checkCourseSources(edition, texts, history);
+        if (!checks.some((row) => row.reason)) throw error;
+        return { checks };
+      }
     }
     if (job.kind === 'course-edition-delta')
       return createVerifiedEditionDelta(job.input.base, job.input.target, job.input);

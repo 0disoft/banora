@@ -1,4 +1,10 @@
-import { trackEdition, extractSource, refreshSource, refreshSources } from './course-tracking.js';
+import {
+  checkSources,
+  trackEdition,
+  extractSource,
+  refreshSource,
+  refreshSources,
+} from './course-tracking.js';
 export { COURSE_REFRESH_BYTES } from './course-tracking.js';
 import {
   courseBindings,
@@ -1279,6 +1285,17 @@ export function refreshCourseEdition(
   history: readonly CoursePublicationRecord[] = [],
 ) {
   return refreshSource(file, text, new CourseLessonCompiler(), history);
+}
+
+export type { CourseSourceCheck } from './course-tracking.js';
+/** Read-only file diagnostics, never a candidate or a delivery approval. */
+export function checkCourseSources(
+  file: Blob,
+  texts: readonly string[],
+  history: readonly CoursePublicationRecord[] = [],
+  signal?: AbortSignal,
+) {
+  return checkSources(file, texts, new CourseLessonCompiler(), history, signal);
 }
 
 /** Prepare one reviewed candidate. The returned base is always the v3 edition. */

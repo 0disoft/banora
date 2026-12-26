@@ -1,5 +1,19 @@
 # Validation
 
+## 3.9.0 Course source recheck
+
+Run bun run build:examples and bun run check. The course-tracking tests
+cover 12 documents with concurrent malformed, duplicate and rejected
+merge inputs, changed history, target collisions, invalid base, batch
+limits and abort. Compare repaired and clean edition bytes and verify
+the replayed delta. The packed consumer checks the installed course API.
+The installed CLI checks document-course-apply against the approved file.
+
+Run scripts/browser-smoke.ts with --course-only on Chrome and Firefox.
+The impact scenario checks zero partial downloads, replacement by file
+number, keyboard recheck, byte equality after replay and a separate
+IndexedDB history write during a retry. No persistent file handles.
+
 ## 3.8.0 Revision analysis diagnostics and selected reanalysis
 
 The recovery smoke includes an inactive merge target with conflicting

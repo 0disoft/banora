@@ -517,7 +517,7 @@ async function courseSmoke(): Promise<void> {
   if (supports('>=1.1.0'))
     await scenario('course-impact', 'banora-course-impact-complete', {
       isolated: true,
-      input: supports('>=3.4.0') ? 'merge' : undefined,
+      input: supports('>=3.9.0') ? 'recheck' : supports('>=3.4.0') ? 'merge' : undefined,
     });
   if (supports('>=1.2.0'))
     await scenario('course-delta-assignments', 'banora-course-delta-assignments-complete', {

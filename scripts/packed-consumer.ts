@@ -79,6 +79,12 @@ const playerSupport =
     (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
     '>=1.8.0',
   );
+const sourceChecks =
+  !release ||
+  Bun.semver.satisfies(
+    (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
+    '>=3.9.0',
+  );
 const reviewDiagnostics =
   !release ||
   Bun.semver.satisfies(
@@ -98,6 +104,13 @@ const graphDocuments =
     '>=3.0.0',
   );
 const consumer = `${
+  sourceChecks
+    ? `import {checkCourseSources,type CourseSourceCheck} from '@0disoft/banora/course';
+const check39:Promise<readonly CourseSourceCheck[]>=checkCourseSources(new Blob(),[]);
+await check39.then(()=>{throw Error('Accepted empty sources')},()=>{});`
+    : ''
+}
+${
   graphDocuments
     ? `import {DocumentSession} from '@0disoft/banora/automation';
 const oldBackup=${JSON.stringify(JSON.parse(await readFile(resolve(root, 'packages/sdk/test/fixtures/document-2.9.json'), 'utf8')))};

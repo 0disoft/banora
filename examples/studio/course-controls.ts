@@ -19,6 +19,7 @@ import {
   subscribeUiLanguage,
 } from '../ui-language.js';
 import { CourseAutosave } from './course-autosave.js';
+import { renderSourceChecks, type SourceRetry } from './course-source-checks.js';
 import { renderCourseImpact } from './course-impact-view.js';
 import type { CourseDraft, CourseDraftChapter } from './course-jobs.js';
 import type { CourseLibraryEntry } from './course-library.js';
@@ -100,7 +101,7 @@ export function mountCourseControls(
     '<p id="course-linked-info" class="small" aria-live="polite"></p><div class="course-actions">' +
     '<button type="button" class="button" id="course-extract-source" data-course="extractSource"></button>' +
     '<button type="button" class="button" id="course-refresh-source" data-course="refreshSource"></button><input type="file" id="course-refresh-input" multiple hidden accept=".json,application/json"></div>' +
-    '<div id="course-update-info" class="small" aria-live="polite"></div><div id="course-track-impact" hidden></div><div class="course-actions">' +
+    '<div id="course-source-checks" class="small"></div><div id="course-update-info" class="small" aria-live="polite"></div><div id="course-track-impact" hidden></div><div class="course-actions">' +
     '<button type="button" class="button" id="course-save-edition" data-course="saveEdition"></button>' +
     '<button type="button" class="button" id="course-save-package" data-course="savePackageCopy"></button>' +
     '<button type="button" class="button" id="course-save-update" data-course="saveSourceDelta"></button></div></div></fieldset></section>' +
@@ -662,7 +663,12 @@ export function mountCourseControls(
   );
   type TrackingJobs = import('./course-jobs.js').CourseJobOutputs;
   let tracked: TrackingJobs['course-track'] | undefined;
-  let refreshed: TrackingJobs['course-refresh-source'] | undefined;
+  let refreshed: Exclude<TrackingJobs['course-refresh-source'], { checks: unknown }> | undefined;
+  let retry: SourceRetry | undefined;
+  function clearRetry() {
+    retry = undefined;
+    find('source-checks').replaceChildren();
+  }
   const linked = find<HTMLSelectElement>('linked-source');
   const trackInput = find<HTMLInputElement>('track-input'),
     refreshInput = find<HTMLInputElement>('refresh-input');
@@ -682,6 +688,7 @@ export function mountCourseControls(
     return history;
   }
   function resetTracking() {
+    clearRetry();
     find('tracking-changed').hidden = true;
     find<HTMLButtonElement>('save-update').disabled = true;
     tracked = undefined;
@@ -705,6 +712,10 @@ export function mountCourseControls(
       .filter(Boolean)
       .join(' · ');
     find<HTMLButtonElement>('extract-source').disabled = !source.extractable;
+    if (retry)
+      renderSourceChecks(find('source-checks'), retry, mergeSummary, (current) => {
+        if (current === retry && !work && tracked) refreshBatch(current.files);
+      });
     const info = find('update-info');
     info.replaceChildren();
     if (refreshed) {
@@ -778,6 +789,10 @@ export function mountCourseControls(
   linked.addEventListener(
     'change',
     () => {
+      if (retry?.files.length === 1) {
+        clearRetry();
+        message();
+      }
       if (refreshed?.updates.length === 1) refreshed = undefined;
       renderTracking();
     },
@@ -803,40 +818,55 @@ export function mountCourseControls(
     () => {
       const sources = Array.from(refreshInput.files ?? []);
       refreshInput.value = '';
-      if (!sources.length || work || !tracked) return;
-      const edition = tracked.edition,
-        expected = linked.value;
-      refreshed = undefined;
-      renderTracking();
-      void run(
-        async (signal) => {
-          const history = await readHistory();
-          signal.throwIfAborted();
-          if (tracked?.edition !== edition) return message();
-          const result = await worker.run(
-            {
-              kind: 'course-refresh-source',
-              input: { edition, sources, history: history.entries },
-            },
-            signal,
-          );
-          signal.throwIfAborted();
-          await readHistory();
-          signal.throwIfAborted();
-          if (tracked?.edition !== edition || (sources.length === 1 && linked.value !== expected))
-            return;
-          if (sources.length === 1 && result.updates[0]?.previousSha256 !== expected)
-            throw new TypeError('Wrong source');
-          refreshed = { ...result, hasHistory: result.hasHistory && !history.temporary };
-          renderTracking();
-          message();
-        },
-        false,
-        'invalidSources',
-      );
+      refreshBatch(sources);
     },
     event,
   );
+  function refreshBatch(sources: File[]) {
+    if (!sources.length || work || !tracked) return;
+    clearRetry();
+    const edition = tracked.edition,
+      expected = linked.value;
+    refreshed = undefined;
+    renderTracking();
+    void run(
+      async (signal) => {
+        const history = await readHistory();
+        signal.throwIfAborted();
+        if (tracked?.edition !== edition) return message();
+        const result = await worker.run(
+          {
+            kind: 'course-refresh-source',
+            input: { edition, sources, history: history.entries },
+          },
+          signal,
+        );
+        signal.throwIfAborted();
+        await readHistory();
+        signal.throwIfAborted();
+        if (tracked?.edition !== edition || (sources.length === 1 && linked.value !== expected))
+          return;
+        if ('checks' in result) {
+          retry = { files: sources, checks: result.checks, replaced: new Set() };
+          renderTracking();
+          const mergeChapters = result.checks.flatMap((row) =>
+            row.reason === 'merged-source' ? (row.mergeChapters ?? []) : [],
+          );
+          message(
+            mergeChapters.length ? { code: 'merged-source', mergeChapters } : 'invalidSources',
+          );
+          return;
+        }
+        if (sources.length === 1 && result.updates[0]?.previousSha256 !== expected)
+          throw new TypeError('Wrong source');
+        refreshed = { ...result, hasHistory: result.hasHistory && !history.temporary };
+        renderTracking();
+        message();
+      },
+      false,
+      'invalidSources',
+    );
+  }
   function saveTracked(editable: boolean) {
     if (!tracked) return;
     const candidate = refreshed ?? tracked;

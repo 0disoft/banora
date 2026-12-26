@@ -10,6 +10,7 @@ import {
   extractCourseSource,
   refreshCourseEdition,
   refreshCourseSources,
+  checkCourseSources,
   createVerifiedEditionDelta,
   createEditionDelta,
   applyEditionDelta,
@@ -306,6 +307,34 @@ test('reject a bad last source, duplicate documents, identical targets, missing 
   const collisions = sources
     .slice(0, 2)
     .map((doc) => JSON.stringify({ ...doc, title: 'Identical' }));
+  const checks = await checkCourseSources(edition, [
+    '{',
+    texts[0]!,
+    JSON.stringify(wrong),
+    texts[0]!,
+    ...collisions.slice(1),
+  ]);
+  expect(checks.map((c) => c.reason)).toEqual([
+    'invalid-document',
+    'duplicate-document',
+    'origin',
+    'duplicate-document',
+    null,
+  ]);
+  expect(checks[0]?.chapters).toBeNull();
+  expect((await checkCourseSources(edition, collisions)).map((c) => c.reason)).toEqual([
+    'duplicate-target',
+    'duplicate-target',
+  ]);
+  await expect(checkCourseSources(new Blob(), texts)).rejects.toThrow();
+  await expect(checkCourseSources(edition, Array(13).fill(''))).rejects.toThrow('count');
+  await expect(checkCourseSources(edition, ['a'.repeat(96 * 1024 * 1024 + 1)])).rejects.toThrow(
+    'large',
+  );
+  const cancel = new AbortController();
+  const pendingCheck = checkCourseSources(edition, texts, [], cancel.signal);
+  cancel.abort(new Error('cancel check'));
+  await expect(pendingCheck).rejects.toThrow('cancel check');
   await expect(refreshCourseSources(edition, collisions)).rejects.toThrow('Duplicate target');
   await expect(
     refreshCourseSources(edition, [
@@ -498,7 +527,24 @@ test('twelve parent deliveries are atomic when the last selected move is replace
     },
   ]);
   expect(await published.edition.arrayBuffer()).toEqual(bytes);
+  const failed = [...inputs.slice(0, 11), bad];
+  failed[1] = '{';
+  failed[4] = failed[0]!;
+  const rows = await checkCourseSources(published.edition, failed, [record]);
+  expect(rows.filter((row) => row.reason).map((row) => row.fileNumber)).toEqual([1, 2, 5, 12]);
+  expect(rows[11]?.mergeChapters).toEqual(issue?.mergeChapters);
+  expect(rows[11]?.chapters).toEqual([{ chapter: 'ch11', assignments: [assignmentId] }]);
+  expect((await checkCourseSources(published.edition, failed))[11]?.chapters).toEqual([
+    { chapter: 'ch11', assignments: [] },
+  ]);
+  expect(rows.some((row) => 'edition' in row || 'legacyPackage' in row)).toBe(false);
+  const fixed = failed.map((text, i) => (rows[i]?.reason ? inputs[i]! : text));
+  expect(
+    (await checkCourseSources(published.edition, fixed, [record])).every((row) => !row.reason),
+  ).toBe(true);
+  const retry = await refreshCourseSources(published.edition, fixed, [record]);
   const accepted = await refreshCourseSources(published.edition, inputs, [record]);
+  expect(await retry.edition.arrayBuffer()).toEqual(await accepted.edition.arrayBuffer());
   expect(accepted.updates.map((item) => item.mergeChapters?.[0]?.adopted)).toEqual(
     Array(12).fill(1),
   );

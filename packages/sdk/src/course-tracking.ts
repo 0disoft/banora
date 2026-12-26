@@ -1,8 +1,8 @@
 import { revisionSource } from './revision-source.js';
 import { RECORD_SELECTION_LIMITS } from './record-selection.js';
-import { COURSE_LIMITS, reportIssue } from './course-internal.js';
+import { COURSE_LIMITS, reportIssue, getCourseIssue } from './course-internal.js';
 import { parseSgf, serializeSgf } from './sgf.js';
-import type { CourseLessonCompiler } from './course.js';
+import type { CourseMergeChapter, CourseLessonCompiler } from './course.js';
 import {
   checkEdition,
   courseBindings,
@@ -199,6 +199,23 @@ export const COURSE_REFRESH_BYTES = 96 * 1024 * 1024;
 
 type LinkedSource = Awaited<ReturnType<typeof trackEdition>>['report']['sources'][number];
 
+function assignmentsFor(
+  history: readonly CoursePublicationRecord[],
+  courseId: string,
+  sha256: string,
+  id: string,
+) {
+  const assignments = new Set<string>();
+  for (const { publication, chapters } of history)
+    if (
+      publication.courseId === courseId &&
+      publication.assignmentId &&
+      chapters.some((item) => item.id === id && item.sourceSha256 === sha256)
+    )
+      assignments.add(publication.assignmentId);
+  return [...assignments];
+}
+
 // Compare the actual line, not sibling indices. Captures can retain a name
 // while changing an earlier move or setup, invalidating every later diagram.
 function verifyMerge(
@@ -256,16 +273,11 @@ function verifyMerge(
   const chapters = source.chapters.map((chapter) => {
     const counts = { adopted: 0, removed: 0, unverified: 0 };
     for (const id of chapter.positions) counts[statuses.get(id) ?? 'unverified']++;
-    const assignments = new Set<string>();
-    for (const { publication, chapters } of history) {
-      if (
-        publication.courseId === courseId &&
-        publication.assignmentId &&
-        chapters.some((item) => item.id === chapter.id && item.sourceSha256 === source.sha256)
-      )
-        assignments.add(publication.assignmentId);
-    }
-    return { chapter: chapter.id, ...counts, assignments: [...assignments] };
+    return {
+      chapter: chapter.id,
+      ...counts,
+      assignments: assignmentsFor(history, courseId, source.sha256, chapter.id),
+    };
   });
   if (!verified || chapters.some((row) => row.removed || row.unverified))
     throw reportIssue(
@@ -275,10 +287,33 @@ function verifyMerge(
   return chapters;
 }
 
+type SourceFailure =
+  | 'invalid-document'
+  | 'unlinked'
+  | 'origin'
+  | 'merged-source'
+  | 'material'
+  | 'selection';
+type Evidence = {
+  stage: SourceFailure;
+  source?: LinkedSource;
+  mergeChapters?: readonly CourseMergeChapter[];
+};
+
+export interface CourseSourceCheck {
+  readonly fileNumber: number;
+  readonly reason: SourceFailure | 'duplicate-document' | 'duplicate-target' | null;
+  readonly chapters:
+    | readonly { readonly chapter: string; readonly assignments: readonly string[] }[]
+    | null;
+  readonly mergeChapters?: readonly CourseMergeChapter[];
+}
+
 async function prepareSource(
   tracked: Awaited<ReturnType<typeof trackEdition>>,
   text: string,
   compiler: CourseLessonCompiler,
+  evidence?: Evidence,
 ) {
   const data = JSON.parse(text.replace(/^\uFEFF/, ''));
   const study: StudyDocument | undefined =
@@ -297,9 +332,14 @@ async function prepareSource(
   const session = DocumentSession.open(study ? study.checkpoint : data);
   const { revisionId, documentId } = session.getSnapshot();
   const { bundle, report } = tracked;
+  if (evidence) evidence.stage = 'unlinked';
   const matched = report.sources.filter((item) => item.documentId === documentId);
   requireValid(matched.length === 1, 'Expected one linked document');
   const source = matched[0]!;
+  if (evidence) {
+    evidence.source = source;
+    evidence.stage = 'origin';
+  }
   const old = await sourceStudy(bundle, source.sha256);
   const ancestry = session.ancestryOf(source.revisionId);
   requireValid(ancestry !== 'unrelated', 'Update does not descend from the stored revision');
@@ -308,6 +348,10 @@ async function prepareSource(
       ? verifyMerge(session, source, old, tracked.history, report.courseId)
       : undefined;
   if (!mergeChapters) validateOrigin(session, source, old);
+  if (evidence) {
+    evidence.stage = 'material';
+    if (mergeChapters) evidence.mergeChapters = mergeChapters;
+  }
   const project = study ?? bind(old, source, data);
   const next = await projectStudySource(project, session);
   const unchanged =
@@ -324,6 +368,7 @@ async function prepareSource(
     unchanged || !bundle.sources.has(sha256),
     'Another document already owns this source',
   );
+  if (evidence) evidence.stage = 'selection';
   const positions = sameTargets ? source.positions : remap(source, project, old, sha256);
   const changed = revisionId !== source.revisionId || !unchanged || !sameTargets;
   const update = {
@@ -357,8 +402,7 @@ async function prepareSource(
   return { binding, blob, ids, update, rewrite: !unchanged || !sameTargets };
 }
 
-/** Plan each replacement against the original bindings, never an intermediate package. */
-export async function refreshSources(
+async function checkedBatch(
   file: Blob,
   input: readonly string[],
   compiler: CourseLessonCompiler,
@@ -379,6 +423,77 @@ export async function refreshSources(
     requireValid(remaining >= 0, 'Source file too large');
   }
   const tracked = await trackEdition(file, compiler, history);
+  return { tracked, texts };
+}
+
+export async function checkSources(
+  file: Blob,
+  input: readonly string[],
+  compiler: CourseLessonCompiler,
+  history: readonly CoursePublicationRecord[],
+  signal?: AbortSignal,
+): Promise<readonly CourseSourceCheck[]> {
+  const { tracked, texts } = await checkedBatch(file, input, compiler, history, signal);
+  const documents = new Map<string, number>();
+  const targets = new Map<string, number>();
+  const rows: CourseSourceCheck[] = [];
+  const keys: { source: string | undefined; target: string | undefined }[] = [];
+  for (const [index, text] of texts.entries()) {
+    signal?.throwIfAborted();
+    const evidence: Evidence = { stage: 'invalid-document' };
+    let reason: CourseSourceCheck['reason'] = null;
+    let target: string | undefined;
+    try {
+      const plan = await prepareSource(tracked, text, compiler, evidence);
+      target = plan.binding.sha256;
+    } catch (error) {
+      const issue = getCourseIssue(error);
+      if (issue?.mergeChapters) {
+        reason = 'merged-source';
+        evidence.mergeChapters = issue.mergeChapters;
+      } else reason = evidence.stage;
+    }
+    signal?.throwIfAborted();
+    const source = evidence.source;
+    if (source) documents.set(source.sha256, (documents.get(source.sha256) ?? 0) + 1);
+    if (target) targets.set(target, (targets.get(target) ?? 0) + 1);
+    rows.push({
+      fileNumber: index + 1,
+      reason,
+      chapters: source
+        ? source.chapters.map((ch) => ({
+            chapter: ch.id,
+            assignments: assignmentsFor(
+              tracked.history,
+              tracked.report.courseId,
+              source.sha256,
+              ch.id,
+            ),
+          }))
+        : null,
+      ...(evidence.mergeChapters && { mergeChapters: evidence.mergeChapters }),
+    });
+    keys.push({ source: source?.sha256, target });
+  }
+  return rows.map((row, i) => {
+    const { source, target } = keys[i]!;
+    if (row.reason) return row;
+    if (source && documents.get(source)! > 1)
+      return { ...row, reason: 'duplicate-document' as const };
+    if (target && targets.get(target)! > 1) return { ...row, reason: 'duplicate-target' as const };
+    return row;
+  });
+}
+
+/** Plan each replacement against the original bindings, never an intermediate package. */
+export async function refreshSources(
+  file: Blob,
+  input: readonly string[],
+  compiler: CourseLessonCompiler,
+  history: readonly CoursePublicationRecord[],
+  signal?: AbortSignal,
+) {
+  const { tracked, texts } = await checkedBatch(file, input, compiler, history, signal);
   const { bundle, bindings, edition: base } = tracked;
   const plans = new Map<string, Awaited<ReturnType<typeof prepareSource>>>();
   const hashes = new Set<string>();

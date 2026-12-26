@@ -132,7 +132,7 @@ async (page, _control, version) => {
   await page.reload();
   await open();
   await verifyMergedHistory();
-  if (version === 'merge') {
+  if (version === 'merge' || version === 'recheck') {
     const docs = await page.evaluate(
       async ({ bytes, study }) => {
         const { DocumentSession } = await import('/sdk/index.js');
@@ -245,8 +245,58 @@ async (page, _control, version) => {
       (await loc('update-info').textContent())
     )
       throw Error('A failed twelfth source produced partial output');
+    if (version === 'recheck') {
+      const checks = loc('source-checks');
+      const replace = (n, text) =>
+        checks
+          .locator('input[data-source="' + n + '"]')
+          .setInputFiles(upload('fixed' + n + '.json', text));
+      const batch = [...docs.inputs, docs.valid];
+      const broken = [...batch];
+      broken[1] = '{';
+      broken[4] = broken[0];
+      broken[11] = docs.replaced;
+      await loc('refresh-input').setInputFiles(
+        broken.map((text, i) => upload('broken' + i + '.json', text)),
+      );
+      await status('source-checks', 'broken11.json');
+      await status('source-checks', 'Impact unknown');
+      await status('source-checks', 'Duplicate document');
+      if (
+        (await checks.locator('input').count()) !== 4 ||
+        outputs.length ||
+        !(await loc('save-update').isDisabled())
+      )
+        throw Error('Wrong source checks');
+      for (const n of [2, 5, 12]) await replace(n, batch[n - 1]);
+      await loc('recheck').press('Enter');
+      await status('update-info', 'SHA-256');
+      if (await checks.locator('input').count()) throw Error('Stale retry');
+      const fixed = await download('save-edition');
+      const patch = await download('save-update');
+      const ready = page.waitForEvent('download');
+      await loc('delta-files').setInputFiles([
+        upload('batch.banora-course', docs.batch),
+        upload('fixed.banora-delta', patch),
+      ]);
+      const bytes = [];
+      for await (const chunk of await (await ready).createReadStream()) bytes.push(chunk);
+      if (!fixed.equals(Buffer.concat(bytes))) throw Error('Retry replay diverged');
+      await loc('refresh-input').setInputFiles(
+        batch.map((text, i) => upload('clean' + i + '.json', text)),
+      );
+      await status('update-info', 'SHA-256');
+      if (!fixed.equals(await download('save-edition')))
+        throw Error('Retry differs from clean batch');
+      outputs.length = 0;
+    }
     await loc('track-input').setInputFiles(baseFile);
     await status('linked-info', 'Publication impact');
+    if (version === 'recheck') {
+      await refresh(docs.replaced);
+      await status('source-checks', 'Removed 1');
+      await loc('source-checks').locator('input').setInputFiles(upload('retry.json', docs.valid));
+    }
     // Commit an independent IndexedDB history change after the initial read and before the real worker responds.
     await page.evaluate(() => {
       const send = Worker.prototype.postMessage;
@@ -272,7 +322,8 @@ async (page, _control, version) => {
         };
       };
     });
-    await refresh(docs.valid);
+    if (version === 'recheck') await loc('recheck').click();
+    else await refresh(docs.valid);
     await loc('tracking-changed').waitFor();
     if (
       outputs.length ||

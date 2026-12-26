@@ -1,5 +1,11 @@
 # SDK Compatibility
 
+## Upgrade from 3.8.0 to 3.9.0
+
+The course check is additive. Existing refresh APIs still reject on the
+first failure. Course bytes, delta formats and storage are unchanged.
+For rollback, reselect all files against the original edition in 3.8.
+
 ## Upgrade from 3.7.0 to 3.8.0
 
 Use matching SDK, CLI and adapter versions. AnalysisReview adds the
