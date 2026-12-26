@@ -59,6 +59,9 @@ export const features = {
     trackHelp:
       'Ouvrez un cours, modifiez la partie dans les brouillons locaux et importez ici la sauvegarde v2. Gardez-la pour les mises à jour. Le brouillon reste intact.',
     extractSource: 'Télécharger la partie',
+    trackingChanged: 'Historique de publication modifié. Rouvrez le cours et vérifiez les sources.',
+    invalidSources:
+      'Mise à jour impossible. Pour un fichier, choisissez le chapitre correspondant. Pour plusieurs, choisissez une copie v2 par source de cette édition.',
     refreshSource: 'Vérifier une ou plusieurs sources modifiées',
     saveEdition: 'Télécharger le cours lié',
     savePackageCopy: 'Télécharger la copie modifiable',

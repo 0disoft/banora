@@ -67,7 +67,7 @@ export function mountRecoveryControls(
     <div class="draft-actions"><button id="draft-refresh" class="button" type="button">Refresh</button>
     <button id="draft-restore" class="button" type="button">Restore draft</button>
     <button id="draft-board-only" class="button" type="button" hidden>Restore without revision history</button>
-    <button id="draft-backup" class="button" type="button">Back up draft</button>
+    <button id="draft-backup" class="button" type="button"><span>Back up draft</span> v1</button>
     <button id="draft-delete" class="button" type="button">Delete draft</button><button id="draft-delete-cancel" class="button" type="button" hidden>Cancel</button></div>
     <div class="draft-actions"><button id="backup-save" class="button" type="button"><span>Download backup</span> v1</button>
     <button id="document-save" class="button" type="button"><span>Download backup</span> v2</button>
@@ -359,7 +359,9 @@ export function mountRecoveryControls(
     const value = save.preview();
     const amounts = [value.remainingRevisions, value.remainingWork, value.remainingBytes];
     budgetOutput.textContent =
-      translateUi('Remaining after save (revisions / work / bytes)') + ' · ' + amounts.join(' / ');
+      translateUi('Remaining after save (revisions / work / bytes)') +
+      ' · ' +
+      amounts.map((n) => (n < 0 ? '⚠ ' + n : String(n))).join(' / ');
     if (!value.fits) {
       budgetOutput.textContent +=
         ' · ' + translateUi('History full. Download the current board without history.');
@@ -374,9 +376,10 @@ export function mountRecoveryControls(
     if (
       JSON.stringify(entry.session.exportLegacy()) !== JSON.stringify(editor.createCheckpoint())
     ) {
-      captureButton.hidden = false;
-      captureButton.focus();
-      setUiText(message, 'Save changes to history');
+      const fits = !!previewHistory(board);
+      captureButton.hidden = !fits;
+      if (fits) captureButton.focus();
+      setUiText(message, fits ? 'Save changes to history' : statusText.historyFull);
       return;
     }
     captureButton.hidden = true;
@@ -860,6 +863,18 @@ export function mountRecoveryControls(
     'change',
     () => {
       try {
+        if (
+          !historyToggle.checked &&
+          histories.enabled(workspace.active) &&
+          !window.confirm(
+            translateUi(
+              'The next autosave will remove saved history. Download a v2 backup first. Turn off history?',
+            ),
+          )
+        ) {
+          historyToggle.checked = true;
+          return;
+        }
         histories.enable(workspace.active, historyToggle.checked);
         autosave.studyChanged();
         void autosave.flush();
@@ -896,12 +911,26 @@ export function mountRecoveryControls(
     },
     { signal },
   );
+  let fallback: { id: string; revision: number; token: unknown } | undefined;
   function restoreStored(skipHistory: boolean) {
     const id = list.value;
+    const expected = fallback;
+    fallback = undefined;
     boardOnly.hidden = true;
     void operation('replace', async (task) => {
       const state = task.target.board.controller.getState();
       const value = await store.get(id);
+      if (
+        skipHistory &&
+        (!expected ||
+          expected.id !== id ||
+          !isDraftEntry(value) ||
+          value.id !== id ||
+          value.revision !== expected.revision ||
+          !('historyToken' in value) ||
+          value.historyToken !== expected.token)
+      )
+        throw new DraftError('conflict');
       let history: DocumentSession | undefined;
       if (!skipHistory && isDraftEntry(value) && 'historyToken' in value) {
         try {
@@ -910,7 +939,17 @@ export function mountRecoveryControls(
           if (!task.current() || !dialog.open) return;
           history = verifiedHistory(input, prepareDraftRestore(value).checkpoint);
         } catch (error) {
-          if (task.current() && dialog.open && list.value === id) boardOnly.hidden = false;
+          if (
+            task.current() &&
+            dialog.open &&
+            list.value === id &&
+            value.id === id &&
+            (!(error instanceof DraftError) || error.code === 'invalid')
+          ) {
+            fallback = { id, revision: value.revision, token: value.historyToken };
+            boardOnly.hidden = false;
+            throw new DraftError('invalid');
+          }
           throw error;
         }
       }

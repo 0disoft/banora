@@ -58,6 +58,9 @@ export const features = {
     trackHelp:
       '教材を開き、ローカル下書きで棋譜を編集して v2 バックアップをここで読み込みます。次の更新のためにバックアップを保管してください。下書きは変更されません。',
     extractSource: '元の棋譜を保存',
+    trackingChanged: '発行履歴が変わりました。教材を開き直し、元のファイルを再確認してください。',
+    invalidSources:
+      '更新できません。1 件なら該当する章を、複数ならこの版の各原本につき 1 件の v2 バックアップを選択してください。',
     refreshSource: '更新した原本をまとめて確認',
     saveEdition: '連携教材を保存',
     savePackageCopy: '編集用コピーを保存',

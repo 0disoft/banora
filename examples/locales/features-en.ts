@@ -57,6 +57,9 @@ export const englishFeatures = {
     trackHelp:
       'Open a course, edit its record in Local drafts and return the v2 backup here. Keep that backup for future changes. Downloads do not change the open draft.',
     extractSource: 'Download source record',
+    trackingChanged: 'Publication history changed. Reopen the course and check its sources again.',
+    invalidSources:
+      'Could not update. For one file, select the matching chapter. For multiple files, select one v2 backup per source from this edition.',
     refreshSource: 'Check one or more updated sources',
     saveEdition: 'Download linked course',
     savePackageCopy: 'Download editable copy',

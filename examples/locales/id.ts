@@ -151,6 +151,8 @@ export const idUi = {
   'Save changes to history': 'Simpan perubahan ke riwayat',
   'Common ancestor': 'Versi dasar bersama',
   'Compare full text': 'Bandingkan teks lengkap',
+  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
+    'Penyimpanan otomatis berikutnya akan menghapus riwayat tersimpan. Unduh cadangan v2 dahulu. Nonaktifkan riwayat?',
   'Download backup': 'Unduh cadangan',
   'Open backup': 'Buka cadangan',
   'Invalid draft': 'Draf tidak valid',

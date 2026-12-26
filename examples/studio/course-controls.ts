@@ -92,7 +92,7 @@ export function mountCourseControls(
     '</div><p data-course="applyDeltaHelp"></p></details>' +
     '<details><summary data-course="trackSource"></summary><p data-course="trackHelp"></p><fieldset id="course-track-panel">' +
     '<button type="button" class="button" id="course-track" data-course="open"></button><input type="file" hidden id="course-track-input" accept=".banora-course">' +
-    '<div id="course-track-data" hidden><label class="draft-selection"><span data-course="chapter"></span><select id="course-linked-source"></select></label>' +
+    '<p hidden role="status" id="course-tracking-changed" data-course="trackingChanged"></p><div id="course-track-data" hidden><label class="draft-selection"><span data-course="chapter"></span><select id="course-linked-source"></select></label>' +
     '<p id="course-linked-info" class="small" aria-live="polite"></p><div class="course-actions">' +
     '<button type="button" class="button" id="course-extract-source" data-course="extractSource"></button>' +
     '<button type="button" class="button" id="course-refresh-source" data-course="refreshSource"></button><input type="file" id="course-refresh-input" multiple hidden accept=".json,application/json"></div>' +
@@ -227,7 +227,7 @@ export function mountCourseControls(
             o.ok && o.record.publication.courseId === courseId ? [o.record] : [],
           );
           if (records.length) {
-            const history = await autosave.history(records);
+            const history = await readHistory(records);
             signal.throwIfAborted();
             historyNotice(history.temporary ? 'historyTemporary' : undefined);
           }
@@ -250,7 +250,7 @@ export function mountCourseControls(
           signal.throwIfAborted();
           download('supplement.html', html);
           if (record.publication.courseId === courseId) {
-            const history = await autosave.history([record]);
+            const history = await readHistory([record]);
             signal.throwIfAborted();
             historyNotice(history.temporary ? 'historyTemporary' : undefined);
           }
@@ -555,7 +555,11 @@ export function mountCourseControls(
     availability();
   }
 
-  async function run(operation: (signal: AbortSignal) => Promise<void>, preview = false) {
+  async function run(
+    operation: (signal: AbortSignal) => Promise<void>,
+    preview = false,
+    failure: Label = 'invalid',
+  ) {
     if (work || !dialog.open) return;
     const task = new AbortController();
     work = task;
@@ -570,7 +574,7 @@ export function mountCourseControls(
     } catch (error) {
       if (!task.signal.aborted && work === task) {
         if (preview) previewPanel.hidden = true;
-        message(error instanceof StudyCourseInputError ? error.issue : 'invalid');
+        message(error instanceof StudyCourseInputError ? error.issue : failure);
       }
     } finally {
       if (work === task) {
@@ -641,7 +645,24 @@ export function mountCourseControls(
   const linked = find<HTMLSelectElement>('linked-source');
   const trackInput = find<HTMLInputElement>('track-input'),
     refreshInput = find<HTMLInputElement>('refresh-input');
+  let reviewedHistory = '';
+  function historyKey(history: Awaited<ReturnType<CourseAutosave['history']>>, id: string) {
+    return JSON.stringify([
+      history.temporary,
+      history.entries.filter((r) => r.publication.courseId === id),
+    ]);
+  }
+  async function readHistory(...args: Parameters<CourseAutosave['history']>) {
+    const history = await autosave.history(...args);
+    if (tracked && reviewedHistory !== historyKey(history, tracked.report.courseId)) {
+      resetTracking();
+      find('tracking-changed').hidden = false;
+    }
+    return history;
+  }
   function resetTracking() {
+    find('tracking-changed').hidden = true;
+    find<HTMLButtonElement>('save-update').disabled = true;
     tracked = undefined;
     refreshed = undefined;
     linked.replaceChildren();
@@ -701,15 +722,17 @@ export function mountCourseControls(
       if (!chosen || work) return;
       resetTracking();
       void run(async (signal) => {
+        const history = await readHistory();
         const value = await worker.run(
           {
             kind: 'course-track',
-            input: { file: chosen, history: (await autosave.history()).entries },
+            input: { file: chosen, history: history.entries },
           },
           signal,
         );
         signal.throwIfAborted();
         tracked = value;
+        reviewedHistory = historyKey(history, value.report.courseId);
         linked.replaceChildren(
           ...value.report.sources.map(
             (source) =>
@@ -729,7 +752,7 @@ export function mountCourseControls(
   linked.addEventListener(
     'change',
     () => {
-      refreshed = undefined;
+      if (refreshed?.updates.length === 1) refreshed = undefined;
       renderTracking();
     },
     event,
@@ -759,24 +782,30 @@ export function mountCourseControls(
         expected = linked.value;
       refreshed = undefined;
       renderTracking();
-      void run(async (signal) => {
-        const history = await autosave.history();
-        signal.throwIfAborted();
-        const result = await worker.run(
-          {
-            kind: 'course-refresh-source',
-            input: { edition, sources, history: history.entries },
-          },
-          signal,
-        );
-        signal.throwIfAborted();
-        if (tracked?.edition !== edition || linked.value !== expected) return;
-        if (sources.length === 1 && result.updates[0]?.previousSha256 !== expected)
-          throw new TypeError('Wrong source');
-        refreshed = { ...result, hasHistory: result.hasHistory && !history.temporary };
-        renderTracking();
-        message();
-      });
+      void run(
+        async (signal) => {
+          const history = await readHistory();
+          signal.throwIfAborted();
+          if (tracked?.edition !== edition) return message();
+          const result = await worker.run(
+            {
+              kind: 'course-refresh-source',
+              input: { edition, sources, history: history.entries },
+            },
+            signal,
+          );
+          signal.throwIfAborted();
+          if (tracked?.edition !== edition || (sources.length === 1 && linked.value !== expected))
+            return;
+          if (sources.length === 1 && result.updates[0]?.previousSha256 !== expected)
+            throw new TypeError('Wrong source');
+          refreshed = { ...result, hasHistory: result.hasHistory && !history.temporary };
+          renderTracking();
+          message();
+        },
+        false,
+        'invalidSources',
+      );
     },
     event,
   );
@@ -796,6 +825,9 @@ export function mountCourseControls(
       targetDigest: reviewed.targetDigest,
     };
     void run(async (signal) => {
+      await readHistory();
+      signal.throwIfAborted();
+      if (refreshed !== reviewed) return message();
       const delta = await worker.run({ kind: 'course-edition-delta', input }, signal);
       signal.throwIfAborted();
       if (refreshed !== reviewed || tracked?.edition !== input.base) return;
@@ -1055,7 +1087,7 @@ export function mountCourseControls(
         invalidateComparison();
         const captured = revision;
         const snapshot = { ...draft(), title: name.value.trim() };
-        const history = await autosave.history();
+        const history = await readHistory();
         signal.throwIfAborted();
         const comparison = await worker.run(
           {
@@ -1100,7 +1132,7 @@ export function mountCourseControls(
           return;
         }
         signal.throwIfAborted();
-        const history = await autosave.history(entries);
+        const history = await readHistory(entries);
         signal.throwIfAborted();
         invalidateComparison();
         historyNotice(history.temporary ? 'historyTemporary' : 'historyImported');
@@ -1111,7 +1143,7 @@ export function mountCourseControls(
   );
   on('export-history', () => {
     void run(async (signal) => {
-      const history = await autosave.history();
+      const history = await readHistory();
       signal.throwIfAborted();
       download(
         'course.banora-history.json',
@@ -1228,7 +1260,7 @@ export function mountCourseControls(
           signal.throwIfAborted();
           download('course.html', html);
           if (record) {
-            const history = await autosave.history([record]);
+            const history = await readHistory([record]);
             signal.throwIfAborted();
             historyNotice(history.temporary ? 'historyTemporary' : undefined);
           }

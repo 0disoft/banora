@@ -58,6 +58,9 @@ export const koreanFeatures = {
     trackHelp:
       '교재를 열고 로컬 초안에서 원본 기보를 편집한 뒤 v2 백업을 여기서 불러오세요. 다음 갱신에도 이 백업이 필요합니다. 다운로드해도 작업 중인 초안은 그대로 유지됩니다.',
     extractSource: '원본 기보 다운로드',
+    trackingChanged: '발행 이력이 변경되었습니다. 교재를 다시 열고 원본을 확인하세요.',
+    invalidSources:
+      '갱신할 수 없습니다. 파일이 하나면 해당 장을 선택하세요. 여러 개면 이 판본의 원본별로 v2 백업을 하나씩 선택하세요.',
     refreshSource: '수정한 원본 한 개 또는 여러 개 확인',
     saveEdition: '연결된 교재 다운로드',
     savePackageCopy: '편집용 사본 다운로드',

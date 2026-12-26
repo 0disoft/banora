@@ -157,6 +157,7 @@ const keys = [
   'Save changes to history',
   'Common ancestor',
   'Compare full text',
+  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?',
   'Download backup',
   'Open backup',
   'Invalid draft',

@@ -576,3 +576,28 @@ test('review cache bounds entries and evicts the least recently used answer', as
   expect(cache.size).toBe(512);
   c.dispose();
 });
+
+test('live answers do not evict forecast hits midway through a full-cache run', async () => {
+  const c = new RecordController({ sgf: '(;SZ[9]KM[6.5];B[aa];W[bb];B[cc])' });
+  const cache = new AnalysisReviewCache();
+  let calls = 0;
+  const provider: AnalysisProvider = {
+    id: 'fixture',
+    async analyze(r) {
+      calls++;
+      return answer(r);
+    },
+  };
+  const review = (maxVisits = 16) => new AnalysisReview(c, settings, { maxVisits });
+  await review().run(provider, engine, undefined, { cache, indices: [3] });
+  for (let i = 17; i < 528; i++)
+    await review(i).run(provider, engine, undefined, { cache, indices: [0] });
+  expect(cache.size).toBe(512);
+  const run = review();
+  expect(run.estimate(provider, engine, { cache }).reused).toBe(1);
+  calls = 0;
+  await run.run(provider, engine, undefined, { cache });
+  expect(calls).toBe(3);
+  expect(run.rows[3]?.origin).toBe('cache');
+  c.dispose();
+});

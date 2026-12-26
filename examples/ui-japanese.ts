@@ -151,6 +151,8 @@ export const japaneseUi = {
   'Save changes to history': '変更を履歴に保存',
   'Common ancestor': '共通の基準版',
   'Compare full text': '全文を比較',
+  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
+    '次回の自動保存で保存済みの履歴が削除されます。先に v2 バックアップを保存してください。履歴を無効にしますか？',
   'Download backup': 'バックアップを保存',
   'Open backup': 'バックアップを開く',
   'Invalid draft': '無効な下書き',

@@ -150,6 +150,8 @@ export const viUi = {
   'Save changes to history': 'Lưu thay đổi vào lịch sử',
   'Common ancestor': 'Phiên bản gốc chung',
   'Compare full text': 'So sánh toàn văn',
+  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
+    'Lần tự động lưu tiếp theo sẽ xóa lịch sử đã lưu. Hãy tải bản sao v2 trước. Tắt lịch sử?',
   'Download backup': 'Tải bản sao lưu',
   'Open backup': 'Mở bản sao lưu',
   'Invalid draft': 'Bản nháp không hợp lệ',

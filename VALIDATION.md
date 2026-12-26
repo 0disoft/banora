@@ -1,5 +1,47 @@
 # Validation
 
+## 2.9.0 final roadmap verification
+
+Windows, Node 24.24, Bun 1.5. The examples build and check passed
+(805 tests, packed SDK and 626 CLI checks). Chrome 159 and Firefox 162
+ran recovery, course, search and game review against the production build.
+After the final history warning adjustment, both browsers checked the
+256-revision limit, blocked capture and a v1 download retaining a pending
+Korean comment and an unknown SGF property. Lint, formatting, TypeScript
+and 42 document and draft tests also passed after that adjustment.
+
+The original consumer and portable files
+round-tripped from both 2.8.0 and 2.4.0 via 2.9.0. The older baseline used
+the same probe with f860570 as its source. See the version sections below
+for earlier stage-specific checks, including the older IndexedDB writer.
+
+- 2.5: 127/128 operations accepted, 129 rejected with redo intact. The
+  40,000-node comment procedure below on 2.9.0 produced 2,121 journal bytes
+  (99.97% below 2.4.0), 7.12 s for ten edits with previews and saves,
+  3.96 s to reopen and 1,189 MiB process peak RSS. One run, full legacy
+  checkpoint compared after opening.
+- 2.6: recovery includes cancelling history opt-out and replacing the
+  history token between failed restore and board-only confirmation.
+  The second action must stop and require a fresh restore attempt.
+- 2.7: raw-only edits in deleted branches require an explicit choice.
+  Chrome 159 and Firefox 162 exercised keyboard menu navigation and
+  conflict selection, paging two comments with 2,400 common Korean
+  characters, cancellation, preview, apply, v2 download, reopen and undo.
+- 2.8: both budget policies sent 3/0/1/4/0 live KataGo requests for the
+  five SDK cases below, then zero with no budget. A full 512-entry cache
+  retained the predicted final hit through earlier live completions.
+  Both browsers passed the game-review fixture. On Chrome 159 the two
+  cold searches took 139.8 and 113.1 ms. The next 20 searches had a
+  22.55 ms median, 33.7 ms nearest-rank p95, 58.3 MiB highest sampled
+  JS heap and zero observed long tasks starting in those search windows.
+- 2.9: switching the inspected source preserves a batch. Publishing a new
+  edition invalidates its prior impact and blocks stale delta download.
+  With the same 32 MiB fixture and a short chapter, changing two captions
+  took 7.56 s for the candidate and 8.63 s for verified delta creation.
+  Process RSS at each completion was 764 and 766 MiB, respectively.
+  Cumulative high-water RSS including setup was 998 MiB. One Node run
+  with GC before each timed phase, not a maximum 12-file browser run.
+
 ## 2.9.0 Multi-source revision and verified delivery
 
 Windows Node 24 and Bun 1.5 passed build:examples and check (802 tests,

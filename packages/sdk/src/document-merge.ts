@@ -53,7 +53,9 @@ function editDeleted(base: Tree, kept: Tree, other: Tree) {
     if (
       next &&
       !other.nodes.has(id) &&
-      (!same(node.properties, next.properties) || !same(base.edges.get(id), kept.edges.get(id)))
+      (!same(node.properties, next.properties) ||
+        !same(node.rawProperties, next.rawProperties) ||
+        !same(base.edges.get(id), kept.edges.get(id)))
     )
       return true;
   }
@@ -80,12 +82,7 @@ function combineDeletions(base: Tree, left: Tree, right: Tree) {
     const a = left.edges.get(id),
       b = right.edges.get(id);
     if (!a && !b) return null;
-    if (!a || !b) {
-      const kept = (a ? left : right).nodes.get(id)!;
-      const node = base.nodes.get(id)!;
-      if (!same(node.rawProperties, kept.rawProperties)) return null;
-      continue;
-    }
+    if (!a || !b) continue;
     if (a.length !== original.length && b.length !== original.length) return null;
     edges.set(id, a.length < original.length ? a : b);
   }

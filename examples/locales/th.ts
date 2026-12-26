@@ -148,6 +148,8 @@ export const thUi = {
   'Save changes to history': 'บันทึกการแก้ไขลงในประวัติ',
   'Common ancestor': 'รุ่นต้นทางร่วม',
   'Compare full text': 'เปรียบเทียบข้อความทั้งหมด',
+  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
+    'การบันทึกอัตโนมัติครั้งถัดไปจะลบประวัติที่บันทึกไว้ โปรดดาวน์โหลดสำเนา v2 ก่อน ปิดประวัติไหม',
   'Download backup': 'ดาวน์โหลดสำรอง',
   'Open backup': 'เปิดสำรอง',
   'Invalid draft': 'แบบร่างไม่ถูกต้อง',

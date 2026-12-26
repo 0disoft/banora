@@ -350,3 +350,24 @@ test('history exhaustion leaves the editor, head, redo and previous backup intac
   expect(doc.redo()).toBe(true);
   expect(() => save.preview()).toThrow('Stale editor');
 });
+
+test('operation cap accepts 127 and 128 edits but rejects 129 without consuming redo', () => {
+  const doc = DocumentSession.fromSgf('(;SZ[9])');
+  const save = (count: number) =>
+    doc.transact({
+      transactionId: 'count' + count,
+      baseRevision: doc.getSnapshot().revisionId,
+      operations: Array.from({ length: count }, (_, i) => ({
+        op: 'comment' as const,
+        text: String(i),
+      })),
+    });
+  save(127);
+  const head = save(128);
+  expect(doc.undo()).toBe(true);
+  const before = doc.createCheckpoint();
+  expect(() => save(129)).toThrow();
+  expect(doc.createCheckpoint()).toEqual(before);
+  expect(doc.redo()).toBe(true);
+  expect(doc.getSnapshot().revisionId).toBe(head.revisionId);
+});

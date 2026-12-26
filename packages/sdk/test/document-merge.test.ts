@@ -227,3 +227,25 @@ test('inspection returns complete three-way comments and paths only for fresh co
   expect(() => preview.assertFresh()).toThrow('Stale');
   expect(() => preview.inspectConflict(conflict.key)).toThrow('Stale');
 });
+
+test('a deletion cannot silently discard a raw-only SGF edit', async () => {
+  const left = DocumentSession.fromSgf('(;SZ[9](;B[aa]XX[x:y])(;B[bb]))');
+  const right = DocumentSession.open(left.createCheckpoint());
+  const root = left.getSnapshot();
+  const ids = [root.selection, ...root.getChildren(root.selection)].map((ref) => ref.nodeId);
+  edit(
+    left,
+    'remove',
+    { op: 'select', target: root.getChildren(root.selection)[0]! },
+    { op: 'remove' },
+  );
+  const original = right.exportLegacy();
+  edit(right, 'raw', {
+    op: 'capture',
+    checkpoint: { ...original, sgf: original.sgf.replace('x:y', 'x\\:y') },
+    nodeIds: ids,
+  });
+  const preview = await left.previewMerge(await right.createDelta(root.revisionId), automatic);
+  expect(preview.conflicts[0]?.key).toBe('tree');
+  expect(preview.resolve({ tree: 'incoming' }).exportLegacy().sgf).toContain('XX[x\\:y]');
+});

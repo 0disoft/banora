@@ -272,7 +272,9 @@ course editor clears the selected submissions.
 
 Studio records the exact source digests and selected item IDs when you download
 an offline publication. The local publication history is shared across drafts
-on the same browser origin. **Download publication history** saves those
+on the same browser origin. Studio invalidates a reviewed source update if it detects changed publication
+history for that course before delta generation. Reopen the linked course
+and review the sources again. **Download publication history** saves those
 references, and **Import publication history** combines them with the local
 records. When autosave is disabled or unavailable, the current session can
 still export its records. Keep exports for records beyond the 64-entry local

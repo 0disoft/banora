@@ -148,6 +148,8 @@ export const hiUi = {
   'Save changes to history': 'बदलाव इतिहास में सहेजें',
   'Common ancestor': 'साझा मूल संस्करण',
   'Compare full text': 'पूरा पाठ तुलना करें',
+  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
+    'अगली बार स्वतः सहेजने पर सहेजा गया इतिहास मिट जाएगा। पहले v2 बैकअप डाउनलोड करें। इतिहास बंद करें?',
   'Download backup': 'बैकअप डाउनलोड',
   'Open backup': 'बैकअप खोलें',
   'Invalid draft': 'अमान्य मसौदा',

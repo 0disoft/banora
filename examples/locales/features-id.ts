@@ -56,6 +56,9 @@ export const features = {
     trackHelp:
       'Buka kursus, sunting rekaman di draf lokal dan muat cadangan v2 di sini. Simpan cadangan untuk pembaruan berikutnya. Draf tidak berubah.',
     extractSource: 'Unduh rekaman asli',
+    trackingChanged: 'Riwayat publikasi berubah. Buka kembali kursus dan periksa sumbernya.',
+    invalidSources:
+      'Tidak dapat memperbarui. Untuk satu berkas pilih bab yang sesuai. Untuk beberapa berkas pilih satu cadangan v2 per sumber edisi ini.',
     refreshSource: 'Periksa satu atau beberapa sumber baru',
     saveEdition: 'Unduh kursus tertaut',
     savePackageCopy: 'Unduh salinan yang bisa diedit',

@@ -156,6 +156,8 @@ export const frUi = {
   'Save changes to history': 'Ajouter les modifications à l’historique',
   'Common ancestor': 'Version commune',
   'Compare full text': 'Comparer le texte intégral',
+  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
+    'La prochaine sauvegarde automatique effacera l’historique enregistré. Téléchargez une copie v2 avant de continuer. Désactiver l’historique ?',
   'Download backup': 'Télécharger la sauvegarde',
   'Open backup': 'Ouvrir la sauvegarde',
   'Invalid draft': 'Brouillon invalide',

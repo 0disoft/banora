@@ -153,6 +153,8 @@ export const ruUi = {
   'Save changes to history': 'Записать изменения в историю',
   'Common ancestor': 'Общая версия',
   'Compare full text': 'Сравнить полный текст',
+  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
+    'Следующее автосохранение удалит историю. Сначала скачайте копию v2. Отключить историю?',
   'Download backup': 'Скачать копию',
   'Open backup': 'Открыть копию',
   'Invalid draft': 'Недопустимый черновик',

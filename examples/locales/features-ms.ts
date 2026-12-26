@@ -58,6 +58,9 @@ export const features = {
     trackHelp:
       'Buka kursus, sunting rekod dalam draf tempatan dan muatkan sandaran v2 di sini. Simpan sandaran untuk kemas kini seterusnya. Draf tidak berubah.',
     extractSource: 'Muat turun rekod asal',
+    trackingChanged: 'Sejarah penerbitan berubah. Buka semula kursus dan semak sumbernya.',
+    invalidSources:
+      'Kemas kini gagal. Untuk satu fail pilih bab yang sepadan. Untuk beberapa fail pilih satu sandaran v2 bagi setiap sumber edisi ini.',
     refreshSource: 'Semak satu atau beberapa sumber dikemas kini',
     saveEdition: 'Muat turun kursus terpaut',
     savePackageCopy: 'Muat turun salinan boleh sunting',

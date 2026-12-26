@@ -149,6 +149,8 @@ export const koreanUi = {
   'Save changes to history': '변경 내용을 이력에 저장',
   'Common ancestor': '공통 기준판',
   'Compare full text': '원문 비교',
+  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
+    '다음 자동 저장 때 저장된 이력이 삭제됩니다. 먼저 v2 백업을 내려받으세요. 이력 저장을 끌까요?',
   'Download backup': '백업 저장',
   'Open backup': '백업 열기',
   'Invalid draft': '손상된 초안',

@@ -492,6 +492,9 @@ async (rootPage, studioControl) => {
     await expect(reopened.locator('#comment')).toHaveValue('persisted revision');
     await openDrafts(reopened);
     await expect(reopened.locator('#history-autosave')).toBeChecked();
+    reopened.once('dialog', (d) => d.dismiss());
+    await reopened.locator('#history-autosave').click();
+    await expect(reopened.locator('#history-autosave')).toBeChecked();
     await reopened.locator('#document-history').click();
     await expect(reopened.locator('#revision-to option')).toHaveCount(2);
     await reopened.evaluate(async (draftId) => {
@@ -519,6 +522,29 @@ async (rootPage, studioControl) => {
     await fallback.locator('#draft-restore').click();
     await expect(fallback.locator('#draft-board-only')).toBeVisible();
     await expect(fallback.locator('#comment')).toHaveValue('');
+    await fallback.evaluate(async (draftId) => {
+      await new Promise((resolve, reject) => {
+        const request = indexedDB.open('banora.studio.drafts', 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction('drafts', 'readwrite');
+          const drafts = tx.objectStore('drafts');
+          const row = drafts.get(draftId);
+          row.onsuccess = () => drafts.put({ ...row.result, historyToken: crypto.randomUUID() });
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onabort = () => reject(tx.error);
+        };
+      });
+    }, id);
+    await fallback.locator('#draft-board-only').click();
+    await expect(fallback.locator('#draft-message')).toHaveText('Draft changed. Refresh or retry.');
+    await expect(fallback.locator('#comment')).toHaveValue('');
+    await fallback.locator('#draft-restore').click();
+    await expect(fallback.locator('#draft-board-only')).toBeVisible();
     await fallback.locator('#draft-board-only').click();
     await expect(fallback.locator('#comment')).toHaveValue('persisted revision');
     await openDrafts(fallback);

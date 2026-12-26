@@ -154,6 +154,8 @@ export const esUi = {
   'Save changes to history': 'Guardar cambios en el historial',
   'Common ancestor': 'Versión común',
   'Compare full text': 'Comparar texto completo',
+  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
+    'El próximo guardado automático borrará el historial guardado. Descarga primero una copia v2. ¿Desactivar el historial?',
   'Download backup': 'Descargar copia',
   'Open backup': 'Abrir copia',
   'Invalid draft': 'Borrador inválido',

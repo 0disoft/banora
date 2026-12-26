@@ -840,10 +840,13 @@ export class AnalysisReview {
       cache && selection.reuseBeforeBudget
         ? this.plan({ ...selection, budget: undefined }).positions
         : planned;
+    // Earlier live answers can evict later planned hits before their turn.
+    const initial = cache && new Map(cache.entries);
+    const generation = cache?.generation;
     let available = planned.length;
     const allocate = (request: AnalysisRequest) => {
       const key = cache && engine ? this.#reuseKey(request.context, engine, provider.id) : '';
-      const hit = cache?.entries.get(key);
+      const hit = cache?.generation === generation ? initial?.get(key) : undefined;
       if (hit) {
         const result = normalizeAnalysisResult(request, {
           ...JSON.parse(hit),

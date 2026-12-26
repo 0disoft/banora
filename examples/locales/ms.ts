@@ -149,6 +149,8 @@ export const msUi = {
   'Save changes to history': 'Simpan perubahan dalam sejarah',
   'Common ancestor': 'Versi asal bersama',
   'Compare full text': 'Bandingkan teks penuh',
+  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
+    'Simpanan automatik seterusnya akan memadam sejarah tersimpan. Muat turun sandaran v2 dahulu. Matikan sejarah?',
   'Download backup': 'Muat turun sandaran',
   'Open backup': 'Buka sandaran',
   'Invalid draft': 'Draf tidak sah',

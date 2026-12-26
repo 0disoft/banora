@@ -360,7 +360,12 @@ export class DocumentSession {
     };
     sync();
     let previewed:
-      | { state: ReturnType<RecordController['getState']>; text: string; tx: DocumentTransaction }
+      | {
+          state: ReturnType<RecordController['getState']>;
+          text: string;
+          tx: DocumentTransaction;
+          revisionId: string;
+        }
       | undefined;
     const prepare = () => {
       check(
@@ -406,12 +411,12 @@ export class DocumentSession {
         baseRevision,
         operations: [operation],
       });
-      return { tx, text, state };
+      return { tx, text, state, revisionId: crypto.randomUUID() };
     };
     const save = () => {
       const pending = prepare();
       if (pending) {
-        const receipt = this.transact(pending.tx);
+        const receipt = this.#transact(pending.tx, pending.revisionId);
         baseRevision = receipt.revisionId;
         last = pending.text;
         sync();
@@ -421,9 +426,9 @@ export class DocumentSession {
     return Object.assign(save, {
       preview: (): HistoryBudget => {
         const pending = prepare();
-        if (pending && pending.tx.operations[0]?.op !== 'capture') previewed = pending;
+        previewed = pending;
         return pending
-          ? this.#cost({ ...pending.tx, revisionId: crypto.randomUUID() }).remaining
+          ? this.#cost({ ...pending.tx, revisionId: pending.revisionId }).remaining
           : historyBudget(
               DOCUMENT_AUTOMATION_SCHEMA,
               this.#entries.length,
@@ -540,6 +545,9 @@ export class DocumentSession {
     }
   }
   transact(input: DocumentTransaction) {
+    return this.#transact(input);
+  }
+  #transact(input: DocumentTransaction, revisionId?: string) {
     const tx = normalize(copy(input));
     const previous = this.#receipts.get(tx.transactionId);
     if (previous) {
@@ -547,7 +555,7 @@ export class DocumentSession {
       return previous.receipt;
     }
     check(tx.baseRevision === this.getSnapshot().revisionId, 'Stale revision');
-    const receipt = this.#commit(tx, crypto.randomUUID());
+    const receipt = this.#commit(tx, revisionId ?? crypto.randomUUID());
     this.#notify();
     return receipt;
   }

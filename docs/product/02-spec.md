@@ -8,7 +8,11 @@ studies together. Batches match by document ID and start from the same
 base. Inputs share a 96 MiB allowance and cannot exceed 12 files. A new
 selection replaces any previous proposal. Duplicate documents, unrelated
 history, missing assigned material or conflicting source bytes reject the
-whole batch. No intermediate edition is downloaded.
+whole batch. No intermediate edition is downloaded. Inspecting another
+chapter keeps a multi-source candidate. A single-source proposal is tied
+to its selected chapter. Studio checks publication history again before
+creating the update. If the recorded course history or its storage status
+changes, reopen the base and check the sources again before delivery.
 
 Review the revision list, changed chapters and positions, puzzle impact
 and recorded assignments. Missing or temporary publication history is
@@ -18,6 +22,10 @@ cancels the job. Keep the original course and authoring files. The editor,
 old publications and submitted learner results remain unchanged.
 
 ## 2.8 Forecasted review requests and multi-board research
+
+Each run snapshots available cache entries. Live answers from earlier
+positions cannot displace later predicted hits in that run. Explicitly
+clearing the cache still invalidates outstanding reuse.
 
 In the Studio review planner, Check engine requests explicitly connects
 to the local launcher and asks for its identity. Until verified, show a
@@ -42,7 +50,7 @@ Local drafts → Revision history → Open changes enables the SDK's optional
 independent deletion policy. Both trees must be pure prunings of their
 common ancestor, with disjoint removed nodes and different affected parents.
 Retained children must stay under the same parents in the same order. Edits
-inside a removed branch, ambiguous structures, or simultaneous pruning
+inside a removed branch (including raw SGF escape changes), ambiguous structures, or simultaneous pruning
 under the same parent require a tree choice. Independent property edits on
 surviving nodes still follow the usual three-way rules.
 
@@ -67,7 +75,7 @@ Viewing history does not append an edit. With pending changes, use Save
 changes to history before comparing. A successful autosave groups changes
 since the last capture into one journal revision. This preserves document
 branches, selection and redo, not the editor's transient keystroke stack.
-History limits still apply. Turning off the record option writes the current
+History limits still apply. Confirming the opt-out writes the current
 draft without the linked history on the next successful save. Keep a v2
 download before opting out or clearing browser data.
 
@@ -75,7 +83,9 @@ The v1 IndexedDB database stores the bounded v2 checkpoint under an array
 key in drafts. One revision-checked transaction writes the draft, link,
 history and study changes. Local restore verifies the link, revision and
 materialized checkpoint before replacement. On broken history, explicitly
-choose Restore without revision history to recover the v1 draft. Removing
+choose Restore without revision history to recover the v1 draft. This choice
+applies only to the failed revision and link. If either changes, retry
+normal restore before choosing again. Removing
 a draft also removes its history. Portable draft backups remain v1.
 
 ## 2.5 History costs and compact edits
@@ -83,7 +93,9 @@ a draft also removes its history. Portable draft backups remain v1.
 In Local drafts, Preview changes v2 estimates the remaining revisions,
 node-operation work and bytes after saving. The first preview binds the
 current board as the origin. It does not append a revision. Negative values
-indicate the excess. History and v2 export check again before committing.
+are flagged with a warning and indicate the excess. An unchanged preview
+and save share transaction and revision IDs. History and v2 export check
+the editor and base revision again before committing.
 If full, download the current board with the separate v1 backup control.
 This does not reset history or include it in v1.
 

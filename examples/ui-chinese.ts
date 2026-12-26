@@ -149,6 +149,8 @@ export const chineseUi = {
   'Save changes to history': '将更改保存到历史记录',
   'Common ancestor': '共同基准版本',
   'Compare full text': '比较全文',
+  'The next autosave will remove saved history. Download a v2 backup first. Turn off history?':
+    '下次自动保存将删除已保存的历史记录。请先下载 v2 备份。要关闭历史记录吗？',
   'Download backup': '下载备份',
   'Open backup': '打开备份',
   'Invalid draft': '无效草稿',

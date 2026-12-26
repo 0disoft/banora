@@ -222,6 +222,11 @@ async (page, _studioControl, version) => {
         (await loc('course-update-info').textContent()).includes('revised1'),
         'Batch omitted a revision',
       );
+      await loc('course-linked-source').selectOption({ index: 0 });
+      verify(
+        !(await loc('course-save-update').isDisabled()),
+        'Changing the inspected source discarded the batch',
+      );
       const candidate = await binary(await downloaded('course-save-edition'));
       const delta = await binary(await downloaded('course-save-update'));
       const applied = page.waitForEvent('download');
@@ -233,6 +238,18 @@ async (page, _studioControl, version) => {
         candidate.equals(await binary(await applied)),
         'Replayed edition differs from reviewed candidate',
       );
+      await loc('course-name').fill('Another publication');
+      await downloaded('course-publish');
+      await loc('course-tracking-changed').waitFor();
+      verify(
+        (await loc('course-save-update').isDisabled()) &&
+          !(await loc('course-update-info').textContent()),
+        'Publication change left old impact available',
+      );
+      await loc('course-track-input').setInputFiles(file('base.banora-course', base));
+      await loc('course-track-data').waitFor();
+      await loc('course-refresh-input').setInputFiles(inputs);
+      await loc('course-update-info').filter({ hasText: 'revised1' }).waitFor();
       await loc('course-refresh-input').setInputFiles([
         inputs[0],
         file('duplicate.json', inputs[0].buffer),
