@@ -200,6 +200,47 @@ async (rootPage, studioControl, version) => {
         const item = page.locator('#ps-list > div').filter({ hasText: 'partial.sgf' });
         await item.filter({ hasText: 'Committed' }).waitFor();
         check(!(await item.textContent()).includes('Cancelled'), 'Cancelled replacement was shown');
+
+        const stale = await context.newPage();
+        stale.on('pageerror', (error) => errors.push(error.message));
+        try {
+          await stale.goto(`${origin}/studio/`);
+          await studioControl(stale, '#search-open', 'search', () =>
+            stale.locator('#search-open').click(),
+          );
+          await stale.locator('#position-search summary').first().click();
+          const row = stale.locator('#ps-list > div').filter({ hasText: 'partial.sgf' });
+          await row.filter({ hasText: 'Committed' }).waitFor();
+
+          page.once('dialog', (dialog) => dialog.accept());
+          await add(
+            [fixture('partial.sgf', '(;SZ[9]GN[New edition]C[Retained])')],
+            'Saved 1 · skipped 0 · failed 0',
+          );
+          await item.filter({ hasText: 'New edition' }).waitFor();
+          check(
+            (await row.textContent()).includes('Committed'),
+            'Expected the earlier library entry',
+          );
+          stale.once('dialog', (dialog) => dialog.accept());
+          await row.getByRole('button', { name: 'Remove', exact: true }).click();
+          await stale.locator('#ps-stop').waitFor({ state: 'hidden' });
+          check(
+            (await stale.locator('#ps-status').textContent()).includes('Operation failed'),
+            'A stale deletion was not rejected',
+          );
+
+          await stale.locator('#ps-refresh').click();
+          await row.filter({ hasText: 'New edition' }).waitFor();
+          await row.getByRole('button', { name: 'partial.sgf', exact: true }).click();
+          await stale.locator('#game-name').filter({ hasText: 'New edition' }).waitFor();
+          check(
+            (await stale.locator('#comment').inputValue()) === 'Retained',
+            'Stale deletion lost the replacement source',
+          );
+        } finally {
+          await stale.close();
+        }
       }
       await close();
       await page.reload();
