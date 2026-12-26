@@ -20,6 +20,8 @@ async (root, _studio, url) => {
     [first, []],
     [second, []],
   ]);
+  const stale = new URL(url).searchParams.has('deleteActive') ? await context.newPage() : undefined;
+  if (stale) sent.set(stale, []);
   const selector = (page, id) => page.locator('#' + id);
   const wait = (page, id, value) => selector(page, id).filter({ hasText: value }).waitFor();
   const click = (page, id) => selector(page, id).click();
@@ -167,6 +169,10 @@ async (root, _studio, url) => {
     await wait(second, 'review-status', 'Local review restored');
     await wait(second, 'review-count', '4 / 7');
     assert(!sent.get(second).length, 'Restoring a legacy review started the engine');
+    if (stale) {
+      await open(stale);
+      await choose(stale, 'Partial.sgf');
+    }
     await click(second, 'review-run');
     await wait(second, 'review-status', 'Review complete');
     await wait(second, 'review-storage-status', 'Review progress saved');
@@ -175,6 +181,22 @@ async (root, _studio, url) => {
       'Legacy restore reanalyzed completed positions',
     );
     await release(second);
+
+    if (stale) {
+      // The selection predates the second window's migration and progress commit.
+      const selectedId = await jobs(stale).inputValue();
+      assert(selectedId, 'Expected a specific recovery copy');
+      stale.once('dialog', (dialog) => dialog.accept());
+      await click(stale, 'review-remove');
+      await wait(stale, 'review-storage-status', 'Another window updated');
+      assert((await jobs(stale).inputValue()) === selectedId, 'Lost the updated recovery copy');
+      await click(stale, 'review-restore');
+      await wait(stale, 'review-status', 'Local review restored');
+      await wait(stale, 'game-name', 'Partial');
+      await wait(stale, 'review-count', '7 / 7');
+      assert(!sent.get(stale).length, 'Restoring after a delete conflict re-ran analysis');
+      await stale.close();
+    }
 
     await click(first, 'review-run');
     await wait(first, 'review-status', 'Review complete');
