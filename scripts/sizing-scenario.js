@@ -117,6 +117,20 @@ async (page) => {
   await page.mouse.move(originX, originY);
   await page.mouse.down();
   await page.mouse.move(originX + 50, originY + 50);
+  const duringDrag = await width();
+  verify(duringDrag > beforeReturn, 'Primary drag did not start');
+  for (const event of ['pointercancel', 'lostpointercapture']) {
+    for (const edge of ['w', 'se']) {
+      await page.locator('[data-resize-corner="' + edge + '"]').dispatchEvent(event, {
+        pointerId: 9876,
+        pointerType: 'touch',
+        isPrimary: false,
+      });
+      verify((await width()) === duringDrag, 'Unrelated ' + event + ' cancelled the active drag');
+    }
+  }
+  await page.mouse.move(originX + 60, originY + 60);
+  verify((await width()) > duringDrag, 'Primary drag stopped responding after unrelated touch');
   await page.mouse.move(originX, originY);
   await page.mouse.up();
   verify((await width()) === beforeReturn, 'Returning the drag pointer did not restore width');

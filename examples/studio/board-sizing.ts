@@ -142,8 +142,14 @@ export function mountBoardSizing(board: HTMLElement, select: HTMLSelectElement):
       },
       { signal },
     );
-    for (const name of ['pointercancel', 'lostpointercapture'])
-      handle.addEventListener(name, () => finish(true), { signal });
+    for (const name of ['pointercancel', 'lostpointercapture'] as const)
+      handle.addEventListener(
+        name,
+        (event) => {
+          if (event.pointerId === drag?.id && handle === drag.handle) finish(true);
+        },
+        { signal },
+      );
     handle.addEventListener(
       'keydown',
       (event) => {
