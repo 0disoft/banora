@@ -1,4 +1,8 @@
-import { encodeLibraryFailure, decodeLibraryFailure } from '../examples/studio/library-query.js';
+import {
+  LibraryQuery,
+  encodeLibraryFailure,
+  decodeLibraryFailure,
+} from '../examples/studio/library-query.js';
 import { expect, test } from 'bun:test';
 import { searchLibrary, type FetchPage } from '../examples/studio/library-search.js';
 import type { Query, LibraryPage } from '../examples/studio/library-query.js';
@@ -38,6 +42,69 @@ test('a missing representative retries the surviving copies once and pages from 
   ]);
   await pages[1]!(10);
   expect(calls).toEqual(['missing@0', 'single@0', 'copy@0', 'copy@10']);
+});
+
+test('unreadable stored blob fails only its own file and a healthy copy remains searchable', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  const healthy = new Blob(['(;SZ[9]C[opening])']);
+  const broken = new Blob([healthy]);
+  broken.arrayBuffer = async () => {
+    throw new DOMException('Fixture read failure', 'NotReadableError');
+  };
+  const digest = Buffer.from(
+    await crypto.subtle.digest('SHA-256', await healthy.arrayBuffer()),
+  ).toString('hex');
+  const reads: string[] = [];
+  const db = {
+    close() {},
+    transaction() {
+      const tx = {
+        oncomplete: () => {},
+        objectStore() {
+          return {
+            get(name: string) {
+              reads.push(name);
+              const request = { result: name === 'broken' ? broken : healthy, onsuccess: () => {} };
+              queueMicrotask(() => {
+                request.onsuccess();
+                tx.oncomplete();
+              });
+              return request;
+            },
+          };
+        },
+      };
+      return tx;
+    },
+  };
+  Object.defineProperty(globalThis, 'indexedDB', {
+    configurable: true,
+    value: {
+      open() {
+        const request = { result: db, onsuccess: () => {} };
+        queueMicrotask(() => request.onsuccess());
+        return request;
+      },
+    },
+  });
+  try {
+    const hits: string[] = [];
+    const result = await searchLibrary(
+      [file('broken', digest), file('healthy', digest)],
+      [new LibraryQuery()],
+      query,
+      new AbortController().signal,
+      (batch) => {
+        if (batch.page) hits.push(...batch.page.hits.map((hit) => hit.excerpt));
+      },
+    );
+    expect(reads).toEqual(['broken', 'healthy']);
+    expect(result).toEqual({ total: 1, failed: 1 });
+    expect(hits).toEqual(['opening']);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'indexedDB', original);
+    else Reflect.deleteProperty(globalThis, 'indexedDB');
+  }
 });
 
 test('cancelled lanes never publish late pages or start queued files', async () => {

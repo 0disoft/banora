@@ -73,7 +73,18 @@ export async function readSource(entry: LibraryEntry) {
     request.onsuccess = () => finish(request.result);
   });
   if (!(blob instanceof Blob)) throw new UnavailableSourceError();
-  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let buffer: ArrayBuffer;
+  try {
+    buffer = await blob.arrayBuffer();
+  } catch (error) {
+    if (
+      error instanceof DOMException &&
+      (error.name === 'NotReadableError' || error.name === 'NotFoundError')
+    )
+      throw new UnavailableSourceError();
+    throw error;
+  }
+  const bytes = new Uint8Array(buffer);
   if ((await fingerprint(bytes)) !== entry.digest) throw new UnavailableSourceError();
   return bytes;
 }
