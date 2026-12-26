@@ -18,9 +18,7 @@ export function packIndex(boards: IndexedBoard[]) {
         height,
         parent,
         step?.index ?? -1,
-        boards[parent]?.cells === cells
-          ? null
-          : btoa(Reflect.apply(String.fromCharCode, undefined, cells)),
+        boards[parent]?.cells === cells ? null : encodeCells(cells),
         next,
         winner,
       ];
@@ -29,7 +27,20 @@ export function packIndex(boards: IndexedBoard[]) {
   return new TextEncoder().encode(JSON.stringify([POSITION_INDEX_VERSION, rows]));
 }
 
-function decodeCells(encoded: string) {
+function encodeCells(cells: Uint8Array): string {
+  if ('toBase64' in cells && typeof cells.toBase64 === 'function') return cells.toBase64();
+  return btoa(Reflect.apply(String.fromCharCode, undefined, cells));
+}
+
+function decodeCells(encoded: string): Uint8Array {
+  if ('fromBase64' in Uint8Array && typeof Uint8Array.fromBase64 === 'function') {
+    try {
+      return Uint8Array.fromBase64(encoded);
+    } catch (error) {
+      // Preserve atob's acceptance rules and InvalidCharacterError for malformed caches.
+      if (!(error instanceof SyntaxError)) throw error;
+    }
+  }
   const binary = atob(encoded);
   const cells = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) cells[i] = binary.charCodeAt(i);

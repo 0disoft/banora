@@ -109,6 +109,24 @@ test('cancellation interrupts build and search without poisoning the reusable in
   }
 });
 
+test('position cache keeps padded v3 cells, shared passes and malformed base64 errors', () => {
+  const controller = new RecordController({ sgf: '(;SZ[2]AB[aa]AW[ba];B[])' });
+  try {
+    const bytes = encodePositionIndex(createPositionIndex(controller.getState().record));
+    const [version, rows] = JSON.parse(new TextDecoder().decode(bytes));
+    expect(version).toBe(3);
+    expect(rows[0][7]).toBe('CQ==');
+    expect(rows[1][7]).toBeNull();
+    rows[0][7] = 'CQ';
+    const encode = () => new TextEncoder().encode(JSON.stringify([version, rows]));
+    expect(encodePositionIndex(decodePositionIndex(encode()))).toEqual(bytes);
+    rows[0][7] = 'C%==';
+    expect(() => decodePositionIndex(encode())).toThrow(DOMException);
+  } finally {
+    controller.dispose();
+  }
+});
+
 test('continuations normalize main-line moves and use only known winners', async () => {
   const c = new RecordController({
     sgf: '(;SZ[3:2]RE[B+R]AB[aa]AW[ba](;B[ca])(;B[ab];W[]))(;SZ[2:3]RE[W+0.5]AB[ba]AW[bb];B[bc])(;SZ[3:2]RE[?]AB[ca]AW[ba];B[aa])(;SZ[3:2]AB[aa]AW[ba];W[])',
