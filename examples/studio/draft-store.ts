@@ -159,12 +159,14 @@ function legacySource(
 export class DraftStore {
   #opening: Promise<IDBDatabase> | undefined;
   #closed = false;
-  constructor(private readonly factory: IDBFactory | undefined = globalThis.indexedDB) {}
+  constructor(private readonly factory?: IDBFactory) {}
   #open(): Promise<IDBDatabase> {
-    if (this.#closed || !this.factory) return Promise.reject(new DraftError('unavailable'));
+    if (this.#closed) return Promise.reject(new DraftError('unavailable'));
     return (this.#opening ??= new Promise<IDBDatabase>((resolve, reject) => {
       let settled = false;
-      const request = this.factory!.open(DRAFT_DATABASE, 1);
+      const factory = this.factory ?? globalThis.indexedDB;
+      if (!factory) throw new DraftError('unavailable');
+      const request = factory.open(DRAFT_DATABASE, 1);
       const timer = setTimeout(() => fail(new DraftError('timeout')), 5000);
       const fail = (error: unknown) => {
         if (settled) return;

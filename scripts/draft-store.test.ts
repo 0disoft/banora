@@ -34,6 +34,31 @@ test('unavailable draft storage rejects without browser access or data output', 
   await expect(store.get('page-1')).rejects.toMatchObject({ code: 'unavailable' });
 });
 
+test('blocked IndexedDB access does not prevent startup or poison explicit retries', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  let accesses = 0;
+  Object.defineProperty(globalThis, 'indexedDB', {
+    configurable: true,
+    get() {
+      accesses++;
+      throw new DOMException('Fixture denial', 'SecurityError');
+    },
+  });
+  try {
+    const store = new DraftStore();
+    expect(accesses).toBe(0);
+    await expect(store.list()).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(store.list()).rejects.toMatchObject({ code: 'unavailable' });
+    expect(accesses).toBe(2);
+    store.close();
+    await expect(store.list()).rejects.toMatchObject({ code: 'unavailable' });
+    expect(accesses).toBe(2);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'indexedDB', original);
+    else Reflect.deleteProperty(globalThis, 'indexedDB');
+  }
+});
+
 test('forced connection closure permits an explicit reopen without stale events evicting it', async () => {
   const payload = { checkpoint: 'retained fixture' };
   const connections: { close(): void; onclose?: () => void; onversionchange?: () => void }[] = [];
