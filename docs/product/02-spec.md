@@ -13,6 +13,17 @@ actions. The merge view shows the common, local and incoming values before
 a choice is made. Full SGF and truncated values have a paged detail view.
 Source tracking and the selected course comparison stay expanded.
 
+## 3.8 Revision analysis handoff
+
+Studio shows row-level evidence when reusing a single review or combining
+two parent reviews. Show the list even with zero accepted rows. Conflicting
+results remain pending. Never submit on file selection or on opening the
+plan. Confirm before replacing a different active revision. Revalidate
+the prepared progress on the target board and bind it to the active tab.
+The planner uses the original position numbers, existing request forecast,
+session cache and visit budget. The previous file download remains available
+for nonempty reviews.
+
 ## 3.7 Reviewing merge conflicts
 
 Open a delta from Revision history and, if asked, choose the common

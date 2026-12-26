@@ -991,6 +991,8 @@ const courseControls = mountCourseControls(
   () => preferences.get('autosave'),
 );
 const recoveryControls = mountRecoveryControls(find('drafts-host'), controller, {
+  reviewBusy: () => gameReview.busy(),
+  planReview: (board, progress, indices) => gameReview.planRevision(board, progress, indices),
   diagnostics,
   filename: () => workspace.active.filename,
   workspace,

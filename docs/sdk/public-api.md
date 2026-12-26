@@ -1,5 +1,29 @@
 # SDK Public API
 
+## 3.8 Analysis reuse evidence
+
+The analysis entry exports ReviewReuseDiagnostic. Read the frozen
+`review.reuseDiagnostics` array after rebaseRevision or rebaseArchive,
+or `result.review.reuseDiagnostics` after rebaseMerge. Each row records its
+zero-based target index, outcome and sources at rebase time. Subsequent
+runs do not change this report. Fresh and reopened reviews have an empty
+report. The diagnostic data is never written to portable or progress files.
+
+- reused means at least one normalized result was adopted. pending means
+  no result could be adopted. conflict means two eligible results disagreed
+  and both were withheld. gap means the target position could not be
+  analyzed, so its sources were not evaluated.
+- Each source identifies the assigned revisionId in input order. Its status
+  is matched, missing (no corresponding row in that line), not-ready,
+  input-mismatch (engine, provider, limits or context), or invalid-result
+  (normalization for the destination failed). A match alone does not settle
+  a conflict. These IDs describe the supplied snapshots and cannot prove
+  who authored a file. Invalid input archives still fail as a whole.
+
+The first parent still determines the engine, provider and limits.
+Use the current review plan for runnable rows. See [analysis selection](analysis.md)
+for request budgeting.
+
 ## 3.6 Cooperative revision comparison
 
 Import DocumentSession from @0disoft/banora/automation or the root SDK.

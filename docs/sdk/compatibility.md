@@ -1,5 +1,13 @@
 # SDK Compatibility
 
+## Upgrade from 3.7.0 to 3.8.0
+
+Use matching SDK, CLI and adapter versions. AnalysisReview adds the
+read-only reuseDiagnostics getter. Existing rebase return values,
+analysis-review/v1, progress, document and course schemas remain unchanged.
+Reopen the original archives with 3.7.0 for rollback. The transient
+selection and diagnostic report are not persisted.
+
 ## Upgrade from 3.6.0 to 3.7.0
 
 Update the SDK, CLI and adapters together. Conflict paging and filters

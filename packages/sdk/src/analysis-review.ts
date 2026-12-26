@@ -215,6 +215,15 @@ function resultPayload(result: AnalysisResult) {
   };
 }
 
+export interface ReviewReuseDiagnostic {
+  readonly index: number;
+  readonly outcome: 'reused' | 'pending' | 'conflict' | 'gap';
+  readonly sources: readonly {
+    readonly revisionId: string;
+    readonly status: 'matched' | 'missing' | 'not-ready' | 'input-mismatch' | 'invalid-result';
+  }[];
+}
+
 export interface ReviewSelection {
   readonly from?: number;
   readonly to?: number;
@@ -349,28 +358,63 @@ export class AnalysisReview {
     );
     review.#engine = left.#engine;
     review.#providerId = left.#providerId;
-    const first = left.#candidateFor(review),
-      second = right.#candidateFor(review);
+    const { left: fromLeft, right: fromRight, shared, conflicts } = review.#reuseFrom(left, right);
+    return {
+      review,
+      left: fromLeft,
+      right: fromRight,
+      shared,
+      conflicts,
+      pending: review.plan().positions,
+    };
+  }
+  /** Immutable evidence at rebase time. Later execution and file exports do not modify it. */
+  get reuseDiagnostics(): readonly ReviewReuseDiagnostic[] {
+    return this.#diagnostics;
+  }
+  #diagnostics: readonly ReviewReuseDiagnostic[] = Object.freeze([]);
+  #reuseFrom(left: AnalysisReview, right?: AnalysisReview) {
+    const first = left.#candidateFor(this);
+    const second = right ? right.#candidateFor(this) : undefined;
     const sources = {
       left: [] as number[],
       right: [] as number[],
       shared: [] as number[],
       conflicts: [] as number[],
     };
-    for (const [index, row] of review.#rows.entries()) {
-      if (row.status !== 'queued') continue;
-      const a = first(index)?.result,
-        b = second(index)?.result;
-      if (a && b && JSON.stringify(resultPayload(a)) !== JSON.stringify(resultPayload(b))) {
-        sources.conflicts.push(index);
+    const diagnostics: ReviewReuseDiagnostic[] = [];
+    for (const [index, row] of this.#rows.entries()) {
+      if (row.status !== 'queued') {
+        diagnostics.push(Object.freeze({ index, outcome: 'gap', sources: Object.freeze([]) }));
         continue;
       }
-      const result = a ?? b;
-      if (!result) continue;
-      sources[a && b ? 'shared' : a ? 'left' : 'right'].push(index);
-      review.#set(index, 'ready', result, 'file');
+      const one = first(index),
+        two = second?.(index);
+      const evidence = [
+        Object.freeze({ revisionId: left.#revision!.revisionId, status: one.status }),
+      ];
+      if (two && right)
+        evidence.push(
+          Object.freeze({ revisionId: right.#revision!.revisionId, status: two.status }),
+        );
+      const a = one.result,
+        b = two?.result;
+      let outcome: ReviewReuseDiagnostic['outcome'] = 'pending';
+      if (a && b && JSON.stringify(resultPayload(a)) !== JSON.stringify(resultPayload(b))) {
+        sources.conflicts.push(index);
+        outcome = 'conflict';
+      } else {
+        const result = a ?? b;
+        if (result) {
+          sources[a && b ? 'shared' : a ? 'left' : 'right'].push(index);
+          this.#set(index, 'ready', result, right || one.origin === 'file' ? 'file' : 'cache');
+          outcome = 'reused';
+        }
+      }
+      diagnostics.push(Object.freeze({ index, outcome, sources: Object.freeze(evidence) }));
     }
-    return { review, ...sources, pending: review.plan().positions };
+    this.#diagnostics = Object.freeze(diagnostics);
+    return sources;
   }
   referenceAt(index: number) {
     const row = this.#rows[index];
@@ -391,13 +435,7 @@ export class AnalysisReview {
       providerId = this.#providerId;
     next.#engine = engine;
     next.#providerId = providerId;
-    const candidate = this.#candidateFor(next);
-    for (const [index, row] of next.#rows.entries()) {
-      if (row.status !== 'queued') continue;
-      const result = candidate(index);
-      if (result)
-        next.#set(index, 'ready', result.result, result.origin === 'file' ? 'file' : 'cache');
-    }
+    next.#reuseFrom(this);
     return next;
   }
   #candidateFor(next: AnalysisReview) {
@@ -406,22 +444,24 @@ export class AnalysisReview {
     const rows = new Map(this.#rows.map((row, i) => [previous.names.get(row.nodeId)!, i]));
     return (index: number) => {
       const oldIndex = rows.get(target.names.get(next.#rows[index]!.nodeId)!);
-      if (oldIndex === undefined) return;
+      if (oldIndex === undefined) return { status: 'missing' } as const;
       const old = this.#rows[oldIndex]!;
-      if (old.status !== 'ready' || !old.result) return;
+      if (old.status !== 'ready' || !old.result) return { status: 'not-ready' } as const;
       const context = next.#contexts[index]!;
       if (
         this.#reuseKey(this.#contexts[oldIndex]!, this.#engine!, this.#providerId!) !==
         next.#reuseKey(context, next.#engine!, next.#providerId!)
       )
-        return;
+        return { status: 'input-mismatch' } as const;
       const request = next.#request(index, next.#providerId!);
       const result = normalizeAnalysisResult(request, {
         ...resultPayload(old.result),
         requestId: request.id,
         contextKey: context.key,
       });
-      if (result.ok) return { result: result.result, origin: old.origin };
+      if (result.ok)
+        return { status: 'matched', result: result.result, origin: old.origin } as const;
+      return { status: 'invalid-result' } as const;
     };
   }
   #reuseKey(context: AnalysisContext, engine: AnalysisEngineIdentity, providerId: string) {

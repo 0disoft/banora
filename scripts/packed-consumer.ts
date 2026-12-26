@@ -79,6 +79,12 @@ const playerSupport =
     (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
     '>=1.8.0',
   );
+const reviewDiagnostics =
+  !release ||
+  Bun.semver.satisfies(
+    (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
+    '>=3.8.0',
+  );
 const asyncComparison =
   !release ||
   Bun.semver.satisfies(
@@ -383,7 +389,21 @@ for(const origin of ['live','cache']){
  if(pass.rows[0]?.origin!==origin||pass.mistakes().length)throw Error('Packed review reuse failed');
 }
 cache.clear();
-if(cache.size)throw Error('Packed cache retained answers');`
+if(cache.size)throw Error('Packed cache retained answers');
+${
+  reviewDiagnostics
+    ? `import type {ReviewReuseDiagnostic} from '@0disoft/banora/analysis';
+import {DocumentSession} from '@0disoft/banora/automation';
+const a38 = DocumentSession.fromSgf('(;SZ[9])');
+const snap38 = a38.getSnapshot();
+const original38=AnalysisReview.forRevision(snap38,{profile:'japanese-territory'},{maxVisits:32});
+await original38.run(analysisProvider,identity);
+a38.transact({transactionId:'annotate',baseRevision:snap38.revisionId,operations:[{op:'comment',text:'note'}]});
+const rebased38=original38.rebaseRevision(a38.getSnapshot(),{profile:'japanese-territory'});
+const diagnosis:readonly ReviewReuseDiagnostic[]=rebased38.reuseDiagnostics;
+if(diagnosis[0]?.outcome!=='reused'||diagnosis[0].sources[0]?.revisionId!==snap38.revisionId)throw Error('Packed review diagnostics failed');`
+    : ''
+}`
     : ''
 }
 analysis.dispose();if (!analysisRecord.play({x:0,y:0}).ok) throw Error('Analysis disposed its borrowed record');analysisRecord.dispose();

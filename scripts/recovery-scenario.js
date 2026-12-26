@@ -1,6 +1,7 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
 async (rootPage, studioControl, version) => {
-  const bulkReview = version === 'bulk-review';
+  const reanalysis = version === 'reanalysis';
+  const bulkReview = reanalysis || version === 'bulk-review';
   const asyncComparison = bulkReview || version === 'async-comparison';
   const comparison = asyncComparison || version === 'comparison';
   if (comparison) version = 'graph';
@@ -825,6 +826,55 @@ async (rootPage, studioControl, version) => {
             },
             { checkpoint: pair.checkpoint, combined },
           );
+          if (reanalysis) {
+            const targetTab = await ctx.newPage();
+            const sent = [];
+            targetTab.on('websocket', (socket) =>
+              socket.on('framesent', ({ payload }) => sent.push(String(payload))),
+            );
+            await targetTab.goto(address + '/studio/');
+            const checkpoint = await targetTab.evaluate(async (input) => {
+              const { DocumentSession } = await import('/sdk/index.js');
+              const doc = DocumentSession.open(input);
+              doc.transact({
+                baseRevision: doc.getSnapshot().revisionId,
+                transactionId: 'later',
+                operations: [{ op: 'comment', text: 'Keep until confirmed' }],
+              });
+              return doc.createCheckpoint();
+            }, pair.checkpoint);
+            await openDrafts(targetTab);
+            const get = (id) => targetTab.locator('#' + id);
+            await get('backup-file').setInputFiles(file(checkpoint));
+            await get('drafts-dialog').waitFor({ state: 'hidden' });
+            await openDrafts(targetTab);
+            await get('document-history').click();
+            await get('revision-to').selectOption(archives.target);
+            const different = JSON.parse(JSON.stringify(archives.result[1]));
+            different.rows[0].result.root.scoreLeadBlack = 3;
+            await get('review-left').setInputFiles(file(archives.result[0]));
+            await get('review-right').setInputFiles(file(different));
+            await get('review-combine').click();
+            await expect(get('revision-analysis')).toContainText('Conflicting results');
+            await expect(get('revision-plan')).toBeDisabled();
+            await targetTab.locator('.reuse-rows input').check();
+            targetTab.once('dialog', (d) => d.dismiss());
+            await get('revision-plan').click();
+            await expect(get('comment')).toHaveValue('Keep until confirmed');
+            await expect(get('drafts-dialog')).toBeVisible();
+            targetTab.once('dialog', (d) => d.accept());
+            await get('revision-plan').click();
+            await targetTab.locator('#unsaved button[value="discard"]').click();
+            await expect(get('comment')).toHaveValue(prefix + 'left');
+            await expect(get('review-list')).toHaveValue('1');
+            await expect(get('review-run')).not.toBeDisabled();
+            await expect(get('review-estimate')).toContainText('1 position');
+            await get('new').click();
+            await expect(get('review-panel')).not.toBeVisible();
+            await expect(get('review-list')).toHaveValue('');
+            if (sent.length) throw Error('Preparing a selection sent engine traffic');
+            await targetTab.close();
+          }
           await tab.locator('#revision-to').selectOption(pair.left);
           if (
             (await tab.locator('#merge-reviews').isVisible()) ||

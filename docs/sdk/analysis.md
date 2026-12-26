@@ -186,6 +186,30 @@ const loaded = await AnalysisReview.open(controller, settings, text);
 await loaded.run(provider, engineIdentity); // Only unfinished and failed rows.
 ```
 
+### Plan a reanalysis from revision history
+
+Open Local drafts → Revision history. Choose A and B and load the review
+for A, or choose a two-parent B and supply both parent files in order.
+The existing combined download is available when at least one row is
+reusable. The list includes conflicts first, then missing work and other
+rows. Each position shows its original one-based number, move number,
+source revision prefixes and matching evidence. See the
+[diagnostic contract](public-api.md). Only pending positions can be
+selected. Selections survive paging and clear when the revision pair,
+source files or preview changes.
+
+Choose Plan reanalysis. If B is inactive, confirm its restoration and
+approve any unsaved changes first. Opening the plan uses the existing
+progress reader, including when no results transferred. It checks the
+branch and contexts again against the active board. Check the position
+list and visit cap before running. Check engine requests forecasts against
+the connected engine and selected cache policy. No analysis request is
+issued by planning or forecasting. Analyze / retry unfinished submits
+the current plan. Changing the list changes that scope, and an empty list
+means all eligible rows. Switching boards clears the handoff. The local
+engine and provider must match the archived identity and Studio's visit
+limit still applies.
+
 ### Select positions and reuse analysis
 
 `plan(selection)` returns ordered unfinished position indices in `positions`,

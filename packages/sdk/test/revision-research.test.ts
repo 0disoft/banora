@@ -151,6 +151,14 @@ test('verified review rebases from file and analyzes only the added position', a
     ],
   });
   const updated = archive.rebaseRevision(doc.getSnapshot(), settings);
+  expect(
+    updated.reuseDiagnostics.map(({ outcome, sources }) => [outcome, sources[0]?.status]),
+  ).toEqual([
+    ['reused', 'matched'],
+    ['reused', 'matched'],
+    ['reused', 'matched'],
+    ['pending', 'missing'],
+  ]);
   expect(updated.readyCount).toBe(3);
   expect(updated.referenceAt(2)).toEqual(leaf);
   expect(updated.rows[2]!.origin).toBe('file');
@@ -177,6 +185,10 @@ test('komi changes invalidate all review rows but not packed boards, and undo re
   expect(editor.setGameInfo({ komi: 7.5 }).ok).toBe(true);
   capture();
   const changed = previous.rebaseRevision(doc.getSnapshot(), settings);
+  expect(changed.reuseDiagnostics.map((row) => row.sources[0]?.status)).toEqual([
+    'input-mismatch',
+    'input-mismatch',
+  ]);
   expect(changed.readyCount).toBe(0);
   expect((await research.update(doc.getSnapshot())).reused).toBe(2);
   await changed.run(host, engine);
@@ -314,9 +326,23 @@ test('merged review adopts the incoming continuation, preserving both archives a
     b = await reviewed(right, [1, 2]);
   const combined = await AnalysisReview.rebaseMerge(doc, id, a, b);
   expect(combined.left).toEqual([0]);
+  const evidence = combined.review.reuseDiagnostics;
+  expect(evidence.map((row) => row.sources.map((source) => source.status))).toEqual([
+    ['matched', 'not-ready'],
+    ['matched', 'matched'],
+    ['missing', 'matched'],
+    ['missing', 'not-ready'],
+  ]);
+  expect(evidence[0]!.sources.map((source) => source.revisionId)).toEqual([
+    left.getSnapshot().revisionId,
+    right.getSnapshot().revisionId,
+  ]);
+  expect(Object.isFrozen(evidence)).toBe(true);
+  expect(Object.isFrozen(evidence[0]!.sources[0])).toBe(true);
   expect(combined.shared).toEqual([1]);
   expect(combined.right).toEqual([2]);
   expect(combined.pending).toEqual([3]);
+  expect(JSON.parse(await combined.review.save())).not.toHaveProperty('reuseDiagnostics');
   expect(combined.review.referenceAt(2)).toEqual(
     doc.getSnapshot().reference({ gameIndex: 0, path: [0, 0] }),
   );

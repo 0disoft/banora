@@ -1,5 +1,29 @@
 # Validation
 
+## 3.8.0 Revision analysis diagnostics and selected reanalysis
+
+The recovery smoke includes an inactive merge target with conflicting
+parent answers and zero reusable rows. It checks refusal, confirmation,
+unsaved changes, the selected planner index and switching boards before
+execution. The review smoke covers cache, budgets and forecasts.
+The SDK tests in analysis-review.test.ts and revision-research.test.ts
+verify source order, missing and unfinished rows, conflicts, immutable
+evidence, engine inputs and unchanged archive content.
+
+Windows live check with local KataGo, examples/katago-cli/analysis.cfg,
+black perspective, 16 visits per position and the four-position 9x9
+line B[aa], W[bb], B[cc]. A comment preserved all four results and cost
+zero new requests. Changing scoring policy or komi from 6.5 to 7.5 left
+zero compatible rows. In Chrome 159, importing the original archive,
+selecting positions #2 and #4 and setting a 16-visit cap forecast one
+request and one deferred position. The local process received exactly
+one analysis request (one move, komi 7.5, 16 visits). In the SDK, reopening
+the same zero-ready progress with the warmed cache reused #2 and issued
+only #4. Two separately acquired conflicting parent answers for #3 were
+withheld and selecting the conflict issued only #3. Counts exclude archive
+preparation and engine identification. Independent live answers need not
+always disagree, so a deterministic conflict fixture also runs in CI.
+
 ## 3.7.0 Paged conflict review
 
 Build the examples and run `bun scripts/browser-smoke.ts --recovery-only`

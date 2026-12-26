@@ -32,7 +32,7 @@ export function reviewPlanner(
       <button type="button" class="button" id="review-clear-cache">${tag('clear')}</button>
       <button type="button" class="button" id="review-refine">${tag('refine')}</button>
       <button type="button" class="button" id="review-swap">${tag('swap')}</button>
-    </fieldset><output id="review-requests" aria-live="polite"></output></p>`;
+    </fieldset>`;
   const control = (name: string) => host.querySelector<HTMLButtonElement>('#review-' + name)!;
   const input = (name: string) => host.querySelector<HTMLInputElement>('#review-' + name)!;
   const depth = host.querySelector<HTMLSelectElement>('#review-depth')!;
@@ -104,9 +104,10 @@ export function reviewPlanner(
         turn.value = color;
       };
     },
-    reset(indices: number[] = []) {
+    reset(indices: number[] = [], keepBudget = false) {
       invalidate();
-      for (const name of ['from', 'to', 'budget']) input(name).value = '';
+      for (const name of ['from', 'to']) input(name).value = '';
+      if (!keepBudget) input('budget').value = '';
       input('list').value = indices.map((i) => i + 1).join(',');
       turn.value = 'both';
     },

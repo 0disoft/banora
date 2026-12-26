@@ -1,4 +1,5 @@
 import './recovery.css';
+import { showRevisionAnalysis } from './revision-analysis.js';
 import { mountConflictChoices } from './merge-choices.js';
 import { describeChange, comparisonPages } from './revision-changes.js';
 import { appendChange, selectionChange, showMergeResult } from './merge-review.js';
@@ -44,6 +45,8 @@ export function mountRecoveryControls(
   options: {
     diagnostics?: StudioDiagnostics;
     filename(): string;
+    reviewBusy(): boolean;
+    planReview(board: StudioBoard, progress: string, indices: number[]): void;
     replace(
       checkpoint: RecordCheckpoint | RecordCheckpointPreview,
       filename: string,
@@ -101,7 +104,7 @@ export function mountRecoveryControls(
 <button type="button" class="button" id="review-combine"><span>Combine parent analyses</span> → B</button>
 </div>
 <output class="small" id="revision-reuse-count" aria-live="polite"></output>
-</div><div class="draft-actions exchange-actions">
+</div><div id="revision-analysis"></div><div class="draft-actions exchange-actions">
 <button id="delta-export" class="button" type="button"><span>Export changes</span> B → ●</button>
 <button id="delta-open" class="button" type="button">Open changes</button>
 <button id="delta-bases" class="button" type="button"><span>Share revision fingerprints</span> A + B</button>
@@ -382,6 +385,11 @@ export function mountRecoveryControls(
   let revisionView: ReturnType<typeof createRevisionView> | undefined;
   const cancelComparison = find<HTMLButtonElement>('revision-cancel'),
     retryComparison = find<HTMLButtonElement>('revision-retry');
+  const analysisRows = find('revision-analysis');
+  function clearAnalysis() {
+    analysisRows.replaceChildren();
+    find('revision-reuse-count').textContent = '';
+  }
   const budgetOutput = find('history-budget');
   function previewHistory(board: StudioBoard) {
     budgetOutput.textContent = '';
@@ -466,7 +474,7 @@ export function mountRecoveryControls(
       find<HTMLButtonElement>('revision-prev').disabled = true;
       find<HTMLButtonElement>('revision-next').disabled = true;
 
-      find('revision-reuse-count').textContent = '';
+      clearAnalysis();
       const leftRevision = revisions[numbers.get(a)!]!,
         rightRevision = revisions[numbers.get(b)!]!;
       const parents = rightRevision.parentRevisionIds;
@@ -566,7 +574,7 @@ export function mountRecoveryControls(
       },
       refresh: compare,
       move: (delta: number) => move?.(delta),
-      restore: async (task: StudioTabTask) => {
+      restore: async (task: StudioTabTask, after?: () => void, guard?: () => void) => {
         if (
           board !== task.target.board ||
           editor.getState() !== state ||
@@ -577,11 +585,18 @@ export function mountRecoveryControls(
         }
         const target = to.value;
         const enabled = histories.enabled(board);
-        await options.replace(session.exportRevision(target), board.filename, task, () => {
-          session.restoreRevision(target, base);
-          histories.attach(board, session, enabled);
-          dialog.close();
-        });
+        await options.replace(
+          session.exportRevision(target),
+          board.filename,
+          task,
+          () => {
+            session.restoreRevision(target, base);
+            histories.attach(board, session, enabled);
+            dialog.close();
+            after?.();
+          },
+          guard,
+        );
       },
     };
   }
@@ -681,7 +696,7 @@ export function mountRecoveryControls(
     input.addEventListener(
       'change',
       () => {
-        find('revision-reuse-count').textContent = '';
+        clearAnalysis();
       },
       { signal },
     );
@@ -704,15 +719,15 @@ export function mountRecoveryControls(
       const { board, session } = view.source(task);
       const a = from.value,
         b = to.value;
-      const active = () =>
-        task.current() &&
+      const sameInput = () =>
         dialog.open &&
         view === revisionView &&
         from.value === a &&
         (!second || (leftFile.files?.[0] === file && rightFile.files?.[0] === second)) &&
         to.value === b;
+      const active = () => task.current() && sameInput();
       const output = find('revision-reuse-count');
-      output.textContent = '';
+      clearAnalysis();
       try {
         const { AnalysisReview, ANALYSIS_REVIEW_LIMITS } = await import('@0disoft/banora/analysis');
         const read = async (input: File) => {
@@ -759,13 +774,44 @@ export function mountRecoveryControls(
             ' ' +
             merged.pending.length;
         }
+        const restore = session.getSnapshot().revisionId !== b;
+        showRevisionAnalysis(analysisRows, next, restore, (indices) => {
+          if (!sameInput() || pending) return;
+          if (options.reviewBusy())
+            return setUiText(message, 'Finish the current review operation first.');
+          if (
+            restore &&
+            !window.confirm(translateUi('Restore B and plan reanalysis') + ' · ' + b + '?')
+          )
+            return;
+          void operation(restore ? 'replace' : 'recovery-export', async (owner) => {
+            const guard = () => {
+              if (!owner.current() || !sameInput() || options.reviewBusy())
+                throw Error('Stale review selection');
+              view.source(owner);
+            };
+            try {
+              guard();
+              const progress = await next.saveProgress();
+              guard();
+              const open = () => options.planReview(board, progress, indices);
+              if (restore) await view.restore(owner, open, guard);
+              else {
+                dialog.close();
+                open();
+              }
+            } catch {
+              if (owner.current() && dialog.open) setUiText(message, 'Record changed. Try again.');
+            }
+          });
+        });
         if (payload)
           downloadBackup(
             payload,
             merged ? board.filename.replace(/\.sgf$/i, '') + '.merged.sgf' : board.filename,
             true,
           );
-        else setUiText(message, 'No matching analysis.');
+        else setUiText(message, 'Reanalyze');
       } catch {
         if (active())
           setUiText(
@@ -967,6 +1013,7 @@ export function mountRecoveryControls(
     { signal },
   );
   function hideHistory() {
+    clearAnalysis();
     revisionView?.dispose();
     clearMerge();
     panel.hidden = true;

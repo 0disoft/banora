@@ -744,12 +744,25 @@ export function mountGameReview(
     announce();
     return tasks.transfer(action, () => announce(failure));
   }
-  async function load(task: StudioTabTask, contents: string, policy: AnalysisSettings) {
-    const loaded = await AnalysisReview.open(task.target.board.controller, policy, contents);
+  async function load(
+    task: StudioTabTask,
+    contents: string,
+    policy: AnalysisSettings,
+    indices?: number[],
+  ) {
+    const controller = task.target.board.controller;
+    const loaded = indices
+      ? await AnalysisReview.openProgress(controller, policy, contents)
+      : await AnalysisReview.open(controller, policy, contents);
+    if (
+      indices &&
+      (!indices.length || loaded.plan({ indices }).positions.length !== indices.length)
+    )
+      throw Error('Invalid reanalysis selection');
     if (!task.current()) return;
     clearResult();
     paired = undefined;
-    planner.reset();
+    planner.reset(indices, !!indices);
     review = loaded;
     settings = policy;
     lease = undefined;
@@ -1055,6 +1068,16 @@ export function mountGameReview(
   });
   localize();
   return {
+    busy: () => Boolean(work || tasks.file),
+    planRevision(board: StudioBoard, progress: string, indices: number[]) {
+      if (board !== workspace.active || work || tasks.file) return;
+      showPanel();
+      planHost.open = true;
+      void withFile(
+        (task) => load(task, progress, settingsFor(board.controller), indices),
+        'invalid',
+      );
+    },
     openAttached(board: StudioBoard, attachment: { settings: AnalysisSettings; archive: string }) {
       if (board !== workspace.active || work || tasks.file) return;
       showPanel();

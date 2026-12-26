@@ -266,3 +266,37 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.reuse-rows label {
+  display: grid;
+  grid-template-columns: auto minmax(6em, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.reuse-rows label:has(:checked) {
+  color: var(--accent);
+  font-weight: 600;
+}
+.reuse-rows input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+#revision-analysis .draft-actions {
+  align-items: center;
+}
+#revision-analysis:empty,
+#revision-analysis .draft-actions:empty {
+  display: none;
+}
+@media (max-width: 550px) {
+  .reuse-rows label {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .reuse-rows span {
+    grid-column: 2;
+  }
+}

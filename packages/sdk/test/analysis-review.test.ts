@@ -651,6 +651,11 @@ test('a fully disputed merge queues a fresh request and cannot export either ans
   const merged = preview.resolve({ [preview.conflicts[0]!.key]: 'local' });
   const id = merged.getSnapshot().revisionId;
   const result = await AnalysisReview.rebaseMerge(merged, id, a, b);
+  expect(result.review.reuseDiagnostics[0]).toMatchObject({
+    index: 0,
+    outcome: 'conflict',
+    sources: [{ status: 'matched' }, { status: 'matched' }],
+  });
   expect(result.conflicts).toEqual([0]);
   expect(result.pending).toEqual([0]);
   expect(result.review.readyCount).toBe(0);
@@ -668,6 +673,7 @@ test('a fully disputed merge queues a fresh request and cannot export either ans
   );
   expect(requests).toHaveLength(1);
   expect(result.review.rows[0]!.result?.root.scoreLeadBlack).toBe(3);
+  expect(result.review.reuseDiagnostics[0]!.outcome).toBe('conflict');
   const other = AnalysisReview.forRevision(right.getSnapshot(), policy, { maxVisits: 32 });
   await other.run({ id: 'fixture', analyze: async (request) => answer(request, 2) }, engine);
   const different = await AnalysisReview.rebaseMerge(merged, id, a, await other.save());
