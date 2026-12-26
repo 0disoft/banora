@@ -1,5 +1,13 @@
 # SDK Compatibility
 
+## Upgrade from 2.4.0 to 2.5.0
+
+Install the five packages together (SDK range >=2.5.0 <2.6.0).
+The bound save callback now also supports preview(). Consumers inspecting
+journal entries must handle existing select and comment operations as
+well as capture. No checkpoint conversion is required. Reinstall 2.4.0
+together for rollback and omit preview calls.
+
 ## Upgrade from 2.3.0 to 2.4.0
 
 Install all five packages together (SDK range >=2.4.0 <2.5.0).

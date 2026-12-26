@@ -1,5 +1,13 @@
 # Release
 
+## 2.5.0 Local Candidate
+
+Use the [2.4.0 baseline](../../scripts/release-upgrade-baseline.json).
+Compare journal bytes for ten root comments on a 40,000-node record,
+reopen with both versions, and verify selection, undo and redo. Exercise
+Local drafts preview and v2 download in Chrome and Firefox. No database
+migration or change to the runner is required.
+
 ## 2.4.0 Local Candidate
 
 Use the [2.3.0 baseline](../../scripts/release-upgrade-baseline.json).

@@ -150,6 +150,8 @@ const keys = [
   'Download a v2 backup to keep this history.',
   'Restore draft',
   'Delete draft',
+  'Remaining after save (revisions / work / bytes)',
+  'History full. Download the current board without history.',
   'Download backup',
   'Open backup',
   'Invalid draft',

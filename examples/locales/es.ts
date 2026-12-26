@@ -144,6 +144,10 @@ export const esUi = {
     'Descarga una copia v2 para conservar el historial.',
   'Restore draft': 'Restaurar borrador',
   'Delete draft': 'Eliminar borrador',
+  'Remaining after save (revisions / work / bytes)':
+    'Saldo tras guardar (revisiones / trabajo / bytes)',
+  'History full. Download the current board without history.':
+    'Historial lleno. Descarga el tablero sin historial con v1.',
   'Download backup': 'Descargar copia',
   'Open backup': 'Abrir copia',
   'Invalid draft': 'Borrador inválido',

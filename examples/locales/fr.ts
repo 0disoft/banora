@@ -146,6 +146,10 @@ export const frUi = {
     'Téléchargez une sauvegarde v2 pour conserver cet historique.',
   'Restore draft': 'Restaurer le brouillon',
   'Delete draft': 'Supprimer le brouillon',
+  'Remaining after save (revisions / work / bytes)':
+    'Solde après sauvegarde (révisions / travail / octets)',
+  'History full. Download the current board without history.':
+    'Historique plein. Téléchargez le plateau sans historique en v1.',
   'Download backup': 'Télécharger la sauvegarde',
   'Open backup': 'Ouvrir la sauvegarde',
   'Invalid draft': 'Brouillon invalide',

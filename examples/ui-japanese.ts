@@ -143,6 +143,9 @@ export const japaneseUi = {
     '履歴を保存するには v2 バックアップをダウンロードしてください。',
   'Restore draft': '下書きを復元',
   'Delete draft': '下書きを削除',
+  'Remaining after save (revisions / work / bytes)': '保存後の残量（履歴数 / 作業量 / バイト）',
+  'History full. Download the current board without history.':
+    '履歴の上限です。v1 で現在の盤面だけを保存してください。',
   'Download backup': 'バックアップを保存',
   'Open backup': 'バックアップを開く',
   'Invalid draft': '無効な下書き',

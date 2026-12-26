@@ -1,3 +1,5 @@
+import { historyBudget, type HistoryBudget } from './document-budget.js';
+export type { HistoryBudget } from './document-budget.js';
 import { revisionSources } from './revision-source.js';
 import { planMerge, type MergeChoice } from './document-merge.js';
 export type { MergeChoice, MergeConflict } from './document-merge.js';
@@ -357,7 +359,10 @@ export class DocumentSession {
       );
     };
     sync();
-    return () => {
+    let previewed:
+      | { state: ReturnType<RecordController['getState']>; text: string; tx: DocumentTransaction }
+      | undefined;
+    const prepare = () => {
       check(
         editor.getState().recordGeneration === generation &&
           baseRevision === this.getSnapshot().revisionId,
@@ -365,22 +370,68 @@ export class DocumentSession {
       );
       const checkpoint = editor.createCheckpoint(),
         text = JSON.stringify(checkpoint);
-      if (text !== last) {
-        const nodeIds = preorder(editor).map(({ node }) => {
-          const key = keys.get(node.id);
-          return key && this.#current.locals.has(key) ? key : null;
-        });
-        const receipt = this.transact({
-          transactionId: crypto.randomUUID(),
-          baseRevision,
-          operations: [{ op: 'capture', checkpoint, nodeIds }],
-        });
+      const prior = previewed;
+      previewed = undefined;
+      if (text === last) return;
+      const state = editor.getState();
+      if (prior?.state === state && prior.text === text) return prior;
+      const nodeIds = preorder(editor).map(({ node }) => {
+        const key = keys.get(node.id);
+        return key && this.#current.locals.has(key) ? key : null;
+      });
+      let operation: DocumentOperation = { op: 'capture', checkpoint, nodeIds };
+      const before = this.#current;
+      const { node } = state;
+      const key = keys.get(node.id);
+      const local = key && before.locals.get(key);
+      if (
+        local &&
+        nodeIds.length === before.nodes.size &&
+        preorder(before.controller).every(({ node }, i) => before.names.get(node.id) === nodeIds[i])
+      ) {
+        const stage = documentForks.get(before.controller)!(
+          this.#entries.length * DOCUMENT_AUTOMATION_SCHEMA.maxOperations,
+        );
+        const comment = node.properties.C?.[0] ?? '';
+        const selecting = before.snapshot.selection.nodeId !== key;
+        const result = selecting ? stage.goTo(local) : stage.setComment(comment);
+        if (result.ok && JSON.stringify(stage.createCheckpoint()) === text) {
+          operation = selecting
+            ? { op: 'select', target: before.ref(local) }
+            : { op: 'comment', text: comment };
+        }
+      }
+      const tx = normalize({
+        transactionId: crypto.randomUUID(),
+        baseRevision,
+        operations: [operation],
+      });
+      return { tx, text, state };
+    };
+    const save = () => {
+      const pending = prepare();
+      if (pending) {
+        const receipt = this.transact(pending.tx);
         baseRevision = receipt.revisionId;
-        last = text;
+        last = pending.text;
         sync();
       }
       return this.createCheckpoint();
     };
+    return Object.assign(save, {
+      preview: (): HistoryBudget => {
+        const pending = prepare();
+        if (pending && pending.tx.operations[0]?.op !== 'capture') previewed = pending;
+        return pending
+          ? this.#cost({ ...pending.tx, revisionId: crypto.randomUUID() }).remaining
+          : historyBudget(
+              DOCUMENT_AUTOMATION_SCHEMA,
+              this.#entries.length,
+              this.#work,
+              this.#bytes,
+            );
+      },
+    });
   }
   /** Journal order, including revisions outside the active branch. */
   listRevisions(): readonly DocumentRevision[] {
@@ -500,21 +551,24 @@ export class DocumentSession {
     this.#notify();
     return receipt;
   }
+  #cost(entry: Entry) {
+    const work = this.#work + this.#current.nodes.size * entry.operations.length;
+    const bytes = this.#bytes + new TextEncoder().encode(JSON.stringify(entry)).length + 128;
+    return {
+      work,
+      bytes,
+      remaining: historyBudget(DOCUMENT_AUTOMATION_SCHEMA, this.#entries.length + 1, work, bytes),
+    };
+  }
   #commit(
     tx: DocumentTransaction,
     revisionId: string,
     index = this.#entries.length,
   ): DocumentReceipt {
     const before = this.#current;
-    const work = this.#work + before.nodes.size * tx.operations.length;
     const entry = { ...tx, revisionId };
-    const bytes = this.#bytes + new TextEncoder().encode(JSON.stringify(entry)).length + 128;
-    check(
-      this.#entries.length < DOCUMENT_AUTOMATION_SCHEMA.maxRevisions &&
-        work <= 2000000 &&
-        bytes <= DOCUMENT_AUTOMATION_SCHEMA.maxBytes,
-      'Document history limit',
-    );
+    const { work, bytes, remaining } = this.#cost(entry);
+    check(remaining.fits, 'Document history limit');
     const stage = documentForks.get(before.controller)!(
       index * DOCUMENT_AUTOMATION_SCHEMA.maxOperations,
     );

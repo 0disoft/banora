@@ -140,6 +140,9 @@ export const hiUi = {
   'Download a v2 backup to keep this history.': 'इतिहास रखने के लिए v2 बैकअप डाउनलोड करें।',
   'Restore draft': 'मसौदा बहाल करें',
   'Delete draft': 'मसौदा हटाएँ',
+  'Remaining after save (revisions / work / bytes)': 'सहेजने के बाद शेष (संशोधन / कार्य / बाइट)',
+  'History full. Download the current board without history.':
+    'इतिहास भर गया है। v1 में बिना इतिहास के बोर्ड डाउनलोड करें।',
   'Download backup': 'बैकअप डाउनलोड',
   'Open backup': 'बैकअप खोलें',
   'Invalid draft': 'अमान्य मसौदा',

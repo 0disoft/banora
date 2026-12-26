@@ -141,6 +141,9 @@ export const chineseUi = {
   'Download a v2 backup to keep this history.': '请下载 v2 备份以保留历史记录。',
   'Restore draft': '恢复草稿',
   'Delete draft': '删除草稿',
+  'Remaining after save (revisions / work / bytes)': '保存后剩余（版本 / 工作量 / 字节）',
+  'History full. Download the current board without history.':
+    '历史记录已满。请用 v1 下载当前棋局。',
   'Download backup': '下载备份',
   'Open backup': '打开备份',
   'Invalid draft': '无效草稿',

@@ -144,6 +144,10 @@ export const ruUi = {
     'Скачайте резервную копию v2, чтобы сохранить историю.',
   'Restore draft': 'Восстановить черновик',
   'Delete draft': 'Удалить черновик',
+  'Remaining after save (revisions / work / bytes)':
+    'Остаток после сохранения (версии / работа / байты)',
+  'History full. Download the current board without history.':
+    'История заполнена. Скачайте доску без истории в v1.',
   'Download backup': 'Скачать копию',
   'Open backup': 'Открыть копию',
   'Invalid draft': 'Недопустимый черновик',

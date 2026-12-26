@@ -142,6 +142,10 @@ export const idUi = {
   'Download a v2 backup to keep this history.': 'Unduh cadangan v2 untuk menyimpan riwayat.',
   'Restore draft': 'Pulihkan draf',
   'Delete draft': 'Hapus draf',
+  'Remaining after save (revisions / work / bytes)':
+    'Sisa setelah disimpan (revisi / kerja / byte)',
+  'History full. Download the current board without history.':
+    'Riwayat penuh. Unduh papan tanpa riwayat dengan v1.',
   'Download backup': 'Unduh cadangan',
   'Open backup': 'Buka cadangan',
   'Invalid draft': 'Draf tidak valid',

@@ -64,9 +64,11 @@ export function mountRecoveryControls(
     <button id="draft-restore" class="button" type="button">Restore draft</button>
     <button id="draft-backup" class="button" type="button">Back up draft</button>
     <button id="draft-delete" class="button" type="button">Delete draft</button><button id="draft-delete-cancel" class="button" type="button" hidden>Cancel</button></div>
-    <div class="draft-actions"><button id="backup-save" class="button" type="button">Download backup</button>
+    <div class="draft-actions"><button id="backup-save" class="button" type="button"><span>Download backup</span> v1</button>
     <button id="document-save" class="button" type="button"><span>Download backup</span> v2</button>
     <button id="backup-open" class="button" type="button">Open backup</button><input id="backup-file" type="file" accept=".json,application/json" hidden/></div>
+    <button id="history-preview" class="button" type="button"><span>Preview changes</span> v2</button>
+    <output class="small" id="history-budget" aria-live="polite"></output>
     <div class="draft-actions"><button id="document-history" class="button" type="button">Revision history</button></div>
 <section id="revision-panel" hidden>
 <p class="small">Download a v2 backup to keep this history.</p>
@@ -159,6 +161,7 @@ export function mountRecoveryControls(
     find<HTMLButtonElement>('backup-open').disabled = busy;
     find<HTMLButtonElement>('document-history').disabled = busy;
     find<HTMLButtonElement>('document-save').disabled = busy;
+    find<HTMLButtonElement>('history-preview').disabled = busy;
     find('revision-panel').toggleAttribute('inert', busy);
     list.disabled = busy;
     find('draft-delete-cancel').hidden = !deletion;
@@ -348,10 +351,28 @@ export function mountRecoveryControls(
     to = find<HTMLSelectElement>('revision-to');
   const restoreButton = find<HTMLButtonElement>('revision-restore');
   let revisionView: ReturnType<typeof createRevisionView> | undefined;
+  const budgetOutput = find('history-budget');
+  function previewHistory(editor: RecordController) {
+    budgetOutput.textContent = '';
+    const { save } = editorEntry(editor);
+    const value = save.preview();
+    const amounts = [value.remainingRevisions, value.remainingWork, value.remainingBytes];
+    budgetOutput.textContent =
+      translateUi('Remaining after save (revisions / work / bytes)') + ' · ' + amounts.join(' / ');
+    if (!value.fits) {
+      budgetOutput.textContent +=
+        ' · ' + translateUi('History full. Download the current board without history.');
+      find('backup-save').focus();
+      return;
+    }
+    return save;
+  }
   function createRevisionView(board: StudioBoard) {
     const editor = board.controller;
     const entry = editorEntry(editor);
-    entry.save();
+    const save = previewHistory(editor);
+    if (!save) return;
+    save();
     const state = editor.getState(),
       session = entry.session;
     const base = session.getSnapshot().revisionId;
@@ -640,6 +661,10 @@ export function mountRecoveryControls(
       try {
         clearMerge();
         revisionView = createRevisionView(workspace.active);
+        if (!revisionView) {
+          hideHistory();
+          return;
+        }
         panel.hidden = false;
         to.focus();
       } catch (error) {
@@ -667,14 +692,26 @@ export function mountRecoveryControls(
     },
     { signal },
   );
+  find('history-preview').addEventListener(
+    'click',
+    () => {
+      try {
+        previewHistory(workspace.active.controller);
+      } catch (error) {
+        failure(error);
+      }
+    },
+    { signal },
+  );
   find('document-save').addEventListener(
     'click',
     () => {
       const task = workspace.beginTask('recovery-export');
       const { controller: editor, filename } = task.target.board;
       try {
-        const entry = editorEntry(editor);
-        downloadBackup(entry.save(), filename.replace(/\.sgf$/i, '') + '.v2.sgf');
+        const save = previewHistory(editor);
+        if (!save) return;
+        downloadBackup(save(), filename.replace(/\.sgf$/i, '') + '.v2.sgf');
       } catch (error) {
         failure(error);
       } finally {
@@ -720,6 +757,7 @@ export function mountRecoveryControls(
   find('drafts-open').addEventListener(
     'click',
     () => {
+      budgetOutput.textContent = '';
       if (!dialog.open) dialog.showModal();
       setUiText(message, '');
       void refresh();

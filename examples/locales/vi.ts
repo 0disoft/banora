@@ -141,6 +141,10 @@ export const viUi = {
   'Download a v2 backup to keep this history.': 'Tải bản sao lưu v2 để giữ lịch sử.',
   'Restore draft': 'Khôi phục bản nháp',
   'Delete draft': 'Xóa bản nháp',
+  'Remaining after save (revisions / work / bytes)':
+    'Còn lại sau khi lưu (phiên bản / công việc / byte)',
+  'History full. Download the current board without history.':
+    'Lịch sử đã đầy. Tải bàn cờ không có lịch sử bằng v1.',
   'Download backup': 'Tải bản sao lưu',
   'Open backup': 'Mở bản sao lưu',
   'Invalid draft': 'Bản nháp không hợp lệ',

@@ -1,5 +1,30 @@
 # Validation
 
+## 2.5.0 Compact document history
+
+Windows Node 24.24.0 and Bun 1.5.0 passed build:examples, check (791 tests,
+packed SDK and 626 CLI checks) and release-upgrade with the same consumer
+and portable files through 2.4.0 → 2.5.0 → 2.4.0. Chrome 159 and Firefox 162
+passed the recovery scenario and a focused menu, preview, Korean comment,
+v2 download and history check. A separate SDK probe changed the comment
+and selection after preview and verified fresh replay.
+
+A single Node run per version used one 19x19 root with XX[test], 19,999
+pairs of black and white passes and a final black pass (40,000 nodes).
+After binding, edit the root comment to U+C8FC U+C11D followed by digits 0 through 9, saving each
+time (including preview on 2.5). Measure UTF-8 JSON of revisions only,
+then reopen the final checkpoint and compare the entire legacy checkpoint.
+The 2.4 reader also opened the compact backup and passed undo/redo.
+
+| Version | Journal bytes | Ten edits + saves |    Open | Process peak RSS |
+| ------- | ------------: | ----------------: | ------: | ---------------: |
+| 2.4.0   |     6,693,591 |           21.21 s | 18.97 s |        2,290 MiB |
+| 2.5.0   |         2,121 |           11.23 s |  6.72 s |        1,230 MiB |
+
+Timings are illustrative single runs under varying machine load. RSS
+includes both sessions. This does not measure browser main-thread time,
+full backup size reduction or compound edits. Work limits still apply.
+
 ## 2.4.0 Revision research and analysis
 
 On Windows with Node 24 the SDK, CLI, three adapters and examples built.

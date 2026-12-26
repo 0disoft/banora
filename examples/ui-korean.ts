@@ -141,6 +141,9 @@ export const koreanUi = {
   'Download a v2 backup to keep this history.': '기록을 보관하려면 v2 백업을 다운로드하세요.',
   'Restore draft': '초안 복원',
   'Delete draft': '초안 삭제',
+  'Remaining after save (revisions / work / bytes)': '저장 후 잔여량 (리비전 / 작업량 / 바이트)',
+  'History full. Download the current board without history.':
+    '이력 한도를 초과합니다. v1 백업으로 현재 판만 저장하세요.',
   'Download backup': '백업 저장',
   'Open backup': '백업 열기',
   'Invalid draft': '손상된 초안',

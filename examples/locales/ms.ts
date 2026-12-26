@@ -141,6 +141,9 @@ export const msUi = {
   'Download a v2 backup to keep this history.': 'Muat turun sandaran v2 untuk menyimpan sejarah.',
   'Restore draft': 'Pulihkan draf',
   'Delete draft': 'Padam draf',
+  'Remaining after save (revisions / work / bytes)': 'Baki selepas simpan (semakan / kerja / bait)',
+  'History full. Download the current board without history.':
+    'Sejarah penuh. Muat turun papan tanpa sejarah dengan v1.',
   'Download backup': 'Muat turun sandaran',
   'Open backup': 'Buka sandaran',
   'Invalid draft': 'Draf tidak sah',

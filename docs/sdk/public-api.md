@@ -160,7 +160,15 @@ React and Vue expose useDocumentState. Svelte exposes createDocumentStore.
 transact({baseRevision, transactionId, operations}) accepts select(target),
 play(point or null), comment(text), remove and reorder(index). Each operation
 has an op field and named arguments. bindEditor(controller) requires an exact
-materialization and returns a save callback. Its capture operation contains
+materialization and returns a save callback. Call save.preview() for a
+HistoryBudget without publishing. remainingRevisions, remainingWork and
+remainingBytes are signed balances after the pending save. fits is true
+when all are nonnegative. Work charges nodes before each transaction
+times operation count against 2,000,000. The byte budget charges UTF-8
+JSON of the origin plus 1024 bytes and each journal entry plus 128 bytes.
+This estimates journal limits only, independent of available device storage.
+A stale binding throws. Call save() to recheck and publish. A matching
+single selection or comment uses select or comment. Otherwise capture contains
 a full checkpoint and preorder nodeIds with null for new nodes. Imports
 invalidate a binding. The receipt includes parentRevisionIds, revisionId,
 transactionId and changedNodeIds. Reusing a transaction ID with the same

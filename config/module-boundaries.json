@@ -61,6 +61,7 @@
     "record-validation",
     "record-runtime",
     "document",
+    "document-budget",
     "document-merge",
     "record-search",
     "revision-source",

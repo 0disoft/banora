@@ -1,3 +1,4 @@
+import { historyBudget } from '../src/document-budget.js';
 import { expect, test } from 'bun:test';
 import { DocumentSession, executeDocumentAutomation } from '../src/document.js';
 import { RecordController } from '../src/controller.js';
@@ -275,4 +276,77 @@ test('restoring ancestors keeps a redo chain and reports selection-only changes 
   expect(restored.getSnapshot().revisionId).toBe(first.revisionId);
   expect(restored.redo()).toBe(true);
   expect(restored.getSnapshot().revisionId).toBe(second.revisionId);
+});
+
+test('budget includes exact limits and identifies each overrun independently', () => {
+  const limits = { maxRevisions: 256, maxBytes: 64 * 1024 * 1024 };
+  for (const offset of [-1, 0, 1]) {
+    const checks = [
+      historyBudget(limits, 256 + offset, 0, 0),
+      historyBudget(limits, 0, 2000000 + offset, 0),
+      historyBudget(limits, 0, 0, limits.maxBytes + offset),
+    ];
+    expect(checks.map((c) => c.fits)).toEqual([offset <= 0, offset <= 0, offset <= 0]);
+    expect([
+      checks[0]!.remainingRevisions,
+      checks[1]!.remainingWork,
+      checks[2]!.remainingBytes,
+    ]).toEqual(Array(3).fill(0 - offset));
+  }
+});
+test('preview is read-only and charges the exact UTF-8 journal entry for a compact edit', () => {
+  const editor = new RecordController({ sgf });
+  const doc = DocumentSession.migrate(editor.createCheckpoint()),
+    save = doc.bindEditor(editor);
+  const initial = doc.createCheckpoint(),
+    base = save.preview();
+  const target = doc.getSnapshot().reference(locator)!;
+  expect(editor.setComment('한글 ]').ok).toBe(true);
+  const estimate = save.preview();
+  expect(doc.createCheckpoint()).toEqual(initial);
+  const file = save(),
+    entry = file.revisions[0]!;
+  expect(entry.operations).toEqual([{ op: 'comment', text: '한글 ]' }]);
+  expect(base.remainingBytes - estimate.remainingBytes).toBe(
+    new TextEncoder().encode(JSON.stringify(entry)).length + 128,
+  );
+  expect(estimate.remainingWork).toBe(base.remainingWork - 5);
+  expect(save.preview()).toEqual(estimate);
+  expect(editor.goTo(editor.getState().node.children[1]!.id).ok).toBe(true);
+  const next = save();
+  expect(next.revisions[1]!.operations).toEqual([{ op: 'select', target }]);
+  const restored = DocumentSession.open(next);
+  expect(restored.exportLegacy()).toEqual(editor.createCheckpoint());
+  expect(restored.undo()).toBe(true);
+  expect(restored.exportLegacy()).toEqual(DocumentSession.open(file).exportLegacy());
+  expect(restored.redo()).toBe(true);
+  expect(restored.getSnapshot().selection).toEqual(target);
+  expect(editor.previous().ok).toBe(true);
+  expect(editor.setComment('mixed').ok).toBe(true);
+  const mixed = save();
+  expect(mixed.revisions[2]!.operations[0]!.op).toBe('capture');
+  expect(DocumentSession.open(mixed).exportLegacy()).toEqual(editor.createCheckpoint());
+});
+test('history exhaustion leaves the editor, head, redo and previous backup intact', () => {
+  const doc = DocumentSession.fromSgf('(;SZ[9])');
+  for (let i = 0; i < 256; i++)
+    doc.transact({
+      baseRevision: doc.getSnapshot().revisionId,
+      transactionId: 'tx' + i,
+      operations: [{ op: 'comment', text: String(i) }],
+    });
+  expect(doc.undo()).toBe(true);
+  const before = doc.createCheckpoint(),
+    editor = new RecordController();
+  expect(editor.loadCheckpoint(doc.exportLegacy()).ok).toBe(true);
+  const save = doc.bindEditor(editor);
+  expect(save.preview().remainingRevisions).toBe(0);
+  expect(save()).toEqual(before);
+  expect(editor.setComment('pending').ok).toBe(true);
+  expect(save.preview()).toMatchObject({ fits: false, remainingRevisions: -1 });
+  expect(() => save()).toThrow('Document history limit');
+  expect(doc.createCheckpoint()).toEqual(before);
+  expect(editor.getState().node.properties.C).toEqual(['pending']);
+  expect(doc.redo()).toBe(true);
+  expect(() => save.preview()).toThrow('Stale editor');
 });

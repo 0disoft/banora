@@ -89,6 +89,8 @@ async (rootPage, studioControl) => {
   )
     throw Error('Autosave lost branch or export baseline');
   await openDrafts(page);
+  await page.locator('#history-preview').click();
+  await expect(page.locator('#history-budget')).toContainText('256 / 2000000');
   const backupEvent = page.waitForEvent('download');
   await page.locator('#backup-save').click();
   const backup = await backupEvent;

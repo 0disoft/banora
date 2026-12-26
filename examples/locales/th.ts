@@ -140,6 +140,9 @@ export const thUi = {
   'Download a v2 backup to keep this history.': 'ดาวน์โหลดข้อมูลสำรอง v2 เพื่อเก็บประวัติ',
   'Restore draft': 'กู้คืนแบบร่าง',
   'Delete draft': 'ลบแบบร่าง',
+  'Remaining after save (revisions / work / bytes)': 'คงเหลือหลังบันทึก (รุ่น / งาน / ไบต์)',
+  'History full. Download the current board without history.':
+    'ประวัติเต็ม ดาวน์โหลดกระดานโดยไม่มีประวัติด้วย v1',
   'Download backup': 'ดาวน์โหลดสำรอง',
   'Open backup': 'เปิดสำรอง',
   'Invalid draft': 'แบบร่างไม่ถูกต้อง',

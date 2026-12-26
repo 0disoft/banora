@@ -1,5 +1,19 @@
 # Product Specification
 
+## 2.5 History costs and compact edits
+
+In Local drafts, Preview changes v2 estimates the remaining revisions,
+node-operation work and bytes after saving. The first preview binds the
+current board as the origin. It does not append a revision. Negative values
+indicate the excess. History and v2 export check again before committing.
+If full, download the current board with the separate v1 backup control.
+This does not reset history or include it in v1.
+
+A single current-node comment or selection uses the existing operation
+only if replay matches the editor checkpoint and stable node mapping.
+Other edits still travel together as one capture. Storage, automatic
+drafts, undo boundaries and the v2 wire format are unchanged.
+
 ## 2.4 Incremental position research and analysis
 
 Studio keeps the last completed position index for the active record.
