@@ -1192,19 +1192,23 @@ export class AnalysisReview {
     });
   }
 
+  #createFingerprintReader(engine: AnalysisEngineIdentity, providerId: string | undefined) {
+    const provenance = JSON.stringify([engine, providerId, this.limits]);
+    return (start: number) =>
+      Promise.all(
+        this.#contexts
+          .slice(start, start + fingerprintBatchSize)
+          .map((context) => fingerprint(context, provenance)),
+      );
+  }
+
   #contextFingerprints() {
     if (!this.#engine) throw Error('A proven engine is required');
-    const provenance = JSON.stringify([this.#engine, this.#providerId, this.limits]);
+    const readBatch = this.#createFingerprintReader(this.#engine, this.#providerId);
     return (this.#fingerprints ??= (async () => {
       const hashes = [];
       for (let i = 0; i < this.#contexts.length; i += fingerprintBatchSize) {
-        hashes.push(
-          ...(await Promise.all(
-            this.#contexts
-              .slice(i, i + fingerprintBatchSize)
-              .map((context) => fingerprint(context, provenance)),
-          )),
-        );
+        hashes.push(...(await readBatch(i)));
       }
       return hashes;
     })().catch((error) => {
@@ -1309,7 +1313,7 @@ export class AnalysisReview {
       review.#rows.length !== rowCount
     )
       throw Error('The review does not match this game and branch');
-    const provenance = JSON.stringify([engine, data.providerId, review.limits]);
+    const readBatch = review.#createFingerprintReader(engine, data.providerId);
     let fingerprints: (string | null)[] = [];
     const verified: (string | null)[] = [];
     let hasResult = false;
@@ -1318,11 +1322,7 @@ export class AnalysisReview {
       if (verifyOnly && !saved) data.rows[index] = undefined;
       const offset = index % fingerprintBatchSize;
       if (!offset) {
-        fingerprints = await Promise.all(
-          review.#contexts
-            .slice(index, index + fingerprintBatchSize)
-            .map((context) => fingerprint(context, provenance)),
-        );
+        fingerprints = await readBatch(index);
         if (!verifyOnly) verified.push(...fingerprints);
       }
       if (!row || row.context !== fingerprints[offset])
