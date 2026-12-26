@@ -1,5 +1,6 @@
 import { DocumentSession } from './document.js';
 import type { DocumentCheckpoint, NodeReference } from './document.js';
+import { RECORD_SELECTION_LIMITS } from './record-selection.js';
 import { openStudyProject } from './study-project.js';
 import type { StudyProject } from './study-project.js';
 export interface StudyDocument extends Omit<
@@ -32,9 +33,17 @@ export function projectStudySource(
   project: StudyDocument,
   session: DocumentSession,
 ): Promise<StudyProject> {
-  const positions = project.positions.map((position) => {
-    const target = session.getSnapshot().locate(position.target);
+  // A short v2 reference can expand into a deep v1 locator before legacy validation.
+  const source = project.positions;
+  if (!Array.isArray(source) || source.length > RECORD_SELECTION_LIMITS.positions)
+    throw new TypeError('Unsupported or malformed study project');
+  const snapshot = session.getSnapshot();
+  let remaining = RECORD_SELECTION_LIMITS.pathSteps;
+  const positions = source.map((position: StudyDocument['positions'][number]) => {
+    const target = snapshot.locate(position.target);
     if (!target) throw new TypeError('Unresolved study position');
+    remaining -= target.path.length;
+    if (remaining < 0) throw new RangeError('Selected positions exceed the 100000 path step limit');
     return { ...position, target };
   });
   return openStudyProject(

@@ -312,6 +312,10 @@ test('reject a bad last source, duplicate documents, identical targets, missing 
       JSON.stringify({ ...sources[1]!, positions: sources[1]!.positions.slice(0, 1) }),
     ]),
   ).rejects.toThrow('Missing selected');
+  const oversized = JSON.stringify({ ...sources[1]!, positions: Array(33).fill(null) });
+  await expect(refreshCourseSources(edition, [texts[0]!, oversized])).rejects.toThrow(
+    'Unsupported or malformed study project',
+  );
   await expect(refreshCourseSources(edition, [])).rejects.toThrow();
   await expect(refreshCourseSources(edition, Array(13).fill(texts[0]))).rejects.toThrow('count');
   const abort = new AbortController();

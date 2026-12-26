@@ -371,3 +371,38 @@ test('operation cap accepts 127 and 128 edits but rejects 129 without consuming 
   expect(doc.redo()).toBe(true);
   expect(doc.getSnapshot().revisionId).toBe(head.revisionId);
 });
+
+test('study v2 bounds the number of references before resolving the first target', async () => {
+  const doc = await migrateStudyDocument(serializeStudyProject(await project()));
+  const positions = Array.from({ length: 33 }, () => ({
+    target: { ...doc.positions[0]!.target, nodeId: 'missing' },
+  }));
+  await expect(openStudyDocument(JSON.stringify({ ...doc, positions }))).rejects.toThrow(
+    'Unsupported or malformed study project',
+  );
+});
+test('study v2 stops expanding paths at the selection budget before resolving another target', async () => {
+  const session = DocumentSession.fromSgf('(;SZ[9]' + ';C[x]'.repeat(4013) + ')');
+  const snapshot = session.getSnapshot();
+  const at = (depth: number) => ({
+    target: snapshot.reference({ gameIndex: 0, path: Array.from({ length: depth }, () => 0) })!,
+  });
+  const exact = Array.from({ length: 25 }, (_, i) => at(3988 + i));
+  const doc = {
+    schemaVersion: 'banora.study-project/v2' as const,
+    title: 'Study',
+    checkpoint: session.createCheckpoint(),
+    positions: exact,
+    puzzles: [],
+  };
+  const legacy = await exportLegacyStudyDocument(doc);
+  expect(legacy.positions.reduce((total, p) => total + p.target.path.length, 0)).toBe(100000);
+  const invalid = { target: { ...snapshot.selection, nodeId: 'missing' } };
+  await expect(
+    exportLegacyStudyDocument({ ...doc, positions: [...exact, at(1), invalid] }),
+  ).rejects.toThrow('100000 path step limit');
+  const full = Array.from({ length: 32 }, (_, i) => at(i));
+  expect((await openStudyDocument(JSON.stringify({ ...doc, positions: full }))).positions).toEqual(
+    full,
+  );
+});
