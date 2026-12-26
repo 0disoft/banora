@@ -17,7 +17,7 @@ import {
   indexRecord,
   refreshCommentIndex,
   rememberSnapshotNodes,
-  replaceRecordChildren,
+  replaceRecordChild,
   sameRecordContent,
   sgfColor,
 } from './record-runtime.js';
@@ -369,10 +369,7 @@ export class RecordController {
     let updated = replacement;
     for (let i = path.length - 2; i >= 0; i--) {
       const parent = this.#index.nodes.get(path[i]!)!;
-      updated = replaceRecordChildren(
-        parent,
-        parent.children.map((child) => (child.id === path[i + 1] ? updated : child)),
-      );
+      updated = replaceRecordChild(parent, updated);
     }
     const game = this.#index.games.get(target)!;
     const candidate = Object.freeze({

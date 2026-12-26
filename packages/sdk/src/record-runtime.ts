@@ -61,9 +61,17 @@ export function applyRecordNode(
   return position;
 }
 
-/** Replace children on an SDK-owned immutable node without copying unchanged properties. */
-export function replaceRecordChildren(node: SgfNode, children: readonly SgfNode[]): SgfNode {
-  return Object.freeze({ ...node, children: Object.freeze([...children]) });
+/** Takes ownership of a freshly built child list, never the original node's array. */
+export function replaceRecordChildren(node: SgfNode, children: SgfNode[]): SgfNode {
+  return Object.freeze({ ...node, children: Object.freeze(children) });
+}
+
+export function replaceRecordChild(parent: SgfNode, updated: SgfNode): SgfNode {
+  const children =
+    parent.children.length === 1
+      ? [updated]
+      : parent.children.map((child) => (child.id === updated.id ? updated : child));
+  return replaceRecordChildren(parent, children);
 }
 
 export interface RecordIndex {

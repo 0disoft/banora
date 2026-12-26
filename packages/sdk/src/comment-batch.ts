@@ -1,5 +1,5 @@
 import { createSgfNode } from './sgf.js';
-import { replaceRecordChildren } from './record-runtime.js';
+import { replaceRecordChild, replaceRecordChildren } from './record-runtime.js';
 import type { RecordIndex } from './record-runtime.js';
 import type { SgfNode, SgfRecord } from './sgf.js';
 
@@ -91,11 +91,7 @@ export function buildCommentBatch(
         let parentId = index.parents.get(node.id);
         while (parentId != null) {
           const parent = index.nodes.get(parentId)!;
-          const childId = updated.id;
-          updated = replaceRecordChildren(
-            parent,
-            parent.children.map((child) => (child.id === childId ? updated : child)),
-          );
+          updated = replaceRecordChild(parent, updated);
           parentId = index.parents.get(parentId);
         }
         candidate = Object.freeze({
