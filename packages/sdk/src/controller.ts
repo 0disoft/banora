@@ -23,7 +23,7 @@ import {
 } from './record-runtime.js';
 import type { RecordContentCache, RecordIndex } from './record-runtime.js';
 import { RecordNavigation } from './record-navigation.js';
-import { RecordValidation } from './record-validation.js';
+import { RecordValidation, type EditKind } from './record-validation.js';
 import { RecordPositionCache } from './record-position-cache.js';
 import { createStroke, decodeStrokes, encodeStroke, strokeLimits } from './annotations.js';
 import type { Stroke, StrokeStyle } from './annotations.js';
@@ -125,12 +125,6 @@ export interface RecordCheckpointPreview {
 export type CheckpointPreparation =
   | { readonly ok: true; readonly preview: RecordCheckpointPreview }
   | Extract<CommandResult, { readonly ok: false }>;
-interface EditOptions {
-  grouped?: boolean;
-  /** Validated comments and game information edits preserve replay positions. */
-  commentOnly?: boolean;
-  gameInfoOnly?: boolean;
-}
 interface EditEntry {
   record: SgfRecord;
   selected: string;
@@ -359,12 +353,8 @@ export class RecordController {
       this.#recordGeneration === state.recordGeneration
     );
   }
-  #edit(
-    replacement: SgfNode,
-    selected = this.#selected,
-    target = this.#selected,
-    options: EditOptions = {},
-  ): CommandResult {
+  #edit(replacement: SgfNode, selected = this.#selected, kind: EditKind = 'full'): CommandResult {
+    const target = replacement.id;
     const path = this.#navigation.path(target);
     let updated = replacement;
     for (let i = path.length - 2; i >= 0; i--) {
@@ -381,35 +371,32 @@ export class RecordController {
       this.#record,
       this.#index,
       candidate,
-      options.commentOnly
-        ? [{ nodeId: target, after: replacement.properties.C?.[0] ?? '' }]
-        : undefined,
-      options.gameInfoOnly
-        ? { before: this.#index.nodes.get(target)!, after: replacement }
-        : undefined,
+      kind,
+      replacement,
     );
     if (diagnostics) return { ok: false, reason: 'limit', diagnostics };
-    return this.#commit(candidate, selected, options);
+    return this.#commit(candidate, selected, kind);
   }
   /** Commit only a candidate already validated by this controller. */
-  #commit(candidate: SgfRecord, selected: string, options: EditOptions = {}): CommandResult {
+  #commit(candidate: SgfRecord, selected: string, kind: EditKind | 'comment-batch'): CommandResult {
     // Rejected candidates must leave the active comment session intact.
-    if (!options.grouped) this.endEditGroup();
+    if (kind !== 'comment') this.endEditGroup();
     if (!this.#group || !this.#groupRecorded) {
       this.#undo.push({ record: this.#record, selected: this.#selected });
       if (this.#undo.length > 100) this.#undo.shift();
       this.#groupRecorded = true;
     }
     this.#redo = [];
-    if (options.commentOnly) inheritCommentNumbering(this.#record, candidate);
+    const commentOnly = kind === 'comment' || kind === 'comment-batch';
+    if (commentOnly) inheritCommentNumbering(this.#record, candidate);
     this.#record = candidate;
     this.#selected = selected;
-    if (options.gameInfoOnly) {
+    if (kind === 'game-info') {
       // Replay does not read game information. Subscribers still see the new root
       // and invalidate any scoring or analysis state that depends on komi.
       const root = candidate.games[this.#index.games.get(selected)!]!;
       this.#index.nodes.set(root.id, root);
-    } else this.#reindex(options.commentOnly);
+    } else this.#reindex(commentOnly);
     this.#refreshDirty();
     this.#notify();
     return { ok: true };
@@ -513,11 +500,7 @@ export class RecordController {
       )
     )
       return { ok: true };
-    return this.#edit(
-      createSgfNode(node.id, properties, node.children, node.rawProperties),
-      this.#selected,
-      node.id,
-    );
+    return this.#edit(createSgfNode(node.id, properties, node.children, node.rawProperties));
   }
   /** Frozen authored information from the current game root; no defaults are inserted. */
   getGameInfo(): GameInfo {
@@ -540,7 +523,7 @@ export class RecordController {
     if (this.#record !== record || this.#selected !== selected)
       return { ok: false, reason: 'stale-preview' };
     if (result.node === root) return { ok: true };
-    return this.#edit(result.node, selected, root.id, { gameInfoOnly: true });
+    return this.#edit(result.node, selected, 'game-info');
   }
   setComment(comment: string): CommandResult {
     this.#assertLive();
@@ -549,10 +532,7 @@ export class RecordController {
       return { ok: false, reason: 'limit' };
     const node = this.#index.nodes.get(this.#selected)!;
     if ((node.properties.C?.[0] ?? '') === comment) return { ok: true };
-    return this.#edit(replaceComment(node, comment), this.#selected, this.#selected, {
-      grouped: true,
-      commentOnly: true,
-    });
+    return this.#edit(replaceComment(node, comment), this.#selected, 'comment');
   }
   /** Construct a validated preview without edits, navigation, notifications or export acknowledgment. */
   previewComments(
@@ -586,7 +566,7 @@ export class RecordController {
       return { ok: false, reason: 'invalid-edit' };
     if (preview.source !== this.#record) return { ok: false, reason: 'stale-preview' };
     if (!preview.edits.length) return { ok: true };
-    return this.#commit(preview.record, this.#selected, { commentOnly: true });
+    return this.#commit(preview.record, this.#selected, 'comment-batch');
   }
   /** Apply a checked bounded batch as one notification and Undo unit. */
   setComments(changes: readonly CommentChange[]): CommandResult {
@@ -608,7 +588,6 @@ export class RecordController {
         parent.rawProperties,
       ),
       selected,
-      parentId,
     );
   }
   reorderBranch(id: string, index: number): CommandResult {
@@ -623,11 +602,7 @@ export class RecordController {
     if (parent.children[index]!.id === id) return { ok: true };
     const children = parent.children.filter((child) => child.id !== id);
     children.splice(index, 0, node);
-    return this.#edit(
-      createSgfNode(parent.id, parent.properties, children, parent.rawProperties),
-      this.#selected,
-      parentId,
-    );
+    return this.#edit(createSgfNode(parent.id, parent.properties, children, parent.rawProperties));
   }
   setSetup(stones: readonly SetupStone[], toPlay?: Color): CommandResult {
     this.#assertLive();
