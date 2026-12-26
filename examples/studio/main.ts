@@ -293,8 +293,15 @@ const renderState = (state: ControllerState) => {
       find('game-name'),
       workspace.active.filename.replace(/\.sgf$/i, '').replace(/^board-(\d+)$/, 'Board $1'),
     );
-  find('black-name').textContent = root.properties.PB?.[0] ?? ui.black;
-  find('white-name').textContent = root.properties.PW?.[0] ?? ui.white;
+  for (const [color, name, fallback] of [
+    ['black', root.properties.PB?.[0], ui.black],
+    ['white', root.properties.PW?.[0], ui.white],
+  ] as const) {
+    const player = find(color + '-name');
+    player.textContent = name?.trim() ? name : fallback;
+    player.parentElement!.classList.toggle('anonymous', !name?.trim());
+    player.parentElement!.classList.toggle('to-play', state.position.toPlay === color);
+  }
   setUiText(
     find('board-info'),
     `${state.position.width} × ${state.position.height} / ${root.properties.KM?.[0] ?? translateUi('not specified')}`,
@@ -893,6 +900,7 @@ window.addEventListener('pagehide', (event) => {
     disposeWorkspaceTabs();
     disposeWorkspaceSwitch();
     disposeVariationMenu();
+    variationTree.dispose();
     variationTree.reset();
     recoveryControls.dispose();
     disposeSupport();

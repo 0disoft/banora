@@ -31,14 +31,18 @@ export function createVariationTree(
     if (isSgfPass(value, width, height)) return formatUiMessage(ui.colorPass, { color });
     return `${color} ${coordinateTitle(value, height)}`;
   }
-  function revealTreeSelection(id: string): void {
-    const button = treeButtons.get(id);
+  function revealTreeSelection(button: HTMLButtonElement | undefined): void {
     if (!button) return;
     const bounds = tree.getBoundingClientRect(),
       selected = button.getBoundingClientRect();
     if (selected.top < bounds.top) tree.scrollTop += selected.top - bounds.top;
     else if (selected.bottom > bounds.bottom) tree.scrollTop += selected.bottom - bounds.bottom;
   }
+  const observer = new ResizeObserver(() => {
+    const active = tree.querySelector<HTMLButtonElement>('button[aria-current="true"]');
+    if (active) revealTreeSelection(active);
+  });
+  observer.observe(tree);
   function render(state: ControllerState, ui: UiMessages): void {
     const describe = (
       node: SgfNode,
@@ -128,7 +132,7 @@ export function createVariationTree(
         tree.append(fragment);
       }
       if (restoreFocus) treeButtons.get(state.node.id)?.focus({ preventScroll: true });
-      revealTreeSelection(state.node.id);
+      revealTreeSelection(treeButtons.get(state.node.id));
       return;
     }
     treeButtons.clear();
@@ -136,11 +140,12 @@ export function createVariationTree(
     for (const model of rows ?? []) row(model);
     if (tail) selectedTreeRow = row(tail);
     tree.replaceChildren(fragment);
-    revealTreeSelection(state.node.id);
+    revealTreeSelection(treeButtons.get(state.node.id));
     note.textContent = projection.truncated ? ui.treeLimit : '';
   }
   return {
     render,
+    dispose: () => observer.disconnect(),
     buttons: treeButtons as ReadonlyMap<string, HTMLButtonElement>,
     reset() {
       treeModel.reset();

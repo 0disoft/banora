@@ -100,7 +100,16 @@
 #review-plan input {
   max-width: 100%;
 }
-#review-estimate {
+#review-estimate:empty,
+#review-requests:empty {
+  display: none;
+}
+#review-requests {
+  color: var(--accent);
+  font-weight: 600;
+}
+#review-estimate,
+#review-requests {
   display: block;
   margin-block: 10px;
   font-variant-numeric: tabular-nums;

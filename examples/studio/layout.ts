@@ -16,17 +16,15 @@ export function arrangeStudio(): void {
   fileActions.id = 'record-actions';
   document.querySelector('.header-actions')!.prepend(find('open'));
   reservoir.append(fileToolbar);
-  document.querySelector('.comments')!.append(find('dirty'));
+  document.querySelector('.header-actions')!.prepend(find('dirty'));
   metadata.prepend(find('game-name'));
   const details = document.createElement('div');
   details.id = 'record-details';
   const detailsList = document.createElement('dl');
   detailsList.append(find('board-info').parentElement!);
-  details.append(
-    metadata.querySelector(':scope > label')!,
-    detailsList,
-    document.querySelector('.position-info')!,
-  );
+  details.append(metadata.querySelector(':scope > label')!);
+  detailsList.className = 'board-facts';
+  metadata.append(document.querySelector('.position-info')!, detailsList);
   reservoir.append(details);
   workspace.prepend(sidebar);
 

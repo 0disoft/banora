@@ -1,3 +1,7 @@
+import review from '@phosphor-icons/core/assets/regular/chart-line.svg?url';
+import study from '@phosphor-icons/core/assets/regular/notebook.svg?url';
+import course from '@phosphor-icons/core/assets/regular/book-open.svg?url';
+import puzzle from '@phosphor-icons/core/assets/regular/puzzle-piece.svg?url';
 import menu from '@phosphor-icons/core/assets/regular/dots-three.svg?url';
 import undo from '@phosphor-icons/core/assets/regular/arrow-counter-clockwise.svg?url';
 import redo from '@phosphor-icons/core/assets/regular/arrow-clockwise.svg?url';
@@ -27,6 +31,10 @@ import help from '@phosphor-icons/core/assets/regular/question.svg?url';
 export function applyStudioIcons(): void {
   for (const [name, url] of Object.entries({
     menu,
+    review,
+    study,
+    course,
+    puzzle,
     undo,
     redo,
     first,

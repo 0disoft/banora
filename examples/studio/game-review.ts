@@ -89,6 +89,8 @@ export function mountGameReview(
   panel.innerHTML = `<div class="review-heading"><h2 id="review-title" tabindex="-1" data-review="title"></h2>
     <button type="button" class="button" id="review-close" data-review="close"></button></div>
     <p data-review="help"></p><details id="review-plan"></details>
+    <output id="review-estimate"></output>
+    <output id="review-requests" aria-live="polite"></output>
     <div class="review-actions">
       <button type="button" class="button primary" id="review-run" data-review="run"></button>
       <button type="button" class="button" id="review-cancel" data-review="cancel"></button>
@@ -154,7 +156,13 @@ export function mountGameReview(
   const tasks = new ReviewTasks(workspace, render);
   let work: StudioTabTask | undefined;
   const planHost = find<HTMLDetailsElement>('review-plan');
-  const planner = reviewPlanner(planHost, abort.signal, render);
+  const planner = reviewPlanner(
+    planHost,
+    find<HTMLOutputElement>('review-estimate'),
+    find<HTMLOutputElement>('review-requests'),
+    abort.signal,
+    render,
+  );
   let paired:
     | {
         review: AnalysisReview;

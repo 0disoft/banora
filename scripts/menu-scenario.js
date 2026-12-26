@@ -56,6 +56,14 @@ async (page, _studioControl, releaseFeature) => {
       ]),
     'Action list omitted or duplicated a direct action',
   );
+  verify(
+    await panel
+      .locator('.board-menu-choices button')
+      .evaluateAll((buttons) =>
+        buttons.every((button) => getComputedStyle(button, '::before').maskImage !== 'none'),
+      ),
+    'Missing menu action glyph',
+  );
   const initialAnimation = await panel.locator('#animation').isChecked();
   await panel.locator('#animation').setChecked(!initialAnimation);
   verify(
@@ -90,6 +98,7 @@ async (page, _studioControl, releaseFeature) => {
   await close();
   for (const locale of ['en', 'ko', 'zh', 'ja', 'hi', 'es', 'fr', 'ru', 'id', 'vi', 'th', 'ms']) {
     await page.locator('#language').selectOption(locale);
+    await page.locator('html[lang="' + locale + '"]').waitFor({ state: 'attached' });
     for (const width of [1440, 320]) {
       await page.setViewportSize({ width, height: 900 });
       await trigger.click();

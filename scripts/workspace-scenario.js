@@ -9,6 +9,8 @@ async (page, studioControl) => {
   const verify = (ok, message) => {
     if (!ok) throw Error(message);
   };
+  for (const id of ['turn', 'captures', 'board-info', 'dirty'])
+    verify(await page.locator('#' + id).isVisible(), id + ' hidden outside menu');
   const width = () => page.locator('#board svg').getAttribute('data-board-width');
   const tab = (id) => page.locator(`[data-board-id="${id}"] [role="tab"]`);
   const close = (id) => page.locator(`[data-close-board="${id}"]`);
@@ -135,6 +137,7 @@ async (page, studioControl) => {
     ['en', 'New board'],
   ]) {
     await page.locator('#language').selectOption(locale);
+    await page.locator('html[lang="' + locale + '"]').waitFor({ state: 'attached' });
     verify((await page.locator('#new').textContent()) === label, 'New-board translation missing');
     verify(
       (await tab(2).textContent()) === 'Replay <tag>',

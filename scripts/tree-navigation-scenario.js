@@ -141,6 +141,7 @@ async (rootPage, studioControl) => {
       'Undo did not rebuild the current authored row',
     );
     await page.locator('#language').selectOption('ko');
+    await page.locator('html[lang="ko"]').waitFor({ state: 'attached' });
     check(
       (await current.textContent()) === '700 · Authored annotation' &&
         (await current.getAttribute('aria-description')) === '코멘트 있음',

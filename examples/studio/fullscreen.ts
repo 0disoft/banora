@@ -10,7 +10,9 @@ export function mountFullscreen(button: HTMLButtonElement, onUnavailable: () => 
       document.fullscreenEnabled &&
       typeof document.documentElement.requestFullscreen === 'function';
     const active = Boolean(document.fullscreenElement);
-    button.disabled = !available || pending;
+    // Keep keyboard focus during the native transition. Pending clicks are ignored below.
+    button.disabled = !available;
+    button.setAttribute('aria-disabled', String(!available || pending));
     button.setAttribute('aria-pressed', String(active));
     const label = translateUi(
       !available ? 'Fullscreen unavailable' : active ? 'Exit fullscreen' : 'Enter fullscreen',

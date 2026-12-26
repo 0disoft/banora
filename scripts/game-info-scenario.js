@@ -91,6 +91,7 @@ async (page, studioControl) => {
     for (const locale of ['zh', 'hi', 'es', 'fr', 'ru', 'id', 'ja', 'vi', 'ko', 'th', 'ms', 'en']) {
       // A host may change language while the modal is open; authored input stays literal.
       await page.locator('#language').selectOption(locale, { force: true });
+      await page.locator('html[lang="' + locale + '"]').waitFor({ state: 'attached' });
       verify(
         (await input('blackPlayer').inputValue()) === 'Black <tag>',
         'Language switch translated authored data',
@@ -143,6 +144,7 @@ async (page, studioControl) => {
     verify((await input('gameName').inputValue()) === '', 'Stale form wrote into a new tab');
     await page.setViewportSize({ width: 390, height: 780 });
     await page.locator('#language').selectOption('ko', { force: true });
+    await page.locator('html[lang="ko"]').waitFor({ state: 'attached' });
     verify(
       await page.evaluate(
         () =>

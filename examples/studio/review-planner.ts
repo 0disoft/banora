@@ -4,7 +4,13 @@ import { featureText, type FeatureKey } from '../ui-language.js';
 
 const t = featureText('planner');
 
-export function reviewPlanner(host: HTMLElement, signal: AbortSignal, change: () => void) {
+export function reviewPlanner(
+  host: HTMLElement,
+  estimate: HTMLOutputElement,
+  requests: HTMLOutputElement,
+  signal: AbortSignal,
+  change: () => void,
+) {
   const cache = new AnalysisReviewCache();
   const tag = (key: FeatureKey<'planner'>) => '<span data-plan="' + key + '"></span>';
   const number = (key: 'from' | 'to' | 'budget') =>
@@ -26,13 +32,11 @@ export function reviewPlanner(host: HTMLElement, signal: AbortSignal, change: ()
       <button type="button" class="button" id="review-clear-cache">${tag('clear')}</button>
       <button type="button" class="button" id="review-refine">${tag('refine')}</button>
       <button type="button" class="button" id="review-swap">${tag('swap')}</button>
-    </fieldset>
-    <output id="review-estimate"></output><p><output id="review-requests" aria-live="polite"></output></p>`;
+    </fieldset><output id="review-requests" aria-live="polite"></output></p>`;
   const control = (name: string) => host.querySelector<HTMLButtonElement>('#review-' + name)!;
   const input = (name: string) => host.querySelector<HTMLInputElement>('#review-' + name)!;
   const depth = host.querySelector<HTMLSelectElement>('#review-depth')!;
   const turn = host.querySelector<HTMLSelectElement>('#review-turn')!;
-  const estimate = host.querySelector('output')!;
   const numberValue = (name: string) =>
     input(name).validity.badInput
       ? NaN
@@ -58,7 +62,6 @@ export function reviewPlanner(host: HTMLElement, signal: AbortSignal, change: ()
     };
   }
 
-  const requests = host.querySelector<HTMLOutputElement>('#review-requests')!;
   let forecast:
     | { source: AnalysisReview; counts: ReturnType<AnalysisReview['estimate']> }
     | undefined;

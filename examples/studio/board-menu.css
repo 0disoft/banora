@@ -11,6 +11,7 @@
 }
 .board-menu-columns {
   display: grid;
+  column-gap: 18px;
   grid-template-columns: minmax(180px, 0.85fr) minmax(0, 1.15fr);
 }
 .board-menu-panel h3 {
@@ -20,7 +21,7 @@
   margin: 0 0 12px;
 }
 .board-menu-actions {
-  padding-right: 20px;
+  min-width: 0;
 }
 .board-menu-settings {
   min-width: 0;
@@ -47,7 +48,7 @@
   overflow-wrap: anywhere;
 }
 .board-menu-panel .board-menu-action:hover {
-  background: #eee2d8;
+  background: #e4ece7;
 }
 .board-menu-choices .board-menu-action::before,
 .board-menu-footer [data-board-menu-section='support']::before {
@@ -63,6 +64,18 @@
 }
 [data-board-menu-section='search'] {
   --icon: var(--icon-search);
+}
+[data-board-menu-section='review'] {
+  --icon: var(--icon-review);
+}
+[data-board-menu-section='study'] {
+  --icon: var(--icon-study);
+}
+[data-board-menu-section='course'] {
+  --icon: var(--icon-course);
+}
+[data-board-menu-section='puzzle-author'] {
+  --icon: var(--icon-puzzle);
 }
 [data-board-menu-section='comparison'] {
   --icon: var(--icon-compare);
@@ -251,18 +264,6 @@
 .board-menu-section #record-details {
   display: grid;
   gap: 12px;
-}
-.board-menu-section #record-details dl,
-.board-menu-section .position-info {
-  margin: 0;
-}
-.board-menu-section #record-details dl > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.board-menu-section #record-details dd {
-  margin: 0;
 }
 .board-menu-section .texture-controls {
   padding: 0;

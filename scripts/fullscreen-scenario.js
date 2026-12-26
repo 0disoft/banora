@@ -59,6 +59,7 @@ async (page) => {
     ['en', 'Enter fullscreen', 'Exit fullscreen'],
   ]) {
     await page.locator('#language').selectOption(locale);
+    await page.locator('html[lang="' + locale + '"]').waitFor({ state: 'attached' });
     verify((await button.getAttribute('aria-label')) === enter, 'Enter label not localized');
     await button.click();
     await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
@@ -72,6 +73,11 @@ async (page) => {
   await button.focus();
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
+  await page.locator('#fullscreen[aria-pressed="true"][aria-disabled="false"]').waitFor();
+  verify(
+    await button.evaluate((element) => element === document.activeElement),
+    'Keyboard fullscreen lost focus',
+  );
   // Browser UI Escape is not reproduced by renderer-only automation key injection.
   // Verify keyboard button exit and native external exit without replacing browser APIs.
   await page.keyboard.press('Enter');

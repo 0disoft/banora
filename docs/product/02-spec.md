@@ -540,9 +540,13 @@ an external application's rules or persistence into the SDK.
 
 ## Editing History and Unsaved Changes
 
-Studio uses the selected Atelier workspace: an ivory surface, terracotta accents,
+Studio uses the Atelier workspace with a pine header, a pale writing surface,
 left-side record metadata, variations and comment editor, a toolbar beside the
-board, and a compact playback dock. Advanced controls are available through both
+board, and a compact playback dock. Save status sits beside the SGF actions.
+The current turn, capture counts, dimensions and komi remain visible with the
+players. The variation list keeps its selected row in view across resizes.
+Analysis estimates and request counts remain visible when plan settings are closed.
+Advanced controls are available through both
 the header and board menus; each control has one DOM owner and is temporarily
 borrowed into the active menu. Menus return controls and focus to their original
 locations. Narrow screens place the board first and the record panels below it.
@@ -623,9 +627,10 @@ the late result and its error. Only an owned completion may replace a record,
 publish analysis rows, start a download or update its status. A connected local
 KataGo session can still be reused across tabs after its previous queries are
 terminated.
-Below 1001px the rail reflows above the board to preserve usable board width.
+Below 1001px tabs run horizontally above the board. At 700px or less,
+creation, display size and diagram controls follow playback.
 SVG and PNG export buttons stay visible together on one row in the workspace rail,
-below display sizing and above the tabs. Compact format labels retain localized
+after display sizing. Compact format labels retain localized
 save-action tooltips and accessible names. The View menu sticky heading uses the
 menu surface color.
 

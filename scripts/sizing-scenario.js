@@ -139,6 +139,7 @@ async (page) => {
     ['en', 'Custom'],
   ]) {
     await page.locator('#language').selectOption(locale);
+    await page.locator('html[lang="' + locale + '"]').waitFor({ state: 'attached' });
     verify(
       (await size.locator('option:checked').textContent()) === text,
       'Custom label not localized',
