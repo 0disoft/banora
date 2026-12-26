@@ -862,6 +862,12 @@ async (rootPage, studioControl, version) => {
             const get = (id) => targetTab.locator('#' + id);
             await get('backup-file').setInputFiles(file(checkpoint));
             await get('drafts-dialog').waitFor({ state: 'hidden' });
+            if (handoffCheck) {
+              await get('app-menu').click();
+              await targetTab.locator('[data-board-menu-section="review"]').click();
+              await get('review-budget').fill('0');
+              await get('review-close').click();
+            }
             await openDrafts(targetTab);
             await get('document-history').click();
             await get('revision-to').selectOption(archives.target);
@@ -889,11 +895,17 @@ async (rootPage, studioControl, version) => {
             await get('revision-plan').click();
             await expect(get('comment')).toHaveValue('Keep until confirmed');
             await expect(get('drafts-dialog')).toBeVisible();
+            if (handoffCheck) await expect(get('review-budget')).toHaveValue('0');
             targetTab.once('dialog', (d) => d.accept());
             await get('revision-plan').click();
             await targetTab.locator('#unsaved button[value="discard"]').click();
             await expect(get('comment')).toHaveValue(prefix + 'left');
             await expect(get('review-list')).toHaveValue('1');
+            if (handoffCheck) {
+              await expect(get('review-budget')).toHaveValue('0');
+              await expect(get('review-run')).toBeDisabled();
+              await get('review-budget').fill('');
+            }
             await expect(get('review-run')).not.toBeDisabled();
             await expect(get('review-estimate')).toContainText('1 position');
             await get('new').click();

@@ -750,6 +750,7 @@ export function mountGameReview(
     contents: string,
     policy: AnalysisSettings,
     indices?: number[],
+    budget?: string,
   ) {
     const controller = task.target.board.controller;
     const loaded = indices
@@ -763,7 +764,7 @@ export function mountGameReview(
     if (!task.current()) return;
     clearResult();
     paired = undefined;
-    planner.reset(indices, !!indices);
+    planner.reset(indices, budget);
     review = loaded;
     settings = policy;
     lease = undefined;
@@ -1070,13 +1071,17 @@ export function mountGameReview(
   localize();
   return {
     busy: () => Boolean(work || tasks.file),
-    planRevision(board: StudioBoard, progress: string, indices: number[]) {
-      if (board !== workspace.active || work || tasks.file) return;
-      showPanel();
-      void withFile(
-        (task) => load(task, progress, settingsFor(board.controller), indices),
-        'invalid',
-      );
+    prepareRevision(board: StudioBoard, progress: string, indices: number[]) {
+      // Replacing the record releases the previous review owner and resets its planner.
+      const budget = planner.captureBudget();
+      return () => {
+        if (board !== workspace.active || work || tasks.file) return;
+        showPanel();
+        void withFile(
+          (task) => load(task, progress, settingsFor(board.controller), indices, budget),
+          'invalid',
+        );
+      };
     },
     openAttached(board: StudioBoard, attachment: { settings: AnalysisSettings; archive: string }) {
       if (board !== workspace.active || work || tasks.file) return;

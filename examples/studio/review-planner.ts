@@ -104,10 +104,15 @@ export function reviewPlanner(
         turn.value = color;
       };
     },
-    reset(indices: number[] = [], keepBudget = false) {
+    captureBudget() {
+      const budget = input('budget');
+      // A partial numeric entry cannot be restored as text. Never turn it into unlimited work.
+      return budget.validity.badInput ? '0' : budget.value;
+    },
+    reset(indices: number[] = [], budget = '') {
       invalidate();
       for (const name of ['from', 'to']) input(name).value = '';
-      if (!keepBudget) input('budget').value = '';
+      input('budget').value = budget;
       input('list').value = indices.map((i) => i + 1).join(',');
       turn.value = 'both';
     },

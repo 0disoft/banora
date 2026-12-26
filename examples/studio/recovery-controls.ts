@@ -46,7 +46,7 @@ export function mountRecoveryControls(
     diagnostics?: StudioDiagnostics;
     filename(): string;
     reviewBusy(): boolean;
-    planReview(board: StudioBoard, progress: string, indices: number[]): void;
+    prepareReview(board: StudioBoard, progress: string, indices: number[]): () => void;
     replace(
       checkpoint: RecordCheckpoint | RecordCheckpointPreview,
       filename: string,
@@ -795,7 +795,7 @@ export function mountRecoveryControls(
               guard();
               const progress = await next.saveProgress();
               guard();
-              const open = () => options.planReview(board, progress, indices);
+              const open = options.prepareReview(board, progress, indices);
               if (restore) await view.restore(owner, open, guard);
               else {
                 dialog.close();

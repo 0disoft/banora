@@ -992,7 +992,7 @@ const courseControls = mountCourseControls(
 );
 const recoveryControls = mountRecoveryControls(find('drafts-host'), controller, {
   reviewBusy: () => gameReview.busy(),
-  planReview: (board, progress, indices) => gameReview.planRevision(board, progress, indices),
+  prepareReview: (board, progress, indices) => gameReview.prepareRevision(board, progress, indices),
   diagnostics,
   filename: () => workspace.active.filename,
   workspace,
