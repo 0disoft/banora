@@ -100,6 +100,21 @@ async (rootPage, _studioControl, launcherUrl) => {
       (await loc('review-metrics').textContent()).includes('6.7'),
       'Wrong saved result selected',
     );
+    if (new URL(launcherUrl).searchParams.has('passInputs')) {
+      const candidates = page.locator('#review-detail [data-analysis-candidates] tbody tr');
+      const original = await candidates.allTextContents();
+      await loc('next').click();
+      verify(await loc('review-detail').isHidden(), 'Saved candidates followed a different node');
+      await loc('previous').click();
+      verify((await loc('move').textContent()) === 'Move 2', 'Did not return to the reviewed node');
+      verify((await loc('review-position').inputValue()) === '2', 'Review selection changed');
+      await candidates.first().waitFor({ timeout: 3000 });
+      verify(
+        JSON.stringify(await candidates.allTextContents()) === JSON.stringify(original),
+        'Navigation changed the saved candidates',
+      );
+      verify(queries.length === 6, 'Navigation re-ran the engine');
+    }
     await loc('review-win').scrollIntoViewIfNeeded();
     const circle = await page.locator('#review-win circle[data-index="0"]').boundingBox();
     await page.mouse.click(circle.x + circle.width / 2, circle.y + circle.height / 2);
