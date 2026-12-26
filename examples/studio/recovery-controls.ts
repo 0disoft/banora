@@ -1,3 +1,4 @@
+import { DocumentSession } from '@0disoft/banora/automation';
 import type { RecordController } from '@0disoft/banora/controller';
 import type { RecordCheckpoint } from '@0disoft/banora/checkpoint';
 import { DraftAutosave } from './draft-session.js';
@@ -64,6 +65,7 @@ export function mountRecoveryControls(
     <button id="draft-backup" class="button" type="button">Back up draft</button>
     <button id="draft-delete" class="button" type="button">Delete draft</button><button id="draft-delete-cancel" class="button" type="button" hidden>Cancel</button></div>
     <div class="draft-actions"><button id="backup-save" class="button" type="button">Download backup</button>
+    <button id="document-save" class="button" type="button"><span>Download backup</span> v2</button>
     <button id="backup-open" class="button" type="button">Open backup</button><input id="backup-file" type="file" accept=".json,application/json" hidden/></div>
     <p class="muted small" id="draft-message" role="status"></p>
     <div class="dialog-actions"><button id="draft-close" class="button" type="button">Close</button></div></dialog>`;
@@ -217,6 +219,20 @@ export function mountRecoveryControls(
       });
       return;
     }
+    if (
+      value &&
+      typeof value === 'object' &&
+      'schemaVersion' in value &&
+      value.schemaVersion === 'banora.checkpoint/v2'
+    ) {
+      const session = DocumentSession.open(value);
+      const board = task.target.board;
+      await options.replace(session.exportLegacy(), 'document.sgf', task, () => {
+        attach(board.controller, session);
+        closeAfterRestore();
+      });
+      return;
+    }
     const prepared = prepareDraftRestore(value);
     await options.replace(prepared.checkpoint, prepared.filename, task, closeAfterRestore);
   }
@@ -273,6 +289,38 @@ export function mountRecoveryControls(
       if (url) setTimeout(() => URL.revokeObjectURL(url!), 30_000);
     }
   }
+  const editors = new WeakMap<
+    RecordController,
+    { generation: number; save: ReturnType<DocumentSession['bindEditor']> }
+  >();
+  function attach(editor: RecordController, session: DocumentSession) {
+    const entry = {
+      generation: editor.getState().recordGeneration,
+      save: session.bindEditor(editor),
+    };
+    editors.set(editor, entry);
+    return entry;
+  }
+  find('document-save').addEventListener(
+    'click',
+    () => {
+      const task = workspace.beginTask('recovery-export');
+      const { controller: editor, filename } = task.target.board;
+      try {
+        const previous = editors.get(editor);
+        const entry =
+          previous?.generation === editor.getState().recordGeneration
+            ? previous
+            : attach(editor, DocumentSession.migrate(editor.createCheckpoint()));
+        downloadBackup(entry.save(), filename.replace(/\.sgf$/i, '') + '.v2.sgf');
+      } catch (error) {
+        failure(error);
+      } finally {
+        task.finish();
+      }
+    },
+    { signal },
+  );
   function download(): void {
     const task = workspace.beginTask('recovery-export');
     const { controller: source, filename } = task.target.board;

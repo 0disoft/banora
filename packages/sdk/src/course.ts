@@ -1,3 +1,12 @@
+import {
+  courseBindings,
+  checkEdition,
+  editionDigest,
+  packEdition,
+  unpackEdition,
+} from './course-edition.js';
+export type { CourseDocumentSource, EditionManifest } from './course-edition.js';
+import type { StudyDocument } from './study-document.js';
 import { SUPPORTED_LOCALES, type BanoraLocale } from './locale-codes.js';
 import { courseText, type CourseMessages } from './course-messages.js';
 export type { CourseMessages } from './course-messages.js';
@@ -1173,4 +1182,49 @@ export async function renderCourseLessonHtml(
     script +
     '</script></html>\n'
   );
+}
+
+export async function migrateCourseEdition(
+  file: Blob,
+  authored?: ReadonlyMap<string, StudyDocument>,
+) {
+  return packEdition(
+    'BANORA3\n',
+    await courseBindings(await openCourseBundle(file), authored),
+    file,
+  );
+}
+export async function openCourseEdition(file: Blob) {
+  const { metadata, payload } = await unpackEdition(file, 'BANORA3\n');
+  const manifest = checkEdition(metadata, await openCourseBundle(payload));
+  return { manifest, legacyPackage: payload };
+}
+export async function createEditionDelta(base: Blob, target: Blob) {
+  const before = await openCourseEdition(base),
+    after = await openCourseEdition(target);
+  const delta = await createCourseDelta(before.legacyPackage, after.legacyPackage);
+  return packEdition(
+    'BANORD2\n',
+    {
+      base: await editionDigest(base),
+      target: await editionDigest(target),
+      manifest: after.manifest,
+    },
+    delta,
+  );
+}
+export async function applyEditionDelta(base: Blob, update: Blob) {
+  const { metadata, payload } = await unpackEdition(update, 'BANORD2\n');
+  const before = await openCourseEdition(base);
+  const digest = await editionDigest(base);
+  if (JSON.parse(metadata)?.base !== digest) throw new TypeError('Wrong course edition');
+  const legacy = await applyCourseDelta(before.legacyPackage, payload);
+  const manifest = checkEdition(
+    JSON.stringify(JSON.parse(metadata).manifest),
+    await openCourseBundle(legacy),
+  );
+  const result = await packEdition('BANORA3\n', manifest, legacy);
+  if (metadata !== JSON.stringify({ base: digest, target: await editionDigest(result), manifest }))
+    throw new TypeError('Course target mismatch');
+  return result;
 }

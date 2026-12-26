@@ -14,3 +14,5 @@ export type {
 } from './study-project.js';
 export { prepareStudyProjectAsync } from './study-open.js';
 export type { PreparedStudyProject } from './study-open.js';
+
+export * from './study-document.js';

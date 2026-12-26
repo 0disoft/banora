@@ -12,7 +12,7 @@ import {
   recordLocatorFor,
 } from './sgf.js';
 import type { RecordLocator, SgfDiagnostic, SgfLimits, SgfNode, SgfRecord } from './sgf.js';
-import { controllerImports, RecordImports } from './record-import.js';
+import { documentForks, controllerImports, RecordImports } from './record-import.js';
 import {
   indexRecord,
   refreshCommentIndex,
@@ -187,6 +187,14 @@ export class RecordController {
     this.#navigation = new RecordNavigation(this.#index, this.#rules);
     this.#baselineRecord = this.#record;
     controllerImports.set(this, this.#imports);
+    documentForks.set(this, (sequence) => {
+      this.#assertLive();
+      const stage = new RecordController();
+      stage.#rules = this.#rules;
+      stage.#nodeSequence = sequence;
+      stage.#replaceRecord(this.#record, this.#selected, this.#baselineRecord);
+      return stage;
+    });
     this.getState();
   }
 

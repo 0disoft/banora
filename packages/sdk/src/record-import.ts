@@ -1,3 +1,4 @@
+import type { RecordController } from './controller.js';
 import { prepareRecordCheckpoint, replayCheckpointSelection } from './checkpoint-validation.js';
 import type { RecordCheckpointResult } from './checkpoint-validation.js';
 import { decodePreparedImport, yieldRecordPreparation } from './record-import-wire.js';
@@ -225,3 +226,8 @@ async function runRecordWorker<Kind extends keyof RecordWorkerOutputs>(
     worker.terminate();
   }
 }
+
+export const documentForks = new WeakMap<
+  RecordController,
+  (sequence: number) => RecordController
+>();

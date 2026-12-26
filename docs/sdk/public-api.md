@@ -1,5 +1,47 @@
 # SDK Public API
 
+## 2.0 Document API
+
+Import DocumentSession from @0disoft/banora/automation or the root SDK.
+Use fromSgf(text), migrate(v1Checkpoint) or open(v2Checkpoint).
+getSnapshot() returns a stable immutable view with selection, reference(locator),
+locate(ref), getNode(ref) for properties and getChildren(ref). subscribe(listener)
+returns an unsubscribe function and reports subsequent head changes.
+React and Vue expose useDocumentState. Svelte exposes createDocumentStore.
+
+transact({baseRevision, transactionId, operations}) accepts select(target),
+play(point or null), comment(text), remove and reorder(index). Each operation
+has an op field and named arguments. bindEditor(controller) requires an exact
+materialization and returns a save callback. Its capture operation contains
+a full checkpoint and preorder nodeIds with null for new nodes. Imports
+invalidate a binding. The receipt includes parentRevisionIds, revisionId,
+transactionId and changedNodeIds. Reusing a transaction ID with the same
+normalized operations and base in this journal returns the original receipt.
+A different payload or stale base fails. undo() and redo() return booleans.
+createCheckpoint() persists origin, ordered transactions, revision head and
+redo chain. exportLegacy() materializes the current v1 checkpoint.
+The document budget is 64 MiB including reserved overhead, 256 revisions,
+128 operations per transaction and two million cumulative input nodes
+times operation counts. A capture costs the size of its complete checkpoint.
+Keep the full journal before starting a fresh document from a legacy export.
+
+executeDocumentAutomation accepts {schemaVersion: "banora.automation/v2",
+checkpoint, transaction}. CLI document-schema describes supported actions.
+document-migrate, document-inspect, document-run and document-export take
+--input. With --output the file contains the checkpoint and stdout carries
+banora.cli/v2 metadata. The run input is the automation request.
+
+The study-project entry exposes migrateStudyDocument, openStudyDocument,
+serializeStudyDocument and exportLegacyStudyDocument. Positions use stable
+references. Unresolved positions block export. The course entry exposes
+migrateCourseEdition(packageBlob, optionalStudyDocumentsBySourceSha256),
+openCourseEdition, createEditionDelta and applyEditionDelta. Supply matching
+study documents to keep authored identities. Migration without them assigns
+content-derived IDs for each legacy source. BANORA3 stores a checksummed
+binding manifest and the original deduplicated BANORA2 package. BANORD2
+carries the new manifest, exact edition hashes and the source delta.
+Hashes detect corruption and do not prove authorship.
+
 - Status: Core, SGF, controller, board, viewer and three optional framework adapters implemented
 - Product contract: [Specification](../product/02-spec.md)
 - Architecture: [ADR 0001](../adr/0001-initial-architecture-boundaries.md)

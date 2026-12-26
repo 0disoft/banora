@@ -295,3 +295,5 @@ function runAutomation(input: unknown, journal?: DiagnosticJournal) {
   }
 }
 export type AutomationResponse = ReturnType<typeof executeAutomation>;
+
+export * from './document.js';

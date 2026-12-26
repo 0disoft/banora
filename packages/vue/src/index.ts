@@ -1,3 +1,4 @@
+import type { DocumentSession, DocumentSnapshot } from '@0disoft/banora/automation';
 import {
   defineComponent,
   h,
@@ -245,6 +246,31 @@ export function useRecordState(source: MaybeRefOrGetter<ControllerHandle>) {
     unsubscribe?.();
     const controller = rawController(toValue(source));
     state.value = controller.getState();
+    if (mounted)
+      unsubscribe = controller.subscribe((snapshot) => {
+        state.value = snapshot;
+      });
+  };
+  watch(() => toRaw(toValue(source)), connect, { flush: 'sync' });
+  onMounted(() => {
+    mounted = true;
+    connect();
+  });
+  onBeforeUnmount(() => {
+    mounted = false;
+    unsubscribe?.();
+  });
+  return readonly(state);
+}
+
+export function useDocumentState(source: MaybeRefOrGetter<DocumentSession>) {
+  const state = shallowRef<DocumentSnapshot>(toRaw(toValue(source)).getSnapshot());
+  let mounted = false;
+  let unsubscribe: (() => void) | undefined;
+  const connect = () => {
+    unsubscribe?.();
+    const controller = toRaw(toValue(source));
+    state.value = controller.getSnapshot();
     if (mounted)
       unsubscribe = controller.subscribe((snapshot) => {
         state.value = snapshot;

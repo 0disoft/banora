@@ -1,5 +1,23 @@
 # Validation
 
+## 2.0.0 Document sessions
+
+On Windows with Node 24, the SDK, CLI, adapters and examples built. The
+full suite passed 766 tests with a 60 s runner timeout after the default
+timeout interrupted process-heavy checks. The packed CLI passed 561 checks.
+The original 1.17.0 consumer, examples and portable files passed the
+1.17.0 → 2.0.0 → 1.17.0 sequence. The baseline npm install hit the
+180 s process limit. The same fixture resumed with the release script's
+install and probe steps and a 480 s process limit outside the repository.
+
+Chrome 159 and Firefox 162 opened a v2 checkpoint with a pass transaction
+and downloaded identical JSON from Local drafts. A Chrome runtime probe
+mounted the React, Vue and Svelte subscriptions together and verified head
+changes on edit and undo. These are targeted checks, not a full release
+browser matrix. SDK tests cover stale references, journal validation,
+reordering, deleted nodes, editor replacement, study projections and
+exact-base edition updates. Legacy exports do not carry the new journal.
+
 ## 1.17.0 Saved research and continuation examples
 
 Chrome 159 and Firefox 162 passed the search scenario for saved text and

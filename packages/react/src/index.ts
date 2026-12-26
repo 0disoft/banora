@@ -1,3 +1,4 @@
+import type { DocumentSession, DocumentSnapshot } from '@0disoft/banora/automation';
 import {
   createElement,
   useCallback,
@@ -161,5 +162,14 @@ export function useRecordState(controller: RecordController): ControllerState {
     [controller],
   );
   const snapshot = useCallback(() => controller.getState(), [controller]);
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
+}
+
+export function useDocumentState(controller: DocumentSession): DocumentSnapshot {
+  const subscribe = useCallback(
+    (notify: () => void) => controller.subscribe(() => notify()),
+    [controller],
+  );
+  const snapshot = useCallback(() => controller.getSnapshot(), [controller]);
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 }

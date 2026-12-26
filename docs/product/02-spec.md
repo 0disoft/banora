@@ -1,5 +1,16 @@
 # Product Specification
 
+## 2.0 Document sessions
+
+A document owns persistent game and node references, a revision head and
+a bounded journal. All operations in one transaction publish together or
+leave the head unchanged. Undo moves one transaction. A deleted reference
+resolves only on a revision that contains the node. No identity is written
+into SGF. Studio offers an explicit v2 record backup in Local drafts and
+opens it through Open backup. Manual editor changes are captured together
+at the next v2 backup. Existing automatic drafts remain independent.
+Study v2 and course v3 are available through SDK and CLI conversion.
+
 - Status: M1-M4 implementation/local exit evidence complete in the declared coverage;
   see the [delivery audit](../engineering/10-delivery-audit.md)
 - Technical owner: `0disoft` (solo maintainer)

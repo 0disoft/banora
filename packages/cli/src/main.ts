@@ -1,5 +1,11 @@
 #!/usr/bin/env node
-import { AUTOMATION_SCHEMA, executeAutomation } from '@0disoft/banora/automation';
+import {
+  DocumentSession,
+  DOCUMENT_AUTOMATION_SCHEMA,
+  executeDocumentAutomation,
+  AUTOMATION_SCHEMA,
+  executeAutomation,
+} from '@0disoft/banora/automation';
 import { createPositionIndex } from '@0disoft/banora/record-search';
 import { decodeSgf, serializeSgf } from '@0disoft/banora/sgf';
 import { CliError, json, readInput, saveOutput } from './io.js';
@@ -20,6 +26,17 @@ import {
 import { saveResponse, stringifyResponse } from './json-response.js';
 
 const commands = {
+  'document-schema': [],
+  'document-study-migrate': ['input', 'output', 'force'],
+  'document-study-export': ['input', 'output', 'force'],
+  'document-course-migrate': ['input', 'output', 'force'],
+  'document-course-export': ['input', 'output', 'force'],
+  'document-course-diff': ['input', 'base', 'output', 'force'],
+  'document-course-apply': ['input', 'base', 'output', 'force'],
+  'document-migrate': ['input', 'output', 'force'],
+  'document-inspect': ['input'],
+  'document-run': ['input', 'output', 'force'],
+  'document-export': ['input', 'output', 'force'],
   schema: [],
   recipe: ['name'],
   run: ['request', 'output', 'force'],
@@ -162,6 +179,80 @@ async function main(): Promise<string> {
     inputPaths.push(path);
     return readInput(path, maximumBytes);
   };
+  if (command === 'document-schema') return stringifyResponse(DOCUMENT_AUTOMATION_SCHEMA);
+  if (command.startsWith('document-course-') || command.startsWith('document-study-')) {
+    if (typeof flags.input !== 'string' || typeof flags.output !== 'string')
+      throw new CliError('usage', 'Expected --input and --output.');
+    let content: string | Uint8Array;
+    if (command.startsWith('document-study-')) {
+      const study = await import('@0disoft/banora/study-project');
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(
+        await read(flags.input, 96 * 1024 * 1024),
+      );
+      content =
+        command === 'document-study-migrate'
+          ? await study.serializeStudyDocument(await study.migrateStudyDocument(text))
+          : study.serializeStudyProject(
+              await study.exportLegacyStudyDocument(await study.openStudyDocument(text)),
+            );
+    } else {
+      const course = await import('@0disoft/banora/course');
+      const load = async (path: string) => new Blob([await read(path, 70 * 1024 * 1024)]);
+      const input = await load(flags.input);
+      let file: Blob;
+      if (command === 'document-course-migrate') file = await course.migrateCourseEdition(input);
+      else if (command === 'document-course-export')
+        file = (await course.openCourseEdition(input)).legacyPackage;
+      else {
+        if (typeof flags.base !== 'string') throw new CliError('usage', 'Expected --base.');
+        const base = await load(flags.base);
+        file =
+          command === 'document-course-diff'
+            ? await course.createEditionDelta(base, input)
+            : await course.applyEditionDelta(base, input);
+      }
+      content = new Uint8Array(await file.arrayBuffer());
+    }
+    return saveResponse(
+      flags.output,
+      content,
+      { schemaVersion: 'banora.cli/v2', ok: true, kind: command },
+      inputPaths,
+      flags.force === true,
+    );
+  }
+  if (command.startsWith('document-')) {
+    if (typeof flags.input !== 'string') throw new CliError('usage', 'Expected --input.');
+    const input = json(await read(flags.input, DOCUMENT_AUTOMATION_SCHEMA.maxBytes));
+    const info = { schemaVersion: 'banora.cli/v2', ok: true, kind: command };
+    if (command === 'document-inspect') {
+      const view = DocumentSession.open(input).getSnapshot();
+      return stringifyResponse({
+        ...info,
+        revisionId: view.revisionId,
+        selection: view.selection,
+        children: view.getChildren(view.selection),
+      });
+    }
+    const result =
+      command === 'document-run'
+        ? executeDocumentAutomation(input)
+        : {
+            checkpoint:
+              command === 'document-migrate'
+                ? DocumentSession.migrate(input).createCheckpoint()
+                : DocumentSession.open(input).exportLegacy(),
+          };
+    if (typeof flags.output === 'string')
+      return saveResponse(
+        flags.output,
+        stringifyResponse(result.checkpoint),
+        { ...info, ...('receipt' in result ? { receipt: result.receipt } : {}) },
+        inputPaths,
+        flags.force === true,
+      );
+    return stringifyResponse({ ...result, ...info });
+  }
   if (command === 'diagram') {
     const { svg, ...diagram } = await renderDiagramCommand(flags, read);
     const result = {
@@ -361,7 +452,9 @@ try {
       process.argv[2] === 'diagnose'
         ? diagnosticError(known ? error.code : 'input')
         : {
-            schemaVersion: 'banora.cli/v1',
+            schemaVersion: process.argv[2]?.startsWith('document-')
+              ? 'banora.cli/v2'
+              : 'banora.cli/v1',
             ok: false,
             error: {
               code: known ? error.code : 'input',

@@ -1,5 +1,18 @@
 # SDK Compatibility
 
+## Upgrade from 1.17.0 to 2.0.0
+
+Install all five packages together (SDK range >=2.0.0 <2.1.0).
+Keep originals and write conversions to new files. Existing v1 calls and
+commands remain available. A v1 reader cannot consume a v2 journal, v2
+study, v3 course or BANORD2 update. Use document-migrate, document-study-migrate
+or document-course-migrate with --input and --output. Replace migrate with
+export to materialize the current legacy file. For courses this recovers
+the original package bytes. Use document-course-diff or document-course-apply
+with --base, --input and --output. To roll back reinstall 1.17.0 together and
+use originals or exported files. Retain new files separately as legacy
+checkpoints cannot represent revision history or stable references.
+
 ## Upgrade from 1.16.0 to 1.17.0
 
 Upgrade all five packages together (SDK range `>=1.17.0 <1.18.0`).

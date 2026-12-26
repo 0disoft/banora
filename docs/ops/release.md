@@ -1,5 +1,12 @@
 # Release
 
+## 2.0.0 Local Candidate
+
+Use the [1.17.0 baseline](../../scripts/release-upgrade-baseline.json).
+Verify original consumer builds and portable files on both installs and
+rollback. Also run the document tests and inspect a separate v2 backup.
+Do not overwrite legacy files. There is no in-place IndexedDB upgrade.
+
 ## 1.17.0 Local Candidate
 
 Use the [1.16.0 baseline](../../scripts/release-upgrade-baseline.json).

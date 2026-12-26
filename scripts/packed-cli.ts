@@ -544,6 +544,40 @@ await writeFile(
     operations: [{ op: 'comment', text: 'continued' }],
   }),
 );
+if (Bun.semver.satisfies(cli(['--version']).version, '>=2.0.0')) {
+  const migrated = cli(
+    ['document-migrate', '--input', '-'],
+    0,
+    JSON.stringify(checkpointResult.checkpoint),
+  );
+  const request = {
+    schemaVersion: 'banora.automation/v2',
+    checkpoint: migrated.checkpoint,
+    transaction: {
+      baseRevision: migrated.checkpoint.revisionId,
+      transactionId: 'packed',
+      operations: [{ op: 'comment', text: 'verified' }],
+    },
+  };
+  const edited = cli(['document-run', '--input', '-'], 0, JSON.stringify(request));
+  check(
+    edited.schemaVersion === 'banora.cli/v2' &&
+      edited.receipt.revisionId === edited.checkpoint.revisionId,
+    'Missing document receipt or CLI envelope',
+  );
+  const retry = cli(
+    ['document-run', '--input', '-'],
+    0,
+    JSON.stringify({ ...request, checkpoint: edited.checkpoint }),
+  );
+  check(
+    retry.checkpoint.revisions.length === 1 &&
+      retry.receipt.revisionId === edited.receipt.revisionId,
+    'Repeated document transaction',
+  );
+  const legacy = cli(['document-export', '--input', '-'], 0, JSON.stringify(edited.checkpoint));
+  check(legacy.checkpoint.sgf.includes('C[verified]'), 'Document legacy export lost changes');
+}
 const checkpointResumed = cli(['run', '--request', 'resume.json', '--output', 'resumed.sgf']);
 check(
   checkpointResumed.snapshot.stones[12] === 'black' &&
