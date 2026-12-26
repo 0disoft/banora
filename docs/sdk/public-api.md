@@ -580,7 +580,20 @@ and keeps each result with its original position. See
 [selected-position analysis](analysis.md#selected-position-analysis).
 `AnalysisReview` follows the selected branch, retains completed positions on
 cancellation, and validates portable results before reopening or resuming them.
-Use `ReviewSelection` with `plan()` and the fourth argument of `run()`.
+Use `ReviewSelection` with `plan()` and `ReviewRunSelection` for the fourth
+argument of `run()`. The latter also accepts cache and reuseBeforeBudget.
+
+Since 2.8, `review.estimate(provider, identity, selection)` returns requests,
+reused, deferred and visits (the upper bound for new live visits). The
+three counts partition eligible queued/error rows. Without verified
+identity it assumes zero reuse. It checks source and provider compatibility
+and normalizes hits without modifying rows, LRU order or request IDs.
+The estimate describes a fixed cache snapshot in time. Cancellation,
+evictions, concurrent updates and provider failures can affect actual work.
+Execution always makes its own decisions. With reuseBeforeBudget enabled,
+a zero budget permits cache hits only. The default charges selected
+positions before matching cached results.
+
 `mistakes()` ranks eligible pre-move positions for a separate review.
 `AnalysisReviewCache` enables bounded, opt-in sharing between reviews.
 See [game review](analysis.md#game-review) for provenance and file limits.

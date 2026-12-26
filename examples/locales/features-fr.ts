@@ -301,6 +301,10 @@ export const features = {
     blackLead: 'Avance des noirs en points ',
   },
   planner: {
+    forecast: 'Vérifier les requêtes au moteur',
+    range: 'Nouvelles requêtes 0–{max}',
+    counts:
+      'Nouvelles requêtes {requests} · Réutilisables {reused} · En attente {deferred} · Visites maximales {visits}',
     title: 'Budget et sélection des positions',
     depth: 'Visites par position',
     from: 'Première position (#1 = début)',

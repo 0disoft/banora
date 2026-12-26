@@ -291,6 +291,9 @@ export const features = {
     blackLead: 'काले की अंक बढ़त ',
   },
   planner: {
+    forecast: 'इंजन अनुरोध जाँचें',
+    range: 'नए अनुरोध 0–{max}',
+    counts: 'नए अनुरोध {requests} · पुनः उपयोग {reused} · स्थगित {deferred} · अधिकतम विज़िट {visits}',
     title: 'विश्लेषण बजट और स्थिति चयन',
     depth: 'पदों के लिए यात्रा',
     from: 'पहली स्थिति (# 1 = शुरुआत)',

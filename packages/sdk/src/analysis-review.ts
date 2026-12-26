@@ -223,6 +223,10 @@ export interface ReviewSelection {
   readonly budget?: number;
 }
 
+export interface ReviewRunSelection extends ReviewSelection {
+  readonly cache?: AnalysisReviewCache;
+  readonly reuseBeforeBudget?: boolean;
+}
 interface CacheState {
   entries: Map<string, string>;
   bytes: number;
@@ -814,15 +818,11 @@ export class AnalysisReview {
       .map((row) => row.index);
   }
 
-  async run(
+  #execution(
     host: AnalysisProvider,
-    identity?: AnalysisEngineIdentity,
-    onProgress: () => void = () => {},
-    selection: ReviewSelection & {
-      readonly cache?: AnalysisReviewCache;
-      readonly reuseBeforeBudget?: boolean;
-    } = {},
-  ): Promise<void> {
+    identity: AnalysisEngineIdentity | undefined,
+    selection: ReviewRunSelection,
+  ) {
     if (this.#job) throw Error('Review is already running');
     this.#assertSource();
     const provider = providerSnapshot(host);
@@ -833,13 +833,70 @@ export class AnalysisReview {
       (this.#providerId && provider.id !== this.#providerId)
     )
       throw Error('The analysis engine or its settings do not match this review');
-    const planned = this.plan(selection).positions;
+    const plan = this.plan(selection),
+      planned = plan.positions;
     const cache = engine && selection.cache ? caches.get(selection.cache) : undefined;
     const remaining =
       cache && selection.reuseBeforeBudget
         ? this.plan({ ...selection, budget: undefined }).positions
         : planned;
     let available = planned.length;
+    const allocate = (request: AnalysisRequest) => {
+      const key = cache && engine ? this.#reuseKey(request.context, engine, provider.id) : '';
+      const hit = cache?.entries.get(key);
+      if (hit) {
+        const result = normalizeAnalysisResult(request, {
+          ...JSON.parse(hit),
+          requestId: request.id,
+          contextKey: request.context.key,
+        });
+        if (result.ok) return { key, hit, result: result.result };
+      }
+      if (available === 0) return;
+      available--;
+      return { key };
+    };
+    return { provider, engine, cache, remaining, allocate, total: planned.length + plan.deferred };
+  }
+
+  /** Estimate against the current cache without touching its LRU order or issuing requests. */
+  estimate(
+    host: AnalysisProvider,
+    identity?: AnalysisEngineIdentity,
+    selection: ReviewRunSelection = {},
+  ) {
+    const { provider, remaining, allocate, total } = this.#execution(host, identity, selection);
+    let reused = 0,
+      requests = 0;
+    for (const index of remaining) {
+      const slot = allocate({
+        id: 'preview-' + index,
+        providerId: provider.id,
+        context: this.#contexts[index]!,
+        limits: this.limits,
+      });
+      if (slot?.hit) reused++;
+      else if (slot) requests++;
+    }
+    return {
+      reused,
+      requests,
+      deferred: total - reused - requests,
+      visits: requests * this.limits.maxVisits,
+    };
+  }
+
+  async run(
+    host: AnalysisProvider,
+    identity?: AnalysisEngineIdentity,
+    onProgress: () => void = () => {},
+    selection: ReviewRunSelection = {},
+  ): Promise<void> {
+    const { provider, engine, cache, remaining, allocate } = this.#execution(
+      host,
+      identity,
+      selection,
+    );
     const generation = cache?.generation;
     this.#providerId = provider.id;
     if (engine) this.#engine = engine;
@@ -859,27 +916,19 @@ export class AnalysisReview {
         const index = remaining[cursor++]!;
         await new Promise<void>((resolve) => {
           const request = this.#request(index, provider.id);
-          const key = cache && engine ? this.#reuseKey(request.context, engine, provider.id) : '';
-          const hit = cache?.entries.get(key);
-          if (cache && hit) {
-            const result = normalizeAnalysisResult(request, {
-              ...JSON.parse(hit),
-              requestId: request.id,
-              contextKey: request.context.key,
-            });
-            if (result.ok) {
-              remember(cache, key, hit);
-              this.#set(index, 'ready', result.result, 'cache');
-              this.#notify(onProgress);
-              resolve();
-              return;
-            }
-          }
-          if (available === 0) {
+          const slot = allocate(request);
+          if (!slot) {
             resolve();
             return;
           }
-          available--;
+          const { key } = slot;
+          if (cache && slot.hit) {
+            remember(cache, key, slot.hit);
+            this.#set(index, 'ready', slot.result, 'cache');
+            this.#notify(onProgress);
+            resolve();
+            return;
+          }
           const work = new AnalysisWork();
           job.pending.set(work, () => {
             this.#set(index, 'queued');

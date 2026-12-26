@@ -300,6 +300,10 @@ export const features = {
     blackLead: 'Ventaja de negras en puntos ',
   },
   planner: {
+    forecast: 'Comprobar solicitudes al motor',
+    range: 'Solicitudes nuevas 0–{max}',
+    counts:
+      'Solicitudes nuevas {requests} · Reutilizables {reused} · Pendientes {deferred} · Visitas máximas {visits}',
     title: 'Presupuesto de análisis y selección',
     depth: 'Visitas por posición',
     from: 'Primera posición (#1 = comienzo)',

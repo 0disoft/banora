@@ -291,6 +291,9 @@ export const features = {
     blackLead: 'Số điểm Đen dẫn trước ',
   },
   planner: {
+    forecast: 'Kiểm tra yêu cầu tới động cơ',
+    range: 'Yêu cầu mới 0–{max}',
+    counts: 'Yêu cầu mới {requests} · Dùng lại {reused} · Hoãn {deferred} · Lượt tối đa {visits}',
     title: 'Ngân sách phân tích và chọn thế cờ',
     depth: 'Khách thăm theo vị trí',
     from: 'Vị trí đầu tiên (#1 = bắt đầu)',

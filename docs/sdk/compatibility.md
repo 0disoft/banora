@@ -1,5 +1,13 @@
 # SDK Compatibility
 
+## Upgrade from 2.7.0 to 2.8.0
+
+Install all five packages together (SDK range >=2.8.0 <2.9.0).
+AnalysisReview.estimate and ReviewRunSelection are additive. Existing
+plan and run calls, persisted records, indexes and review files retain
+their contracts. For rollback remove the new method and type references
+and reinstall the 2.7.0 family. Studio's tab cache is transient.
+
 ## Upgrade from 2.6.0 to 2.7.0
 
 Install all five packages together (SDK range >=2.7.0 <2.8.0). The SDK

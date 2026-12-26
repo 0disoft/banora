@@ -291,6 +291,10 @@ export const englishFeatures = {
     blackLead: 'Black lead ',
   },
   planner: {
+    forecast: 'Check engine requests',
+    range: 'New requests 0–{max}',
+    counts:
+      'New requests {requests} · Reusable {reused} · Deferred {deferred} · Max visits {visits}',
     title: 'Analysis budget and selection',
     depth: 'Visits per position',
     from: 'First position (#1 = start)',

@@ -285,6 +285,9 @@ export const features = {
     blackLead: '黑方领先目数 ',
   },
   planner: {
+    forecast: '检查引擎请求数',
+    range: '新请求 0–{max}',
+    counts: '新请求 {requests} · 可复用 {reused} · 暂缓 {deferred} · 最大访问次数 {visits}',
     title: '分析预算和局面选择',
     depth: '参观局面',
     from: '第一個局面(#1 = 開始)',

@@ -297,6 +297,10 @@ export const features = {
     blackLead: 'Kelebihan mata hitam ',
   },
   planner: {
+    forecast: 'Semak permintaan enjin',
+    range: 'Permintaan baharu 0–{max}',
+    counts:
+      'Permintaan baharu {requests} · Boleh diguna semula {reused} · Ditangguh {deferred} · Lawatan maksimum {visits}',
     title: 'Bajet analisis dan pilihan posisi',
     depth: 'Kunjungan mengikut kedudukan',
     from: 'Kedudukan pertama (#1 = permulaan)',

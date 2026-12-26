@@ -292,6 +292,9 @@ export const koreanFeatures = {
     blackLead: '흑 기준 ',
   },
   planner: {
+    forecast: '엔진 요청량 확인',
+    range: '신규 요청 0–{max}',
+    counts: '신규 요청 {requests} · 재사용 {reused} · 예산 제외 {deferred} · 최대 방문 수 {visits}',
     title: '분석 예산과 국면 선택',
     depth: '국면당 방문 수',
     from: '시작 번호 (처음 1)',

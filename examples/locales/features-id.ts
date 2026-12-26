@@ -294,6 +294,10 @@ export const features = {
     blackLead: 'Keunggulan poin hitam ',
   },
   planner: {
+    forecast: 'Periksa permintaan mesin',
+    range: 'Permintaan baru 0–{max}',
+    counts:
+      'Permintaan baru {requests} · Dapat digunakan kembali {reused} · Ditunda {deferred} · Kunjungan maksimal {visits}',
     title: 'Anggaran analisis dan pilihan posisi',
     depth: 'Kunjungan per posisi',
     from: 'Posisi pertama (#1 = memulai)',

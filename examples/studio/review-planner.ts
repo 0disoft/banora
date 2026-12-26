@@ -22,11 +22,12 @@ export function reviewPlanner(host: HTMLElement, signal: AbortSignal, change: ()
       <label>${tag('list')} <input id="review-list" maxlength="2048"></label>
       ${number('budget')}
       <label><input id="review-reuse" type="checkbox"> ${tag('reuse')}</label>
+      <button type="button" class="button" id="review-forecast">${tag('forecast')}</button>
       <button type="button" class="button" id="review-clear-cache">${tag('clear')}</button>
       <button type="button" class="button" id="review-refine">${tag('refine')}</button>
       <button type="button" class="button" id="review-swap">${tag('swap')}</button>
     </fieldset>
-    <output id="review-estimate"></output>`;
+    <output id="review-estimate"></output><p><output id="review-requests" aria-live="polite"></output></p>`;
   const control = (name: string) => host.querySelector<HTMLButtonElement>('#review-' + name)!;
   const input = (name: string) => host.querySelector<HTMLInputElement>('#review-' + name)!;
   const depth = host.querySelector<HTMLSelectElement>('#review-depth')!;
@@ -56,11 +57,28 @@ export function reviewPlanner(host: HTMLElement, signal: AbortSignal, change: ()
       reuseBeforeBudget: input('reuse').checked,
     };
   }
-  host.addEventListener('input', change, { signal });
+
+  const requests = host.querySelector<HTMLOutputElement>('#review-requests')!;
+  let forecast:
+    | { source: AnalysisReview; counts: ReturnType<AnalysisReview['estimate']> }
+    | undefined;
+  function invalidate() {
+    forecast = undefined;
+    requests.textContent = '';
+  }
+  host.addEventListener(
+    'input',
+    () => {
+      invalidate();
+      change();
+    },
+    { signal },
+  );
   control('clear-cache').addEventListener(
     'click',
     () => {
       cache.clear();
+      invalidate();
       change();
     },
     { signal },
@@ -68,6 +86,11 @@ export function reviewPlanner(host: HTMLElement, signal: AbortSignal, change: ()
   return {
     depth,
     selection,
+    invalidate,
+    showForecast(source: AnalysisReview, counts: ReturnType<AnalysisReview['estimate']>) {
+      forecast = { source, counts };
+    },
+
     snapshot() {
       const values = ['from', 'to', 'budget', 'list'].map(
         (key) => [key, input(key).value] as const,
@@ -79,6 +102,7 @@ export function reviewPlanner(host: HTMLElement, signal: AbortSignal, change: ()
       };
     },
     reset(indices: number[] = []) {
+      invalidate();
       for (const name of ['from', 'to', 'budget']) input(name).value = '';
       input('list').value = indices.map((i) => i + 1).join(',');
       turn.value = 'both';
@@ -98,22 +122,43 @@ export function reviewPlanner(host: HTMLElement, signal: AbortSignal, change: ()
       control('swap').hidden = !paired;
       control('refine').hidden = paired || source?.limits.maxVisits !== 32;
       control('refine').disabled = !canRefine;
+      if (forecast?.source !== source) invalidate();
+      control('forecast').disabled = true;
       if (!source) {
         estimate.textContent = '';
         return true;
       }
       try {
-        const plan = source.plan(selection());
+        const selected = selection();
+        const plan = source.plan(selected);
+        const possible =
+          plan.positions.length > 0 || Boolean(selected.cache?.size && plan.deferred);
+        control('forecast').disabled = !possible;
+        const counts = forecast?.counts;
+        requests.textContent = counts
+          ? t('counts', {
+              reused: String(counts.reused),
+              requests: String(counts.requests),
+              deferred: String(counts.deferred),
+              visits: String(counts.visits),
+            })
+          : possible && !busy
+            ? t('range', { max: String(plan.positions.length) })
+            : '';
+
         const hits = source.rows.filter((r) => r.origin === 'cache').length;
-        estimate.textContent = t(plan.positions.length === 1 ? 'estimateOne' : 'estimateMany', {
-          positions: String(plan.positions.length),
-          visits: String(plan.visits),
-          deferred: String(plan.deferred),
-          cached: String(cache.size),
-          hits: String(hits),
-        });
-        return plan.positions.length > 0;
+        estimate.textContent = counts
+          ? ''
+          : t(plan.positions.length === 1 ? 'estimateOne' : 'estimateMany', {
+              positions: String(plan.positions.length),
+              visits: String(plan.visits),
+              deferred: String(plan.deferred),
+              cached: String(cache.size),
+              hits: String(hits),
+            });
+        return counts ? counts.requests + counts.reused > 0 : possible;
       } catch {
+        invalidate();
         estimate.textContent = t('invalid');
         return false;
       }

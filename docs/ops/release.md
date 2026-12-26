@@ -1,5 +1,12 @@
 # Release
 
+## 2.8.0 Local Candidate
+
+Use the [2.7.0 baseline](../../scripts/release-upgrade-baseline.json).
+Verify the game-review scenario including the forecast flag and the
+research search scenario. Compare repeated tab searches against cold
+index construction separately. No IndexedDB migration is required.
+
 ## 2.7.0 Local Candidate
 
 Use the [2.6.0 baseline](../../scripts/release-upgrade-baseline.json).

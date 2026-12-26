@@ -285,6 +285,9 @@ export const features = {
     blackLead: 'แต้มที่ดำนำ ',
   },
   planner: {
+    forecast: 'ตรวจสอบคำขอไปยังเอนจิน',
+    range: 'คำขอใหม่ 0–{max}',
+    counts: 'คำขอใหม่ {requests} · ใช้ซ้ำ {reused} · เลื่อนออกไป {deferred} · จำนวนครั้งสูงสุด {visits}',
     title: 'งบการวิเคราะห์และการเลือกตำแหน่ง',
     depth: 'เยี่ยมชมตามตําแหน่ง',
     from: 'ตําแหน่งแรก (#1 = เริ่มต้น)',

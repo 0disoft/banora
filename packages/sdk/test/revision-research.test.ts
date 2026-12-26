@@ -212,3 +212,68 @@ test('annotation-only revisions reuse an entire immutable index and superseded b
   await expect(outdated).rejects.toThrow('Superseded');
   expect((await latest).index).toBe(before.index);
 });
+
+test('read-only estimates match provider calls for both budget modes, zero and partial budgets', async () => {
+  for (const reuseBeforeBudget of [false, true])
+    for (const budget of [0, 256, 768]) {
+      const cache = new AnalysisReviewCache(),
+        { host, requests } = provider();
+      const controller = new RecordController({ sgf: '(;SZ[9]KM[6.5];B[aa];W[bb])' });
+      await new AnalysisReview(controller, settings).run(host, engine, undefined, {
+        cache,
+        indices: [0, 2],
+      });
+      const review = new AnalysisReview(controller, settings);
+      const selection = { cache, budget, reuseBeforeBudget };
+      const rows = review.rows;
+      const estimate = review.estimate(host, engine, selection);
+      expect(review.estimate(host, engine, selection)).toEqual(estimate);
+      expect(review.rows).toEqual(rows);
+      expect(review.engine).toBeUndefined();
+      expect(cache.size).toBe(2);
+      expect(requests).toHaveLength(2);
+      const reused = reuseBeforeBudget || budget === 768 ? 2 : budget === 0 ? 0 : 1;
+      const live = budget === 768 || (reuseBeforeBudget && budget === 256) ? 1 : 0;
+      expect(estimate).toEqual({
+        reused,
+        requests: live,
+        visits: live * 256,
+        deferred: 3 - reused - live,
+      });
+      await review.run(host, engine, undefined, selection);
+      expect(requests.length - 2).toBe(estimate.requests);
+      expect(review.rows.filter((r) => r.origin === 'cache')).toHaveLength(reused);
+      expect(review.rows.filter((r) => r.status === 'queued')).toHaveLength(estimate.deferred);
+      controller.dispose();
+    }
+});
+test('forecast follows engine, komi, undo, annotation, extra moves and clear without submitting', async () => {
+  const c = new RecordController({ sgf: '(;SZ[9]KM[6.5];B[aa])' });
+  const { host, requests } = provider(),
+    cache = new AnalysisReviewCache();
+  const forecast = () => new AnalysisReview(c, settings).estimate(host, engine, { cache });
+  const source = new AnalysisReview(c, settings);
+  await source.run(host, engine, undefined, { cache });
+  expect(c.setComment('note').ok).toBe(true);
+  expect(() => source.estimate(host, engine, { cache })).toThrow('source');
+  expect(forecast().reused).toBe(2);
+  expect(c.next().ok).toBe(true);
+  expect(c.play(null).ok).toBe(true);
+  expect(forecast()).toMatchObject({ reused: 2, requests: 1 });
+  expect(c.setGameInfo({ komi: 7.5 }).ok).toBe(true);
+  expect(forecast().requests).toBe(3);
+  c.undo();
+  expect(forecast().reused).toBe(2);
+  const next = new AnalysisReview(c, settings);
+  expect(next.estimate(host, { ...engine, modelSha256: 'd'.repeat(64) }, { cache }).requests).toBe(
+    3,
+  );
+  expect(next.estimate(host, undefined, { cache }).requests).toBe(3);
+  expect(
+    next.estimate(host, engine, { cache, indices: [2, 0], budget: 256, reuseBeforeBudget: true }),
+  ).toMatchObject({ reused: 1, requests: 1, deferred: 0 });
+  cache.clear();
+  expect(forecast().reused).toBe(0);
+  expect(requests).toHaveLength(2);
+  c.dispose();
+});

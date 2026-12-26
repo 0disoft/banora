@@ -1,5 +1,37 @@
 # Validation
 
+## 2.8.0 Request forecasts and tab research
+
+Windows Node 24 and Bun 1.5 passed build:examples, check (800 tests,
+packed SDK consumers, 626 CLI checks) and the original consumer and
+portable-file upgrade probe through 2.7.0 to 2.8.0 and back to 2.7.0.
+Chrome 159 and Firefox 162 passed the game-review fixture including
+zero-budget reuse and the research search scenario.
+
+Chrome Studio with local CPU KataGo, three positions and 32 visits
+per request sent 1, 1, 0 live queries as forecast on fresh, partially
+cached and zero-budget passes. Identity checks sent no analysis queries.
+A separate CPU SDK probe at four visits sent 3 at komi 6.5, 0 after a
+comment, 1 after a pass, 4 at 7.5 and 0 on undo. All matched estimates.
+
+Chrome 159 on the same machine used two 40,000-node 19x19 SGFs (root,
+black aa or ba, then 19,999 pairs of passes). Alternate tabs, run a
+full-board pattern requiring aa and ba empty, and wait for the single
+root result. Measure from current-record search activation through the
+first animation frame after completion, excluding import and tab switch.
+One pair of cold searches then 20 revisits per version gave these results.
+
+| Studio | Cold pair (ms) | Revisit median (ms) | Nearest-rank p95 (ms) | Highest sampled JS heap (MiB) |
+| ------ | -------------- | ------------------: | --------------------: | ----------------------------: |
+| 2.7.0  | 130, 127       |               100.5 |                   114 |                            89 |
+| 2.8.0  | 122, 125       |                21.5 |                    33 |                            58 |
+
+Heap readings are end-of-query samples, sensitive to GC, not process
+peaks. A separate workspace probe counted 40,000 nodes replayed per
+cold build vs zero on retained revisits and annotation, one for a new
+branch and 40,000 on revisiting the evicted board after a third large
+record. No cross-device or broad pattern-speed claim is implied.
+
 ## 2.7.0 Merge review
 
 Windows Node 24 and Bun 1.5 passed build:examples and check (796 tests,

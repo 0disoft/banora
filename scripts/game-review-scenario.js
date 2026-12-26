@@ -164,6 +164,14 @@ async (rootPage, _studioControl, launcherUrl) => {
         'Invalid plan estimate',
       );
       const before = queries.length;
+      const forecast = new URL(launcherUrl).searchParams.has('forecast');
+      if (forecast) {
+        await loc('review-forecast').click();
+        await loc('review-requests')
+          .filter({ hasText: 'New requests 1 · Reusable 0 · Deferred 1 · Max visits 32' })
+          .waitFor();
+        verify(queries.length === before, 'Forecast issued a live query');
+      }
       await loc('review-run').click();
       await status('Selection complete');
       verify(
@@ -188,6 +196,14 @@ async (rootPage, _studioControl, launcherUrl) => {
       verify((await loc('review-count').textContent()) === '3 / 3', 'Lost quick review');
       await loc('review-reset').click();
       await loc('review-depth').selectOption('32');
+      if (forecast) {
+        await loc('review-budget').fill('0');
+        await loc('review-forecast').click();
+        await loc('review-requests')
+          .filter({ hasText: 'New requests 0 · Reusable 3 · Deferred 0 · Max visits 0' })
+          .waitFor();
+        verify(queries.length === before + 4, 'Forecast charged cached work');
+      }
       await loc('review-run').click();
       await status('Review complete');
       verify(

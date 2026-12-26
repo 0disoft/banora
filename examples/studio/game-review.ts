@@ -600,6 +600,30 @@ export function mountGameReview(
     },
     listener,
   );
+  find('review-forecast').addEventListener(
+    'click',
+    () => {
+      const source = review;
+      if (!source || work || tasks.file) return;
+      planner.invalidate();
+      void withFile(async (task) => {
+        const provider = await local.connect();
+        if (!task.current() || source !== review) return;
+        const engine = await local.identify();
+        if (!task.current() || source !== review) return;
+        if (!engine) {
+          announce('unverified');
+          return;
+        }
+        try {
+          planner.showForecast(source, source.estimate(provider, engine, planner.selection()));
+        } catch {
+          announce('mismatch');
+        }
+      }, 'unavailable');
+    },
+    listener,
+  );
   find('review-run').addEventListener(
     'click',
     async () => {
@@ -611,13 +635,15 @@ export function mountGameReview(
         return;
       }
       const selection = planner.selection();
-      if (!source.plan(selection).positions.length) {
+      const plan = source.plan(selection);
+      if (!plan.positions.length && !(selection.cache?.size && plan.deferred)) {
         render();
         return;
       }
       const task = workspace.beginTask('analysis');
       const board = task.target.board;
       let writtenCount = -1;
+      planner.invalidate();
       let progressLease = lease;
       const recordProgress = () => {
         if (!progressLease || progressLease.blocked || !source.engine || !options.autosave())
@@ -1015,6 +1041,7 @@ export function mountGameReview(
   };
   const unsubscribeLocale = subscribeUiLanguage(localize);
   const unsubscribeLocal = local.subscribe(() => {
+    planner.invalidate();
     if (local.state === 'unavailable') review?.cancel();
     schedule();
   });

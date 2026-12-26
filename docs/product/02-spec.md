@@ -1,5 +1,24 @@
 # Product Specification
 
+## 2.8 Forecasted review requests and multi-board research
+
+In the Studio review planner, Check engine requests explicitly connects
+to the local launcher and asks for its identity. Until verified, show a
+range from zero through the selection's request cap. Once verified, show
+new requests, reusable results, deferred positions and the maximum live
+visits. This action issues no analysis queries. Changing selection, depth,
+source, cache or connection discards the estimate. Starting a review
+identifies the engine again and uses current cache contents. With reuse
+enabled and a zero visit cap, verified answers can still be restored.
+
+Current-record position search keeps recently used research indexes by
+board and record generation. Limit retention to four boards, 100,000 nodes
+and an estimated 96 MiB (128 KiB per entry plus 1,152 bytes per node).
+The estimate is a policy weight, not a measured heap limit. The active
+build, records, query results and the digest-based file library are separate.
+Closing or replacing a board drops its entry. Ordinary edits continue to
+use the SDK replay checks. Cache eviction only affects the next build.
+
 ## 2.7 Independent branch deletion and merge review
 
 Local drafts → Revision history → Open changes enables the SDK's optional

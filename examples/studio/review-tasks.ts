@@ -1,8 +1,4 @@
-import type {
-  AnalysisReview,
-  AnalysisReviewCache,
-  ReviewSelection,
-} from '@0disoft/banora/analysis';
+import type { AnalysisReview, ReviewRunSelection } from '@0disoft/banora/analysis';
 import type { StudioWorkspace, StudioTabTask } from './workspace.js';
 import type { StudioKataGoConnection } from './katago-connection.js';
 
@@ -56,7 +52,7 @@ export async function executeReview(
   task: StudioTabTask,
   local: StudioKataGoConnection,
   source: AnalysisReview,
-  selection: ReviewSelection & { cache?: AnalysisReviewCache },
+  selection: ReviewRunSelection,
   start: (proven: boolean) => void,
   progress: () => void,
 ) {

@@ -295,6 +295,9 @@ export const features = {
     blackLead: '黒のリード（目） ',
   },
   planner: {
+    forecast: 'エンジンへの要求数を確認',
+    range: '新規要求 0–{max}',
+    counts: '新規要求 {requests} · 再利用 {reused} · 保留 {deferred} · 最大訪問数 {visits}',
     title: '解析予算と局面選択',
     depth: '局面による訪問',
     from: '最初の位置(#1 = スタート)',

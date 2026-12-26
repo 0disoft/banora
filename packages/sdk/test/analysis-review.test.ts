@@ -568,6 +568,8 @@ test('review cache bounds entries and evicts the least recently used answer', as
   for (let i = 16; i < 528; i++) await visit(i);
   expect(cache.size).toBe(512);
   expect(await visit(16)).toBe('cache');
+  const forecast = new AnalysisReview(c, settings, { maxVisits: 17 });
+  expect(forecast.estimate(provider, engine, { cache }).reused).toBe(1);
   expect(await visit(528)).toBe('live');
   expect(await visit(16)).toBe('cache');
   expect(await visit(17)).toBe('live');

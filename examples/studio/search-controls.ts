@@ -567,7 +567,7 @@ export function mountSearchControls(
     const imported = previous.recordGeneration !== state.recordGeneration;
     previous = state;
     if (!changed && !imported) return;
-    positionSearch.reset(imported);
+    positionSearch.reset();
     cancelSearch();
     cache = undefined;
     selectionTools.reset();

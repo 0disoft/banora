@@ -1,11 +1,7 @@
-import { PositionResearch, type RecordSearchHit } from '@0disoft/banora/record-search';
-import type {
-  PositionPattern,
-  PositionSearchIndex,
-  Continuation,
-} from '@0disoft/banora/record-search';
+import { TabResearch } from './tab-research.js';
+import type { PositionPattern, RecordSearchHit, Continuation } from '@0disoft/banora/record-search';
 import { expandSgfPoints } from '@0disoft/banora/sgf';
-import type { RecordLocator, SgfRecord } from '@0disoft/banora/sgf';
+import type { RecordLocator } from '@0disoft/banora/sgf';
 import type { StudioWorkspace } from './workspace.js';
 import { addRecord, listRecords, readSource, removeRecord } from './record-library.js';
 import type { LibraryEntry } from './record-library.js';
@@ -34,8 +30,7 @@ export function mountPositionSearch(
   open: OpenLibraryRecord,
 ) {
   const lanes = [new LibraryLane(), new LibraryLane()];
-  const research = new PositionResearch();
-  let currentIndex: { record: SgfRecord; index: PositionSearchIndex } | undefined;
+  const research = new TabResearch(workspace);
   let entries: LibraryEntry[] = [];
   let work: AbortController | undefined;
   let revision = 0;
@@ -446,13 +441,8 @@ export function mountPositionSearch(
         onProgress: ({ visited }: { visited: number }) => progress(visited),
       };
       if (mode === 'current') {
-        const record = workspace.getState().record;
-        if (currentIndex?.record !== record) {
-          const { index } = await research.update(record, { signal, onProgress: progress });
-          signal.throwIfAborted();
-          currentIndex = { record, index };
-        }
-        const session = await currentIndex.index.searchAsync(pattern, options);
+        const { index } = await research.update(signal, progress);
+        const session = await index.searchAsync(pattern, options);
         signal.throwIfAborted();
         const group = document.createElement('section');
         hits.append(group);
@@ -588,19 +578,14 @@ export function mountPositionSearch(
   language();
   const languageStop = subscribeUiLanguage(language);
   return {
-    reset(invalidate = false) {
+    reset() {
       cancel();
-      if (invalidate) {
-        research.clear();
-        currentIndex = undefined;
-      }
       host.open = false;
     },
     dispose() {
       cancel();
       listRevision++;
-      research.clear();
-      currentIndex = undefined;
+      research.dispose();
       for (const lane of lanes) lane.stop();
       languageStop();
       for (const control of controls) control.removeEventListener('input', cancel);
