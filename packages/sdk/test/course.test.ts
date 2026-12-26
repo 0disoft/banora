@@ -777,6 +777,20 @@ test('incremental reports match full collection for 32 learners and 256 submissi
   }));
   const one = await createCourseResultsSession(prepared);
   const many = await createAssignmentResultsSession(assignments);
+  // Each string occupies 32 MiB in UTF-8, but only slightly over 16 Mi UTF-16 units.
+  const large =
+    'a'.repeat(65535) + '🍀' + 'a'.repeat(65533) + '한a'.repeat(8 * 1024 * 1024 - 32768);
+  const exact = [{ id: 'A', submissions: [large, large] }];
+  const over = [...exact, { id: 'B', submissions: [new Blob(['x'])] }];
+  expect((await reportCourseProgress(prepared, exact)).learners[0]?.submissions).toEqual([
+    'limit',
+    'limit',
+  ]);
+  await expect(reportCourseProgress(prepared, over)).rejects.toThrow(
+    'Course submissions are too large',
+  );
+  await expect(one.update(over)).rejects.toThrow('Course submissions are too large');
+  await expect(many.update(over)).rejects.toThrow('Course submissions are too large');
   const expected = await reportCourseProgress(prepared, learners);
   const sample = serializeCourseProgress(
     courseProgressFile(publication, [

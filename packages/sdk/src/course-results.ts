@@ -93,6 +93,7 @@ export function checkLearners(learners: readonly CourseResultLearner[]) {
     throw new RangeError('Too many course learners');
   const ids = new Set<string>();
   let bytes = 0;
+  let buffer: Uint8Array | undefined;
   for (const learner of learners) {
     if (
       !isCourseLearnerId(learner?.id) ||
@@ -106,12 +107,22 @@ export function checkLearners(learners: readonly CourseResultLearner[]) {
     for (const submission of learner.submissions as CourseResultLearner['submissions']) {
       if (typeof submission !== 'string' && !(submission instanceof Blob))
         throw new TypeError('Expected a lesson progress file');
-      bytes +=
-        typeof submission === 'string'
-          ? submission.length > COURSE_ARCHIVE_LIMITS.bytes
-            ? submission.length
-            : utf8.encode(submission).byteLength
-          : submission.size;
+      if (typeof submission !== 'string') bytes += submission.size;
+      else {
+        // Even files reported as "limit" count toward the roster's UTF-8 budget.
+        if (submission.length > COURSE_RESULTS_LIMITS.bytes - bytes)
+          throw new RangeError('Course submissions are too large');
+        buffer ??= new Uint8Array(64 * 1024);
+        for (let offset = 0; offset < submission.length && bytes <= COURSE_RESULTS_LIMITS.bytes;) {
+          // One extra code unit keeps a surrogate pair at the buffer boundary intact.
+          const { read, written } = utf8.encodeInto(
+            submission.slice(offset, offset + buffer.length + 1),
+            buffer,
+          );
+          offset += read;
+          bytes += written;
+        }
+      }
       if (bytes > COURSE_RESULTS_LIMITS.bytes)
         throw new RangeError('Course submissions are too large');
     }
