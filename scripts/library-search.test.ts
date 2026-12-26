@@ -7,7 +7,11 @@ import { expect, test } from 'bun:test';
 import { searchLibrary, type FetchPage } from '../examples/studio/library-search.js';
 import type { Query, LibraryPage } from '../examples/studio/library-query.js';
 import { LibraryLane } from '../examples/studio/library-lane.js';
-import { listRecords, UnavailableSourceError } from '../examples/studio/record-library.js';
+import {
+  listRecords,
+  removeRecord,
+  UnavailableSourceError,
+} from '../examples/studio/record-library.js';
 
 const file = (name: string, digest = name) => ({ name, digest, bytes: 10, games: 1, metadata: '' });
 const query = { criteria: { query: 'opening' } };
@@ -222,3 +226,92 @@ test('an unresponsive library open times out and a late upgrade is aborted', asy
     else Reflect.deleteProperty(globalThis, 'indexedDB');
   }
 }, 10000);
+
+test('stalled library transactions release cancelled searches and respect an in-flight commit', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  const worker = Object.getOwnPropertyDescriptor(globalThis, 'Worker');
+  const lane = new LibraryLane();
+  let closes = 0;
+  function stall(mode: IDBTransactionMode) {
+    const started = Promise.withResolvers<void>();
+    let aborts = 0;
+    const tx = {
+      mode,
+      oncomplete() {},
+      abort() {
+        aborts++;
+        if (mode === 'readwrite') throw new DOMException('Committing', 'InvalidStateError');
+      },
+      objectStore() {
+        const read = () => {
+          started.resolve();
+          return {};
+        };
+        return {
+          get: read,
+          getAll() {
+            if (mode === 'readonly') return read();
+            const request = { result: [file('a')], onsuccess() {} };
+            queueMicrotask(() => {
+              request.onsuccess();
+              started.resolve();
+            });
+            return request;
+          },
+          delete() {},
+        };
+      },
+    };
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {
+        open() {
+          const request = {
+            result: {
+              transaction: () => tx,
+              close() {
+                closes++;
+              },
+            },
+            onsuccess() {},
+          };
+          queueMicrotask(() => request.onsuccess());
+          return request;
+        },
+      },
+    });
+    return { started: started.promise, tx, aborts: () => aborts };
+  }
+  try {
+    Object.defineProperty(globalThis, 'Worker', { configurable: true, value: undefined });
+    for (const criteria of [query, { pattern: { rows: ['X'] } }]) {
+      const read = stall('readonly');
+      const job = new AbortController();
+      const pending = lane.run({ entry: file('a'), offset: 0, ...criteria }, job.signal);
+      await read.started;
+      job.abort();
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      expect(read.aborts()).toBe(1);
+    }
+    expect(closes).toBe(2);
+    const write = stall('readwrite');
+    const job = new AbortController();
+    const removal = removeRecord(file('a'), job.signal);
+    await write.started;
+    job.abort();
+    expect(write.aborts()).toBe(1);
+    write.tx.oncomplete();
+    await removal;
+    expect(closes).toBe(3);
+    const timeout = stall('readonly');
+    await expect(listRecords()).rejects.toMatchObject({ name: 'TimeoutError' });
+    expect(timeout.aborts()).toBe(1);
+    expect(closes).toBe(4);
+  } finally {
+    lane.stop();
+    if (worker) Object.defineProperty(globalThis, 'Worker', worker);
+    else Reflect.deleteProperty(globalThis, 'Worker');
+    if (original) Object.defineProperty(globalThis, 'indexedDB', original);
+    else Reflect.deleteProperty(globalThis, 'indexedDB');
+  }
+}, 20000);

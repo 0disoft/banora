@@ -69,6 +69,45 @@ function database(kind: 'library' | 'cache', signal?: AbortSignal): Promise<IDBD
   });
 }
 
+function waitForTransaction(tx: IDBTransaction, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
+    };
+    const stop = (reason: unknown) => {
+      cleanup();
+      try {
+        tx.abort();
+      } catch (error) {
+        // A committing write can no longer be rolled back. Report its actual outcome.
+        if (
+          tx.mode === 'readwrite' &&
+          error instanceof DOMException &&
+          error.name === 'InvalidStateError'
+        )
+          return;
+      }
+      reject(reason);
+    };
+    const cancel = () => stop(signal?.reason);
+    const timer = setTimeout(
+      () => stop(new DOMException('Library transaction timed out', 'TimeoutError')),
+      10_000,
+    );
+    tx.oncomplete = () => {
+      cleanup();
+      resolve();
+    };
+    tx.onabort = () => {
+      cleanup();
+      reject(tx.error ?? Error('Library changed or full'));
+    };
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener('abort', cancel, { once: true });
+  });
+}
+
 async function transaction<T>(
   mode: IDBTransactionMode,
   signal: AbortSignal | undefined,
@@ -77,15 +116,12 @@ async function transaction<T>(
   const db = await database('library', signal);
   try {
     signal?.throwIfAborted();
-    return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(['entries', 'sources'], mode);
-      let output: T;
-      tx.oncomplete = () => resolve(output);
-      tx.onabort = () => reject(tx.error ?? Error('Library changed or full'));
-      run(tx, (value) => {
-        output = value;
-      });
+    const tx = db.transaction(['entries', 'sources'], mode);
+    let output: T;
+    run(tx, (value) => {
+      output = value;
     });
+    return await waitForTransaction(tx, signal).then(() => output);
   } finally {
     db.close();
   }
@@ -246,10 +282,7 @@ async function cache(
           : action === 'delete'
             ? store.delete(key)
             : store.clear();
-    await new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => resolve();
-      tx.onabort = () => reject(tx.error);
-    });
+    await waitForTransaction(tx, signal);
     if (action === 'read') {
       const value = request.result;
       if (
