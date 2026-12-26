@@ -26,6 +26,59 @@ test('a nested tab switch cannot deliver the previous board after the selected b
   }
 });
 
+test.each(['earlier', 'outgoing', 'reselect', 'edit'] as const)(
+  'closing a board rechecks its identity after a nested %s action',
+  (action) => {
+    const workspace = new StudioWorkspace();
+    const first = workspace.active;
+    const outgoing = workspace.add(9);
+    const next = workspace.add(13);
+    workspace.select(outgoing.id);
+    const stop = workspace.subscribe(() => {
+      if (workspace.active !== next) return;
+      stop();
+      if (action === 'earlier') workspace.close(first.id);
+      if (action === 'outgoing') workspace.close(outgoing.id);
+      if (action === 'reselect') workspace.select(outgoing.id);
+      if (action === 'edit') outgoing.controller.setComment('keep');
+    });
+    try {
+      const removed = action === 'earlier' || action === 'outgoing';
+      expect(workspace.close(outgoing.id, true)).toBe(removed);
+      expect(workspace.boards.map((board) => board.id)).toEqual(
+        action === 'earlier'
+          ? [next.id]
+          : removed
+            ? [first.id, next.id]
+            : [first.id, outgoing.id, next.id],
+      );
+      expect(workspace.active).toBe(action === 'reselect' ? outgoing : next);
+      expect(workspace.controller.getState().position.width).toBe(action === 'reselect' ? 9 : 13);
+      if (removed) expect(() => outgoing.controller.getState()).toThrow('disposed');
+      if (action === 'edit')
+        expect(outgoing.controller.getState().node.properties.C).toEqual(['keep']);
+    } finally {
+      workspace.dispose();
+    }
+  },
+);
+
+test('closing the destination in a before-switch hook keeps the original board live', () => {
+  const workspace = new StudioWorkspace();
+  const first = workspace.active;
+  const next = workspace.add(9);
+  workspace.select(first.id);
+  workspace.beforeSwitch(() => workspace.close(next.id));
+  try {
+    expect(workspace.close(first.id)).toBe(false);
+    expect(workspace.boards.map((board) => board.id)).toEqual([first.id]);
+    expect(workspace.active).toBe(first);
+    expect(workspace.controller.setComment('still active').ok).toBe(true);
+  } finally {
+    workspace.dispose();
+  }
+});
+
 test('a switch during immediate attachment cannot retain the wrong board subscription', () => {
   const workspace = new StudioWorkspace();
   const first = workspace.active;

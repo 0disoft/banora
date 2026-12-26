@@ -199,7 +199,11 @@ export class StudioWorkspace {
     const next = this.#boards.find((board) => board.id === id);
     if (!next) throw Error('Board not found');
     if (next === this.#active) return;
-    for (const listener of [...this.#before]) listener();
+    const generation = this.#generation;
+    for (const listener of [...this.#before]) {
+      listener();
+      if (this.#disposed || this.#generation !== generation || !this.#boards.includes(next)) return;
+    }
     this.#active.controller.endEditGroup();
     this.#unsubscribe();
     this.#active = next;
@@ -287,13 +291,19 @@ export class StudioWorkspace {
   }
   /** A dirty board requires an explicit owner-approved discard or successful export. */
   close(id: number, discard = false): boolean {
-    const index = this.boards.findIndex((board) => board.id === id);
+    let index = this.boards.findIndex((board) => board.id === id);
     if (index < 0) return false;
     const board = this.#boards[index]!;
-    if (board.controller.getState().dirty && !discard) return false;
+    const { dirty, record } = board.controller.getState();
+    if (dirty && !discard) return false;
     if (board === this.#active) {
       if (this.#boards.length === 1) this.#create(19);
       this.select(this.#boards[index + 1]?.id ?? this.#boards[index - 1]!.id);
+      // Synchronous switch observers can close, reselect or edit the outgoing board.
+      if (this.#disposed || this.#active === board) return false;
+      index = this.#boards.indexOf(board);
+      if (index < 0) return true;
+      if (board.controller.getState().record !== record) return false;
     }
     this.#boards.splice(index, 1);
     board.controller.dispose();
