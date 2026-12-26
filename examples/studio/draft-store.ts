@@ -224,8 +224,22 @@ export class DraftStore {
       let value: T;
       let failure: DraftError | undefined;
       const timer = setTimeout(() => {
-        failure = new DraftError('timeout');
-        transaction.abort();
+        try {
+          transaction.abort();
+        } catch (error) {
+          // A committing write cannot be cancelled. Its final event owns the result.
+          if (
+            mode === 'readwrite' &&
+            error instanceof DOMException &&
+            error.name === 'InvalidStateError' &&
+            !failure
+          )
+            return;
+          reject(failure ?? storageError(error));
+          return;
+        }
+        // Once abort succeeds the write cannot commit, even if onabort is delayed.
+        reject(failure ?? new DraftError('timeout'));
       }, 10_000);
       transaction.oncomplete = () => {
         clearTimeout(timer);

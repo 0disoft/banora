@@ -122,3 +122,63 @@ test('forced connection closure permits an explicit reopen without stale events 
   await expect(store.get('retained')).rejects.toMatchObject({ code: 'unavailable' });
   expect(connections).toHaveLength(3);
 });
+
+test('draft timeout settles a stalled abort and preserves final write outcomes', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  const outcomes = ['stalled', 'commit', 'quota'];
+  let aborts = 0;
+  const db = {
+    close() {},
+    transaction() {
+      const outcome = outcomes.shift();
+      const tx = {
+        error: new DOMException('Full', 'QuotaExceededError'),
+        onabort() {},
+        oncomplete() {},
+        objectStore() {
+          return {
+            get() {
+              const request = { result: undefined, onsuccess() {} };
+              if (outcome !== 'stalled') queueMicrotask(() => request.onsuccess());
+              return request;
+            },
+            delete() {},
+          };
+        },
+        abort() {
+          aborts++;
+          if (outcome === 'stalled') return;
+          queueMicrotask(() => (outcome === 'commit' ? tx.oncomplete() : tx.onabort()));
+          throw new DOMException('Already committing', 'InvalidStateError');
+        },
+      };
+      return tx;
+    },
+  };
+  Object.defineProperty(globalThis, 'indexedDB', {
+    configurable: true,
+    value: {
+      open() {
+        const request = { result: db, onsuccess() {} };
+        queueMicrotask(() => request.onsuccess());
+        return request;
+      },
+    },
+  });
+  const store = new DraftStore();
+  try {
+    const [read, commit, quota] = await Promise.allSettled([
+      store.get('stalled'),
+      store.remove('commit', null),
+      store.remove('quota', null),
+    ]);
+    expect(aborts).toBe(3);
+    expect(read).toMatchObject({ status: 'rejected', reason: { code: 'timeout' } });
+    expect(commit).toEqual({ status: 'fulfilled', value: undefined });
+    expect(quota).toMatchObject({ status: 'rejected', reason: { code: 'quota' } });
+  } finally {
+    store.close();
+    if (original) Object.defineProperty(globalThis, 'indexedDB', original);
+    else Reflect.deleteProperty(globalThis, 'indexedDB');
+  }
+}, 20000);
