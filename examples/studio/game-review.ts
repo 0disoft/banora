@@ -806,9 +806,14 @@ export function mountGameReview(
     'click',
     () => {
       void withFile(async (task) => {
-        const job = await journal.restore(savedJobs.value);
+        const requestedId = savedJobs.value;
+        const job = await journal.restore(requestedId);
         if (!task.current()) return;
-        if (!job) return announce('missing');
+        if (!job) {
+          await refreshJobs();
+          if (task.current()) announce(requestedId ? 'removed' : 'missing');
+          return;
+        }
         const controller = task.target.board.controller;
         const { revision, progress, committed, ...source } = job;
         const adopt = (loaded: AnalysisReview) => {

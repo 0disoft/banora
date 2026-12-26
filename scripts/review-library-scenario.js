@@ -267,6 +267,37 @@ async (root, _studio, url) => {
       );
       await wait(second, 'review-storage-status', 'recovery copy deleted');
       await wait(second, 'review-count', '7 / 7');
+
+      await choose(second, 'Capacity-2.sgf');
+      await choose(first, 'Capacity-2.sgf');
+      first.once('dialog', (dialog) => dialog.accept());
+      await click(first, 'review-remove');
+      await jobs(first)
+        .locator('option')
+        .filter({ hasText: 'Capacity-2.sgf' })
+        .waitFor({ state: 'detached' });
+      await click(second, 'review-restore');
+      await wait(second, 'review-status', 'recovery copy deleted');
+      await second.waitForFunction(() => !document.getElementById('review-saved-jobs').disabled);
+      assert((await jobs(second).inputValue()) === '', 'A missing selection targeted another copy');
+      assert(
+        await selector(second, 'review-remove').isDisabled(),
+        'Missing job can still be deleted',
+      );
+      const remaining = await titles(second);
+      assert(
+        !remaining.some((label) => label.includes('Capacity-2.sgf')),
+        'Restore still offers the deleted recovery copy',
+      );
+      assert(
+        remaining.some((label) => label.includes('Capacity-3.sgf')),
+        'Lost another recovery copy',
+      );
+      assert(
+        (await selector(second, 'game-name').textContent()) === 'Independent',
+        'Missing selection restored another job',
+      );
+      await wait(second, 'review-count', '7 / 7');
     }
     return 'banora-review-library-complete';
   } finally {
