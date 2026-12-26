@@ -3,6 +3,62 @@ import { RecordController } from '../src/controller.js';
 import { stoneAt } from '../src/core.js';
 
 describe('authoritative record editing', () => {
+  test.each(['play', 'setup', 'marker', 'connection', 'stroke'] as const)(
+    'a reentrant point read during %s cannot overwrite a committed edit',
+    (operation) => {
+      const controller = new RecordController({ sgf: '(;SZ[9]C[old])' });
+      try {
+        let armed = true;
+        const point = {
+          get x() {
+            if (armed) {
+              armed = false;
+              controller.setComment('keep');
+            }
+            return 1;
+          },
+          y: 1,
+          color: 'black' as const,
+        };
+        const other = { x: 2, y: 2 };
+        const commands = {
+          play: () => controller.play(point),
+          setup: () => controller.setSetup([point]),
+          marker: () => controller.setMarker(point, 'circle'),
+          connection: () => controller.setConnection(point, other, 'line'),
+          stroke: () => controller.addStroke([point, other]),
+        };
+        expect(commands[operation]()).toEqual({ ok: false, reason: 'stale-preview' });
+        expect(controller.getState().node.properties.C).toEqual(['keep']);
+        expect(controller.undo().ok).toBe(true);
+        expect(controller.getState().node.properties.C).toEqual(['old']);
+        expect(controller.getState().canUndo).toBe(false);
+      } finally {
+        controller.dispose();
+      }
+    },
+  );
+
+  test('reentrant selection wins over play of an existing variation', () => {
+    const controller = new RecordController({ sgf: '(;SZ[9](;B[aa])(;B[bb]))' });
+    try {
+      const root = controller.getState();
+      const result = controller.play({
+        get x() {
+          controller.goTo(root.node.children[1]!.id);
+          return 0;
+        },
+        y: 0,
+      });
+      expect(result).toEqual({ ok: false, reason: 'stale-preview' });
+      expect(controller.getState().node).toBe(root.node.children[1]!);
+      expect(controller.getState().record).toBe(root.record);
+      expect(controller.getState().canUndo).toBe(false);
+    } finally {
+      controller.dispose();
+    }
+  });
+
   test('rejects a move beyond the last safe SGF number without changing the record', () => {
     const controller = new RecordController({ sgf: '(;MN[9007199254740991])' });
     try {

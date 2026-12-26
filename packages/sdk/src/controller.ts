@@ -351,6 +351,14 @@ export class RecordController {
     } while (this.#index.nodes.has(id));
     return id;
   }
+  #editCurrent(state: ControllerState): boolean {
+    this.#assertLive();
+    return (
+      this.#record === state.record &&
+      this.#selected === state.node.id &&
+      this.#recordGeneration === state.recordGeneration
+    );
+  }
   #edit(
     replacement: SgfNode,
     selected = this.#selected,
@@ -475,6 +483,7 @@ export class RecordController {
       (point === null && isSgfPass('tt', state.position.width, state.position.height)
         ? children.find((child) => child.properties[key]?.[0] === 'tt')
         : undefined);
+    if (!this.#editCurrent(state)) return { ok: false, reason: 'stale-preview' };
     if (existing) return this.goTo(existing.id);
     if (this.#index.nodes.size >= (this.#limits.maxNodes ?? 50_000))
       return { ok: false, reason: 'limit' };
@@ -650,6 +659,7 @@ export class RecordController {
       if (points.get(point) !== stone.color) changed = true;
       points.set(point, stone.color);
     }
+    if (!this.#editCurrent(state)) return { ok: false, reason: 'stale-preview' };
     if (!changed) return { ok: true };
     for (const [key, color] of [
       ['AB', 'black'],
@@ -692,6 +702,7 @@ export class RecordController {
     const canonical = (value: string) =>
       kind === 'line' ? value.split(':').sort().join(':') : value;
     const target = canonical(`${pointToSgf(from)}:${pointToSgf(to)}`);
+    if (!this.#editCurrent(state)) return { ok: false, reason: 'stale-preview' };
     const existing = state.node.properties[key] ?? [];
     const contained = existing.some((value) => canonical(value) === target);
     if (contained === present) return { ok: true };
@@ -725,6 +736,7 @@ export class RecordController {
     } catch {
       return { ok: false, reason: 'invalid-annotation' };
     }
+    if (!this.#editCurrent(state)) return { ok: false, reason: 'stale-preview' };
     const properties = {
       ...state.node.properties,
       BPN: [...(state.node.properties.BPN ?? []), encodeStroke(stroke)],
@@ -780,6 +792,7 @@ export class RecordController {
       return { ok: true };
     const properties = { ...state.node.properties };
     const target = pointToSgf(point);
+    if (!this.#editCurrent(state)) return { ok: false, reason: 'stale-preview' };
     for (const [markerKind, key] of Object.entries(markerProperties)) {
       const values = properties[key] ?? [];
       const filtered =
