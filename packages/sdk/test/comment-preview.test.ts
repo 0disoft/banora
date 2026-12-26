@@ -80,3 +80,32 @@ test('indexed controller previews preserve the 50000-node work limit and rejecti
     controller.dispose();
   }
 });
+
+test('direct and batch edits normalize new text but require exact stored text for approval', () => {
+  const controller = new RecordController({ sgf: '(;SZ[9];B[aa]C[remove])' });
+  try {
+    const text = 'a\r\nb\n\rc\rd\te\vf\fg';
+    const stored = 'a\nb\nc\nd e f g';
+    const { node } = controller.getState();
+    const child = node.children[0]!;
+    expect(controller.setComment(text).ok).toBe(true);
+    expect(controller.getState().node.properties.C).toEqual([stored]);
+    const before = controller.getState();
+    const remove = { nodeId: child.id, text: '', expectedText: 'remove' };
+    const stale = { nodeId: node.id, text, expectedText: text };
+    for (const changes of [[stale], [remove, stale]]) {
+      expect(controller.previewComments(changes)).toEqual({ ok: false, reason: 'stale-preview' });
+      expect(controller.getState()).toBe(before);
+    }
+    const result = controller.previewComments([remove, { ...stale, expectedText: stored }]);
+    if (!result.ok) throw Error(result.reason);
+    expect(result.preview.edits).toEqual([{ nodeId: child.id, before: 'remove', after: '' }]);
+    expect(controller.applyComments(result.preview).ok).toBe(true);
+    expect(controller.getState().node.properties.C).toEqual([stored]);
+    expect(controller.getState().node.children[0]!.properties.C).toBeUndefined();
+    expect(controller.undo().ok).toBe(true);
+    expect(controller.getState().record).toBe(before.record);
+  } finally {
+    controller.dispose();
+  }
+});

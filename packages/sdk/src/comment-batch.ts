@@ -24,7 +24,19 @@ export class CommentBatchError extends Error {
     this.name = 'CommentBatchError';
   }
 }
-function replaceComment(node: SgfNode, text: string, children = node.children): SgfNode {
+export function normalizeComment(text: string): string {
+  return text.replace(/\r\n|\n\r|\r/g, '\n').replace(/[\t\v\f]/g, ' ');
+}
+
+function commentEdit(node: SgfNode, change: CommentChange): CommentBatchEdit | undefined {
+  const before = node.properties.C?.[0] ?? '';
+  if (change.expectedText !== undefined && before !== change.expectedText)
+    throw new CommentBatchError('stale-preview');
+  if (change.text === before) return undefined;
+  return Object.freeze({ nodeId: node.id, before, after: change.text });
+}
+
+export function replaceComment(node: SgfNode, text: string, children = node.children): SgfNode {
   const properties = { ...node.properties };
   if (text) properties.C = [text];
   else delete properties.C;
@@ -55,7 +67,7 @@ export function buildCommentBatch(
       requested.has(change.nodeId)
     )
       throw new CommentBatchError('invalid-edit');
-    const text = change.text.replace(/\r\n|\n\r|\r/g, '\n').replace(/[\t\v\f]/g, ' ');
+    const text = normalizeComment(change.text);
     length += change.text.length + (change.expectedText?.length ?? 0);
     if (text.length > 65_536 || (change.expectedText?.length ?? 0) > 65_536 || length > 1_048_576)
       throw new CommentBatchError('limit');
@@ -70,12 +82,10 @@ export function buildCommentBatch(
     if (change) {
       const node = index.nodes.get(change.nodeId);
       if (!node) throw new CommentBatchError('node-not-found');
-      const before = node.properties.C?.[0] ?? '';
-      if (change.expectedText !== undefined && before !== change.expectedText)
-        throw new CommentBatchError('stale-preview');
-      if (change.text !== before) {
-        edits.push(Object.freeze({ nodeId: node.id, before, after: change.text }));
-        let updated = replaceComment(node, change.text);
+      const edit = commentEdit(node, change);
+      if (edit) {
+        edits.push(edit);
+        let updated = replaceComment(node, edit.after);
         let parentId = index.parents.get(node.id);
         while (parentId != null) {
           const parent = index.nodes.get(parentId)!;
@@ -96,7 +106,7 @@ export function buildCommentBatch(
     return Object.freeze({ source: record, record: candidate, edits: Object.freeze(edits) });
   }
   const edits: CommentBatchEdit[] = [];
-  const seen = new Set<string>();
+  const resolved = new Map<string, CommentBatchEdit | undefined>();
   const replacements = new Map<SgfNode, SgfNode>();
   const pending: { node: SgfNode; visited: boolean }[] = record.games
     .map((node) => ({ node, visited: false }))
@@ -108,30 +118,26 @@ export function buildCommentBatch(
       if (++count > 50_000) throw new CommentBatchError('limit');
       const change = requested.get(node.id);
       if (change) {
-        seen.add(node.id);
-        const before = node.properties.C?.[0] ?? '';
-        if (change.expectedText !== undefined && before !== change.expectedText)
-          throw new CommentBatchError('stale-preview');
-        if (change.text !== before)
-          edits.push(Object.freeze({ nodeId: node.id, before, after: change.text }));
+        const edit = commentEdit(node, change);
+        resolved.set(node.id, edit);
+        if (edit) edits.push(edit);
       }
       pending.push({ node, visited: true });
       for (let index = node.children.length - 1; index >= 0; index--)
         pending.push({ node: node.children[index]!, visited: false });
       continue;
     }
-    const change = requested.get(node.id);
-    const changedComment = change && change.text !== (node.properties.C?.[0] ?? '');
+    const edit = resolved.get(node.id);
     const changedChild = node.children.some((child) => replacements.has(child));
-    if (!changedComment && !changedChild) continue;
+    if (!edit && !changedChild) continue;
     const children = node.children.map((child) => replacements.get(child) ?? child);
-    if (!changedComment) {
+    if (!edit) {
       replacements.set(node, replaceRecordChildren(node, children));
       continue;
     }
-    replacements.set(node, replaceComment(node, change.text, children));
+    replacements.set(node, replaceComment(node, edit.after, children));
   }
-  if (seen.size !== requested.size) throw new CommentBatchError('node-not-found');
+  if (resolved.size !== requested.size) throw new CommentBatchError('node-not-found');
   const candidate = edits.length
     ? Object.freeze({
         games: Object.freeze(record.games.map((root) => replacements.get(root) ?? root)),

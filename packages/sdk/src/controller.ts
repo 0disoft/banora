@@ -33,7 +33,12 @@ import { prepareRecordCheckpoint } from './checkpoint-validation.js';
 import type { RecordCheckpoint } from './checkpoint.js';
 import { matches } from './json-schema.js';
 import { inheritCommentNumbering } from './record-numbering-key.js';
-import { buildCommentBatch, CommentBatchError } from './comment-batch.js';
+import {
+  buildCommentBatch,
+  CommentBatchError,
+  normalizeComment,
+  replaceComment,
+} from './comment-batch.js';
 import type { CommentChange, CommentBatchPreview } from './comment-batch.js';
 export type { CommentChange, CommentBatchPreview, CommentBatchEdit } from './comment-batch.js';
 import { buildGameInfo, readGameInfo } from './game-info.js';
@@ -533,20 +538,15 @@ export class RecordController {
   }
   setComment(comment: string): CommandResult {
     this.#assertLive();
-    comment = comment.replace(/\r\n|\n\r|\r/g, '\n').replace(/[\t\v\f]/g, ' ');
+    comment = normalizeComment(comment);
     if (comment.length > (this.#limits.maxValueLength ?? 65_536))
       return { ok: false, reason: 'limit' };
     const node = this.#index.nodes.get(this.#selected)!;
     if ((node.properties.C?.[0] ?? '') === comment) return { ok: true };
-    const properties = { ...node.properties };
-    if (comment) properties.C = [comment];
-    else delete properties.C;
-    return this.#edit(
-      createSgfNode(node.id, properties, node.children, node.rawProperties),
-      this.#selected,
-      this.#selected,
-      { grouped: true, commentOnly: true },
-    );
+    return this.#edit(replaceComment(node, comment), this.#selected, this.#selected, {
+      grouped: true,
+      commentOnly: true,
+    });
   }
   /** Construct a validated preview without edits, navigation, notifications or export acknowledgment. */
   previewComments(
