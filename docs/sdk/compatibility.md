@@ -1,5 +1,13 @@
 # SDK Compatibility
 
+## Upgrade from 2.3.0 to 2.4.0
+
+Install all five packages together (SDK range >=2.4.0 <2.5.0).
+Revision research is opt-in. Existing index and review formats, checkpoint
+journals and course files remain unchanged. Reinstall 2.3.0 together for
+rollback. Keep the source review and open derived files only against their
+target record with the same analysis settings.
+
 ## Upgrade from 2.2.0 to 2.3.0
 
 Install all five packages together (SDK range >=2.3.0 <2.4.0).

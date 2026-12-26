@@ -1,4 +1,7 @@
-import { indexBoards, compilePattern } from './position-index.js';
+import { revisionSource } from './revision-source.js';
+import type { DocumentSnapshot } from './document.js';
+import type { ResearchBuild } from './position-index.js';
+import { samePlayback, indexBoards, compilePattern } from './position-index.js';
 import type { IndexedBoard, PositionPattern } from './position-index.js';
 export type { PositionPattern } from './position-index.js';
 import { sgfMoveNumber } from './sgf-properties.js';
@@ -438,14 +441,21 @@ export async function createAsyncPositionIndex(
   record: SgfRecord,
   { signal, onProgress }: { signal?: AbortSignal; onProgress?: (indexed: number) => void } = {},
 ): Promise<PositionSearchIndex> {
+  return buildPositionIndex(record, { signal, onProgress });
+}
+async function buildPositionIndex(
+  record: SgfRecord,
+  { signal, onProgress }: { signal?: AbortSignal; onProgress?: (indexed: number) => void },
+  build?: ResearchBuild,
+) {
   signal?.throwIfAborted();
   const boards: IndexedBoard[] = [];
   let start = performance.now();
-  for (const board of indexBoards(record)) {
+  for (const board of indexBoards(record, build)) {
     boards.push(board);
     if (
       boards.length % 32 === 0 &&
-      (boards.length % 1024 === 0 || performance.now() - start >= 6)
+      ((!build && boards.length % 1024 === 0) || performance.now() - start >= 6)
     ) {
       onProgress?.(boards.length);
       signal?.throwIfAborted();
@@ -455,4 +465,126 @@ export async function createAsyncPositionIndex(
     }
   }
   return positionIndex(boards, record.games.length);
+}
+
+interface ResearchState {
+  documentId: string | null;
+  rows: ResearchBuild['rows'];
+  record: SgfRecord;
+  index: PositionSearchIndex;
+  names?: ReadonlyMap<string, string>;
+}
+// Unchanged immutable subtrees prove both path and board equality. Reparsed
+// records fall back to the node-by-node check if their local IDs changed.
+async function sameIndex(
+  previous: ResearchState,
+  record: SgfRecord,
+  names: ResearchState['names'],
+  check: () => void,
+) {
+  if (previous.record.games.length !== record.games.length) return false;
+  const stack: [SgfNode, SgfNode][] = [];
+  for (const [game, root] of record.games.entries()) {
+    const old = previous.record.games[game]!;
+    if (root.properties.RE?.[0] !== old.properties.RE?.[0]) return false;
+    stack.push([old, root]);
+  }
+  let count = 0,
+    start = performance.now();
+  while (stack.length) {
+    const [before, after] = stack.pop()!;
+    if (++count > 50000) return false;
+    if (before.id !== after.id || previous.names?.get(before.id) !== names?.get(after.id))
+      return false;
+    if (before !== after) {
+      if (
+        !samePlayback(before.properties, after.properties) ||
+        before.children.length !== after.children.length
+      )
+        return false;
+      for (let i = 0; i < after.children.length; i++)
+        stack.push([before.children[i]!, after.children[i]!]);
+    }
+    if (count % 128 === 0 && performance.now() - start >= 6) {
+      check();
+      await yieldSearch();
+      check();
+      start = performance.now();
+    }
+  }
+  return true;
+}
+/** One prior index per owner. A superseded build never replaces a completed index. */
+export class PositionResearch {
+  #last?: ResearchState;
+  #generation = 0;
+  clear() {
+    this.#generation++;
+    this.#last = undefined;
+  }
+  async update(
+    source: SgfRecord | DocumentSnapshot,
+    options: { signal?: AbortSignal; onProgress?: (indexed: number) => void } = {},
+  ) {
+    const revision = 'revisionId' in source ? source : undefined;
+    const context = revision ? revisionSource(revision) : undefined;
+    const record = 'games' in source ? source : context?.controller.getState().record;
+    if (!record) throw new TypeError('Expected record or revision');
+    const documentId = revision?.documentId ?? null;
+    const generation = ++this.#generation;
+    const build: ResearchBuild = {
+      names: context?.names,
+      previous: this.#last?.documentId === documentId ? this.#last.rows : undefined,
+      rows: new Map(),
+      reused: 0,
+      replayed: 0,
+      restored: 0,
+    };
+    const check = () => {
+      options.signal?.throwIfAborted();
+      if (generation !== this.#generation)
+        throw new DOMException('Superseded research', 'AbortError');
+    };
+    check();
+    const previous = this.#last;
+    if (
+      previous?.documentId === documentId &&
+      (await sameIndex(previous, record, context?.names, check))
+    ) {
+      check();
+      options.onProgress?.(previous.index.size);
+      check();
+      this.#last = { ...previous, record, names: context?.names };
+      return Object.freeze({
+        index: previous.index,
+        documentId,
+        revisionId: revision?.revisionId ?? null,
+        reused: previous.index.size,
+        replayed: 0,
+        restored: 0,
+      });
+    }
+    check();
+    const index = await buildPositionIndex(
+      record,
+      {
+        signal: options.signal,
+        onProgress: (count) => {
+          check();
+          options.onProgress?.(count);
+        },
+      },
+      build,
+    );
+    check();
+    this.#last = { documentId, rows: build.rows, index, record, names: context?.names };
+    return Object.freeze({
+      index,
+      documentId,
+      revisionId: revision?.revisionId ?? null,
+      reused: build.reused,
+      replayed: build.replayed,
+      restored: build.restored,
+    });
+  }
 }

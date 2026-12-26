@@ -134,6 +134,8 @@ export const viUi = {
   'Incoming version': 'Bản nhận được',
   'Cannot merge these changes.': 'Không thể hợp nhất các thay đổi này.',
   'Conflict resolution': 'Giải quyết xung đột',
+  'Reuse analysis': 'Dùng lại phân tích',
+  'No matching analysis.': 'Không có phân tích phù hợp.',
   'Revision history': 'Lịch sử phiên bản',
   'Restore revision': 'Khôi phục phiên bản',
   'Download a v2 backup to keep this history.': 'Tải bản sao lưu v2 để giữ lịch sử.',

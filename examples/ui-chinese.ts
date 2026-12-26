@@ -134,6 +134,8 @@ export const chineseUi = {
   'Incoming version': '传入版本',
   'Cannot merge these changes.': '无法合并这些更改。',
   'Conflict resolution': '解决冲突',
+  'Reuse analysis': '复用分析',
+  'No matching analysis.': '没有匹配的分析。',
   'Revision history': '修订历史',
   'Restore revision': '恢复修订版本',
   'Download a v2 backup to keep this history.': '请下载 v2 备份以保留历史记录。',

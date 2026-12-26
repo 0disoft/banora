@@ -63,6 +63,7 @@
     "document",
     "document-merge",
     "record-search",
+    "revision-source",
     "position-index",
     "position-cache",
     "record-selection",

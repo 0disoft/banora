@@ -143,6 +143,8 @@ const keys = [
   'Incoming version',
   'Cannot merge these changes.',
   'Conflict resolution',
+  'Reuse analysis',
+  'No matching analysis.',
   'Revision history',
   'Restore revision',
   'Download a v2 backup to keep this history.',

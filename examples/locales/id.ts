@@ -135,6 +135,8 @@ export const idUi = {
   'Incoming version': 'Versi masuk',
   'Cannot merge these changes.': 'Perubahan ini tidak dapat digabungkan.',
   'Conflict resolution': 'Penyelesaian konflik',
+  'Reuse analysis': 'Gunakan kembali analisis',
+  'No matching analysis.': 'Tidak ada analisis yang cocok.',
   'Revision history': 'Riwayat revisi',
   'Restore revision': 'Pulihkan revisi',
   'Download a v2 backup to keep this history.': 'Unduh cadangan v2 untuk menyimpan riwayat.',

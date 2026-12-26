@@ -133,6 +133,8 @@ export const thUi = {
   'Incoming version': 'เวอร์ชันที่ได้รับ',
   'Cannot merge these changes.': 'ไม่สามารถรวมการเปลี่ยนแปลงนี้ได้',
   'Conflict resolution': 'แก้ไขข้อขัดแย้ง',
+  'Reuse analysis': 'ใช้ผลวิเคราะห์ซ้ำ',
+  'No matching analysis.': 'ไม่พบผลวิเคราะห์ที่ตรงกัน',
   'Revision history': 'ประวัติการแก้ไข',
   'Restore revision': 'กู้คืนเวอร์ชัน',
   'Download a v2 backup to keep this history.': 'ดาวน์โหลดข้อมูลสำรอง v2 เพื่อเก็บประวัติ',

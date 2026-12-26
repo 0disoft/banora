@@ -1,5 +1,12 @@
 # Release
 
+## 2.4.0 Local Candidate
+
+Use the [2.3.0 baseline](../../scripts/release-upgrade-baseline.json).
+Compare cold and incremental index bytes, continuation statistics and
+review files. Verify engine query counts after a comment, a new move,
+a komi edit and undo. No database upgrade or runner change is required.
+
 ## 2.3.0 Local Candidate
 
 Use the [2.2.0 baseline](../../scripts/release-upgrade-baseline.json).

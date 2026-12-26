@@ -1,4 +1,4 @@
-import { createAsyncPositionIndex, type RecordSearchHit } from '@0disoft/banora/record-search';
+import { PositionResearch, type RecordSearchHit } from '@0disoft/banora/record-search';
 import type {
   PositionPattern,
   PositionSearchIndex,
@@ -34,6 +34,7 @@ export function mountPositionSearch(
   open: OpenLibraryRecord,
 ) {
   const lanes = [new LibraryLane(), new LibraryLane()];
+  const research = new PositionResearch();
   let currentIndex: { record: SgfRecord; index: PositionSearchIndex } | undefined;
   let entries: LibraryEntry[] = [];
   let work: AbortController | undefined;
@@ -447,7 +448,7 @@ export function mountPositionSearch(
       if (mode === 'current') {
         const record = workspace.getState().record;
         if (currentIndex?.record !== record) {
-          const index = await createAsyncPositionIndex(record, { signal, onProgress: progress });
+          const { index } = await research.update(record, { signal, onProgress: progress });
           signal.throwIfAborted();
           currentIndex = { record, index };
         }
@@ -589,12 +590,16 @@ export function mountPositionSearch(
   return {
     reset(invalidate = false) {
       cancel();
-      if (invalidate) currentIndex = undefined;
+      if (invalidate) {
+        research.clear();
+        currentIndex = undefined;
+      }
       host.open = false;
     },
     dispose() {
       cancel();
       listRevision++;
+      research.clear();
       currentIndex = undefined;
       for (const lane of lanes) lane.stop();
       languageStop();

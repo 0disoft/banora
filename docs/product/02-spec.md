@@ -1,5 +1,21 @@
 # Product Specification
 
+## 2.4 Incremental position research and analysis
+
+Studio keeps the last completed position index for the active record.
+Annotation-only changes reuse matching boards. Changing a move or setup
+replays affected descendants. Reordering variations updates paths and next
+moves. Game results update continuation statistics. Changing boards or
+importing a record clears the research owner.
+
+Local drafts → Revision history → Reuse analysis A → B reads a Studio
+review for A and downloads the compatible rows for B's selected line.
+No new engine is started. Open the result on B and run the remaining
+positions. A file is only created if some results match. Keep the original.
+With verified session reuse enabled, cached rows do not spend the live
+visit budget. Changing komi invalidates analysis even when the pattern
+search board can be reused.
+
 ## 2.3 Course and assignment source tracking
 
 In Course lessons → Source tracking, open a portable v2 course or a linked

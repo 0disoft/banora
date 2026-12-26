@@ -136,6 +136,8 @@ export const esUi = {
   'Incoming version': 'Versión recibida',
   'Cannot merge these changes.': 'No se pueden combinar estos cambios.',
   'Conflict resolution': 'Resolver conflictos',
+  'Reuse analysis': 'Reutilizar análisis',
+  'No matching analysis.': 'No hay análisis coincidentes.',
   'Revision history': 'Historial de revisiones',
   'Restore revision': 'Restaurar revisión',
   'Download a v2 backup to keep this history.':

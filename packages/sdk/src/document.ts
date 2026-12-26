@@ -1,3 +1,4 @@
+import { revisionSources } from './revision-source.js';
 import { planMerge, type MergeChoice } from './document-merge.js';
 export type { MergeChoice, MergeConflict } from './document-merge.js';
 import { RecordController } from './controller.js';
@@ -226,6 +227,7 @@ function frame(
       return found ? controller.locateNode(found.id) : null;
     },
   };
+  revisionSources.set(snapshot, { controller, names, ref });
   return { controller, names, nodes, locals, resolve, ref, snapshot: Object.freeze(snapshot) };
 }
 type Frame = ReturnType<typeof frame>;

@@ -577,6 +577,29 @@ if (Bun.semver.satisfies(cli(['--version']).version, '>=2.0.0')) {
   );
   if (Bun.semver.satisfies(cli(['--version']).version, '>=2.1.0')) {
     const input = JSON.stringify(edited.checkpoint);
+    if (Bun.semver.satisfies(cli(['--version']).version, '>=2.4.0')) {
+      const research = cli(
+        [
+          'document-position-search',
+          '--input',
+          '-',
+          '--from',
+          request.transaction.baseRevision,
+          '--pattern',
+          '.',
+          '--region',
+        ],
+        0,
+        input,
+      );
+      check(
+        research.ok &&
+          research.reused > 0 &&
+          research.replayed === 0 &&
+          research.revisionId === edited.receipt.revisionId,
+        'Revision position research missed an unchanged board',
+      );
+    }
     const history = cli(['document-history', '--input', '-'], 0, input);
     const [base, head] = history.revisions;
     check(

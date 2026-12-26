@@ -1,3 +1,6 @@
+import { getRuleProfile } from './rules.js';
+import type { DocumentSnapshot } from './document.js';
+import { revisionSource } from './revision-source.js';
 import type { ControllerState, RecordController } from './controller.js';
 import type { Color, Point } from './core.js';
 import { cachedAnalysisContext } from './analysis-context.js';
@@ -281,13 +284,106 @@ export class AnalysisReview {
     notify: () => void;
   };
 
+  readonly #controller: RecordController;
+  #revision?: DocumentSnapshot;
+  static forRevision(
+    snapshot: DocumentSnapshot,
+    settings: AnalysisSettings,
+    options?: AnalysisRequestOptions,
+    from?: RecordLocator,
+  ) {
+    const review = new AnalysisReview(revisionSource(snapshot).controller, settings, options, from);
+    review.#revision = snapshot;
+    return review;
+  }
+  static async openRevision(snapshot: DocumentSnapshot, settings: AnalysisSettings, text: string) {
+    const review = await AnalysisReview.open(revisionSource(snapshot).controller, settings, text);
+    review.#revision = snapshot;
+    return review;
+  }
+  /** Use Studio's scoring policy and the target selection, retaining the source engine and limits. */
+  static async rebaseArchive(from: DocumentSnapshot, to: DocumentSnapshot, text: string) {
+    const settings = (snapshot: DocumentSnapshot) => {
+      const rules = revisionSource(snapshot).controller.getState().position.rules;
+      return {
+        scoring: getRuleProfile(
+          rules.passStones
+            ? 'aga-area'
+            : rules.suicide === 'allow'
+              ? 'tromp-taylor'
+              : 'japanese-territory',
+        ).scoring,
+      };
+    };
+    const prior = await AnalysisReview.openRevision(from, settings(from), text);
+    return prior.rebaseRevision(to, settings(to));
+  }
+  referenceAt(index: number) {
+    const row = this.#rows[index];
+    return row && this.#revision ? revisionSource(this.#revision).ref(row.nodeId) : null;
+  }
+  get revisionId() {
+    return this.#revision?.revisionId;
+  }
+  /** Rebind only proven rows whose stable node and complete engine input still match. */
+  rebaseRevision(snapshot: DocumentSnapshot, settings: AnalysisSettings, from?: RecordLocator) {
+    if (!this.#revision || this.#revision.documentId !== snapshot.documentId)
+      throw new TypeError('Different review document');
+    if (this.running || !this.#engine || !this.#providerId)
+      throw new Error('Expected an idle review with a proven engine');
+    this.#assertSource();
+    const next = AnalysisReview.forRevision(snapshot, settings, this.limits, from);
+    const engine = this.#engine,
+      providerId = this.#providerId;
+    next.#engine = engine;
+    next.#providerId = providerId;
+    const previous = revisionSource(this.#revision);
+    const target = revisionSource(snapshot);
+    const rows = new Map(this.#rows.map((row, i) => [previous.names.get(row.nodeId)!, i]));
+    for (const [index, row] of next.#rows.entries()) {
+      if (row.status !== 'queued') continue;
+      const oldIndex = rows.get(target.names.get(row.nodeId)!);
+      if (oldIndex === undefined) continue;
+      const old = this.#rows[oldIndex]!;
+      if (old.status !== 'ready' || !old.result) continue;
+      const context = next.#contexts[index]!;
+      if (
+        this.#reuseKey(this.#contexts[oldIndex]!, engine, providerId) !==
+        next.#reuseKey(context, engine, providerId)
+      )
+        continue;
+      const request = next.#request(index, providerId);
+      const result = normalizeAnalysisResult(request, {
+        ...resultPayload(old.result),
+        requestId: request.id,
+        contextKey: context.key,
+      });
+      if (result.ok)
+        next.#set(index, 'ready', result.result, old.origin === 'file' ? 'file' : 'cache');
+    }
+    return next;
+  }
+  #reuseKey(context: AnalysisContext, engine: AnalysisEngineIdentity, providerId: string) {
+    return JSON.stringify([
+      engine,
+      providerId,
+      this.#ruleText,
+      this.limits,
+      contextSignature(context),
+      context.initial.moveNumber,
+      context.position.moveNumber,
+      context.position.previousBoard,
+      context.position.consecutivePasses,
+    ]);
+  }
   constructor(
-    private readonly controller: RecordController,
+    controller: RecordController,
     settings: AnalysisSettings,
     options: AnalysisRequestOptions = { maxVisits: 256 },
     from?: RecordLocator,
   ) {
     if (sequence >= Number.MAX_SAFE_INTEGER) throw new RangeError('Review identities exhausted');
+    this.#controller = controller;
     this.#id = ++sequence;
     this.limits = analysisRequestLimits(options);
     const source = controller.getState();
@@ -413,7 +509,7 @@ export class AnalysisReview {
       context = this.#contexts[index];
     const played = this.#contexts[index + 1]?.moves.at(-1);
     const move = this.moves.find((m) => m.positionIndex === index);
-    const locator = row && this.controller.locateNode(row.nodeId);
+    const locator = row && this.#controller.locateNode(row.nodeId);
     if (
       !Number.isInteger(index) ||
       !context ||
@@ -629,7 +725,7 @@ export class AnalysisReview {
   }
 
   #assertSource(): void {
-    const state = this.controller.getState();
+    const state = this.#controller.getState();
     if (
       state.record !== this.#source.record ||
       state.recordGeneration !== this.#source.recordGeneration
@@ -722,7 +818,10 @@ export class AnalysisReview {
     host: AnalysisProvider,
     identity?: AnalysisEngineIdentity,
     onProgress: () => void = () => {},
-    selection: ReviewSelection & { readonly cache?: AnalysisReviewCache } = {},
+    selection: ReviewSelection & {
+      readonly cache?: AnalysisReviewCache;
+      readonly reuseBeforeBudget?: boolean;
+    } = {},
   ): Promise<void> {
     if (this.#job) throw Error('Review is already running');
     this.#assertSource();
@@ -734,15 +833,20 @@ export class AnalysisReview {
       (this.#providerId && provider.id !== this.#providerId)
     )
       throw Error('The analysis engine or its settings do not match this review');
-    const remaining = this.plan(selection).positions;
+    const planned = this.plan(selection).positions;
     const cache = engine && selection.cache ? caches.get(selection.cache) : undefined;
+    const remaining =
+      cache && selection.reuseBeforeBudget
+        ? this.plan({ ...selection, budget: undefined }).positions
+        : planned;
+    let available = planned.length;
     const generation = cache?.generation;
     this.#providerId = provider.id;
     if (engine) this.#engine = engine;
     else this.#unprovenProvider = host;
     const job = { pending: new Map<AnalysisWork, () => void>(), notify: onProgress };
     this.#job = job;
-    const stop = this.controller.subscribe((state) => {
+    const stop = this.#controller.subscribe((state) => {
       if (
         state.record !== this.#source.record ||
         state.recordGeneration !== this.#source.recordGeneration
@@ -755,19 +859,7 @@ export class AnalysisReview {
         const index = remaining[cursor++]!;
         await new Promise<void>((resolve) => {
           const request = this.#request(index, provider.id);
-          const key = cache
-            ? JSON.stringify([
-                engine,
-                provider.id,
-                this.#ruleText,
-                this.limits,
-                contextSignature(request.context),
-                request.context.initial.moveNumber,
-                request.context.position.moveNumber,
-                request.context.position.previousBoard,
-                request.context.position.consecutivePasses,
-              ])
-            : '';
+          const key = cache && engine ? this.#reuseKey(request.context, engine, provider.id) : '';
           const hit = cache?.entries.get(key);
           if (cache && hit) {
             const result = normalizeAnalysisResult(request, {
@@ -783,6 +875,11 @@ export class AnalysisReview {
               return;
             }
           }
+          if (available === 0) {
+            resolve();
+            return;
+          }
+          available--;
           const work = new AnalysisWork();
           job.pending.set(work, () => {
             this.#set(index, 'queued');

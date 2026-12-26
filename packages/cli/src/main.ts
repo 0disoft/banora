@@ -6,7 +6,11 @@ import {
   AUTOMATION_SCHEMA,
   executeAutomation,
 } from '@0disoft/banora/automation';
-import { createPositionIndex } from '@0disoft/banora/record-search';
+import {
+  createPositionIndex,
+  PositionResearch,
+  type PositionSearchIndex,
+} from '@0disoft/banora/record-search';
 import { decodeSgf, serializeSgf } from '@0disoft/banora/sgf';
 import { CliError, json, readInput, saveOutput } from './io.js';
 import metadata from '../package.json';
@@ -38,6 +42,19 @@ const commands = {
   'document-course-apply': ['input', 'base', 'output', 'force'],
   'document-migrate': ['input', 'output', 'force'],
   'document-inspect': ['input'],
+  'document-position-search': [
+    'input',
+    'from',
+    'to',
+    'pattern',
+    'region',
+    'rotate',
+    'reflect',
+    'game',
+    'offset',
+    'limit',
+  ],
+  'document-review-rebase': ['input', 'from', 'to', 'review', 'output', 'force'],
   'document-history': ['input'],
   'document-delta': ['input', 'base', 'output', 'force'],
   'document-merge-preview': ['input', 'delta'],
@@ -110,6 +127,25 @@ const help = {
   version: metadata.version,
 };
 
+function positionPage(index: PositionSearchIndex, flags: Record<string, boolean | string>) {
+  if (typeof flags.pattern !== 'string')
+    throw new CliError('usage', 'position-search requires --pattern.');
+  for (const name of ['game', 'offset', 'limit'])
+    if (typeof flags[name] === 'string' && !/^\d+$/.test(flags[name]))
+      throw new CliError('usage', 'Expected a nonnegative decimal integer.');
+
+  const session = index.search({
+    rows: flags.pattern.split('/'),
+    region: !!flags.region,
+    rotate: !!flags.rotate,
+    reflect: !!flags.reflect,
+    ...(flags.game !== undefined ? { gameIndex: Number(flags.game) } : {}),
+  });
+  return session.page({
+    offset: Number(flags.offset ?? 0),
+    limit: Number(flags.limit ?? 50),
+  });
+}
 async function main(): Promise<string> {
   const argv = process.argv.slice(2),
     command = argv.shift();
@@ -288,6 +324,41 @@ async function main(): Promise<string> {
     if (typeof flags.input !== 'string') throw new CliError('usage', 'Expected --input.');
     const input = json(await read(flags.input, DOCUMENT_AUTOMATION_SCHEMA.maxBytes));
     const info = { schemaVersion: 'banora.cli/v2', ok: true, kind: command };
+    if (command === 'document-position-search' || command === 'document-review-rebase') {
+      const document = DocumentSession.open(input);
+      const target =
+        typeof flags.to === 'string' ? document.getRevision(flags.to) : document.getSnapshot();
+      const from = typeof flags.from === 'string' ? document.getRevision(flags.from) : undefined;
+      if (command === 'document-position-search') {
+        const research = new PositionResearch();
+        if (from) await research.update(from);
+        const { index, ...metrics } = await research.update(target);
+        return stringifyResponse({ ...info, ...metrics, ...positionPage(index, flags) });
+      }
+      if (!from || typeof flags.review !== 'string')
+        throw new CliError('usage', 'Expected --from and --review.');
+      const { AnalysisReview, ANALYSIS_REVIEW_LIMITS } = await import('@0disoft/banora/analysis');
+      const archive = new TextDecoder('utf-8', { fatal: true }).decode(
+        await read(flags.review, ANALYSIS_REVIEW_LIMITS.bytes),
+      );
+      const next = await AnalysisReview.rebaseArchive(from, target, archive);
+      const report = {
+        ...info,
+        documentId: target.documentId,
+        revisionId: target.revisionId,
+        reused: next.readyCount,
+        pending: next.plan().positions,
+      };
+      if (typeof flags.output !== 'string') return stringifyResponse(report);
+      if (!next.readyCount) throw new CliError('input', 'No reusable analysis. Output unchanged.');
+      return saveResponse(
+        flags.output,
+        await next.save(),
+        report,
+        inputPaths,
+        flags.force === true,
+      );
+    }
     if (
       command === 'document-delta' ||
       command === 'document-merge-preview' ||
@@ -508,23 +579,8 @@ async function main(): Promise<string> {
       if (!parsed.ok)
         throw new CliError('input', parsed.diagnostics.map((item) => item.message).join('; '));
       if (command === 'position-search') {
-        if (typeof flags.pattern !== 'string')
-          throw new CliError('usage', 'position-search requires --pattern.');
-        for (const name of ['game', 'offset', 'limit'])
-          if (typeof flags[name] === 'string' && !/^\d+$/.test(flags[name]))
-            throw new CliError('usage', 'Expected a nonnegative decimal integer.');
         try {
-          const session = createPositionIndex(parsed.record).search({
-            rows: flags.pattern.split('/'),
-            region: !!flags.region,
-            rotate: !!flags.rotate,
-            reflect: !!flags.reflect,
-            ...(flags.game !== undefined ? { gameIndex: Number(flags.game) } : {}),
-          });
-          const result = session.page({
-            offset: Number(flags.offset ?? 0),
-            limit: Number(flags.limit ?? 50),
-          });
+          const result = positionPage(createPositionIndex(parsed.record), flags);
           return stringifyResponse({
             schemaVersion: 'banora.cli/v1',
             ok: true,

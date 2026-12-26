@@ -1,5 +1,43 @@
 # SDK Public API
 
+## 2.4 Revision research
+
+PositionResearch from the record-search entry retains one completed index.
+Call await research.update(recordOrSnapshot, { signal, onProgress }) with
+an immutable SDK SgfRecord or DocumentSnapshot. The result contains index,
+documentId, revisionId, reused, replayed and restored. The latter counts
+ancestor steps replayed to reach a changed path from a sparse anchor.
+Raw record hits use controller-local node IDs. Document hits use persistent
+node IDs. Resolve the returned locator on the corresponding snapshot.
+The index supports the existing search, continuation and encoding APIs.
+A superseded update rejects with AbortError. clear() invalidates pending
+updates and releases the previous index. Use a separate owner per tab.
+
+AnalysisReview.forRevision(snapshot, settings, options?, from?) and
+AnalysisReview.openRevision(snapshot, settings, archive) bind a review
+to an immutable document revision. revisionId and referenceAt(index)
+identify its source. review.rebaseRevision(target, settings, from?) returns
+a new review for the target selection and first-child continuation.
+The source must be idle with a known engine. The engine, provider and
+limits stay fixed. Only matching persistent nodes with equivalent context,
+rules, settings and history receive freshly normalized results. Imported
+rows keep file provenance. plan() lists pending work. The convenience
+AnalysisReview.rebaseArchive(from, to, text) uses Studio scoring defaults.
+For other settings supply the original and target settings explicitly.
+An archive is checked against the source contexts and does not authenticate
+the engine operator. The existing review file format is unchanged.
+
+In run(), opt in with cache and reuseBeforeBudget: true to check verified
+cache entries across the selected range before charging live visits.
+plan() remains a pre-cache estimate. Default budgeting is unchanged.
+
+CLI document-position-search --input DOC [--from BASE] [--to TARGET]
+--pattern PATTERN supports the existing position search flags. Omit TARGET
+to use the head. BASE is built within this invocation. There is no disk
+cache. document-review-rebase --input DOC --from BASE [--to TARGET]
+--review REVIEW [--output FILE] returns reused and pending counts/indices.
+With no reusable answers the command refuses to write an output file.
+
 ## 2.3 Tracked course updates
 
 The course entry exposes three async operations for verified portable

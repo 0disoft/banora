@@ -38,23 +38,97 @@ function pack(position: Position) {
   return cells;
 }
 
-// Retain one replay position per pending fork. The index holds only packed
-// intersections and shared locator links, never Position or superko history.
-export function* indexBoards(record: SgfRecord): Generator<IndexedBoard> {
+interface SavedBoard {
+  parent: string | null;
+  properties: SgfNode['properties'];
+  board: IndexedBoard;
+  anchor?: Position;
+}
+export interface ResearchBuild {
+  names?: ReadonlyMap<string, string>;
+  previous?: ReadonlyMap<string, SavedBoard>;
+  rows: Map<string, SavedBoard>;
+  reused: number;
+  replayed: number;
+  restored: number;
+}
+const playbackFields = ['B', 'W', 'AB', 'AW', 'AE', 'PL', 'MN', 'SZ', 'HA'];
+export function samePlayback(a: SgfNode['properties'], b: SgfNode['properties']) {
+  return (
+    a === b ||
+    playbackFields.every((field) => {
+      const left = a[field],
+        right = b[field];
+      return (
+        left === right ||
+        (!!left && !!right && left.length === right.length && left.every((v, i) => v === right[i]))
+      );
+    })
+  );
+}
+interface Deferred {
+  restored?: Position;
+  node: SgfNode;
+  previous: Deferred | undefined;
+}
+interface Pending {
+  node: SgfNode;
+  step: Step | null;
+  prior?: Uint8Array;
+  before: Position;
+  deferred?: Deferred;
+  parent?: string;
+  invalid?: boolean;
+  depth: number;
+}
+// Only incremental callers retain a sparse replay anchor. Until a changed
+// descendant is encountered, a reused path needs no board reconstruction.
+export function* indexBoards(record: SgfRecord, build?: ResearchBuild): Generator<IndexedBoard> {
   let count = 0;
   for (const [gameIndex, root] of record.games.entries()) {
-    const result = root.properties.RE?.[0]?.trim() ?? '';
-    const winner = sgfWinner(result, true);
+    const winner = sgfWinner(root.properties.RE?.[0]?.trim() ?? '', true);
     let main: SgfNode | undefined = root;
-    const stack: { node: SgfNode; before: Position; step: Step | null; prior?: Uint8Array }[] = [
-      { node: root, before: initialRecordPosition(root), step: null },
+    const stack: Pending[] = [
+      { node: root, before: initialRecordPosition(root), step: null, depth: 0 },
     ];
     while (stack.length) {
       if (++count > 50000) throw new RangeError('Position index exceeds 50000 nodes');
-      const { node, before, step, prior } = stack.pop()!;
-      const position = applyRecordNode(before, node);
-      const cells = prior && position.board === before.board ? prior : pack(position);
-      const { width, height, moveNumber } = position;
+      const item = stack.pop()!;
+      const { node, step, prior, depth } = item;
+      const nodeId = build?.names?.get(node.id) ?? node.id;
+      const old = !item.invalid && build?.previous?.get(nodeId);
+      const reusable =
+        old && old.parent === (item.parent ?? null) && samePlayback(old.properties, node.properties)
+          ? old
+          : undefined;
+      let position = item.before,
+        deferred: Deferred | undefined,
+        cells: Uint8Array;
+      if (reusable) {
+        build!.reused++;
+        cells = reusable.board.cells;
+        if (reusable.anchor) position = reusable.anchor;
+        else deferred = { node, previous: item.deferred };
+      } else {
+        if (item.deferred) {
+          const path: SgfNode[] = [];
+          for (let cursor: Deferred | undefined = item.deferred; cursor; cursor = cursor.previous) {
+            if (cursor.restored) {
+              position = cursor.restored;
+              break;
+            }
+            path.push(cursor.node);
+          }
+          build!.restored += path.length;
+          for (let i = path.length - 1; i >= 0; i--) position = applyRecordNode(position, path[i]!);
+          item.deferred.restored = position;
+        }
+        const before = position;
+        position = applyRecordNode(before, node);
+        cells = prior && position.board === before.board ? prior : pack(position);
+        if (build) build.replayed++;
+      }
+      const { width, height, moveNumber } = reusable?.board ?? position;
       let next: string | undefined;
       if (node === main) {
         main = node.children[0];
@@ -63,18 +137,31 @@ export function* indexBoards(record: SgfRecord): Generator<IndexedBoard> {
         const move = props?.[color]?.[0];
         if (move !== undefined) next = color + (isSgfPass(move, width, height) ? '' : move);
       }
-      yield { nodeId: node.id, gameIndex, step, width, height, moveNumber, cells, next, winner };
+      const board = { nodeId, gameIndex, step, width, height, moveNumber, cells, next, winner };
+      if (build) {
+        if (build.rows.has(nodeId)) throw new TypeError('Duplicate research node');
+        build.rows.set(nodeId, {
+          parent: item.parent ?? null,
+          properties: node.properties,
+          board,
+          anchor: reusable?.anchor ?? (depth % 256 === 0 ? position : undefined),
+        });
+      }
+      yield board;
       for (let index = node.children.length - 1; index >= 0; index--)
         stack.push({
           node: node.children[index]!,
           before: position,
           step: { index, parent: step },
           prior: cells,
+          depth: depth + 1,
+          parent: nodeId,
+          invalid: !reusable,
+          deferred,
         });
     }
   }
 }
-
 interface PatternTest {
   x: number;
   y: number;

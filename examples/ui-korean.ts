@@ -134,6 +134,8 @@ export const koreanUi = {
   'Incoming version': '받은 버전',
   'Cannot merge these changes.': '이 변경분을 병합할 수 없습니다.',
   'Conflict resolution': '충돌 해결',
+  'Reuse analysis': '분석 재사용',
+  'No matching analysis.': '일치하는 분석이 없습니다.',
   'Revision history': '리비전 기록',
   'Restore revision': '리비전 복원',
   'Download a v2 backup to keep this history.': '기록을 보관하려면 v2 백업을 다운로드하세요.',

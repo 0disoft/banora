@@ -1,5 +1,29 @@
 # Validation
 
+## 2.4.0 Revision research and analysis
+
+On Windows with Node 24 the SDK, CLI, three adapters and examples built.
+Lint, formatting, repository boundaries, TypeScript, Svelte, 788 tests
+(60 s test limit), packed SDK probes and 626 packed CLI checks passed.
+The original consumer and portable files passed 2.3.0 → 2.4.0 → 2.3.0
+with the upgrade process timeout set to 480 s outside the repository.
+
+A local CPU KataGo run with four visits per position sent three initial
+queries at komi 6.5, none for a comment and one for an appended move.
+All four positions were requested again at 7.5. Undo restored eligibility
+of the original four answers and excluded the 7.5 answers. Chrome 159 and
+Firefox 162 exported the same three reused rows out of four as the CLI.
+Both browsers returned the expected current-record hit counts through
+annotation, pass and undo. The focused probe dispatched pass and undo
+handlers directly because the menu controls were hidden.
+
+A Windows Node benchmark alternated two immutable versions of the same
+40,000-pass record differing only by root comment. Over seven iterations
+the median asynchronous 2.3 rebuild took 631.4 ms and the 2.4 retained-index
+update took 0.094 ms. Initial 2.4 construction took 655.6 ms in one run.
+Encoded indexes matched. This excludes parsing, pattern queries and UI.
+No comparable timing claim is made for changed game trees or other devices.
+
 ## 2.3.0 Course and assignment source tracking
 
 Windows Node 24 built all five packages and Studio. Lint, formatting,

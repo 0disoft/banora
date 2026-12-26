@@ -138,6 +138,8 @@ export const frUi = {
   'Incoming version': 'Version reçue',
   'Cannot merge these changes.': 'Fusion impossible.',
   'Conflict resolution': 'Résolution des conflits',
+  'Reuse analysis': 'Réutiliser une analyse',
+  'No matching analysis.': 'Aucune analyse correspondante.',
   'Revision history': 'Historique des versions',
   'Restore revision': 'Restaurer la version',
   'Download a v2 backup to keep this history.':

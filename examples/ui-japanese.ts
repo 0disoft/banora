@@ -135,6 +135,8 @@ export const japaneseUi = {
   'Incoming version': '受信した版',
   'Cannot merge these changes.': 'この変更をマージできません。',
   'Conflict resolution': '競合の解決',
+  'Reuse analysis': '解析を再利用',
+  'No matching analysis.': '一致する解析がありません。',
   'Revision history': '変更履歴',
   'Restore revision': 'この版を復元',
   'Download a v2 backup to keep this history.':

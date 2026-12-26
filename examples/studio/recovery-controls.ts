@@ -78,6 +78,9 @@ export function mountRecoveryControls(
 <button id="revision-prev" type="button" class="button">Previous page</button>
 <button id="revision-next" type="button" class="button">Next page</button>
 <button id="revision-restore" type="button" class="button"><span>Restore revision</span> B</button>
+<button id="revision-review" class="button" type="button"><span>Reuse analysis</span> A → B</button>
+<input id="revision-review-input" type="file" accept=".json,application/json" hidden/>
+<output class="small" id="revision-reuse-count" aria-live="polite"></output>
 <button id="delta-export" class="button" type="button"><span>Export changes</span> B → ●</button>
 <button id="delta-open" class="button" type="button">Open changes</button>
 <input id="delta-input" type="file" accept=".json,application/json" hidden/>
@@ -286,16 +289,19 @@ export function mountRecoveryControls(
       clear();
     }
   }
-  function downloadBackup(backup: unknown, filename: string): void {
+  function downloadBackup(backup: unknown, filename: string, review = false): void {
     const complete = options.diagnostics?.begin('backup');
     let url: string | undefined;
     try {
-      const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
+      const blob = new Blob(
+        [review && typeof backup === 'string' ? backup : JSON.stringify(backup)],
+        { type: 'application/json' },
+      );
       if (blob.size > DRAFT_BACKUP_BYTES) throw new DraftError('invalid');
       url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${safeDraftFilename(filename).replace(/\.sgf$/i, '')}.banora.json`;
+      link.download = `${safeDraftFilename(filename).replace(/\.sgf$/i, '')}.banora${review ? '-review' : ''}.json`;
       (dialog.open ? dialog : document.body).append(link);
       link.click();
       link.remove();
@@ -382,6 +388,7 @@ export function mountRecoveryControls(
       revisions.find((item) => item.current)?.parentRevisionId ?? revisions.at(-1)!.revisionId;
     let page = 0;
     function compare() {
+      find('revision-reuse-count').textContent = '';
       const diff = session.compareRevisions(from.value, to.value);
       const left = session.getRevision(diff.from),
         right = session.getRevision(diff.to);
@@ -499,6 +506,52 @@ export function mountRecoveryControls(
           downloadBackup(delta, board.filename.replace(/\.sgf$/i, '') + '.delta.sgf');
         }
       }),
+    { signal },
+  );
+  const reviewInput = find<HTMLInputElement>('revision-review-input');
+  find('revision-review').addEventListener('click', () => reviewInput.click(), { signal });
+  reviewInput.addEventListener(
+    'change',
+    () => {
+      const file = reviewInput.files?.[0];
+      reviewInput.value = '';
+      if (!file) return;
+      void operation('recovery-export', async (task) => {
+        const view = revisionView!;
+        const { board, session } = view.source(task);
+        const a = from.value,
+          b = to.value;
+        const active = () =>
+          task.current() &&
+          dialog.open &&
+          view === revisionView &&
+          from.value === a &&
+          to.value === b;
+        const output = find('revision-reuse-count');
+        output.textContent = '';
+        try {
+          const { AnalysisReview, ANALYSIS_REVIEW_LIMITS } =
+            await import('@0disoft/banora/analysis');
+          if (file.size > ANALYSIS_REVIEW_LIMITS.bytes) throw new RangeError();
+          const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+          if (!active()) return;
+          const next = await AnalysisReview.rebaseArchive(
+            session.getRevision(a),
+            session.getRevision(b),
+            text,
+          );
+          const payload = next.readyCount ? await next.save() : null;
+          if (!active()) return;
+          view.source(task);
+          output.textContent =
+            translateUi('Reuse analysis') + ' · ' + next.readyCount + ' / ' + next.rows.length;
+          if (payload) downloadBackup(payload, board.filename, true);
+          else setUiText(message, 'No matching analysis.');
+        } catch {
+          if (active()) setUiText(message, 'No matching analysis.');
+        }
+      });
+    },
     { signal },
   );
   const deltaInput = find<HTMLInputElement>('delta-input');

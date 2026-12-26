@@ -134,6 +134,8 @@ export const msUi = {
   'Incoming version': 'Versi diterima',
   'Cannot merge these changes.': 'Perubahan ini tidak dapat digabungkan.',
   'Conflict resolution': 'Penyelesaian konflik',
+  'Reuse analysis': 'Guna semula analisis',
+  'No matching analysis.': 'Tiada analisis sepadan.',
   'Revision history': 'Sejarah semakan',
   'Restore revision': 'Pulihkan semakan',
   'Download a v2 backup to keep this history.': 'Muat turun sandaran v2 untuk menyimpan sejarah.',

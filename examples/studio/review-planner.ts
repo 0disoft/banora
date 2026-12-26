@@ -38,7 +38,10 @@ export function reviewPlanner(host: HTMLElement, signal: AbortSignal, change: ()
       : input(name).value === ''
         ? undefined
         : input(name).valueAsNumber - (name === 'budget' ? 0 : 1);
-  function selection(): ReviewSelection & { cache?: AnalysisReviewCache } {
+  function selection(): ReviewSelection & {
+    cache?: AnalysisReviewCache;
+    reuseBeforeBudget: boolean;
+  } {
     const list = input('list').value.trim();
     const color = turn.value;
     return {
@@ -50,6 +53,7 @@ export function reviewPlanner(host: HTMLElement, signal: AbortSignal, change: ()
         : undefined,
       color: color === 'black' || color === 'white' ? color : undefined,
       cache: input('reuse').checked ? cache : undefined,
+      reuseBeforeBudget: input('reuse').checked,
     };
   }
   host.addEventListener('input', change, { signal });

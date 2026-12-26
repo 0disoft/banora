@@ -133,6 +133,8 @@ export const hiUi = {
   'Incoming version': 'प्राप्त संस्करण',
   'Cannot merge these changes.': 'इन बदलावों को मिलाया नहीं जा सकता।',
   'Conflict resolution': 'टकराव का समाधान',
+  'Reuse analysis': 'विश्लेषण दोबारा उपयोग करें',
+  'No matching analysis.': 'मेल खाता विश्लेषण नहीं मिला।',
   'Revision history': 'संशोधन इतिहास',
   'Restore revision': 'संशोधन बहाल करें',
   'Download a v2 backup to keep this history.': 'इतिहास रखने के लिए v2 बैकअप डाउनलोड करें।',

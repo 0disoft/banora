@@ -136,6 +136,8 @@ export const ruUi = {
   'Incoming version': 'Входящая версия',
   'Cannot merge these changes.': 'Не удалось объединить изменения.',
   'Conflict resolution': 'Разрешение конфликтов',
+  'Reuse analysis': 'Использовать анализ',
+  'No matching analysis.': 'Подходящего анализа нет.',
   'Revision history': 'История версий',
   'Restore revision': 'Восстановить версию',
   'Download a v2 backup to keep this history.':
