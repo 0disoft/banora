@@ -495,16 +495,15 @@ export class DocumentSession {
     let last = JSON.stringify(this.exportLegacy());
     check(last === JSON.stringify(editor.createCheckpoint()), 'Editor does not match document');
     const keys = new Map<string, string>();
-    const sync = () => {
-      const current = preorder(this.#current.controller);
-      preorder(editor).forEach(({ node }, i) =>
-        keys.set(node.id, this.#current.names.get(current[i]!.node.id)!),
-      );
+    const sync = (frame: Frame, nodes: ReturnType<typeof preorder>) => {
+      const current = preorder(frame.controller);
+      nodes.forEach(({ node }, i) => keys.set(node.id, frame.names.get(current[i]!.node.id)!));
     };
-    sync();
+    sync(this.#current, preorder(editor));
     let previewed:
       | {
           state: ReturnType<RecordController['getState']>;
+          nodes: ReturnType<typeof preorder>;
           text: string;
           tx: DocumentTransaction;
           revisionId: string;
@@ -523,7 +522,8 @@ export class DocumentSession {
       if (text === last) return;
       const state = editor.getState();
       if (prior?.state === state && prior.text === text) return prior;
-      const nodeIds = preorder(editor).map(({ node }) => {
+      const nodes = preorder(editor);
+      const nodeIds = nodes.map(({ node }) => {
         const key = keys.get(node.id);
         return key && this.#current.locals.has(key) ? key : null;
       });
@@ -554,7 +554,7 @@ export class DocumentSession {
         baseRevision,
         operations: [operation],
       });
-      return { tx, text, state, revisionId: crypto.randomUUID() };
+      return { tx, text, state, nodes, revisionId: crypto.randomUUID() };
     };
     const save = () => {
       const pending = prepare();
@@ -562,7 +562,8 @@ export class DocumentSession {
         const receipt = this.#transact(pending.tx, pending.revisionId);
         baseRevision = receipt.revisionId;
         last = pending.text;
-        sync();
+        // Subscribers may edit either side synchronously during publication.
+        sync(this.#lookup(receipt.revisionId), pending.nodes);
       }
       return this.createCheckpoint();
     };

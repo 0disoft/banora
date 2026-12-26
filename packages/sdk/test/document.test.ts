@@ -203,6 +203,43 @@ test('Studio capture preserves edited references across a reparse and isolates a
   expect(() => save()).toThrow('Stale editor');
 });
 
+test('a subscriber playing during save leaves the new move for the next capture', () => {
+  const editor = new RecordController({ sgf: '(;SZ[9])' });
+  const session = DocumentSession.migrate(editor.createCheckpoint());
+  const save = session.bindEditor(editor);
+  const stop = session.subscribe(() => {
+    stop();
+    editor.play(null);
+  });
+  expect(editor.setComment('first').ok).toBe(true);
+  expect(save.preview().fits).toBe(true);
+  const first = DocumentSession.open(save());
+  expect(first.exportLegacy().sgf).toContain('C[first]');
+  expect(first.exportLegacy().sgf).not.toContain('B[]');
+  const second = DocumentSession.open(save());
+  expect(second.exportLegacy().sgf).toContain('B[]');
+  expect(second.exportLegacy()).toEqual(editor.createCheckpoint());
+});
+
+test('reordering during save does not reassign stable IDs to the opposite branch', () => {
+  const editor = new RecordController({ sgf });
+  const session = DocumentSession.migrate(editor.createCheckpoint());
+  const target = session.getSnapshot().reference(locator)!;
+  const save = session.bindEditor(editor);
+  expect(editor.goTo(editor.getState().node.children[1]!.id).ok).toBe(true);
+  expect(editor.setComment('first').ok).toBe(true);
+  const stop = session.subscribe(() => {
+    stop();
+    editor.reorderBranch(editor.getState().node.id, 0);
+  });
+  const first = DocumentSession.open(save());
+  expect(first.getSnapshot().locate(target)).toEqual(locator);
+  const second = DocumentSession.open(save());
+  expect(second.getSnapshot().locate(target)?.path).toEqual([0]);
+  expect(second.getSnapshot().getNode(target)?.B).toEqual(['bb']);
+  expect(second.getSnapshot().selection).toEqual(target);
+});
+
 test('durable history compares sibling revisions and restores the original IDs without rewriting the journal', () => {
   const session = DocumentSession.fromSgf(sgf);
   const initial = session.getSnapshot(),
