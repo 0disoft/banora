@@ -274,6 +274,11 @@ export const features = {
     ready: 'prêt',
   },
   training: {
+    saveTag: 'Enregistrer le tag',
+    previousBackup: 'Télécharger la validation et la progression précédentes',
+    currentApproval: 'Validation actuelle',
+    changedTraining: 'L’entraînement a changé. Actualisez puis rouvrez la sauvegarde.',
+    privateId: 'Utilisez un identifiant distinct de celui de l’exercice personnel.',
     teach: 'Préparer des exercices',
     checkpoint:
       'Seuls les exercices approuvés et la position nécessaire sont copiés. Le projet enregistre aussi la partie de cet onglet. Utilisez un onglet vierge et vérifiez le cours publié.',

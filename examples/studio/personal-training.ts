@@ -612,7 +612,7 @@ export function mountTraining(
     invalidate();
     const changed = canonical(old.tree) !== canonical(next.tree);
     for (const [title, item] of [
-      [t('keep'), old],
+      [t('currentApproval'), old],
       [t('proposed'), next],
     ] as const) {
       const line = document.createElement('p');
@@ -633,13 +633,13 @@ export function mountTraining(
     apply.id = 'training-confirm';
     apply.type = 'button';
     apply.className = 'button';
-    apply.textContent = changed ? t('resetProgress') : t('apply');
+    apply.textContent = changed ? t('resetProgress') : t('saveTag');
     const active = () => valid() && editing === old && apply.isConnected;
     let backedUp = false;
     if (changed) {
       const info = document.createElement('p');
       info.textContent = t('privacy') + ' · 1 SGF · ' + old.sourceBytes + ' B';
-      const backup = action(t('download'), async () =>
+      const backup = action(t('previousBackup'), async () =>
         transfer.backupOne(old, active, () => {
           backedUp = true;
           apply.disabled = false;

@@ -76,6 +76,9 @@ test('training transfer rejects damaged data even with a recomputed metadata che
   ]) {
     await expect(decodeTraining(await file(entries))).rejects.toThrow();
   }
+  const invalidUtf8 = new Uint8Array(await (await file([item])).arrayBuffer());
+  invalidUtf8[invalidUtf8.length - 1] = 0xff;
+  await expect(decodeTraining(new Blob([invalidUtf8]))).rejects.toThrow();
   await expect(decodeTraining(await file([item], sgf.replace('other', 'alter')))).rejects.toThrow();
   await expect(
     decodeTraining(new Blob(['banora.personal-training/v1\n00800001\n', '0'.repeat(64), '\n{}'])),

@@ -79,11 +79,12 @@ export function mountTeaching(
     }
     const token = generation;
     const valid = () => generation === token && task.current() && current() && dialog.open;
+    const privateIds = new Set(items().map((i) => i.id.toLowerCase()));
     const existing = study.puzzleInventory(task.target.board);
     const available = remaining(existing);
     const selected = new Map<
       TrainingSummary,
-      { fields: HTMLInputElement[]; result?: LessonPuzzle | null }
+      { fields: HTMLInputElement[]; failed?: boolean; result?: LessonPuzzle | null }
     >();
     let pending: TrainingSummary | undefined,
       busy = false;
@@ -91,10 +92,12 @@ export function mountTeaching(
     function render() {
       const batch: Attachment[] = [];
       let problem = '';
-      for (const { fields, result } of selected.values()) {
+      for (const { fields, result, failed } of selected.values()) {
         const [id = '', title = '', prompt = ''] = fields.map((input) => input.value.trim());
         if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id) || !title || !prompt) problem = t('publicFields');
-        if (!result && !problem) problem = result === null ? t('historyBlocked') : t('checking');
+        if (privateIds.has(id.toLowerCase())) problem = t('privateId');
+        if (!result && !problem)
+          problem = failed ? t('error') : result === null ? t('historyBlocked') : t('checking');
         batch.push({ id, text: result ? JSON.stringify({ ...result, id, title, prompt }) : '' });
       }
       const free = remaining([...existing, ...batch]);
@@ -123,12 +126,17 @@ export function mountTeaching(
       if (!next) return;
       const [entry, draft] = next;
       pending = entry;
-      const finish = (result: LessonPuzzle | null) => {
+      const finish = (result: LessonPuzzle | null, failed = false) => {
         if (!valid()) return;
         pending = undefined;
         if (selected.get(entry) === draft) {
+          draft.failed = failed;
           draft.result = result;
-          notes.get(entry)!.textContent = result ? practice('approved') : t('historyBlocked');
+          notes.get(entry)!.textContent = result
+            ? practice('approved')
+            : failed
+              ? t('error')
+              : t('historyBlocked');
           render();
         }
         processNext();
@@ -139,15 +147,16 @@ export function mountTeaching(
           worker ??= new Worker(new URL('./training-puzzle-worker.ts', import.meta.url), {
             type: 'module',
           });
-          worker.onmessage = ({ data }: MessageEvent<LessonPuzzle | null>) => finish(data);
+          worker.onmessage = ({ data }: MessageEvent<LessonPuzzle | null | false>) =>
+            data === false ? finish(null, true) : finish(data);
           worker.onerror = worker.onmessageerror = () => {
             worker?.terminate();
             worker = undefined;
-            finish(null);
+            finish(null, true);
           };
           worker.postMessage(bundle);
         })
-        .catch(() => finish(null));
+        .catch(() => finish(null, true));
     }
     for (const [index, entry] of items().entries()) {
       const row = document.createElement('div'),
@@ -207,6 +216,8 @@ export function mountTeaching(
         added.textContent = practice('added');
       } else {
         status.textContent = practice(outcome);
+        busy = false;
+        for (const input of picks.querySelectorAll('input')) input.disabled = false;
       }
     };
     dialog.showModal();

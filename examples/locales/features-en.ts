@@ -261,6 +261,11 @@ export const englishFeatures = {
     ready: 'Ready',
   },
   training: {
+    saveTag: 'Save tag',
+    previousBackup: 'Download previous approval and progress',
+    currentApproval: 'Current approval',
+    changedTraining: 'Training changed in another tab. Refresh and retry with the file.',
+    privateId: 'The lesson ID must differ from the personal ID.',
     teach: 'Prepare teaching puzzles',
     checkpoint:
       'Only the approved puzzle and necessary board state are copied. The study also saves the current tab’s own record. Use a clean teaching tab and check the published lesson.',

@@ -268,6 +268,11 @@ export const features = {
     ready: 'Siap',
   },
   training: {
+    saveTag: 'Simpan tag',
+    previousBackup: 'Muat turun kelulusan dan kemajuan terdahulu',
+    currentApproval: 'Kelulusan semasa',
+    changedTraining: 'Latihan berubah. Muat semula dan buka sandaran sekali lagi.',
+    privateId: 'Gunakan ID pelajaran yang berbeza daripada ID peribadi.',
     teach: 'Sediakan soalan pengajaran',
     checkpoint:
       'Hanya soalan yang diluluskan dan kedudukan yang perlu disalin. Projek turut menyimpan permainan tab ini. Gunakan tab kosong dan semak pelajaran yang diterbitkan.',

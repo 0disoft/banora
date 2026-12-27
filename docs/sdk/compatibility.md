@@ -11,6 +11,9 @@ title, positions and attachments before sharing.
 In Review → Personal training, select teaching problems from saved records,
 check the generated IDs, enter public titles and prompts, and add the batch.
 The limit of eight puzzles and 1 MiB includes existing attachments.
+Use a public ID distinct from personal IDs and all other lesson IDs
+(case-insensitive). Names, prompts and IDs you enter are public.
+If the source cannot be read, refresh the training list before retrying.
 A minimal setup must reproduce the starting position and history. Problems
 requiring additional private history are blocked. Deselect them explicitly.
 Open Study to check attachments, then add the current study to Course,
@@ -69,7 +72,10 @@ with Refresh. A missing or changed source, concurrent edit or failed upgrade
 must not overwrite the old database. Do not clear site data to retry.
 
 The upgrade keeps the original item records and retains v1 sources as a
-read fallback until the first committed edit, addition or deletion. An
+read fallback for practice, backup and teaching until the first committed
+edit, addition or deletion. This includes a tag-only edit. Missing shared
+sources are repopulated from retained copies before clearing that store.
+If a required copy is unavailable, the entire write is aborted. An
 aborted upgrade leaves v1 readable. After upgrade, 3.10 cannot open a v2
 database. Use a v2-capable reader or restore a complete pre-upgrade profile
 in isolation. Do not downgrade in place or discard later progress. Personal

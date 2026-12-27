@@ -255,6 +255,11 @@ export const features = {
     ready: '准备',
   },
   training: {
+    saveTag: '保存标签',
+    previousBackup: '备份原答案和进度',
+    currentApproval: '当前批准内容',
+    changedTraining: '训练内容已更改。请刷新并重新打开备份。',
+    privateId: '教学 ID 必须与个人 ID 不同。',
     teach: '制作教学题目',
     checkpoint:
       '仅复制已批准的题目和必要局面。项目还会单独保存当前标签页的棋谱。请使用空白教学页并在发布前检查教材。',

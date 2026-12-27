@@ -265,6 +265,11 @@ export const features = {
     ready: '準備',
   },
   training: {
+    saveTag: 'タグを保存',
+    previousBackup: '以前の承認と進捗を保存',
+    currentApproval: '現在の承認',
+    changedTraining: '練習内容が変更されました。更新してファイルを開き直してください。',
+    privateId: '個人用とは異なる授業用IDを入力してください。',
     teach: '授業用の問題を作成',
     checkpoint:
       '承認済みの問題と必要な局面のみをコピーします。プロジェクトには現在のタブの棋譜も保存されます。空のタブを使用し、公開前に教材を確認してください。',

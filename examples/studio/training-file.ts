@@ -2,9 +2,9 @@ import { parseAnalysisEngineIdentity } from '@0disoft/banora/analysis';
 import { RecordController } from '@0disoft/banora/controller';
 import { pass, play } from '@0disoft/banora/core';
 import type { Point, Position } from '@0disoft/banora/core';
-import { pointToSgf, recordNodeAt } from '@0disoft/banora/sgf';
+import { isSgfPass, pointToSgf, recordNodeAt } from '@0disoft/banora/sgf';
 import { createPracticePuzzle, recordPracticeAttempt } from '@0disoft/banora/puzzle';
-import { trainingLimits, sourceDigest, verifySource } from './training-database.js';
+import { trainingLimits, sourceDigest } from './training-database.js';
 import { portable } from './training-store.js';
 import type { TrainingBundle, TrainingItem } from './training-store.js';
 
@@ -152,9 +152,7 @@ function validate(entry: Entry, sgf: string): TrainingItem {
       }
       const raw = props[property]?.[0];
       if (
-        (move === 'pass'
-          ? raw === '' || (raw === 'tt' && pos.width <= 19 && pos.height <= 19)
-          : raw === move) &&
+        (move === 'pass' ? isSgfPass(raw, pos.width, pos.height) : raw === move) &&
         model.inspectNode(child.id)?.position.moveNumber === item.moveNumber
       ) {
         found = true;
@@ -240,11 +238,11 @@ export async function decodeTraining(file: Blob): Promise<TrainingBundle> {
     );
     const entries = items.filter((item) => item.digest === digest);
     check(entries.length);
-    const blob = new Blob([await file.slice(offset, offset + bytes).arrayBuffer()]);
+    const raw = await file.slice(offset, offset + bytes).arrayBuffer();
     offset += bytes;
-    const sgf = await verifySource(entries[0]!, blob);
-    check(new Blob([sgf]).size === bytes && decoder.decode(await blob.arrayBuffer()) === sgf);
-    blobs.set(digest, blob);
+    const sgf = decoder.decode(raw);
+    check(!sgf.startsWith('\uFEFF') && (await sourceDigest(sgf)) === digest);
+    blobs.set(digest, new Blob([raw]));
     for (const entry of entries) {
       check(!ids.has(entry.id) && entry.sourceBytes === bytes);
       ids.add(entry.id);

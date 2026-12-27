@@ -18,14 +18,17 @@ async function latest(tx: IDBTransaction, entry: TrainingSummary) {
 export function readTrainingItem(entry: TrainingSummary) {
   return transaction(['items'], 'readonly', (tx) => latest(tx, entry));
 }
+async function original(tx: IDBTransaction, item: TrainingSummary) {
+  let source = await result<Blob | undefined>(tx.objectStore('blobs').get(item.digest));
+  if (!source && (await usage(tx)).legacy)
+    source = await result<Blob>(tx.objectStore('sources').get(item.id));
+  if (!source || source.size !== item.sourceBytes) throw Error('Missing training source');
+  return source;
+}
 export async function readTrainingSource(entry: TrainingSummary) {
   const { item, source } = await transaction(writeStores, 'readonly', async (tx) => {
     const item = await latest(tx, entry);
-    let source = await result<Blob | undefined>(tx.objectStore('blobs').get(item.digest));
-    if (!source && (await usage(tx)).legacy)
-      source = await result<Blob>(tx.objectStore('sources').get(item.id));
-    if (!source) throw Error('Missing training source');
-    return { item, source };
+    return { item, source: await original(tx, item) };
   });
   return { item, sgf: await verifySource(item, source) };
 }
@@ -33,9 +36,23 @@ export async function readTrainingSource(entry: TrainingSummary) {
 function usage(tx: IDBTransaction) {
   return result<Usage>(tx.objectStore('metadata').get('usage'));
 }
-function commitUsage(tx: IDBTransaction, info: Usage) {
+async function commitUsage(tx: IDBTransaction, info: Usage, current: () => boolean) {
   // Keep the original v1 sources until the first successful mutation.
   if (info.legacy) {
+    // The version upgrade verified every legacy source before preserving it.
+    // Never clear the only copy of a still-referenced digest.
+    const blobs = tx.objectStore('blobs');
+    const keys = new Set(await result(blobs.getAllKeys()));
+    const missing = Object.keys(info.references).filter((key) => !keys.has(key));
+    if (missing.length) {
+      const entries = await result<TrainingSummary[]>(tx.objectStore('summaries').getAll());
+      for (const key of missing) {
+        const entry = entries.find((item) => item.digest === key);
+        if (!entry) throw Error('Missing training reference');
+        blobs.add(await original(tx, entry), key);
+      }
+    }
+    ensureCurrent(current);
     tx.objectStore('sources').clear();
     info.legacy = false;
   }
@@ -71,7 +88,7 @@ export async function addTraining(item: TrainingItem, source: Blob, current: () 
     info.references[item.digest] = refs + 1;
     items.add(item);
     tx.objectStore('summaries').add(summary(item));
-    commitUsage(tx, info);
+    await commitUsage(tx, info, current);
     return 'saved';
   });
 }
@@ -97,13 +114,13 @@ export function changeTraining(
         delete info.references[item.digest];
         info.bytes -= item.sourceBytes;
       } else info.references[item.digest] = refs - 1;
-      commitUsage(tx, info);
+      await commitUsage(tx, info, current);
       return;
     }
     const next = { ...item, revision, progress: recordPracticeAttempt(item.progress, action, now) };
     items.put(next);
     summaries.put(summary(next));
-    if (info.legacy) commitUsage(tx, info);
+    if (info.legacy) await commitUsage(tx, info, current);
     return next;
   });
 }
@@ -114,12 +131,11 @@ export interface TrainingBundle {
 }
 
 export function selectedTraining(selection: TrainingSummary[]): Promise<TrainingBundle> {
-  return transaction(['items', 'blobs'], 'readonly', async (tx) => {
+  return transaction(writeStores, 'readonly', async (tx) => {
     const items = await Promise.all(selection.map((entry) => latest(tx, entry)));
     const blobs = new Map<string, Blob>();
     for (const item of items)
-      if (!blobs.has(item.digest))
-        blobs.set(item.digest, await result<Blob>(tx.objectStore('blobs').get(item.digest)));
+      if (!blobs.has(item.digest)) blobs.set(item.digest, await original(tx, item));
     return { items, blobs };
   });
 }
@@ -194,7 +210,7 @@ export function restoreTraining(
           item.id !== preview.local[i]?.id || item.revision !== preview.local[i]?.revision,
       )
     )
-      throw Error('Stale preview');
+      throw new DOMException('Stale training preview', 'InvalidStateError');
     const fresh = plan(local, bundle.items);
     if (fresh.conflicts.some((item) => !['keep', 'replace'].includes(choices.get(item.id) ?? '')))
       throw Error('Unresolved conflict');
@@ -212,7 +228,7 @@ export function restoreTraining(
       store.put(copy);
       tx.objectStore('summaries').put(summary(copy));
     }
-    commitUsage(tx, { ...next, legacy: previous.legacy });
+    await commitUsage(tx, { ...next, legacy: previous.legacy }, current);
     return writes.length;
   });
 }
@@ -223,8 +239,8 @@ export function reviseTraining(
   backedUp: boolean,
   current: () => boolean,
 ) {
-  return transaction(['items', 'summaries'], 'readwrite', async (tx) => {
-    const old = await latest(tx, entry);
+  return transaction(writeStores, 'readwrite', async (tx) => {
+    const [old, info] = await Promise.all([latest(tx, entry), usage(tx)]);
     if (old.id !== proposal.id || old.digest !== proposal.digest)
       throw Error('Training source changed');
     const changed = canonical(old.tree) !== canonical(proposal.tree);
@@ -238,5 +254,6 @@ export function reviseTraining(
     }
     tx.objectStore('items').put(next);
     tx.objectStore('summaries').put(summary(next));
+    if (info.legacy) await commitUsage(tx, info, current);
   });
 }

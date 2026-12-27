@@ -262,6 +262,11 @@ export const koreanFeatures = {
     ready: '완료',
   },
   training: {
+    saveTag: '태그 저장',
+    previousBackup: '이전 승인과 진도 백업',
+    currentApproval: '기존 승인',
+    changedTraining: '훈련 목록이 변경됐습니다. 새로고침 후 백업 파일을 다시 열어 주세요.',
+    privateId: '개인 문제와 다른 수업용 ID를 입력하세요.',
     teach: '수업용 문제 만들기',
     checkpoint:
       '승인한 문제와 필요한 국면만 복사합니다. 학습 프로젝트에는 현재 탭의 기보도 별도로 저장됩니다. 수업용 빈 탭을 사용하고 배포 전 교재를 확인하세요.',

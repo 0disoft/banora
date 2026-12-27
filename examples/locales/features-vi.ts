@@ -261,6 +261,11 @@ export const features = {
     ready: 'Sẵn sàng',
   },
   training: {
+    saveTag: 'Lưu thẻ',
+    previousBackup: 'Tải phê duyệt và tiến độ cũ',
+    currentApproval: 'Phê duyệt hiện tại',
+    changedTraining: 'Bài tập đã thay đổi. Tải lại và mở lại bản sao.',
+    privateId: 'Dùng ID bài giảng khác ID cá nhân.',
     teach: 'Tạo bài giảng',
     checkpoint:
       'Chỉ sao chép bài đã duyệt và thế cờ cần thiết. Dự án cũng lưu ván của thẻ này. Dùng thẻ trống và kiểm tra bài đã xuất.',

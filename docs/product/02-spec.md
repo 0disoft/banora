@@ -6,6 +6,7 @@ Select saved approvals across records in Personal training. Assign fresh
 lesson IDs, titles and prompts. Export only the grading tree, rules and
 minimal board setup with any necessary last move or passes. Reject an
 unverified source, changed approval or unreproducible position or history.
+Reject lesson IDs matching any saved personal ID, ignoring case.
 Exclude original metadata, names, comments, other games, engine evidence,
 tags and progress. The target study retains its own checkpoint separately.
 Show remaining count and UTF-8 bytes, reject case-insensitive duplicate IDs
@@ -938,7 +939,8 @@ of unique SGF snapshots. Repeated mistakes keep the first approval. For explicit
 reopen the same source position and matching analysis evidence. Compare
 approved lines, replies and incorrect grading before applying. A tag-only
 edit preserves progress. A grading change requires a personal backup of
-the previous item and confirmation before starting with fresh progress. Deletion removes its history and releases its source reference.
+the previous item and confirmation before starting with fresh progress.
+Deletion removes its history and releases its source reference.
 This storage is independent of workspace autosave and course progress.
 
 Sort by due date, loss, latest failure or tag. Practice uses a separate
@@ -949,7 +951,9 @@ Open source navigates to the saved position if the active SGF matches.
 A different SGF with the same filename shows a mismatch warning. Opening
 a saved copy follows Studio's usual replacement approval. Studio does
 not watch files on disk. The training list is local to this browser
-and is not included in course, review or SGF exports.
+and is not included in course, review or SGF exports. Only explicitly
+selected teaching puzzles can be attached to a study. Only personal
+training backups transfer the approval evidence and practice history.
 
 ### Review measurements and recovery
 

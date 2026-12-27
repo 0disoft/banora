@@ -146,6 +146,42 @@ async (rootPage, _studioControl, launcherUrl) => {
       await loc('training-close').click();
       if (daily) {
         await expectText('training-list', 'Latest failure');
+        const teaching = new URL(launcherUrl).searchParams.has('teaching');
+        if (teaching) {
+          // Simulate loss of the pooled blob while the verified v1 copy is still available.
+          await page.evaluate(async () => {
+            const db = await new Promise((resolve, reject) => {
+              const request = indexedDB.open('banora.studio.personal-training');
+              request.onsuccess = () => resolve(request.result);
+              request.onerror = () => reject(request.error);
+            });
+            const tx = db.transaction(['items', 'metadata', 'sources', 'blobs'], 'readwrite');
+            const meta = tx.objectStore('metadata'),
+              read = meta.get('usage');
+            read.onsuccess = () => meta.put({ ...read.result, legacy: true }, 'usage');
+            const items = tx.objectStore('items').getAll();
+            items.onsuccess = () => {
+              const [item] = items.result;
+              const blobs = tx.objectStore('blobs'),
+                original = blobs.get(item.digest);
+              original.onsuccess = () => {
+                tx.objectStore('sources').add(original.result, item.id);
+                blobs.delete(item.digest);
+              };
+            };
+            await new Promise((resolve, reject) => {
+              tx.oncomplete = resolve;
+              tx.onabort = () => reject(tx.error);
+            });
+            db.close();
+          });
+          await loc('training-backup').click();
+          await loc('training-all').click();
+          assert(
+            (await download('training-apply')).includes('pass mistake'),
+            'Backup lost the v1 source',
+          );
+        }
         await loc('training-edit').click();
         await loc('training-compare').waitFor();
         assert(await loc('training-wrong').isChecked(), 'Old approval missing');
@@ -153,6 +189,28 @@ async (rootPage, _studioControl, launcherUrl) => {
         await loc('training-compare').click();
         await loc('training-confirm').click();
         await expectText('training-list', 'pass mistake edited');
+        if (teaching) {
+          const counts = await page.evaluate(async () => {
+            const req = (r) =>
+              new Promise((resolve, reject) => {
+                r.onsuccess = () => resolve(r.result);
+                r.onerror = () => reject(r.error);
+              });
+            const db = await req(indexedDB.open('banora.studio.personal-training'));
+            const tx = db.transaction(['metadata', 'sources', 'blobs']);
+            const [meta, sources, blobs] = await Promise.all([
+              req(tx.objectStore('metadata').get('usage')),
+              req(tx.objectStore('sources').count()),
+              req(tx.objectStore('blobs').count()),
+            ]);
+            db.close();
+            return [meta.legacy, sources, blobs];
+          });
+          assert(
+            counts.join() === 'false,0,1',
+            'First edit lost the pooled source or kept legacy storage',
+          );
+        }
         await expectText('training-list', 'Latest failure');
         await loc('training-edit').click();
         await loc('training-compare').waitFor();
@@ -393,6 +451,19 @@ async (rootPage, _studioControl, launcherUrl) => {
               .locator('input:not([type=checkbox])')
               .first()
               .fill('lesson-b');
+            const privateId = JSON.parse(
+              Buffer.from(backup)
+                .subarray(102, 102 + parseInt(backup.split('\n')[1], 16))
+                .toString('utf8'),
+            ).items[0].id;
+            const lessonId = picks
+              .filter({ hasText: 'opening' })
+              .locator('input:not([type=checkbox])')
+              .first();
+            await lessonId.fill(privateId);
+            await ui('training-capacity').filter({ hasText: 'personal ID' }).waitFor();
+            assert(await ui('training-attach').isDisabled(), 'Private identifier reused');
+            await lessonId.fill('lesson-b');
             await ui('training-attach')
               .click({ timeout: 10000 })
               .catch(async (e) => {

@@ -1,5 +1,62 @@
 # Validation
 
+## 3.14.0 release review · 3.10–3.14
+
+Run bun run check and bun run build:examples. Run bun scripts/browser-smoke.ts
+with --analysis-only, --review-only, --recovery-only, --study-only,
+--course-only, --menu-only and --locale-only, once with --browser=chrome
+and once with --browser=firefox for each scope. Review uses a local engine
+fixture. Also exercise Q11/R11 before move 45 of the 65-position sample
+at 320, 390, 768 and 1360 CSS pixels. Alternating 50 pair selections must
+keep the graph and candidate table attached with zero table child changes.
+
+Use isolated profiles. Write eight items sharing one source using the
+809ca8b v1 store, grade one, then migrate to v2. Check its revision,
+stage and one pooled blob. Exercise a missing pooled blob before the
+first tag change, a cancelled mutation and a quota error before commit.
+Verify export works from the retained copy, successful edits repopulate
+the pool and retire the old copies, and failed edits retire nothing.
+The review smoke covers this fallback, a private ID used as a public ID,
+and the end-to-end two-record teaching flow below.
+
+### Local timing evidence
+
+Windows, Chrome 159 and Firefox 162, four warm-ups and 20 samples per
+case in isolated profiles. Median / nearest-rank p95 in ms. Browser
+module comparisons used the indicated earlier implementation with shared
+dependencies. They are not end-to-end user timing or release benchmarks.
+
+| Work                             | Chrome reference | Chrome final | Firefox reference | Firefox final |
+| -------------------------------- | ---------------: | -----------: | ----------------: | ------------: |
+| Candidate selection              |     11.15 / 12.8 |   6.95 / 9.7 |         15.5 / 19 |         7 / 9 |
+| Decode backup                    |      13.7 / 16.6 | 13.15 / 18.6 |           27 / 38 |       23 / 27 |
+| Build eight teaching attachments |     25.55 / 31.7 | 20.05 / 27.8 |           21 / 25 |       21 / 28 |
+
+- Compare the 7107f44 analysis view button with the preview API on a
+  9×9 board with 32 candidates. Alternate ranks 0 and 1 and force table
+  layout. Table child mutations fell from 33 to zero per selection.
+- Compare the 7f50c24 reader with the current reader on the same 70,501
+  byte file with eight approvals and one 60 KiB comment. Chrome p95 did
+  not improve. Creating 100 daily queues of 128 entries took 3.3 / 4.1 ms
+  and 8.5 / 16 ms respectively. No earlier daily queue exists.
+- Compare a synthetic full-source control with the minimal teaching
+  conversion, not an earlier public export feature. Use the same eight
+  entries, send each to a warm worker, verify the digest, compile and
+  return serialized definitions. Excludes project and HTML publication.
+  Total UTF-8 attachment bytes fell from 494,536 to 2,832. Firefox p95
+  increased 3 ms. Claim a size benefit, not a universal latency benefit.
+- No observed Chrome long tasks overlapped the measured module operations.
+  Firefox did not expose the long-task observer. No individual Firefox
+  module sample took 50 ms or longer in the isolated rerun. An initial
+  run overlapping other tests produced a 54 ms Firefox conversion p95.
+
+A final 128-item list check against the saved 3.10 build used the 3.11
+protocol below. Median (lower middle sample) / p95 for opening changed
+from 76.2 / 175.1 to 44.8 / 104.5 ms in Chrome and 103 / 287 to
+77 / 125 ms in Firefox. Sorting changed from 34.6 / 43.9 to 8.2 / 9.5 ms
+and 44 / 100 to 20 / 28 ms respectively. Both browsers created zero new
+elements on sort and read zero source blobs during steady-state list load.
+
 ## 3.14.0 Teaching from personal training
 
 Run bun test scripts/training-file.test.ts, bun run build:examples and

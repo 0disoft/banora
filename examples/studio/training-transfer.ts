@@ -104,7 +104,10 @@ export function mountTransfer(
       worker = new Worker(new URL('./training-file-worker.ts', import.meta.url), {
         type: 'module',
       });
-      worker.onerror = worker.onmessageerror = invalid;
+      const unavailable = () => {
+        if (valid()) fail(t('retryTransfer'));
+      };
+      worker.onerror = worker.onmessageerror = unavailable;
       worker.onmessage = ({ data }: MessageEvent<Blob | TrainingBundle | null>) => {
         if (!valid()) return;
         worker?.terminate();
@@ -116,7 +119,7 @@ export function mountTransfer(
       };
       worker.postMessage(data);
     } catch {
-      invalid();
+      if (valid()) fail(t('retryTransfer'));
     }
   }
   const label = (i: TrainingSummary) =>
@@ -269,8 +272,15 @@ export function mountTransfer(
           status.textContent = t('restored') + ' ' + n;
           restore.focus();
           await refresh();
-        } catch {
-          if (valid()) fail(t('retryTransfer'));
+        } catch (error) {
+          if (valid())
+            fail(
+              t(
+                error instanceof DOMException && error.name === 'InvalidStateError'
+                  ? 'changedTraining'
+                  : 'retryTransfer',
+              ),
+            );
         }
       };
     });

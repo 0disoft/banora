@@ -8,5 +8,5 @@ self.addEventListener('message', ({ data }: MessageEvent<TrainingBundle>) => {
     if (!item) throw Error();
     const sgf = await verifySource(item, data.blobs.get(item.digest)!);
     self.postMessage(teachingPuzzle(item, sgf) ?? null);
-  })().catch(() => self.postMessage(null));
+  })().catch(() => self.postMessage(false));
 });

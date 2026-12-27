@@ -273,6 +273,11 @@ export const features = {
     ready: 'Listo',
   },
   training: {
+    saveTag: 'Guardar etiqueta',
+    previousBackup: 'Descargar aprobación y progreso anteriores',
+    currentApproval: 'Aprobación actual',
+    changedTraining: 'El entrenamiento cambió. Actualiza y vuelve a abrir la copia.',
+    privateId: 'Usa un ID de clase distinto del personal.',
     teach: 'Preparar ejercicios',
     checkpoint:
       'Se copian los ejercicios aprobados y la posición necesaria. El proyecto también guarda la partida de esta pestaña. Usa una pestaña limpia y revisa la lección publicada.',
