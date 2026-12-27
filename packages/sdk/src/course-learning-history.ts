@@ -86,6 +86,11 @@ export class CourseLearningHistory {
       this.#failed = true;
     }
   }
+  #beforeChange() {
+    // A recovered writer must reconcile pending edits before replacing the shared snapshot.
+    if (this.#failed) this.retry();
+    else this.#load();
+  }
   get settings() {
     return { ...this.#settings };
   }
@@ -94,14 +99,14 @@ export class CourseLearningHistory {
   }
   configure(enabled: boolean, days = this.#settings.days, limit = this.#settings.limit) {
     if (!valid({ enabled, days, limit })) throw new RangeError('Invalid retention settings');
-    this.#load();
+    this.#beforeChange();
     this.#settings = { enabled, days, limit };
     this.#settingsPending = true;
     this.#trim();
     this.#save();
   }
   clear() {
-    this.#load();
+    this.#beforeChange();
     this.#events = [];
     this.#save();
   }
@@ -114,7 +119,7 @@ export class CourseLearningHistory {
   }
   #save() {
     try {
-      if (!this.storage) return;
+      if (!this.storage || this.#failed) return;
       this.storage.setItem(this.#key, JSON.stringify({ ...this.#settings, events: this.#events }));
       this.#storedIds = new Set(this.#events.map((event) => event.id));
       this.#settingsPending = false;
@@ -140,12 +145,13 @@ export class CourseLearningHistory {
     this.#combine(pending.filter((event) => !this.#storedIds.has(event.id)));
     if (this.#failed) {
       this.#events = pending;
-      this.#settings = settings;
+      // A readable opt-out still applies when the merged write fails.
+      this.#settings = { ...settings, enabled: settings.enabled && this.#settings.enabled };
     }
   }
   record(key: string, event: ProgressEvent, at: number) {
     if (!this.#settings.enabled) return;
-    this.#load();
+    this.#beforeChange();
     if (!this.#settings.enabled || !this.ids.has(key)) return;
     if (!Number.isSafeInteger(at) || at < 0 || at > 8640000000000000)
       throw new RangeError('Invalid event time');
@@ -170,7 +176,7 @@ export class CourseLearningHistory {
     return this.#events.map((e) => ({ ...e }));
   }
   merge(rows: readonly LearningEvent[]) {
-    this.#load();
+    this.#beforeChange();
     this.#combine(rows);
   }
   #combine(rows: readonly LearningEvent[]) {

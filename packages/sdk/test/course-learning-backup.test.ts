@@ -237,3 +237,68 @@ test('retry does not resurrect events cleared by another player or override its 
   expect(history.settings.enabled).toBe(false);
   expect(other.entries().map((entry) => entry.type)).toEqual(['incorrect']);
 });
+
+test('the next attempt after a failed write honors concurrent deletion, new events and opt-out', () => {
+  const disk = memory();
+  const other = new CourseLearningHistory(course, new Set([id]), disk);
+  other.configure(true);
+  other.record(id, good, now);
+  let blocked = true;
+  const history = new CourseLearningHistory(course, new Set([id]), {
+    getItem: disk.getItem,
+    setItem(key, value) {
+      if (blocked) throw Error('Storage full');
+      disk.setItem(key, value);
+    },
+  });
+  history.record(id, bad, now + 1);
+  expect(history.persistent).toBe(false);
+  other.clear();
+  other.record(id, { type: 'hint' }, now + 2);
+  other.configure(false);
+  blocked = false;
+  history.record(id, good, now + 3);
+  expect(history.persistent).toBe(true);
+  expect(history.settings.enabled).toBe(false);
+  expect(other.entries().map((entry) => entry.type)).toEqual(['incorrect', 'hint']);
+  expect(other.settings.enabled).toBe(false);
+});
+
+test('an unsuccessful history read cannot overwrite the durable snapshot', () => {
+  const disk = memory();
+  const other = new CourseLearningHistory(course, new Set([id]), disk);
+  other.configure(true);
+  const history = new CourseLearningHistory(course, new Set([id]), disk);
+  other.record(id, good, now);
+  const read = disk.getItem;
+  disk.getItem = () => {
+    throw Error('Unavailable');
+  };
+  history.record(id, bad, now + 1);
+  expect(history.persistent).toBe(false);
+  disk.getItem = read;
+  expect(other.entries().map((entry) => entry.type)).toEqual(['correct']);
+  history.retry();
+  expect(other.entries().map((entry) => entry.type)).toEqual(['correct', 'incorrect']);
+});
+
+test('a readable opt-out stops recording even when recovery still cannot write', () => {
+  const disk = memory();
+  const other = new CourseLearningHistory(course, new Set([id]), disk);
+  other.configure(true);
+  const history = new CourseLearningHistory(course, new Set([id]), {
+    getItem: disk.getItem,
+    setItem() {
+      throw Error('Read-only');
+    },
+  });
+  history.record(id, bad, now);
+  other.configure(false);
+  history.record(id, good, now + 1);
+  expect(history.persistent).toBe(false);
+  expect(history.settings.enabled).toBe(false);
+  expect(history.entries().map((entry) => entry.type)).toEqual(['incorrect']);
+  history.retry(disk);
+  expect(other.entries().map((entry) => entry.type)).toEqual(['incorrect']);
+  expect(other.settings.enabled).toBe(false);
+});
