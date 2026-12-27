@@ -1,3 +1,6 @@
+import { teachingPuzzle } from '../examples/studio/training-puzzle.js';
+import { remaining } from '../examples/studio/training-teaching.js';
+import { PuzzleSession } from '@0disoft/banora/puzzle';
 import { matchApproval } from '../examples/studio/training-approval.js';
 import { expect, test } from 'bun:test';
 import { decodeTraining, encodeTraining } from '../examples/studio/training-file.js';
@@ -160,4 +163,63 @@ test('approval editor uses only matching analysis and the saved PV prefix', asyn
       digest,
     )?.get(0),
   ).toBe(1);
+});
+
+test('teaching export contains only the playable position and approved grading', async () => {
+  const saved = (await decodeTraining(await file([item]))).items[0]!;
+  const exported = teachingPuzzle(saved, sgf);
+  if (!exported) throw Error('Unexpected exclusion');
+  expect(Object.keys(exported).sort()).toEqual([
+    'initial',
+    'rules',
+    'schemaVersion',
+    'sgf',
+    'tree',
+  ]);
+  expect(exported.sgf).toBe('(;SZ[9]PL[B])');
+  expect(JSON.stringify(exported)).not.toMatch(/복습|other|test|mistake-|digest|visits|progress/);
+  for (const [x, status] of [
+    [0, 'incorrect'],
+    [1, 'correct'],
+    [2, 'active'],
+  ] as const) {
+    const session = new PuzzleSession({
+      ...exported,
+      id: 'public',
+      title: 'Lesson',
+      prompt: 'Question',
+    });
+    try {
+      expect(session.play({ x, y: x }).ok).toBe(true);
+      expect(session.getState().status).toBe(status);
+    } finally {
+      session.dispose();
+    }
+  }
+});
+test('teaching export preserves a last move and refuses missing superko history or a changed answer', async () => {
+  const saved = (await decodeTraining(await file([item]))).items[0]!;
+  const source = '(;SZ[9]PB[Private];B[cc]C[Secret];W[dd](;B[aa])(;B[ee]))(;SZ[9])';
+  const entry = { ...saved, locator: { gameIndex: 0, path: [0, 0] } };
+  const exported = teachingPuzzle(entry, source);
+  expect(exported?.sgf).toBe('(;SZ[9]PL[W]AB[cc];W[dd])');
+  expect(exported?.initial).toEqual({ gameIndex: 0, path: [0] });
+  expect(
+    teachingPuzzle({ ...entry, rules: { ...entry.rules, ko: 'positional-superko' } }, source),
+  ).toBeUndefined();
+  expect(
+    teachingPuzzle({ ...entry, approved: [{ ...candidate, principalVariation: [null] }] }, source),
+  ).toBeUndefined();
+});
+test('teaching limits count existing IDs, UTF-8 bytes and the whole selected batch', () => {
+  const entries = Array.from({ length: 8 }, (_, i) => ({ id: 'p' + i, text: 'x' }));
+  expect(remaining(entries)).toMatchObject({ count: 0, full: false });
+  expect(remaining([...entries, { id: 'p8', text: 'x' }]).full).toBe(true);
+  expect(remaining([entries[0]!, { id: 'P0', text: 'x' }]).duplicate).toBe(true);
+  const text = '가'.repeat(349525);
+  expect(remaining([{ id: 'p', text }, entries[0]!])).toMatchObject({ bytes: 0, full: false });
+  expect(remaining([{ id: 'p', text }, ...entries.slice(0, 2)])).toMatchObject({
+    bytes: -1,
+    full: true,
+  });
 });

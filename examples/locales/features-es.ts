@@ -273,6 +273,15 @@ export const features = {
     ready: 'Listo',
   },
   training: {
+    teach: 'Preparar ejercicios',
+    checkpoint:
+      'Se copian los ejercicios aprobados y la posición necesaria. El proyecto también guarda la partida de esta pestaña. Usa una pestaña limpia y revisa la lección publicada.',
+    lessonTitle: 'Título del ejercicio',
+    lessonPrompt: 'Pregunta',
+    remaining: 'Disponible',
+    historyBlocked:
+      'No se puede verificar el origen, la evaluación o las repeticiones. Desmarca el ejercicio.',
+    publicFields: 'Indica título, pregunta e ID de 1 a 64 caracteres (letras latinas, 0–9, _, -).',
     daily: 'Iniciar repaso diario',
     untried: 'Sin intentar',
     limit: 'Máximo',

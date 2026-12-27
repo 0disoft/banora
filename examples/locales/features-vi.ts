@@ -261,6 +261,14 @@ export const features = {
     ready: 'Sẵn sàng',
   },
   training: {
+    teach: 'Tạo bài giảng',
+    checkpoint:
+      'Chỉ sao chép bài đã duyệt và thế cờ cần thiết. Dự án cũng lưu ván của thẻ này. Dùng thẻ trống và kiểm tra bài đã xuất.',
+    lessonTitle: 'Tên bài',
+    lessonPrompt: 'Câu hỏi',
+    remaining: 'Còn lại',
+    historyBlocked: 'Không xác minh được nguồn, chấm điểm hoặc lịch sử lặp. Hãy bỏ chọn bài.',
+    publicFields: 'Nhập tên, câu hỏi và ID 1–64 ký tự (chữ Latin, 0–9, _, -).',
     daily: 'Ôn tập hôm nay',
     untried: 'Chưa thử',
     limit: 'Tối đa',

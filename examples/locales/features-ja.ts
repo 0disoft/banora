@@ -265,6 +265,14 @@ export const features = {
     ready: '準備',
   },
   training: {
+    teach: '授業用の問題を作成',
+    checkpoint:
+      '承認済みの問題と必要な局面のみをコピーします。プロジェクトには現在のタブの棋譜も保存されます。空のタブを使用し、公開前に教材を確認してください。',
+    lessonTitle: '問題名',
+    lessonPrompt: '質問',
+    remaining: '残り',
+    historyBlocked: '元データ、採点または反復履歴を確認できません。選択を解除してください。',
+    publicFields: '問題名、質問、1～64文字のID（英字、0～9、_、-）を入力してください。',
     daily: '今日の復習を開始',
     untried: '未挑戦',
     limit: '上限',

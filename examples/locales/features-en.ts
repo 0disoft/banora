@@ -261,6 +261,15 @@ export const englishFeatures = {
     ready: 'Ready',
   },
   training: {
+    teach: 'Prepare teaching puzzles',
+    checkpoint:
+      'Only the approved puzzle and necessary board state are copied. The study also saves the current tab’s own record. Use a clean teaching tab and check the published lesson.',
+    lessonTitle: 'Puzzle title',
+    lessonPrompt: 'Question',
+    remaining: 'Remaining',
+    historyBlocked:
+      'Cannot verify the source, grading or repetition history. Deselect this puzzle.',
+    publicFields: 'Enter a title, question and 1–64 character ID (A–Z, a–z, 0–9, _ or -).',
     daily: 'Start daily review',
     untried: 'Untried',
     limit: 'Maximum',

@@ -268,6 +268,15 @@ export const features = {
     ready: 'Siap',
   },
   training: {
+    teach: 'Sediakan soalan pengajaran',
+    checkpoint:
+      'Hanya soalan yang diluluskan dan kedudukan yang perlu disalin. Projek turut menyimpan permainan tab ini. Gunakan tab kosong dan semak pelajaran yang diterbitkan.',
+    lessonTitle: 'Tajuk soalan',
+    lessonPrompt: 'Soalan',
+    remaining: 'Baki',
+    historyBlocked:
+      'Sumber, penilaian atau sejarah ulangan tidak dapat disahkan. Nyahpilih soalan.',
+    publicFields: 'Masukkan tajuk, soalan dan ID 1–64 aksara (huruf Latin, 0–9, _, -).',
     daily: 'Mulakan ulang kaji',
     untried: 'Belum dicuba',
     limit: 'Maksimum',

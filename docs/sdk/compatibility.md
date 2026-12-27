@@ -1,5 +1,22 @@
 # SDK Compatibility
 
+## Upgrade from 3.13.0 to 3.14.0
+
+Use matching packages. SDK interfaces, IndexedDB v2, personal backups,
+puzzle v1, study and course formats remain unchanged. Start on a clean
+teaching board. The study contains its own checkpoint and may expose
+the current record independently of imported problems. Review the board,
+title, positions and attachments before sharing.
+
+In Review → Personal training, select teaching problems from saved records,
+check the generated IDs, enter public titles and prompts, and add the batch.
+The limit of eight puzzles and 1 MiB includes existing attachments.
+A minimal setup must reproduce the starting position and history. Problems
+requiring additional private history are blocked. Deselect them explicitly.
+Open Study to check attachments, then add the current study to Course,
+select the problems, preview and inspect the published offline lesson.
+Course solves do not update personal training or submit an assignment.
+
 ## Upgrade from 3.12.0 to 3.13.0
 
 Use matching packages. No public SDK, SGF, IndexedDB v2 or personal file

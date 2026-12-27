@@ -262,6 +262,15 @@ export const koreanFeatures = {
     ready: '완료',
   },
   training: {
+    teach: '수업용 문제 만들기',
+    checkpoint:
+      '승인한 문제와 필요한 국면만 복사합니다. 학습 프로젝트에는 현재 탭의 기보도 별도로 저장됩니다. 수업용 빈 탭을 사용하고 배포 전 교재를 확인하세요.',
+    lessonTitle: '문제 제목',
+    lessonPrompt: '질문',
+    remaining: '남은 용량',
+    historyBlocked:
+      '원본·채점·패 또는 반복 이력을 검증할 수 없습니다. 이 문제의 선택을 해제하세요.',
+    publicFields: '제목과 질문, 1~64자의 ID를 입력하세요(영문, 0~9, _, -).',
     daily: '오늘의 복습 시작',
     untried: '미시도',
     limit: '최대 문항 수',

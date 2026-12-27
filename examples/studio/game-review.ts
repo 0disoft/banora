@@ -74,14 +74,10 @@ export function mountGameReview(
   panel: HTMLElement,
   workspace: StudioWorkspace,
   local: StudioKataGoConnection,
-  study: {
+  study: import('./training-teaching.js').TeachingTarget & {
     addPosition(board: StudioBoard, nodeId: string): void;
     attachReview(board: StudioBoard, settings: AnalysisSettings, save: () => Promise<string>): void;
     hasPuzzle(board: StudioBoard, id: string): boolean;
-    addReviewPuzzles(
-      task: StudioTabTask,
-      texts: readonly string[],
-    ): Promise<'added' | 'duplicate' | 'full' | 'invalid'>;
   },
   options: {
     openRecord: OpenTrainingRecord;
@@ -226,6 +222,7 @@ export function mountGameReview(
     find<HTMLDetailsElement>('personal-training'),
     options.openRecord,
     abort.signal,
+    study,
   );
   const drill = mountReviewDrill(find('review-drill'), practice, abort.signal);
   const win = createReviewGraph(charts[0], 'winProbabilityBlack');

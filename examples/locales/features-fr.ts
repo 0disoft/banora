@@ -274,6 +274,15 @@ export const features = {
     ready: 'prêt',
   },
   training: {
+    teach: 'Préparer des exercices',
+    checkpoint:
+      'Seuls les exercices approuvés et la position nécessaire sont copiés. Le projet enregistre aussi la partie de cet onglet. Utilisez un onglet vierge et vérifiez le cours publié.',
+    lessonTitle: 'Titre du problème',
+    lessonPrompt: 'Énoncé',
+    remaining: 'Disponible',
+    historyBlocked: 'Source, notation ou répétitions non vérifiables. Désélectionnez cet exercice.',
+    publicFields:
+      'Saisissez un titre, un énoncé et un ID de 1 à 64 caractères (lettres latines, 0–9, _, -).',
     daily: 'Révision du jour',
     untried: 'Non tentés',
     limit: 'Nombre maximal de problèmes',

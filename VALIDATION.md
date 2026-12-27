@@ -1,5 +1,15 @@
 # Validation
 
+## 3.14.0 Teaching from personal training
+
+Run bun test scripts/training-file.test.ts, bun run build:examples and
+bun scripts/browser-smoke.ts --review-only on Chrome and Firefox.
+Use two saved approvals from different records and a clean target tab.
+Check UTF-8 capacity, duplicate IDs, rejection of lost repetition history,
+the sanitized lesson data, preview solves and offline file solves in an
+isolated learner profile. Reimport the original personal backup to verify
+no personal progress changed. Check tab closure and edits during validation.
+
 ## 3.13.0 Daily practice and approval changes
 
 Run bun test scripts/training-session.test.ts scripts/training-file.test.ts.

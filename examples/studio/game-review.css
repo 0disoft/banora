@@ -466,3 +466,46 @@
 #review-timeline .review-plots:not(:has(circle)) {
   display: none;
 }
+
+#training-lessons {
+  width: min(94vw, 720px);
+  max-height: 90dvh;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+#training-lessons::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+#training-picks {
+  max-height: 45dvh;
+  overflow: auto;
+}
+#training-picks > div {
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+#training-picks > div > div:not(:empty) {
+  display: grid;
+  gap: 0.55rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  margin-block: 0.5rem;
+}
+#training-picks label {
+  display: block;
+  min-width: 0;
+}
+#training-picks label input:not([type='checkbox']) {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+#training-picks label:last-child {
+  grid-column: 1/-1;
+}
+#training-capacity {
+  font-variant-numeric: tabular-nums;
+}
+#training-teaching {
+  margin-block: 0.5rem;
+}

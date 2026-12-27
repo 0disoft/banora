@@ -333,7 +333,11 @@ export function mountStudyProject(
     }
   }
 
-  async function addReviewPuzzles(task: StudioTabTask, texts: readonly string[]) {
+  async function addReviewPuzzles(
+    task: StudioTabTask,
+    texts: readonly string[],
+    verify?: () => Promise<boolean>,
+  ) {
     if (work || !task.current()) return 'invalid';
     const { board } = task.target;
     const draft = draftFor(board);
@@ -346,6 +350,7 @@ export function mountStudyProject(
         { kind: 'save', input: { ...project, puzzles: [...project.puzzles, ...texts] } },
         task.signal,
       );
+      if (verify && !(await verify())) return 'invalid';
       if (
         !task.current() ||
         work ||
@@ -650,6 +655,7 @@ export function mountStudyProject(
     captureDraft,
     snapshot,
     addReviewPuzzles,
+    puzzleInventory: (board: StudioBoard) => draftFor(board).puzzles.slice(),
     hasPuzzle: (board: StudioBoard, id: string) =>
       draftFor(board).puzzles.some((puzzle) => puzzle.id.toLowerCase() === id.toLowerCase()),
     addPuzzle: (text: string) => !work && addPuzzle(workspace.active, text),

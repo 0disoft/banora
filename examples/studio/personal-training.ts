@@ -1,3 +1,5 @@
+import { mountTeaching } from './training-teaching.js';
+import type { TeachingTarget } from './training-teaching.js';
 import { matchApproval } from './training-approval.js';
 import { DailySession } from './training-session.js';
 import { mountTransfer } from './training-transfer.js';
@@ -38,6 +40,7 @@ export function mountTraining(
   host: HTMLDetailsElement,
   open: OpenTrainingRecord,
   signal: AbortSignal,
+  study: TeachingTarget,
 ) {
   host.innerHTML = `<summary data-training="title"></summary>
  <p data-training="help"></p>
@@ -60,7 +63,7 @@ export function mountTraining(
  <div class="review-actions"><label><span data-training="sort"></span>
  <select id="training-sort">${['due', 'loss', 'failure', 'tags'].map((key) => '<option value="' + key + '" data-training="' + key + '"></option>').join('')}</select></label>
  <button class="button" type="button" id="training-refresh" data-training="refresh"></button></div>
- <div id="training-transfer"></div><ol id="training-list"></ol>
+ <div id="training-transfer"></div><div id="training-teaching"></div><ol id="training-list"></ol>
  <dialog id="training-dialog" aria-label="Personal training"><button type="button" class="button" id="training-close" data-training="close"></button>
  <button type="button" class="button" id="training-skip" hidden data-training="skip"></button>
  <p id="training-counter" aria-live="polite"></p>
@@ -89,6 +92,13 @@ export function mountTraining(
     digest = '',
     sgf = '';
   const current = () => Boolean(owner?.current() && host.open && !signal.aborted);
+  const teaching = mountTeaching(
+    find('teaching'),
+    study,
+    () => owner,
+    () => items,
+    current,
+  );
   const transfer = mountTransfer(find('transfer'), () => items, current, refresh);
   const notice = (key?: Label) => {
     find('notice').textContent = key ? t(key) : '';
@@ -262,6 +272,7 @@ export function mountTraining(
     listener,
   );
   function close() {
+    teaching.reset();
     transfer.reset();
     endSession();
     if (editing) {
@@ -738,6 +749,7 @@ export function mountTraining(
     const translated = locale !== getUiLocale();
     if (translated) {
       locale = getUiLocale();
+      teaching.translate();
       transfer.translate();
       for (const el of host.querySelectorAll<HTMLElement>('[data-training]'))
         el.textContent = t(el.dataset.training as Label);

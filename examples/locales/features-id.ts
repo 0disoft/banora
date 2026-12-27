@@ -265,6 +265,15 @@ export const features = {
     ready: 'Siap',
   },
   training: {
+    teach: 'Siapkan soal pengajaran',
+    checkpoint:
+      'Hanya soal yang disetujui dan posisi yang diperlukan disalin. Proyek juga menyimpan permainan tab ini. Gunakan tab kosong dan periksa pelajaran terbitan.',
+    lessonTitle: 'Judul soal',
+    lessonPrompt: 'Pertanyaan',
+    remaining: 'Tersisa',
+    historyBlocked:
+      'Sumber, penilaian atau riwayat pengulangan tidak dapat diverifikasi. Batalkan pilihan soal.',
+    publicFields: 'Masukkan judul, pertanyaan dan ID 1–64 karakter (huruf Latin, 0–9, _, -).',
     daily: 'Mulai tinjauan harian',
     untried: 'Belum dicoba',
     limit: 'Maksimum',

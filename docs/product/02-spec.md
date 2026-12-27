@@ -1,5 +1,16 @@
 # Product Specification
 
+## 3.14 Personal problems for teaching
+
+Select saved approvals across records in Personal training. Assign fresh
+lesson IDs, titles and prompts. Export only the grading tree, rules and
+minimal board setup with any necessary last move or passes. Reject an
+unverified source, changed approval or unreproducible position or history.
+Exclude original metadata, names, comments, other games, engine evidence,
+tags and progress. The target study retains its own checkpoint separately.
+Show remaining count and UTF-8 bytes, reject case-insensitive duplicate IDs
+and commit the entire validated selection or nothing to the active study.
+
 ## 3.13 Daily practice and approval changes
 
 Freeze the selected due and/or untried IDs and revisions at session start.

@@ -364,6 +364,177 @@ async (rootPage, _studioControl, launcherUrl) => {
           const saved = rows.filter({ hasText: 'pass mistake' });
           await saved.filter({ hasText: 'Latest failure' }).waitFor();
           assert((await rows.count()) === 2, 'Missing restored mistakes');
+          if (new URL(launcherUrl).searchParams.has('teaching')) {
+            const teacher = await fresh.newPage();
+            await teacher.goto(launcherUrl);
+            const ui = (id) => teacher.locator('#' + id);
+            const menu = async (key) => {
+              await ui('app-menu').click();
+              await teacher.locator('[data-board-menu-section="' + key + '"]').click();
+            };
+            await ui('language').selectOption('en');
+            await menu('review');
+            await teacher.locator('#personal-training > summary').click();
+            await ui('training-list').locator('li').nth(1).waitFor();
+            await ui('training-teach').click();
+            const picks = ui('training-picks').locator(':scope > div');
+            for (const [index, tag] of ['pass mistake', 'opening'].entries()) {
+              const row = picks.filter({ hasText: tag });
+              await row.locator('input[type=checkbox]').check();
+              const fields = row.locator('input:not([type=checkbox])');
+              await fields.nth(0).fill(index ? 'LESSON-A' : 'lesson-a');
+              await fields.nth(1).fill('Example ' + (index + 1));
+              await fields.nth(2).fill('Find the move');
+            }
+            await ui('training-capacity').filter({ hasText: 'already' }).waitFor();
+            assert(await ui('training-attach').isDisabled(), 'Case collision allowed');
+            await picks
+              .filter({ hasText: 'opening' })
+              .locator('input:not([type=checkbox])')
+              .first()
+              .fill('lesson-b');
+            await ui('training-attach')
+              .click({ timeout: 10000 })
+              .catch(async (e) => {
+                throw Error(e.message + (await ui('training-lessons').textContent()));
+              });
+            await ui('training-added').filter({ hasText: 'added' }).waitFor();
+            await ui('review-close').click();
+            await menu('study');
+            assert((await ui('study-puzzles').locator('li').count()) === 2, 'Wrong study count');
+            await ui('study-close').click();
+            await menu('course');
+            await ui('course-name').fill('Teaching');
+            await ui('course-current').click();
+            await ui('course-chapter').locator('option').first().waitFor({ state: 'attached' });
+            await ui('course-select').click();
+            const solve = async (view) => {
+              const select = view.locator('#lesson-item');
+              for (const [i, title] of ['Example 1', 'Example 2'].entries()) {
+                const options = select.locator('option');
+                await options.filter({ hasText: title }).waitFor({ state: 'attached' });
+                const index = (await options.allTextContents()).findIndex((text) =>
+                  text.includes(title),
+                );
+                await select.selectOption({ index });
+                await view.locator('#lesson-score').filter({ hasText: 'Solved 0' }).waitFor();
+                const board = view.locator('[data-puzzle-board] svg');
+                await board.scrollIntoViewIfNeeded();
+                const point = await board.evaluate(
+                  (svg, n) => {
+                    const p = svg.createSVGPoint();
+                    p.x = p.y = n + 1.25;
+                    const screen = p.matrixTransform(svg.getScreenCTM()),
+                      rect = svg.getBoundingClientRect();
+                    return { x: screen.x - rect.left, y: screen.y - rect.top };
+                  },
+                  i ? 0 : 2,
+                );
+                await board.click({ position: point });
+                await view.locator('[data-puzzle-status=correct]').waitFor();
+                await view.locator('#lesson-score').filter({ hasText: 'Solved 1' }).waitFor();
+              }
+            };
+            await ui('course-preview').click();
+            await solve(teacher.frameLocator('#course-preview-frame'));
+            await ui('course-close-preview').click();
+            const pending = teacher.waitForEvent('download');
+            await ui('course-publish').click();
+            const published = await pending;
+            const parts = [];
+            for await (const chunk of await published.createReadStream()) parts.push(chunk);
+            const html = Buffer.concat(parts).toString('utf8');
+            const payload = JSON.parse(html.match(/id="lesson-data">([^<]*)<\/script>/)[1]);
+            assert(payload.chapters[0].puzzles.length === 2, 'Teaching bundle missing puzzles');
+            for (const secret of [
+              'practice.sgf',
+              'Practice source',
+              'Second source',
+              'pass mistake',
+              'KataGo-fixture',
+              'mistake-',
+              'a'.repeat(64),
+            ])
+              assert(!html.includes(secret), 'Leaked training data: ' + secret);
+            // The bundled player has its own progress implementation; inspect
+            // the serialized lesson data for private fields separately.
+            for (const field of [
+              'lastAttempt',
+              'independentAt',
+              'lastFailure',
+              'executableSha256',
+              'sourceBytes',
+              'providerId',
+            ]) {
+              assert(
+                !JSON.stringify(payload).includes('"' + field + '"'),
+                'Private field in lesson: ' + field,
+              );
+            }
+            const path = (await published.path()).replace(
+              /[/\\][^/\\]+$/,
+              '/personal-teaching.html',
+            );
+            await published.saveAs(path);
+            const offline = await rootPage
+              .context()
+              .browser()
+              .newContext({ locale: 'en-US', offline: true });
+            try {
+              const learner = await offline.newPage();
+              await learner.goto('file:///' + path.replaceAll('\\', '/').replace(/^\/+/, ''));
+              await solve(learner);
+            } finally {
+              await offline.close();
+            }
+            await ui('course-close').click();
+            await teacher.evaluate(() => document.querySelector('#new').click());
+            await ui('board-tab-2').waitFor();
+            for (const mode of ['close', 'edit']) {
+              await menu('review');
+              const training = teacher.locator('#personal-training');
+              if (!(await training.evaluate((el) => el.open)))
+                await training.locator('summary').click();
+              await ui('training-list').locator('li').nth(1).waitFor();
+              await ui('training-teach').click();
+              await picks.first().locator('input[type=checkbox]').check();
+              await picks.nth(1).locator('input[type=checkbox]').check();
+              await teacher.evaluate((action) => {
+                const send = Worker.prototype.postMessage;
+                Worker.prototype.postMessage = function (message, ...args) {
+                  if (message?.kind === 'save') {
+                    Worker.prototype.postMessage = send;
+                    if (action === 'close') {
+                      // Workspace tabs become actionable only after the modal is dismissed.
+                      document.querySelector('#training-lessons').close();
+                      document.querySelector('[data-close-board="2"]').click();
+                    } else {
+                      const field = document.querySelector('#study-name');
+                      field.value = 'Changed during validation';
+                      field.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                  }
+                  return send.call(this, message, ...args);
+                };
+              }, mode);
+              await ui('training-attach').click();
+              if (mode === 'close') {
+                await ui('board-tab-2').waitFor({ state: 'detached' });
+                await ui('review-panel').waitFor({ state: 'hidden' });
+              } else {
+                await ui('training-capacity').filter({ hasText: 'changed' }).waitFor();
+                await ui('training-exit').click();
+                await ui('review-close').click();
+              }
+              await menu('study');
+              assert(
+                (await ui('study-puzzles').locator('li').count()) === 2,
+                'Stale teaching batch changed target',
+              );
+              await ui('study-close').click();
+            }
+            await teacher.close();
+          }
           await load(backup, 'Identical 2');
           assert(await get('apply').isDisabled(), 'Identical restore permitted a write');
           await get('cancel').click();

@@ -255,6 +255,14 @@ export const features = {
     ready: '准备',
   },
   training: {
+    teach: '制作教学题目',
+    checkpoint:
+      '仅复制已批准的题目和必要局面。项目还会单独保存当前标签页的棋谱。请使用空白教学页并在发布前检查教材。',
+    lessonTitle: '题目名称',
+    lessonPrompt: '提问',
+    remaining: '剩余',
+    historyBlocked: '无法验证原文、评分或重复局面历史。请取消选择该题。',
+    publicFields: '输入标题、问题和 1 至 64 位 ID（字母、0–9、_、-）。',
     daily: '开始今日复习',
     untried: '未尝试',
     limit: '题数上限',
