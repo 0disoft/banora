@@ -104,6 +104,7 @@ async (page, studioControl) => {
     ['en', 'Placement sound'],
   ]) {
     await page.locator('#language').selectOption(locale);
+    await page.locator('html[lang="' + locale + '"]').waitFor({ state: 'attached' });
     verify((await sound.getAttribute('aria-label')) === label, 'Sound label not localized');
   }
   await page.reload();
