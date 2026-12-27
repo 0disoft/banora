@@ -522,11 +522,44 @@
 }
 .review-budget {
   border-top: 3px solid var(--accent);
+  background: #eaf1eb;
+  padding: 0 clamp(12px, 1.6vw, 24px) 8px;
+}
+.review-budget output span {
+  display: inline-block;
+  vertical-align: baseline;
+  max-width: 100%;
+  font-size: 15px;
+  line-height: 1.6;
+  font-weight: 500;
+}
+.review-budget output span:first-child {
+  display: inline-block;
+  font-size: clamp(22px, 2vw, 30px);
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.035em;
+}
+.review-budget #review-estimate:not(:empty) + #review-requests span {
+  font-size: 16px;
+}
+#review-panel .review-budget .button:not(.primary):enabled:not(:hover) {
+  background: transparent;
+  color: var(--pine);
+}
+#review-panel #review-storage-status {
+  font-size: 14px;
+  color: var(--accent);
+}
+#review-panel #review-storage-status.storage-warning:not(:empty) {
+  color: #853713;
+  border-inline-start: 3px solid #a65a1c;
+  padding-inline-start: 10px;
 }
 #review-panel #review-estimate:not(:empty) {
   color: var(--pine);
-  text-wrap: balance;
-  font-size: 18px;
+  text-wrap: pretty;
+  font-size: 16px;
   line-height: 1.5;
 }
 #review-panel #review-run {
@@ -699,9 +732,95 @@
 }
 
 #training-plan {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 24px;
   flex-basis: 100%;
   font-variant-numeric: tabular-nums;
-  line-height: 1.6;
+  line-height: 1.45;
+  color: var(--pine);
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+#training-plan:empty {
+  display: none;
+}
+#training-plan span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 14px;
+  word-break: keep-all;
+}
+#training-plan strong {
+  font-size: 20px;
+}
+#training-plan span:last-of-type {
+  color: var(--accent);
+  font-weight: 700;
+}
+#training-plan .over-limit {
+  color: #953e18;
+}
+#training-plan > div {
+  grid-column: 1/-1;
+}
+#training-plan time {
+  grid-column: 1/-1;
+  color: var(--muted);
+  font-size: 13px;
+}
+#training-list summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 3px 10px;
+  align-items: baseline;
+  color: var(--pine);
+}
+#training-list summary strong {
+  color: #993f1f;
+  font-variant-numeric: tabular-nums;
+}
+#training-list summary span:last-child {
+  grid-column: 2/-1;
+  color: var(--muted);
+  font-weight: 450;
+  font-size: 14px;
+}
+#training-list li > p {
+  color: #903b19;
+  font-weight: 600;
+}
+#review-panel #training-list .review-actions {
+  gap: 4px;
+  padding-inline-start: 22px;
+}
+#review-panel #training-list .button:not(:first-child):enabled:not(:hover) {
+  background: transparent;
+  color: var(--accent);
+}
+#training-daily label,
+.training-selection .review-actions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#personal-training input[type='checkbox'] {
+  margin: 0;
+  accent-color: var(--accent);
+}
+#training-tag {
+  max-width: 100%;
+}
+@media (max-width: 480px) {
+  #training-plan {
+    grid-template-columns: 1fr;
+  }
+  #review-panel #training-list .review-actions {
+    padding: 0;
+  }
 }
 #training-paused {
   border-block: 1px solid var(--border);

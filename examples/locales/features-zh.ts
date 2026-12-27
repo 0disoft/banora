@@ -282,6 +282,7 @@ export const features = {
     conversionFailed: '转换失败，请重新验证。',
     historyBlocked: '无法重现规则状态或重复局面历史，请取消选择。',
     publicFields: '输入标题、问题和 1 至 64 位 ID（字母、0–9、_、-）。',
+    dailyCount: '本次题数',
     daily: '开始今日复习',
     untried: '未尝试',
     limit: '题数上限',

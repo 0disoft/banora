@@ -288,6 +288,7 @@ export const features = {
     conversionFailed: 'Chuyển đổi thất bại. Hãy kiểm tra lại.',
     historyBlocked: 'Không thể tái tạo trạng thái luật hoặc lịch sử lặp. Hãy bỏ chọn.',
     publicFields: 'Nhập tên, câu hỏi và ID 1–64 ký tự (chữ Latin, 0–9, _, -).',
+    dailyCount: 'Số bài trong phiên',
     daily: 'Ôn tập hôm nay',
     untried: 'Chưa thử',
     limit: 'Tối đa',

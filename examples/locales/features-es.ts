@@ -301,6 +301,7 @@ export const features = {
     conversionFailed: 'Conversión fallida. Vuelve a verificar.',
     historyBlocked: 'No se pueden reproducir las reglas o repeticiones. Desmarca el problema.',
     publicFields: 'Indica título, pregunta e ID de 1 a 64 caracteres (letras latinas, 0–9, _, -).',
+    dailyCount: 'En esta sesión',
     daily: 'Iniciar repaso diario',
     untried: 'Sin intentar',
     limit: 'Máximo',

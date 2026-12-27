@@ -302,6 +302,7 @@ export const features = {
     historyBlocked: 'Règles ou répétitions non reproductibles. Désélectionnez ce problème.',
     publicFields:
       'Saisissez un titre, un énoncé et un ID de 1 à 64 caractères (lettres latines, 0–9, _, -).',
+    dailyCount: 'Pour cette séance',
     daily: 'Révision du jour',
     untried: 'Non tentés',
     limit: 'Nombre maximal de problèmes',

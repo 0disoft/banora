@@ -1629,7 +1629,7 @@ details[open] > summary::before {
   .workspace-tabs {
     padding: 18px 14px;
     gap: 14px;
-    background: #edf2ed;
+    background: #f5f5ed;
     color: var(--ink);
     --border: #cad6cf;
   }
@@ -1952,10 +1952,103 @@ details[open] > summary::before {
   border-radius: 4px;
 }
 .sidebar .tree button[aria-current='true'] {
-  background: #f9e8c5;
-  box-shadow: inset 3px 0 #ab6726;
-  color: #563615;
+  background: var(--pine);
+  color: #fff;
   font-weight: 650;
+}
+.sidebar .tree button[aria-current='true'] :is(.variation-disclosure, .banora-comment-indicator) {
+  color: var(--honey);
+}
+.sidebar .tree button[aria-current='true'] .banora-move-assessment.good {
+  color: #96e6c5;
+}
+.sidebar .tree button[aria-current='true'] .banora-move-assessment.bad {
+  color: #ffb299;
+}
+.sidebar .tree button[aria-current='true'] .tree-dot:not(.white) {
+  border: 1px solid #e6debf;
+}
+.sidebar .tree button[aria-current='true'] .tree-dot.root {
+  background: var(--honey);
+}
+.sidebar .tree button {
+  position: relative;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.sidebar .tree .tree-dot {
+  position: relative;
+}
+.sidebar .tree [role='listitem']:not(:first-child) .tree-dot::before,
+.sidebar .tree [role='listitem']:not(:last-child) .tree-dot::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 1px;
+  height: 1.6rem;
+  background: currentColor;
+  opacity: 0.32;
+}
+.sidebar .tree .tree-dot::before {
+  bottom: calc(100% + 3px);
+}
+.sidebar .tree .tree-dot::after {
+  top: calc(100% + 3px);
+}
+.sidebar .metadata .position-info {
+  padding-block: 7px;
+  border-block: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.sidebar .metadata dl:not(.board-facts) > div {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.sidebar .metadata dl:not(.board-facts) dd {
+  flex: 1 1 4em;
+  text-align: start;
+}
+.sidebar .metadata .board-facts dd {
+  text-align: end;
+}
+.sidebar .metadata .to-play dd {
+  color: var(--accent);
+  font-weight: 750;
+}
+.sidebar .metadata dl:not(.board-facts) dd {
+  font-size: 16px;
+}
+.workspace #game-name {
+  font-size: clamp(21px, 1.8vw, 27px);
+  letter-spacing: -0.035em;
+}
+.workspace .sidebar .tree {
+  padding-inline-start: 0;
+}
+.workspace .sidebar .comments textarea {
+  padding-top: 3px;
+}
+@media (min-width: 1001px) {
+  .workspace .board-toolbar .primary-tools select {
+    background-color: var(--pine);
+    color: white;
+  }
+  .workspace .board-toolbar .primary-tools select option {
+    background: var(--paper);
+    color: var(--ink);
+  }
+  .workspace .board-toolbar label.checkbox:has(:checked) {
+    color: var(--accent);
+    font-weight: 650;
+  }
+  .workspace .board-toolbar input[type='checkbox'] {
+    accent-color: var(--accent);
+  }
+  .workspace .navigation .move-count {
+    color: var(--honey);
+    font-size: 16px;
+    font-weight: 700;
+  }
 }
 .sidebar .comments textarea {
   border-radius: 2px;
@@ -1971,23 +2064,23 @@ details[open] > summary::before {
 }
 @media (min-width: 1001px) {
   .workspace-tabs .workspace-tab:has([aria-selected='true']) {
-    background: var(--pine);
-    box-shadow: inset 3px 0 var(--honey);
-    color: white;
+    background: #dbeae2;
+    box-shadow: inset 3px 0 var(--accent);
+    color: var(--pine);
   }
   .workspace-tabs .workspace-tab [role='tab'] {
     color: inherit;
     padding-left: 11px;
   }
   .workspace-tabs .workspace-tab:has([aria-selected='true']) :is(.close-board, .tab-dirty) {
-    color: #c6dbd7;
+    color: #345c54;
   }
   .workspace-tabs .workspace-tab:not(:has([aria-selected='true'])):hover {
     background: #dce8e1;
   }
   .workspace-tabs .workspace-tab:has([aria-selected='true']) button:hover {
-    color: var(--honey);
-    background: #ffffff12;
+    color: var(--pine);
+    background: #c9e0d6;
   }
   .workspace-tabs .file-toolbar {
     display: flex;

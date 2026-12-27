@@ -296,6 +296,7 @@ export const features = {
     historyBlocked:
       'Keadaan peraturan atau sejarah ulangan tidak dapat dihasilkan semula. Nyahpilih.',
     publicFields: 'Masukkan tajuk, soalan dan ID 1–64 aksara (huruf Latin, 0–9, _, -).',
+    dailyCount: 'Soalan sesi ini',
     daily: 'Mulakan ulang kaji',
     untried: 'Belum dicuba',
     limit: 'Maksimum',

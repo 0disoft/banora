@@ -328,25 +328,110 @@
 }
 
 #assignment-pairs {
+  container-type: inline-size;
   border-block-start: 1px solid var(--line);
   padding-block: 1rem;
 }
+#course-dialog #assignment-pairs > .course-actions {
+  align-items: center;
+  gap: 8px 16px;
+}
+#assignment-pairs > .course-actions label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
 #pair-rows {
-  max-height: 24rem;
-  overflow: auto;
-  padding-inline-start: 1.6rem;
+  list-style: none;
+  padding: 0;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 #pair-rows li {
-  padding-block: 0.6rem;
-  border-bottom: 1px solid var(--line);
+  padding-block: 1rem;
+  border-top: 1px solid var(--border);
+}
+#pair-rows small {
+  color: var(--muted);
+  margin-inline-start: 0.5em;
+}
+.pair-stats:not(:empty) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 20px;
+  margin-block: 10px;
+}
+@container (min-width: 48rem) {
+  .pair-stats:not(:empty) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 #pair-rows label {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 0.3rem;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  padding: 6px 0 10px;
+  color: var(--pine);
+  background: linear-gradient(
+      to right,
+      var(--tone, #607b74) var(--share, 0%),
+      #dfe5df var(--share, 0%)
+    )
+    left bottom / 100% 4px no-repeat;
+}
+#pair-rows label strong {
+  margin-inline-start: auto;
+}
+#pair-rows [data-outcome='improved'] {
+  --tone: var(--accent);
+}
+@container (max-width: 27rem) {
+  #pair-rows small {
+    display: block;
+    margin-inline-start: 0;
+    margin-top: 2px;
+  }
+  #pair-rows label {
+    align-content: space-between;
+    font-size: 14px;
+    row-gap: 4px;
+  }
+  #pair-rows label strong {
+    flex-basis: 100%;
+    font-size: 16px;
+  }
+}
+#pair-rows label:has(input) {
+  padding-inline: 6px;
+  cursor: pointer;
+  --tone: #b95128;
+}
+#pair-rows input {
+  accent-color: var(--accent);
+  margin: 0;
+  width: 18px;
+  height: 18px;
+}
+#pair-rows label:has(:checked) {
+  background-color: #dfefe7;
+}
+#pair-rows p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 14px;
+  margin: 0;
+  color: var(--muted);
+}
+.pair-exclusion {
+  color: #903b19;
+  font-weight: 600;
 }
 #pair-after {
+  color: var(--pine);
+  font-weight: 600;
   overflow-wrap: anywhere;
   min-width: 0;
 }

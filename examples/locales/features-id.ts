@@ -293,6 +293,7 @@ export const features = {
     historyBlocked:
       'Kondisi aturan atau riwayat pengulangan tidak dapat direproduksi. Batalkan pilihan.',
     publicFields: 'Masukkan judul, pertanyaan dan ID 1–64 karakter (huruf Latin, 0–9, _, -).',
+    dailyCount: 'Soal sesi ini',
     daily: 'Mulai tinjauan harian',
     untried: 'Belum dicoba',
     limit: 'Maksimum',

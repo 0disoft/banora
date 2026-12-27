@@ -67,18 +67,13 @@ export function mountPairs(
       const puzzle = target.puzzles[row.puzzle]!;
       const li = document.createElement('li'),
         title = document.createElement('strong');
-      title.textContent =
-        puzzle.chapterTitle +
-        ' / ' +
-        puzzle.title +
-        ' · ' +
-        puzzle.puzzle +
-        ' · ' +
-        puzzle.fingerprint.slice(0, 8);
-      li.append(title);
+      title.textContent = puzzle.chapterTitle + ' / ' + puzzle.title;
+      const reference = document.createElement('small');
+      reference.textContent = puzzle.puzzle + ' · ' + puzzle.fingerprint.slice(0, 8);
+      li.append(title, ' ', reference);
       if (row.status !== 'comparable') li.append(' · ' + t(row.status));
       const stats = document.createElement('div');
-      stats.className = 'course-actions';
+      stats.className = 'pair-stats';
       if (row.status === 'comparable') {
         for (const key of ['improved', 'maintained', 'relapsed', 'stalled'] as const) {
           const labels = row.labels[key];
@@ -90,22 +85,27 @@ export function mountPairs(
             choices.set(box, { index: row.puzzle, labels });
             label.append(box, ' ');
           }
-          label.append(
-            t(key) +
-              ' ' +
-              labels.length +
-              (row.paired ? ' / ' + row.paired : '') +
-              (key === 'improved' && row.improvementRate !== null
-                ? ' (' + format.format(row.improvementRate) + ')'
-                : ''),
-          );
+          label.dataset.outcome = key;
+          const value = document.createElement('strong');
+          value.textContent =
+            labels.length +
+            (row.paired ? ' / ' + row.paired : '') +
+            (key === 'improved' && row.improvementRate !== null
+              ? ' (' + format.format(row.improvementRate) + ')'
+              : '');
+          label.append(t(key) + ' ', value);
+          if (row.paired)
+            label.style.setProperty('--share', (100 * labels.length) / row.paired + '%');
           stats.append(label);
         }
       }
       const excluded = document.createElement('p');
-      excluded.textContent = (['unattempted', 'missing', 'changed', 'unidentified'] as const)
-        .map((k) => t(k) + ' ' + row.excluded[k])
-        .join(' · ');
+      for (const key of ['unattempted', 'missing', 'changed', 'unidentified'] as const) {
+        const count = document.createElement('span');
+        count.textContent = t(key) + ' ' + row.excluded[key];
+        if (row.excluded[key]) count.className = 'pair-exclusion';
+        excluded.append(count);
+      }
       li.append(stats, excluded);
       list.append(li);
     }

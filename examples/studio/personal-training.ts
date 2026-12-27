@@ -221,15 +221,33 @@ export function mountTraining(
     start.disabled = invalid || !!daily || pending;
     asOf = Date.now();
     const plan = invalid ? undefined : dailyPlan(items, options(), asOf);
-    find('plan').textContent = plan
-      ? [
-          new Date(asOf).toLocaleString(getUiLocale()),
-          t('dueNow') + ' ' + plan.due,
-          t('untried') + ' ' + plan.untried,
-          t('excludedLimit') + ' ' + plan.excluded,
-          t('daily') + ' ' + plan.entries.length,
-        ].join(' · ')
-      : '';
+    const report = find('plan');
+    report.replaceChildren();
+    if (plan) {
+      const time = document.createElement('time');
+      time.dateTime = new Date(asOf).toISOString();
+      time.textContent = new Date(asOf).toLocaleString(getUiLocale());
+      for (const [key, value] of [
+        ['dueNow', plan.due],
+        ['untried', plan.untried],
+        ['excludedLimit', plan.excluded],
+        ['dailyCount', plan.entries.length],
+      ] as const) {
+        const metric = document.createElement('span');
+        const count = document.createElement('strong');
+        count.textContent = String(value);
+        metric.append(t(key) + ' ', count);
+        if (key === 'excludedLimit' && value) metric.className = 'over-limit';
+        report.append(metric);
+      }
+      report.append(time);
+      start.classList.toggle('primary', plan.entries.length > 0);
+      if (!plan.entries.length) {
+        const empty = document.createElement('div');
+        empty.textContent = t('noneDue');
+        report.append(empty);
+      }
+    }
     find('paused').hidden = savedDaily === undefined || !!daily;
     let changed = !savedDaily;
     if (savedDaily) {
@@ -578,10 +596,7 @@ export function mountTraining(
       }
       const due = item.progress?.due;
       const failure = item.progress?.lastFailure;
-      const caption = [
-        item.filename,
-        '#' + item.moveNumber,
-        '−' + item.loss.toFixed(2),
+      const schedule = [
         item.tag,
         t('stage') + (item.progress?.stage ?? 0),
         due && due > now ? date.format(due) : t('dueNow'),
@@ -589,7 +604,17 @@ export function mountTraining(
       ]
         .filter(Boolean)
         .join(' · ');
-      if (row.summary.textContent !== caption) row.summary.textContent = caption;
+      const source = item.filename + ' · #' + item.moveNumber;
+      const loss = '−' + item.loss.toFixed(2);
+      if (row.summary.textContent !== source + ' ' + loss + ' ' + schedule) {
+        const name = document.createElement('span');
+        name.textContent = source;
+        const score = document.createElement('strong');
+        score.textContent = loss;
+        const progress = document.createElement('span');
+        progress.textContent = schedule;
+        row.summary.replaceChildren(name, ' ', score, ' ', progress);
+      }
       if (row.li === cursor) cursor = cursor.nextElementSibling;
       else if (row.li.parentElement === list && typeof list.moveBefore === 'function')
         list.moveBefore(row.li, cursor);

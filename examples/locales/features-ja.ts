@@ -292,6 +292,7 @@ export const features = {
     conversionFailed: '変換できません。再検証してください。',
     historyBlocked: 'ルール状態や反復履歴を再現できません。選択を解除してください。',
     publicFields: '問題名、質問、1～64文字のID（英字、0～9、_、-）を入力してください。',
+    dailyCount: '今回の問題数',
     daily: '今日の復習を開始',
     untried: '未挑戦',
     limit: '上限',

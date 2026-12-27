@@ -4,6 +4,19 @@ import { featureText, type FeatureKey } from '../ui-language.js';
 
 const t = featureText('planner');
 
+function renderBudget(output: HTMLOutputElement, text: string) {
+  if (output.textContent === text) return;
+  output.replaceChildren();
+  // Keep each translated measure together, including units and plural forms.
+  for (const part of text.split(' · ')) {
+    if (!part) continue;
+    if (output.childElementCount) output.append(' · ');
+    const measure = document.createElement('span');
+    measure.textContent = part;
+    output.append(measure);
+  }
+}
+
 export function reviewPlanner(
   host: HTMLElement,
   estimate: HTMLOutputElement,
@@ -152,27 +165,33 @@ export function reviewPlanner(
           plan.positions.length > 0 || Boolean(selected.cache?.size && plan.deferred);
         control('forecast').disabled = !possible;
         const counts = forecast?.counts;
-        requests.textContent = counts
-          ? t('counts', {
-              reused: String(counts.reused),
-              requests: String(counts.requests),
-              deferred: String(counts.deferred),
-              visits: String(counts.visits),
-            })
-          : possible && !busy
-            ? t('range', { max: String(plan.positions.length) })
-            : '';
+        renderBudget(
+          requests,
+          counts
+            ? t('counts', {
+                reused: String(counts.reused),
+                requests: String(counts.requests),
+                deferred: String(counts.deferred),
+                visits: String(counts.visits),
+              })
+            : possible && !busy
+              ? t('range', { max: String(plan.positions.length) })
+              : '',
+        );
 
         const hits = source.rows.filter((r) => r.origin === 'cache').length;
-        estimate.textContent = counts
-          ? ''
-          : t(plan.positions.length === 1 ? 'estimateOne' : 'estimateMany', {
-              positions: String(plan.positions.length),
-              visits: String(plan.visits),
-              deferred: String(plan.deferred),
-              cached: String(cache.size),
-              hits: String(hits),
-            });
+        renderBudget(
+          estimate,
+          counts
+            ? ''
+            : t(plan.positions.length === 1 ? 'estimateOne' : 'estimateMany', {
+                positions: String(plan.positions.length),
+                visits: String(plan.visits),
+                deferred: String(plan.deferred),
+                cached: String(cache.size),
+                hits: String(hits),
+              }),
+        );
         return counts ? counts.requests + counts.reused > 0 : possible;
       } catch {
         invalidate();

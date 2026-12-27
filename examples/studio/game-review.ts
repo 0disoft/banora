@@ -317,7 +317,12 @@ export function mountGameReview(
 
   function announceStorage(message?: Label) {
     storageNotice = message;
-    find('review-storage-status').textContent = message ? label(message) : '';
+    const status = find('review-storage-status');
+    status.classList.toggle(
+      'storage-warning',
+      message === 'failed' || message === 'conflict' || message === 'full',
+    );
+    status.textContent = message ? label(message) : '';
   }
   function announce(message?: ReviewNotice) {
     notice = message;

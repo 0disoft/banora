@@ -288,6 +288,7 @@ export const englishFeatures = {
     conversionFailed: 'Conversion failed. Check the selection again.',
     historyBlocked: 'Cannot reproduce the rule state or repetition history. Deselect this problem.',
     publicFields: 'Enter a title, question and 1–64 character ID (A–Z, a–z, 0–9, _ or -).',
+    dailyCount: 'In this session',
     daily: 'Start daily review',
     untried: 'Untried',
     limit: 'Maximum',
