@@ -322,3 +322,59 @@ test('removing site data revokes recording in an open lesson and excludes old ev
   expect(history.settings.enabled).toBe(false);
   expect(new CourseReviewSession(scope, [a, b], data).history.entries()).toEqual([]);
 });
+
+test('explicit deletion repairs malformed history, keeping valid settings and unrelated review data', () => {
+  for (const raw of ['{', JSON.stringify({ enabled: true, days: 7, limit: 10, events: [null] })]) {
+    const disk = memory();
+    const key = 'banora.learning-events/v1/' + course;
+    disk.setItem(key, raw);
+    const open = () => new CourseReviewSession(course, [a], disk);
+    const session = open();
+    session.policy = 'adaptive';
+    session.retryStorage();
+    expect(session.history.persistent).toBe(false);
+    expect(disk.getItem(key)).toBe(raw);
+    session.history.clear();
+    expect(session.history.persistent).toBe(true);
+    const next = open();
+    expect(next.policy).toBe('adaptive');
+    expect(next.history.persistent).toBe(true);
+    expect(next.history.entries()).toEqual([]);
+    expect(next.history.settings).toEqual(
+      raw === '{'
+        ? { enabled: false, days: 90, limit: 500 }
+        : { enabled: true, days: 7, limit: 10 },
+    );
+  }
+});
+
+test('deletion distinguishes unavailable reads from damaged data and retries failed writes', () => {
+  let raw = '{';
+  let readable = false,
+    writable = false,
+    writes = 0;
+  const disk = {
+    getItem() {
+      if (!readable) throw Error('Read unavailable');
+      return raw;
+    },
+    setItem(_key: string, value: string) {
+      writes++;
+      if (!writable) throw Error('Write unavailable');
+      raw = value;
+    },
+  };
+  const history = new CourseLearningHistory(course, new Set([id]), disk);
+  history.clear();
+  expect(writes).toBe(0);
+  readable = true;
+  history.retry();
+  expect(writes).toBe(0);
+  history.clear();
+  expect(writes).toBe(1);
+  expect(history.persistent).toBe(false);
+  writable = true;
+  history.retry();
+  expect(history.persistent).toBe(true);
+  expect(JSON.parse(raw).events).toEqual([]);
+});

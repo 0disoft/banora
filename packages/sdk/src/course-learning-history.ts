@@ -56,6 +56,7 @@ export class CourseLearningHistory {
   #events: LearningEvent[] = [];
   #failed = false;
   #settingsPending = false;
+  #discardInvalid = false;
   #storedIds = new Set<string>();
   constructor(
     scope: string,
@@ -65,30 +66,42 @@ export class CourseLearningHistory {
     this.#key = 'banora.learning-events/v1/' + scope;
     this.#load();
   }
-  #load(recovering = false) {
-    if (!this.storage || this.#failed) return;
+  #load(mode: 'read' | 'retry' | 'clear' = 'read') {
+    if (!this.storage || (this.#failed && mode === 'read')) return;
+    let raw: string | null;
     try {
-      const raw = this.storage.getItem(this.#key);
-      if (raw === null) {
-        // A removed storage key revokes the previous opt-in as well as its events.
-        this.#events = [];
-        this.#settings = defaults;
-        if (!recovering) this.#storedIds.clear();
-        return;
-      }
-      if (raw.length > 512 * 1024) throw Error();
-      const data = JSON.parse(raw);
-      if (!valid(data)) throw Error();
-      this.#events = readEvents(data.events, this.ids);
-      this.#settings = { enabled: data.enabled, days: data.days, limit: data.limit };
-      if (recovering) return;
-      this.#storedIds = new Set(this.#events.map((event) => event.id));
-      const count = this.#events.length;
-      this.#trim();
-      if (count !== this.#events.length) this.#save();
+      raw = this.storage.getItem(this.#key);
     } catch {
       this.#failed = true;
+      return;
     }
+    let settings = defaults;
+    let events: LearningEvent[] = [];
+    if (raw !== null) {
+      try {
+        if (raw.length > 512 * 1024) throw Error();
+        const data = JSON.parse(raw);
+        if (!valid(data)) throw Error();
+        settings = { enabled: data.enabled, days: data.days, limit: data.limit };
+        events = readEvents(data.events, this.ids);
+      } catch {
+        // Only an explicit deletion may replace a readable but damaged history.
+        if (mode !== 'clear' && !this.#discardInvalid) {
+          this.#failed = true;
+          return;
+        }
+        this.#discardInvalid = true;
+      }
+    }
+    this.#failed = false;
+    this.#events = events;
+    if (!this.#settingsPending) this.#settings = settings;
+    if (mode === 'retry') return;
+    this.#storedIds = new Set(events.map((event) => event.id));
+    if (mode === 'clear') return;
+    const count = events.length;
+    this.#trim();
+    if (count !== this.#events.length) this.#save();
   }
   #beforeChange() {
     // A recovered writer must reconcile pending edits before replacing the shared snapshot.
@@ -110,7 +123,7 @@ export class CourseLearningHistory {
     this.#save();
   }
   clear() {
-    this.#beforeChange();
+    this.#load('clear');
     this.#events = [];
     this.#save();
   }
@@ -127,6 +140,7 @@ export class CourseLearningHistory {
       this.storage.setItem(this.#key, JSON.stringify({ ...this.#settings, events: this.#events }));
       this.#storedIds = new Set(this.#events.map((event) => event.id));
       this.#settingsPending = false;
+      this.#discardInvalid = false;
       this.#failed = false;
     } catch {
       this.#failed = true;
@@ -137,10 +151,8 @@ export class CourseLearningHistory {
     if (!this.storage) return;
     const pending = this.#events;
     const settings = this.#settings;
-    this.#failed = false;
-    this.#load(true);
+    this.#load('retry');
     if (this.#failed) return;
-    if (this.#settingsPending) this.#settings = settings;
     // Keep deletions on either side, and merge only genuinely new events.
     const retained = new Set(pending.map((event) => event.id));
     this.#events = this.#events.filter(
