@@ -1,4 +1,4 @@
-import { isAnalysisRequestValid } from './analysis-request.js';
+import { analysisVariationLimit, isAnalysisRequestValid } from './analysis-request.js';
 import type { Color, Point, Position } from './core.js';
 import { play } from './core.js';
 import { AnalysisError } from './analysis-types.js';
@@ -299,7 +299,7 @@ export function decodeKataGoResult(
       const pv = analysisArray(
         data.pv,
         0,
-        Math.min(request.limits.maxPvLength + 1, 8192 - total),
+        Math.min(analysisVariationLimit(request.limits.maxPvLength), 8192 - total),
         'Invalid or unbounded KataGo PV.',
         (move) => point(move, position),
       );

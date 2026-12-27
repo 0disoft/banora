@@ -9,7 +9,7 @@ import type {
   AnalysisRequest,
   AnalysisResult,
 } from './analysis-types.js';
-import { isAnalysisRequestValid } from './analysis-request.js';
+import { analysisVariationLimit, isAnalysisRequestValid } from './analysis-request.js';
 import { analysisFailure } from './analysis-context.js';
 
 interface DecodedResult {
@@ -157,7 +157,7 @@ export function normalizeAnalysisResult(
         const principalVariation = analysisArray(
           pv,
           0,
-          Math.min(request.limits.maxPvLength + 1, 8192 - pvTotal),
+          Math.min(analysisVariationLimit(request.limits.maxPvLength), 8192 - pvTotal),
           'Principal variations exceed their bounds or contain missing moves.',
           move,
         );

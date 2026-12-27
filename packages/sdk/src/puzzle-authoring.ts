@@ -53,7 +53,7 @@ export function puzzleMove(
 const moveKey = (move: Point | null) => (move ? `${move.x},${move.y}` : 'pass');
 
 /** Validate and defensively compile the entire answer tree before publication. */
-export function compilePuzzle(input: unknown): CompiledPuzzle {
+export function compilePuzzle(input: unknown, shared?: RecordController): CompiledPuzzle {
   const definition = object(input, 'definition');
   if (definition.schemaVersion !== 'banora.puzzle/v1') fail('unsupported schemaVersion');
   let textSize = 0;
@@ -75,10 +75,12 @@ export function compilePuzzle(input: unknown): CompiledPuzzle {
       if (!['suicide', 'ko', 'passStones'].includes(key)) fail(`unsupported rule option ${key}`);
     if (Object.values(rules).includes(null)) fail('rule options cannot be null');
   }
-  const model = new RecordController({
-    sgf: definition.sgf,
-    rules: definition.rules as Partial<RulePolicy> | undefined,
-  });
+  const model =
+    shared ??
+    new RecordController({
+      sgf: definition.sgf,
+      rules: definition.rules as Partial<RulePolicy> | undefined,
+    });
   let initial: Position;
   try {
     const locator =
@@ -87,7 +89,7 @@ export function compilePuzzle(input: unknown): CompiledPuzzle {
     if (!node) fail('initial locator does not identify a record node');
     initial = model.inspectNode(node.id)!.position;
   } finally {
-    model.dispose();
+    if (!shared) model.dispose();
   }
   const player = definition.player === undefined ? initial.toPlay : definition.player;
   if (player !== 'black' && player !== 'white') fail('player must be black or white');

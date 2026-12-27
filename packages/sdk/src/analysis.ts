@@ -22,6 +22,11 @@ import { AnalysisWork, completeAnalysis } from './analysis-work.js';
 import type { AnalysisOutcome } from './analysis-work.js';
 import { analysisRequestLimits } from './analysis-request.js';
 import { providerSnapshot, settingsSnapshot } from './analysis-provider.js';
+export {
+  isAnalysisProviderId,
+  analysisVariationLimit,
+  isAnalysisRequestLimits,
+} from './analysis-request.js';
 export * from './analysis-batch.js';
 export * from './analysis-review.js';
 export type * from './analysis-types.js';

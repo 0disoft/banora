@@ -6,16 +6,31 @@ export function isAnalysisProviderId(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value);
 }
 
-function validLimits(limits: AnalysisRequest['limits']): boolean {
+function validPvLength(value: number) {
+  return Number.isInteger(value) && value >= 0 && value <= 256;
+}
+
+/** A PV includes the candidate in addition to its continuation. */
+export function analysisVariationLimit(maxPvLength: number): number {
+  if (!validPvLength(maxPvLength))
+    throw new AnalysisError('invalid-request', 'Analysis request limits are invalid.');
+  return maxPvLength + 1;
+}
+
+export function isAnalysisRequestLimits(limits: unknown): limits is AnalysisRequest['limits'] {
   return (
-    Boolean(limits) &&
+    !!limits &&
+    typeof limits === 'object' &&
+    'maxVisits' in limits &&
+    typeof limits.maxVisits === 'number' &&
+    'maxPvLength' in limits &&
+    typeof limits.maxPvLength === 'number' &&
+    'includeOwnership' in limits &&
     Number.isInteger(limits.maxVisits) &&
     limits.maxVisits >= 1 &&
     limits.maxVisits <= 1e6 &&
     typeof limits.includeOwnership === 'boolean' &&
-    Number.isInteger(limits.maxPvLength) &&
-    limits.maxPvLength >= 0 &&
-    limits.maxPvLength <= 256
+    validPvLength(limits.maxPvLength)
   );
 }
 
@@ -27,7 +42,7 @@ export function isAnalysisRequestValid(request: AnalysisRequest): boolean {
     request.id.length <= 128 &&
     isAnalysisProviderId(request.providerId) &&
     isAnalysisContext(request.context) &&
-    validLimits(request.limits)
+    isAnalysisRequestLimits(request.limits)
   );
 }
 
@@ -45,7 +60,7 @@ export function analysisRequestLimits(options: AnalysisRequestOptions): Analysis
     maxPvLength = options.maxPvLength === undefined ? 16 : options.maxPvLength,
     includeOwnership = options.includeOwnership === undefined ? false : options.includeOwnership;
   const limits = { maxVisits, maxPvLength, includeOwnership };
-  if (!validLimits(limits))
+  if (!isAnalysisRequestLimits(limits))
     throw new AnalysisError('invalid-request', 'Analysis request limits are invalid.');
   return Object.freeze(limits);
 }

@@ -1,5 +1,20 @@
 # Validation
 
+## 3.15.0 shared practice compilation
+
+Run bun run check and bun run build:examples. Run the review scope in Chrome
+and Firefox as in 3.12. Compare batch output against individual calls in
+packages/sdk/test/personal-training.test.ts. Check scripts/training-file.test.ts
+for mixed sources and policies, late failures, complete limits, empty PV
+fallback, and disposal on both paths. Each distinct source and rule group
+uses one evidence controller and one compiler controller, even for 128 items.
+
+Local Bun timing for 128 distinct positions on one 132,233-byte SGF
+(293,560-byte backup, one warm-up and five measured runs, median).
+Decode changed from 885 to 162 ms and encode including self-validation
+from 879 to 155 ms. Compare output bytes every time. These are local
+measurements, not cross-machine timing assertions.
+
 ## 3.14.0 release review · 3.10–3.14
 
 Run bun run check and bun run build:examples. Run bun scripts/browser-smoke.ts

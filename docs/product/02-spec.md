@@ -1,5 +1,16 @@
 # Product Specification
 
+## 3.15 Shared practice compilation
+
+Compile 1–128 approved exercises from one SGF and rule policy in input order.
+Resolve each locator against the owned source and apply all single-puzzle checks.
+Return no partial results on error. Studio groups backup entries within each
+verified source by ko, suicide and pass-stone policy. Keep the original entry
+order within each source and release replay state before changing groups.
+Share provider ID, complete request limit and candidate-inclusive PV bounds
+with analysis. Keep the approval cap of 31 moves, explicit backup fields,
+source checks, file limits and personal training v1 format.
+
 ## 3.14 Personal problems for teaching
 
 Select saved approvals across records in Personal training. Assign fresh

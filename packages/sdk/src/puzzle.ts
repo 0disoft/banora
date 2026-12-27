@@ -1,3 +1,4 @@
+import { RecordController } from './controller.js';
 import { advanceMastery, reviewDue } from './review-policy.js';
 import type { MasteryState } from './review-policy.js';
 import { pass, play } from './core.js';
@@ -56,6 +57,68 @@ export function createPracticePuzzle(
   approved: readonly (readonly (Point | null)[])[],
   incorrect?: Point | null,
 ): PuzzleDefinition {
+  return practiceDefinition(source, approved, incorrect);
+}
+
+export interface PracticePuzzleInput extends Pick<
+  PuzzleDefinition,
+  'id' | 'title' | 'prompt' | 'initial' | 'player'
+> {
+  readonly approved: readonly (readonly (Point | null)[])[];
+  readonly incorrect?: Point | null;
+}
+
+/** Validate 1–128 exercises against one owned SGF replay. No partial result on failure. */
+export function createPracticePuzzles(
+  source: Pick<PuzzleDefinition, 'sgf' | 'rules'>,
+  entries: readonly PracticePuzzleInput[],
+): PuzzleDefinition[] {
+  if (!Array.isArray(entries) || entries.length < 1 || entries.length > 128)
+    throw new RangeError('Provide one to 128 practice puzzles');
+  const { sgf, rules: inputRules } = source;
+  if (
+    typeof sgf !== 'string' ||
+    (inputRules !== undefined &&
+      (!inputRules || typeof inputRules !== 'object' || Array.isArray(inputRules)))
+  )
+    throw new TypeError('Invalid practice source');
+  const rules = inputRules === undefined ? undefined : Object.freeze({ ...inputRules });
+  const model = new RecordController({ sgf, rules });
+  try {
+    const definitions: PuzzleDefinition[] = [];
+    const count = entries.length;
+    for (let i = 0; i < count; i++) {
+      const entry: PracticePuzzleInput = entries[i];
+      const { id, title, prompt, initial, player, approved, incorrect } = entry;
+      definitions.push(
+        practiceDefinition(
+          {
+            id,
+            title,
+            prompt,
+            sgf,
+            ...(rules === undefined ? {} : { rules }),
+            ...(initial === undefined ? {} : { initial }),
+            ...(player === undefined ? {} : { player }),
+          },
+          approved,
+          incorrect,
+          model,
+        ),
+      );
+    }
+    return definitions;
+  } finally {
+    model.dispose();
+  }
+}
+
+function practiceDefinition(
+  source: Omit<PuzzleDefinition, 'tree' | 'schemaVersion'>,
+  approved: readonly (readonly (Point | null)[])[],
+  incorrect?: Point | null,
+  model?: RecordController,
+): PuzzleDefinition {
   if (!Array.isArray(approved) || !approved.length || approved.length > 32)
     throw new RangeError('Approve one to 32 answer lines');
   const children: PuzzleNode[] = [];
@@ -83,7 +146,7 @@ export function createPracticePuzzle(
     schemaVersion: 'banora.puzzle/v1',
     tree: { id: 'root', children },
   };
-  compilePuzzle(definition);
+  compilePuzzle(definition, model);
   return definition;
 }
 

@@ -1,9 +1,14 @@
-import { parseAnalysisEngineIdentity } from '@0disoft/banora/analysis';
+import {
+  parseAnalysisEngineIdentity,
+  isAnalysisProviderId,
+  isAnalysisRequestLimits,
+  analysisVariationLimit,
+} from '@0disoft/banora/analysis';
 import { RecordController } from '@0disoft/banora/controller';
 import { pass, play } from '@0disoft/banora/core';
 import type { Point, Position } from '@0disoft/banora/core';
 import { isSgfPass, pointToSgf, recordNodeAt } from '@0disoft/banora/sgf';
-import { createPracticePuzzle, recordPracticeAttempt } from '@0disoft/banora/puzzle';
+import { createPracticePuzzles, recordPracticeAttempt } from '@0disoft/banora/puzzle';
 import { trainingLimits, sourceDigest } from './training-database.js';
 import { portable } from './training-store.js';
 import type { TrainingBundle, TrainingItem } from './training-store.js';
@@ -54,7 +59,7 @@ function candidate(
   );
   check(
     Array.isArray(pv) &&
-      pv.length <= maxPv + 1 &&
+      pv.length <= analysisVariationLimit(maxPv) &&
       (!approved || (pv.length > 0 && pv.length <= 31 && c.visits)),
   );
   if (pv.length) check(point(pv[0]!) === point(c.move));
@@ -65,11 +70,7 @@ function candidate(
     position = next.position;
   }
 }
-function validate(
-  entry: Entry,
-  sgf: string,
-  modelFor: (rules: Entry['rules']) => RecordController,
-): TrainingItem {
+function validate(entry: Entry, model: RecordController) {
   fields(
     entry,
     'id filename digest tag sourceBytes locator played loss moveNumber engine providerId limits visits rules origin measured approved recommendation progress incorrect',
@@ -82,8 +83,7 @@ function validate(
       typeof item.filename === 'string' &&
       typeof item.tag === 'string' &&
       item.tag.length <= 40 &&
-      typeof item.providerId === 'string' &&
-      /^[A-Za-z0-9_-]{1,64}$/.test(item.providerId) &&
+      isAnalysisProviderId(item.providerId) &&
       typeof item.measured === 'boolean' &&
       [undefined, 'live', 'cache', 'file'].includes(item.origin),
   );
@@ -96,13 +96,8 @@ function validate(
   fields(item.engine, 'engine executableSha256 modelSha256 configSha256');
   parseAnalysisEngineIdentity(item.engine);
   fields(item.limits, 'maxVisits maxPvLength includeOwnership');
-  const { maxVisits, maxPvLength, includeOwnership } = item.limits;
-  check(
-    integer(maxVisits, 1e6) &&
-      maxVisits > 0 &&
-      integer(maxPvLength, 256) &&
-      typeof includeOwnership === 'boolean',
-  );
+  check(isAnalysisRequestLimits(item.limits));
+  const { maxPvLength } = item.limits;
   const p = item.progress;
   if (p !== undefined) {
     fields(p, 'stage streak lastAttempt lastFailure independentAt due');
@@ -129,14 +124,7 @@ function validate(
   }
   fields(item.locator, 'gameIndex path');
   fields(item.played, 'color move');
-  fields(item.rules, 'ko suicide passStones');
-  check(
-    Object.keys(item.rules).length === 3 &&
-      Array.isArray(item.approved) &&
-      item.approved.length > 0 &&
-      item.approved.length <= 32,
-  );
-  const model = modelFor(item.rules);
+  check(Array.isArray(item.approved) && item.approved.length > 0 && item.approved.length <= 32);
   const node = recordNodeAt(model.getState().record, item.locator);
   check(node);
   const pos = model.inspectNode(node.id)!.position;
@@ -166,12 +154,46 @@ function validate(
   for (const c of item.approved) candidate(c, pos, true, maxPvLength);
   candidate(item.recommendation, pos, false, maxPvLength);
   check(item.recommendation.scoreLoss === 0);
-  const { tree } = createPracticePuzzle(
-    { sgf, initial: item.locator, id: item.id, rules: item.rules, title: 'Practice', prompt: '' },
-    item.approved.map((c) => c.principalVariation),
-    incorrect ? item.played.move : undefined,
-  );
-  return { ...item, tree, revision: crypto.randomUUID() };
+  return { item, incorrect };
+}
+
+function validateSource(entries: Entry[], sgf: string) {
+  const groups = new Map<string, number[]>();
+  for (const [index, entry] of entries.entries()) {
+    fields(entry.rules, 'ko suicide passStones');
+    const { ko, suicide, passStones } = entry.rules;
+    check(typeof ko === 'string' && typeof suicide === 'string' && typeof passStones === 'boolean');
+    const key = JSON.stringify([ko, suicide, passStones]);
+    const indices = groups.get(key);
+    if (indices) indices.push(index);
+    else groups.set(key, [index]);
+  }
+  const verified = new Array<TrainingItem>(entries.length);
+  for (const indices of groups.values()) {
+    const rules = entries[indices[0]!]!.rules;
+    const model = new RecordController({ sgf, rules });
+    let items: ReturnType<typeof validate>[];
+    try {
+      items = indices.map((index) => validate(entries[index]!, model));
+    } finally {
+      model.dispose();
+    }
+    const puzzles = createPracticePuzzles(
+      { sgf, rules },
+      items.map(({ item, incorrect }) => ({
+        initial: item.locator,
+        id: item.id,
+        title: 'Practice',
+        prompt: '',
+        approved: item.approved.map((c) => c.principalVariation),
+        ...(incorrect ? { incorrect: item.played.move } : {}),
+      })),
+    );
+    items.forEach(({ item }, i) => {
+      verified[indices[i]!] = { ...item, tree: puzzles[i]!.tree, revision: crypto.randomUUID() };
+    });
+  }
+  return verified;
 }
 
 export async function encodeTraining(bundle: TrainingBundle) {
@@ -243,31 +265,11 @@ export async function decodeTraining(file: Blob): Promise<TrainingBundle> {
     const sgf = decoder.decode(raw);
     check(!sgf.startsWith('\uFEFF') && (await sourceDigest(sgf)) === digest);
     blobs.set(digest, new Blob([raw]));
-    // Keep at most one replay index per source, even with interleaved rule sets.
-    let model: RecordController | undefined;
-    const modelFor = (rules: Entry['rules']) => {
-      const previous = model?.getState().position.rules;
-      if (
-        !model ||
-        previous?.ko !== rules.ko ||
-        previous.suicide !== rules.suicide ||
-        previous.passStones !== rules.passStones
-      ) {
-        model?.dispose();
-        model = undefined;
-        model = new RecordController({ sgf, rules });
-      }
-      return model;
-    };
-    try {
-      for (const entry of entries) {
-        check(!ids.has(entry.id) && entry.sourceBytes === bytes);
-        ids.add(entry.id);
-        verified.push(validate(entry, sgf, modelFor));
-      }
-    } finally {
-      model?.dispose();
+    for (const entry of entries) {
+      check(!ids.has(entry.id) && entry.sourceBytes === bytes);
+      ids.add(entry.id);
     }
+    verified.push(...validateSource(entries, sgf));
   }
   check(offset === file.size && ids.size === items.length);
   return { items: verified, blobs };

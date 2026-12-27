@@ -4,6 +4,18 @@ This document owns the implemented headless analysis contract. The
 [KataGo adapter](katago.md) owns wire conversion; the separate
 [analysis view](analysis-view.md) owns display/PV interaction.
 
+## Shared validation
+
+The analysis entry point and root expose three helpers. Use
+`isAnalysisProviderId(value)` for ASCII letters, digits, hyphens and
+underscores (1–64 characters). `isAnalysisRequestLimits(value)` checks all
+three required fields without supplying defaults. Visits must be an integer
+from 1 to 1,000,000, PV length an integer from 0 to 256, and includeOwnership
+a boolean. Validate file-specific keys separately.
+`analysisVariationLimit(maxPvLength)` returns the candidate-inclusive bound
+(maxPvLength + 1) and throws an invalid-request error outside that range.
+Personal approvals still require a nonempty legal line of at most 31 moves.
+
 ## Provider-Neutral Analysis Sessions
 
 `@0disoft/banora/analysis` and root exports provide `AnalysisSession`,

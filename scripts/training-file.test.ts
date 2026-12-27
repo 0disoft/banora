@@ -106,6 +106,9 @@ test('training transfer rejects damaged data even with a recomputed metadata che
     Array(129).fill(item),
     [{ ...item, locator: { gameIndex: 1, path: [] } }],
     [{ ...item, moveNumber: 3 }],
+    [{ ...item, limits: { maxVisits: 1, maxPvLength: 1 } }],
+    [{ ...item, limits: { ...item.limits, maxPvLength: 257 } }],
+    [{ ...item, rules: { ...item.rules, ko: null } }],
     [{ ...item, progress: { ...item.progress, stage: 4 } }],
     [{ ...item, progress: { ...item.progress, lastAttempt: -1 } }],
     [{ ...item, approved: [{ ...candidate, principalVariation: [move, move] }] }],
@@ -160,19 +163,25 @@ test('training replay reuses a source only under matching rules and releases it 
   const entries = Array.from({ length: 8 }, (_, i) => ({
     ...item,
     id: 'mistake-' + i.toString(16).padStart(48, '0'),
-    rules: { ...item.rules, passStones: i >= 4 },
+    rules: { ...item.rules, passStones: i % 2 === 1 },
   }));
   const dispose = spyOn(RecordController.prototype, 'dispose');
   try {
     const restored = await decodeTraining(await file(entries));
     expect(restored.items.map((entry) => entry.rules)).toEqual(entries.map((entry) => entry.rules));
-    // Each puzzle still compiles independently, plus one replay controller per rule set.
-    expect(dispose).toHaveBeenCalledTimes(entries.length + 2);
+    // One evidence controller and one batch compiler per distinct rule set.
+    expect(dispose).toHaveBeenCalledTimes(4);
+    expect(restored.items.map((entry) => entry.id)).toEqual(entries.map((entry) => entry.id));
+    dispose.mockClear();
+    await expect(
+      decodeTraining(await file([entries[0], { ...entries[2], approved: [candidate, candidate] }])),
+    ).rejects.toThrow();
+    expect(dispose).toHaveBeenCalledTimes(2);
     dispose.mockClear();
     await expect(
       decodeTraining(await file([entries[0], { ...entries[1], moveNumber: 3 }])),
     ).rejects.toThrow();
-    expect(dispose).toHaveBeenCalledTimes(2);
+    expect(dispose).toHaveBeenCalledTimes(3);
   } finally {
     dispose.mockRestore();
   }
@@ -182,7 +191,24 @@ test('training transfer retains one SGF across 128 entries and refuses an additi
     ...item,
     id: 'mistake-' + i.toString(16).padStart(48, '0'),
   }));
-  const bundle = await decodeTraining(await file(data));
+  const dispose = spyOn(RecordController.prototype, 'dispose');
+  let bundle: Awaited<ReturnType<typeof decodeTraining>>;
+  try {
+    const original = await file(data);
+    bundle = await decodeTraining(original);
+    expect(dispose).toHaveBeenCalledTimes(2);
+    expect(await (await encodeTraining(bundle)).text()).toBe(await original.text());
+    expect(dispose).toHaveBeenCalledTimes(4);
+    dispose.mockClear();
+    await expect(
+      decodeTraining(
+        await file([...data.slice(0, -1), { ...data[127], approved: [candidate, candidate] }]),
+      ),
+    ).rejects.toThrow();
+    expect(dispose).toHaveBeenCalledTimes(2);
+  } finally {
+    dispose.mockRestore();
+  }
   expect(bundle.items.length).toBe(128);
   expect(bundle.blobs.size).toBe(1);
   const empty = { local: [], conflicts: [], identical: 0, added: 128 };
@@ -193,6 +219,29 @@ test('training transfer retains one SGF across 128 entries and refuses an additi
   expect(
     projected({ ...empty, local: [{ ...bundle.items[0]!, id: 'other' }] }, bundle, new Map()).full,
   ).toBe(true);
+});
+
+test('independent SGFs with equal locators and rules never share replay state', async () => {
+  const bundle = await decodeTraining(await file([item]));
+  const another = '(;SZ[9];B[cc])';
+  const key = await sourceDigest(another);
+  const blob = new Blob([another]);
+  const saved = bundle.items[0]!;
+  const second = {
+    ...saved,
+    id: 'mistake-' + key.slice(0, 48),
+    digest: key,
+    sourceBytes: blob.size,
+    played: { ...saved.played, move: { x: 2, y: 2 } },
+  };
+  bundle.blobs.set(key, blob);
+  bundle.items.push(second);
+  const restored = await decodeTraining(await encodeTraining(bundle));
+  expect(restored.items.map((i) => i.played.move)).toEqual([item.played.move, second.played.move]);
+  expect(restored.items[1]?.tree.children?.at(-1)?.move).toEqual(second.played.move);
+  await expect(
+    encodeTraining({ ...bundle, items: [saved, { ...second, played: saved.played }] }),
+  ).rejects.toThrow();
 });
 
 test('approval editor uses only matching analysis and the saved PV prefix', async () => {
@@ -216,6 +265,14 @@ test('approval editor uses only matching analysis and the saved PV prefix', asyn
     approved: [{ ...saved.recommendation, move: null, principalVariation: [null] }],
   };
   expect(matchApproval(missing, data, digest)).toBeUndefined();
+  const empty = { ...saved.recommendation, principalVariation: [] };
+  expect(
+    matchApproval(
+      { ...saved, recommendation: empty },
+      { ...data, candidates: [empty] },
+      digest,
+    )?.get(0),
+  ).toBe(1);
   const longer = { ...saved.recommendation, principalVariation: [move, null] };
   expect(
     matchApproval(

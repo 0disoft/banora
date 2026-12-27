@@ -1,6 +1,6 @@
 {
   "name": "@0disoft/banora-vue",
-  "version": "3.14.0",
+  "version": "3.15.0",
   "type": "module",
   "license": "MIT",
   "files": [
@@ -20,7 +20,7 @@
     }
   },
   "peerDependencies": {
-    "@0disoft/banora": ">=3.14.0 <3.15.0",
+    "@0disoft/banora": ">=3.15.0 <3.16.0",
     "vue": "3.x"
   },
   "devDependencies": {

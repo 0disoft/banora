@@ -1,5 +1,10 @@
 import { expect, test } from 'bun:test';
-import { createPracticePuzzle, PuzzleSession, recordPracticeAttempt } from '../src/puzzle.js';
+import {
+  createPracticePuzzles,
+  createPracticePuzzle,
+  PuzzleSession,
+  recordPracticeAttempt,
+} from '../src/puzzle.js';
 import type { PracticeProgress } from '../src/puzzle.js';
 import { CourseReviewSession } from '../src/course-review-session.js';
 import { progressEvent } from '../src/course-progress.js';
@@ -121,4 +126,55 @@ test('practice evidence binds the played move and context across collection orde
   expect(a.controller.setComment('edited').ok).toBe(true);
   await expect(a.review.practiceSource(0)).rejects.toThrow();
   for (const item of [a, b, c, d, unverified]) item.controller.dispose();
+});
+
+test('batch definitions match single practice at each locator including replies, passes and wrong moves', () => {
+  const rules = { passStones: true };
+  const common = { sgf: source.sgf, rules };
+  const entries = [
+    {
+      id: 'one',
+      title: 'One',
+      prompt: 'Play',
+      initial: source.initial,
+      approved: [[first, null, finish], [other]],
+      incorrect: null,
+    },
+    {
+      id: 'two',
+      title: 'Two',
+      prompt: 'Pass',
+      initial: { gameIndex: 0, path: [0, 0] },
+      approved: [[null]],
+      incorrect: other,
+    },
+  ];
+  const expected = entries.map(({ approved, incorrect, ...fields }) =>
+    createPracticePuzzle({ ...common, ...fields }, approved, incorrect),
+  );
+  expect(createPracticePuzzles(common, entries)).toEqual(expected);
+  expect(() =>
+    createPracticePuzzles(common, [
+      ...entries,
+      { ...entries[0]!, initial: { gameIndex: 1, path: [] } },
+    ]),
+  ).toThrow();
+  expect(() =>
+    createPracticePuzzles(common, [...entries, { ...entries[1]!, approved: [[first]] }]),
+  ).toThrow();
+  expect(() =>
+    createPracticePuzzles(common, [{ ...entries[0]!, approved: [Array(32).fill(null)] }]),
+  ).toThrow();
+  expect(() =>
+    createPracticePuzzles(
+      common,
+      Array.from({ length: 129 }, () => entries[0]!),
+    ),
+  ).toThrow();
+  expect(() => createPracticePuzzles(common, [])).toThrow();
+  expect(() =>
+    createPracticePuzzles({ ...common, sgf: '(;SZ[9]AB[bb])' }, [
+      { ...entries[0]!, initial: { gameIndex: 0, path: [] } },
+    ]),
+  ).toThrow();
 });

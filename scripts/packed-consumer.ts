@@ -20,6 +20,12 @@ const supportsBackup =
     (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
     '>=1.13.0',
   );
+const supportsPracticeBatch =
+  !release ||
+  Bun.semver.satisfies(
+    (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
+    '>=3.15.0',
+  );
 const supportsTraining =
   !release ||
   Bun.semver.satisfies(
@@ -373,6 +379,15 @@ puzzle.onEvent(event => puzzleEvents.push(event));puzzle.pass();
 if (puzzle.getState().status!=='correct' || puzzle.getState().position.passPrisoners.white!==1 || puzzleEvents[0]?.type!=='answer') throw Error('Packed headless puzzle transition failed');
 puzzle.restart();if (puzzle.getState().attempts!==0 || puzzle.getState().position.moveNumber!==0) throw Error('Packed puzzle restart failed');
 puzzle.dispose();
+${
+  supportsPracticeBatch
+    ? `import {createPracticePuzzles} from '@0disoft/banora/puzzle';
+import {analysisVariationLimit,isAnalysisProviderId,isAnalysisRequestLimits} from '@0disoft/banora/analysis';
+const exercises=createPracticePuzzles({sgf:'(;SZ[9];B[aa])'},[{id:'a',title:'A',prompt:'Play',approved:[[null]]},{id:'b',title:'B',prompt:'Play',initial:{gameIndex:0,path:[0]},approved:[[null]]}]);
+if(exercises.length!==2 || analysisVariationLimit(0)!==1 || !isAnalysisProviderId('katago') || isAnalysisRequestLimits({})) throw Error('Packed practice batch failed');
+`
+    : ''
+}
 ${
   supportsTraining
     ? `import {createPracticePuzzle,recordPracticeAttempt} from '@0disoft/banora/puzzle';

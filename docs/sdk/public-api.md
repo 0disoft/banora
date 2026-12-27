@@ -592,6 +592,26 @@ Use null for a pass. Each opponent reply is scripted and each approved
 line ends in success. A separate optional incorrect first move must
 not overlap the approved choices. No unlisted move receives a grade.
 
+Use `createPracticePuzzles({ sgf, rules? }, entries)` for 1–128 exercises on
+the same source. Each `PracticePuzzleInput` has id, title, prompt, approved,
+and optional initial locator, player and incorrect move. The SDK resolves
+each starting position itself. A bad entry throws and discards the batch.
+The returned v1 definitions keep input order and use the same grading as
+single calls. Use a separate call for each SGF or rule policy.
+
+```ts
+import { createPracticePuzzles } from '@0disoft/banora/puzzle';
+
+const problems = createPracticePuzzles(
+  { sgf: '(;SZ[9];B[aa])' },
+  [
+    { id: 'start', title: 'Opening', prompt: 'Play', approved: [[{ x: 0, y: 0 }]] },
+    { id: 'reply', title: 'Reply', prompt: 'Play', initial: { gameIndex: 0, path: [0] },
+      approved: [[{ x: 1, y: 1 }]], incorrect: null },
+  ],
+);
+```
+
 `recordPracticeAttempt(previous, outcome, at?)` returns a new
 `PracticeProgress` with streak, stage, due time and attempt timestamps.
 Start with undefined, use correct or incorrect terminal outcomes and

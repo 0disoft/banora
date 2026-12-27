@@ -1,5 +1,13 @@
 # SDK Compatibility
 
+## Upgrade from 3.14.0 to 3.15.0
+
+Use matching SDK, CLI and framework adapter versions. The batch practice API
+and analysis validators are additive. Existing single-puzzle calls, puzzle v1,
+personal training v1, IndexedDB v2, studies and courses need no migration.
+To roll back, use the previous matched packages and single-puzzle calls.
+No replay index is persisted.
+
 ## Upgrade from 3.13.0 to 3.14.0
 
 Use matching packages. SDK interfaces, IndexedDB v2, personal backups,
