@@ -401,6 +401,33 @@
 #training-list .review-actions {
   margin-top: 0.45rem;
 }
+#training-transfer-status:empty {
+  display: none;
+}
+#training-options {
+  max-height: 42vh;
+  overflow: auto;
+}
+#training-options label {
+  display: block;
+  padding-block: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+#training-options span {
+  display: block;
+}
+#training-options select {
+  max-width: 100%;
+  margin-block: 0.4rem;
+}
+#training-transfer-panel {
+  padding-block: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+#training-transfer-panel button {
+  margin-inline-end: 0.5rem;
+}
+
 #training-dialog {
   width: min(94vw, 540px);
   max-height: 94dvh;

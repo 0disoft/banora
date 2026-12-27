@@ -1,6 +1,6 @@
 {
   "name": "@0disoft/banora-react",
-  "version": "3.11.0",
+  "version": "3.12.0",
   "type": "module",
   "license": "MIT",
   "files": [
@@ -20,7 +20,7 @@
     }
   },
   "peerDependencies": {
-    "@0disoft/banora": ">=3.11.0 <3.12.0",
+    "@0disoft/banora": ">=3.12.0 <3.13.0",
     "react": "19.x"
   },
   "devDependencies": {

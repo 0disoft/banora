@@ -1,3 +1,4 @@
+import { mountTransfer } from './training-transfer.js';
 import type { AnalysisReview, AnalysisReviewMeasurement } from '@0disoft/banora/analysis';
 import { createPracticePuzzle } from '@0disoft/banora/puzzle';
 import { mountPuzzle } from '@0disoft/banora/puzzle-view';
@@ -45,7 +46,7 @@ export function mountTraining(
  <div class="review-actions"><label><span data-training="sort"></span>
  <select id="training-sort">${['due', 'loss', 'failure', 'tags'].map((key) => '<option value="' + key + '" data-training="' + key + '"></option>').join('')}</select></label>
  <button class="button" type="button" id="training-refresh" data-training="refresh"></button></div>
- <ol id="training-list"></ol>
+ <div id="training-transfer"></div><ol id="training-list"></ol>
  <dialog id="training-dialog" aria-label="Personal training"><button type="button" class="button" id="training-close" data-training="close"></button>
  <div id="training-board"></div><p role="status" id="training-result"></p></dialog>`;
   const find = <T extends HTMLElement = HTMLElement>(id: string) =>
@@ -72,6 +73,7 @@ export function mountTraining(
     digest = '',
     sgf = '';
   const current = () => Boolean(owner?.current() && host.open && !signal.aborted);
+  const transfer = mountTransfer(find('transfer'), () => items, current, refresh);
   const notice = (key?: Label) => {
     find('notice').textContent = key ? t(key) : '';
   };
@@ -89,6 +91,7 @@ export function mountTraining(
     add.disabled = busy || !evidence || !selected.length || selected.length > 32;
   }
   function close() {
+    transfer.reset();
     view?.dispose();
     view = undefined;
     if (dialog.open) dialog.close();
@@ -453,6 +456,7 @@ export function mountTraining(
     const translated = locale !== getUiLocale();
     if (translated) {
       locale = getUiLocale();
+      transfer.translate();
       for (const el of host.querySelectorAll<HTMLElement>('[data-training]'))
         el.textContent = t(el.dataset.training as Label);
     }

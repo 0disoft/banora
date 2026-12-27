@@ -107,3 +107,112 @@ export function changeTraining(
     return next;
   });
 }
+
+export interface TrainingBundle {
+  items: TrainingItem[];
+  blobs: Map<string, Blob>;
+}
+
+export function selectedTraining(selection: TrainingSummary[]): Promise<TrainingBundle> {
+  return transaction(['items', 'blobs'], 'readonly', async (tx) => {
+    const items = await Promise.all(selection.map((entry) => latest(tx, entry)));
+    const blobs = new Map<string, Blob>();
+    for (const item of items)
+      if (!blobs.has(item.digest))
+        blobs.set(item.digest, await result<Blob>(tx.objectStore('blobs').get(item.digest)));
+    return { items, blobs };
+  });
+}
+
+export function portable({ revision: _revision, tree, ...data }: TrainingItem) {
+  return { ...data, incorrect: tree.children?.some((child) => child.id === 'played') ?? false };
+}
+function content(item: TrainingItem) {
+  return JSON.stringify(portable(item), (_key, value: unknown) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    return Object.fromEntries(
+      Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    );
+  });
+}
+
+export type Decision = 'keep' | 'replace';
+function plan(local: TrainingItem[], incoming: TrainingItem[]) {
+  const old = new Map(local.map((i) => [i.id, i]));
+  const conflicts: TrainingItem[] = [];
+  let identical = 0;
+  for (const entry of incoming) {
+    const existing = old.get(entry.id);
+    if (!existing) continue;
+    if (content(existing) === content(entry)) identical++;
+    else conflicts.push(existing);
+  }
+  return { local, conflicts, identical, added: incoming.length - identical - conflicts.length };
+}
+export function previewTraining(bundle: TrainingBundle) {
+  return transaction(['items'], 'readonly', async (tx) =>
+    plan(await result<TrainingItem[]>(tx.objectStore('items').getAll()), bundle.items),
+  );
+}
+export type Preview = ReturnType<typeof plan>;
+export function projected(
+  preview: Preview,
+  bundle: TrainingBundle,
+  choices: Map<string, Decision>,
+) {
+  const next = new Map(preview.local.map((i) => [i.id, i]));
+  const replacements = new Set(
+    preview.conflicts.filter((item) => choices.get(item.id) === 'replace').map((i) => i.id),
+  );
+  const writes = bundle.items.filter((item) => !next.has(item.id) || replacements.has(item.id));
+  for (const item of writes) next.set(item.id, item);
+  const usage: Usage = { bytes: 0, references: {}, legacy: false };
+  for (const item of next.values()) {
+    if (!usage.references[item.digest]) usage.bytes += item.sourceBytes;
+    usage.references[item.digest] = (usage.references[item.digest] ?? 0) + 1;
+  }
+  return {
+    writes,
+    usage,
+    count: next.size,
+    full: next.size > trainingLimits.items || usage.bytes > trainingLimits.bytes,
+  };
+}
+export function restoreTraining(
+  preview: Preview,
+  bundle: TrainingBundle,
+  choices: Map<string, Decision>,
+  current: () => boolean,
+) {
+  return transaction(writeStores, 'readwrite', async (tx) => {
+    const store = tx.objectStore('items');
+    const local = await result<TrainingItem[]>(store.getAll());
+    if (
+      local.length !== preview.local.length ||
+      local.some(
+        (item, i) =>
+          item.id !== preview.local[i]?.id || item.revision !== preview.local[i]?.revision,
+      )
+    )
+      throw Error('Stale preview');
+    const fresh = plan(local, bundle.items);
+    if (fresh.conflicts.some((item) => !['keep', 'replace'].includes(choices.get(item.id) ?? '')))
+      throw Error('Unresolved conflict');
+    const { writes, usage: next, full } = projected(fresh, bundle, choices);
+    if (full) throw Error('Training storage limit exceeded');
+    const previous = await usage(tx);
+    ensureCurrent(current);
+    if (!writes.length) return 0;
+    const blobs = tx.objectStore('blobs');
+    for (const key of Object.keys(previous.references))
+      if (!next.references[key]) blobs.delete(key);
+    for (const [key, blob] of bundle.blobs) if (next.references[key]) blobs.put(blob, key);
+    for (const item of writes) {
+      const copy = { ...item, revision: crypto.randomUUID() };
+      store.put(copy);
+      tx.objectStore('summaries').put(summary(copy));
+    }
+    commitUsage(tx, { ...next, legacy: previous.legacy });
+    return writes.length;
+  });
+}

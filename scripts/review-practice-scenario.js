@@ -236,6 +236,121 @@ async (rootPage, _studioControl, launcherUrl) => {
         (await page.locator('#training-list li').count()) === 2,
         'Missing cross-game exercise',
       );
+      if (new URL(launcherUrl).searchParams.has('trainingTransfer')) {
+        await loc('training-backup').click();
+        await page.locator('#training-options input').first().check();
+        await expectText('training-transfer-panel', '1 SGF');
+        await loc('training-all').click();
+        await expectText('training-transfer-panel', '2 SGF');
+        const backup = await download('training-apply');
+        assert(backup.startsWith('banora.personal-training/v1\n'), 'Wrong training format');
+        const fresh = await rootPage.context().browser().newContext({ locale: 'en-US' });
+        try {
+          const target = await fresh.newPage();
+          await target.goto(launcherUrl);
+          const get = (id) => target.locator('#training-' + id);
+          await target.locator('#language').selectOption('en');
+          await target.locator('#app-menu').click();
+          await target.locator('[data-board-menu-section="review"]').click();
+          await target.locator('#personal-training > summary').click();
+          await get('backup').waitFor();
+          const load = async (text, expected) => {
+            await get('file').setInputFiles({
+              name: 'personal.banora-training',
+              mimeType: 'application/octet-stream',
+              buffer: Buffer.from(text),
+            });
+            await get('transfer-status').filter({ hasText: expected }).waitFor();
+          };
+          const rows = get('list').locator('li');
+          await load(backup.slice(0, -1) + '!', 'Invalid');
+          assert((await rows.count()) === 0, 'Partial invalid restore');
+          await load(backup, 'New 2');
+          await get('cancel').click();
+          assert((await rows.count()) === 0, 'Cancelled restore wrote data');
+          await load(backup, 'New 2');
+          await get('apply').click();
+          await get('transfer-status').filter({ hasText: 'Restored 2' }).waitFor();
+          const saved = rows.filter({ hasText: 'pass mistake' });
+          await saved.filter({ hasText: 'Latest failure' }).waitFor();
+          assert((await rows.count()) === 2, 'Missing restored mistakes');
+          await load(backup, 'Identical 2');
+          assert(await get('apply').isDisabled(), 'Identical restore permitted a write');
+          await get('cancel').click();
+          const practice = async () => {
+            await saved.getByRole('button', { name: 'Practice', exact: true }).click();
+            await get('dialog').locator('[data-puzzle-pass]').click();
+            await get('result').filter({ hasText: 'Attempt recorded' }).waitFor();
+            await get('close').click();
+          };
+          await practice();
+          await load(backup, 'Conflicts 1');
+          assert(await get('apply').isDisabled(), 'Implicit conflict replacement');
+          await get('options').locator('select').selectOption('keep');
+          assert(await get('apply').isDisabled(), 'Keeping local rewrote data');
+          await get('options').locator('select').selectOption('replace');
+          const other = await fresh.newPage();
+          await other.goto(launcherUrl);
+          const readProgress = () =>
+            target.evaluate(async () => {
+              const req = indexedDB.open('banora.studio.personal-training');
+              return new Promise((resolve, reject) => {
+                req.onerror = () => reject(req.error);
+                req.onsuccess = () => {
+                  const db = req.result;
+                  const read = db.transaction('items').objectStore('items').getAll();
+                  read.onsuccess = () => {
+                    const item = read.result.find((i) => i.tag === 'pass mistake');
+                    resolve({ revision: item.revision, at: item.progress.lastAttempt });
+                  };
+                  read.onerror = () => reject(read.error);
+                  db.close();
+                };
+              });
+            });
+          const beforeAttempt = await readProgress();
+          await other.locator('#language').selectOption('en');
+          await other.locator('#app-menu').click();
+          await other.locator('[data-board-menu-section="review"]').click();
+          await other.locator('#personal-training > summary').click();
+          await other
+            .locator('#training-list li')
+            .filter({ hasText: 'pass mistake' })
+            .getByRole('button', { name: 'Practice', exact: true })
+            .click();
+          await other.locator('#training-dialog [data-puzzle-pass]').click();
+          await other.locator('#training-result').filter({ hasText: 'Attempt recorded' }).waitFor();
+          const afterAttempt = await readProgress();
+          assert(
+            afterAttempt.revision !== beforeAttempt.revision && afterAttempt.at > beforeAttempt.at,
+            'Other tab did not advance practice',
+          );
+          await other.close();
+          await get('apply').click();
+          await get('transfer-status').filter({ hasText: 'retry' }).waitFor();
+          await get('refresh').click();
+          assert(
+            (await readProgress()).revision === afterAttempt.revision,
+            'Concurrent practice overwritten',
+          );
+          await load(backup, 'Conflicts 1');
+          await get('options').locator('select').selectOption('replace');
+          await get('apply').click();
+          await get('transfer-status').filter({ hasText: 'Restored 1' }).waitFor();
+          await load(backup, 'Identical 2');
+          await get('cancel').click();
+          await rows
+            .filter({ hasText: 'opening' })
+            .getByRole('button', { name: 'Open source' })
+            .click();
+          await target
+            .locator('#status')
+            .filter({ hasText: 'Opened second-practice.sgf.' })
+            .waitFor();
+        } finally {
+          await fresh.close();
+        }
+      }
       const retained = pooled
         ? await loc('training-list').locator('li').filter({ hasText: 'opening' }).elementHandle()
         : null;

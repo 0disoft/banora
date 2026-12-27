@@ -50,7 +50,10 @@ export async function sourceDigest(sgf: string) {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sgf));
   return Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('');
 }
-export async function verifySource(item: TrainingSummary, blob: Blob) {
+export async function verifySource(
+  item: Pick<TrainingSummary, 'digest' | 'sourceBytes'>,
+  blob: Blob,
+) {
   if (
     !(blob instanceof Blob) ||
     !blob.size ||

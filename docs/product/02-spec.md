@@ -1,5 +1,15 @@
 # Product Specification
 
+## 3.12 Personal training transfer
+
+Only Personal training exports or restores selected mistakes. Show the whole
+SGF count and byte size, including other games and comments, before export.
+Keep one copy per digest in a separate banora.personal-training/v1 file.
+Limit metadata to 8 MiB and sources to 32 MiB. Verify the entire file before
+preview. Show new, identical, conflicting and invalid entries and projected
+usage. Require explicit keep or replace decisions on every conflict. Reject
+stale previews and apply all changes atomically. Never rank revisions by time.
+
 ## 3.11 Personal training storage
 
 Keep the first approval for each mistake. Different mistakes from the same

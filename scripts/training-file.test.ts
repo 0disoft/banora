@@ -1,0 +1,131 @@
+import { expect, test } from 'bun:test';
+import { decodeTraining, encodeTraining } from '../examples/studio/training-file.js';
+import { sourceDigest } from '../examples/studio/training-database.js';
+import { projected } from '../examples/studio/training-store.js';
+
+const sgf = '(;SZ[9]C[복습];B[aa])(;SZ[9]C[other])';
+const digest = await sourceDigest(sgf);
+const bytes = new Blob([sgf]).size;
+const move = { x: 1, y: 1 };
+const candidate = {
+  move,
+  principalVariation: [move],
+  rank: 0,
+  scoreLoss: 0,
+  visits: 1,
+  winProbabilityBlack: 0.5,
+  scoreLeadBlack: 1,
+};
+const item = {
+  id: 'mistake-' + digest.slice(0, 48),
+  filename: 'test.sgf',
+  digest,
+  sourceBytes: bytes,
+  tag: 'test',
+  locator: { gameIndex: 0, path: [] },
+  played: { color: 'black', move: { x: 0, y: 0 } },
+  moveNumber: 1,
+  loss: 1,
+  measured: false,
+  engine: { engine: 'test', executableSha256: digest, modelSha256: digest, configSha256: digest },
+  limits: { maxVisits: 1, maxPvLength: 1, includeOwnership: false },
+  visits: 1,
+  providerId: 'test',
+  rules: { ko: 'simple', suicide: 'forbid', passStones: false },
+  approved: [candidate],
+  recommendation: candidate,
+  progress: { stage: 1, streak: 1, lastAttempt: 0, due: 259200000, independentAt: 0 },
+  incorrect: true,
+};
+async function file(items: unknown[], source = sgf) {
+  const json = JSON.stringify({ items, sources: [{ digest, bytes }] });
+  return new Blob([
+    'banora.personal-training/v1\n',
+    new Blob([json]).size.toString(16).padStart(8, '0'),
+    '\n',
+    await sourceDigest(json),
+    '\n',
+    json,
+    source,
+  ]);
+}
+test('training transfer preserves approval, grading, progress and whole collection without local revision', async () => {
+  const bundle = await decodeTraining(await file([item]));
+  const encoded = await encodeTraining(bundle);
+  const copy = await decodeTraining(encoded);
+  expect(copy.items[0]?.revision).not.toBe(bundle.items[0]?.revision);
+  expect(copy.items[0]?.tree.children?.map((c) => c.result)).toEqual(['correct', 'incorrect']);
+  expect(copy.items[0]?.progress).toEqual(item.progress);
+  expect(await copy.blobs.get(digest)?.text()).toBe(sgf);
+  expect(await encoded.text()).toEqual(await (await file([item])).text());
+});
+test('training transfer rejects damaged data even with a recomputed metadata checksum', async () => {
+  for (const entries of [
+    [item, item],
+    Array(129).fill(item),
+    [{ ...item, locator: { gameIndex: 1, path: [] } }],
+    [{ ...item, moveNumber: 3 }],
+    [{ ...item, progress: { ...item.progress, stage: 4 } }],
+    [{ ...item, progress: { ...item.progress, lastAttempt: -1 } }],
+    [{ ...item, approved: [{ ...candidate, principalVariation: [move, move] }] }],
+    [{ ...item, sourceBytes: bytes - 1 }],
+  ]) {
+    await expect(decodeTraining(await file(entries))).rejects.toThrow();
+  }
+  await expect(decodeTraining(await file([item], sgf.replace('other', 'alter')))).rejects.toThrow();
+  await expect(
+    decodeTraining(new Blob(['banora.personal-training/v1\n00800001\n', '0'.repeat(64), '\n{}'])),
+  ).rejects.toThrow();
+  await expect(decodeTraining(new Blob(['{}']))).rejects.toThrow();
+});
+test('projected usage accounts for kept conflicts and releases replaced originals only at last reference', async () => {
+  const bundle = await decodeTraining(await file([item]));
+  const local = { ...bundle.items[0]!, digest: 'a'.repeat(64), sourceBytes: 32 * 1024 * 1024 };
+  const preview = { local: [local], conflicts: [local], identical: 0, added: 0 };
+  expect(projected(preview, bundle, new Map()).writes).toHaveLength(0);
+  const replace = new Map([[item.id, 'replace' as const]]);
+  expect(projected(preview, bundle, replace).usage.bytes).toBe(bytes);
+  preview.local.push({ ...local, id: 'other' });
+  expect(projected(preview, bundle, replace).full).toBe(true);
+});
+
+test('training reader rejects oversized input before reading and bounds metadata reads to the header', async () => {
+  class Oversized extends Blob {
+    override get size() {
+      return 40 * 1024 * 1024 + 103;
+    }
+    override slice(): Blob {
+      throw Error('unexpected read');
+    }
+  }
+  await expect(decodeTraining(new Oversized())).rejects.toThrow('Invalid personal training file');
+  class HugeMetadata extends Blob {
+    override get size() {
+      return 9 * 1024 * 1024;
+    }
+    override slice(start?: number, end?: number) {
+      if (start !== 0 || end !== 102) throw Error('unexpected read');
+      return new Blob(['banora.personal-training/v1\n00800001\n', '0'.repeat(64), '\n']);
+    }
+  }
+  await expect(decodeTraining(new HugeMetadata())).rejects.toThrow(
+    'Invalid personal training file',
+  );
+});
+test('training transfer retains one SGF across 128 entries and refuses an additional local entry', async () => {
+  const data = Array.from({ length: 128 }, (_, i) => ({
+    ...item,
+    id: 'mistake-' + i.toString(16).padStart(48, '0'),
+  }));
+  const bundle = await decodeTraining(await file(data));
+  expect(bundle.items.length).toBe(128);
+  expect(bundle.blobs.size).toBe(1);
+  const empty = { local: [], conflicts: [], identical: 0, added: 128 };
+  const full = projected(empty, bundle, new Map());
+  expect(full.full).toBe(false);
+  expect(full.usage.bytes).toBe(bytes);
+  expect(full.usage.references[digest]).toBe(128);
+  expect(
+    projected({ ...empty, local: [{ ...bundle.items[0]!, id: 'other' }] }, bundle, new Map()).full,
+  ).toBe(true);
+});

@@ -1,5 +1,16 @@
 # Validation
 
+## 3.12.0 Personal training transfer
+
+Run bun test scripts/training-file.test.ts and bun run build:examples,
+then bun scripts/browser-smoke.ts --review-only with --browser=chrome
+and --browser=firefox. The review practice scenario uses isolated profiles
+and a local engine fixture. Export selected mistakes, reject a damaged
+source, cancel a preview, restore into a clean profile, check progress,
+play a mistake and reopen the original. Verify no-op reimport, explicit
+conflict choices and a stale restore after practice in another tab.
+Do not use personal data or shared course backups for this check.
+
 ## 3.11.0 Personal training
 
 Run bun run build:examples and bun scripts/browser-smoke.ts --review-only

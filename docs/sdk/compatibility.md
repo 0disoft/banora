@@ -1,5 +1,30 @@
 # SDK Compatibility
 
+## Upgrade from 3.11.0 to 3.12.0
+
+Use matching packages. SDK interfaces, IndexedDB v2, SGF, review, study and
+course formats are unchanged. In Studio, open Review → Personal training,
+choose Backup, select mistakes and check the source totals before saving.
+The unencrypted .banora-training file includes entire SGFs, other games,
+comments, engine evidence and personal progress. Share only with trusted
+recipients. Checksums detect corruption and do not authenticate authors.
+
+Use Restore in the same panel on another device. Resolve each conflict
+before applying. Keep retains local answers and history. Replace installs
+both from the file. Cancel before applying to discard the preview. If the
+local list changed, reopen the file. Reapplying identical content is a no-op.
+Save a separate backup of local entries before replacement. Older versions
+cannot read this file. Original local records are not deleted on export.
+
+The fixed 102-byte ASCII header is banora.personal-training/v1 followed by
+a newline, eight lowercase hexadecimal UTF-8 metadata length digits, newline,
+64 lowercase SHA-256 hex digits of the metadata and newline. JSON metadata
+(up to 8 MiB) contains items without local revisions or derived trees, an
+incorrect-move flag per item, and ordered source descriptors (digest, bytes).
+Concatenated UTF-8 SGFs follow in descriptor order (32 MiB total). Maximum
+file size is 40 MiB plus the header. Up to 128 unique IDs are accepted.
+No network, remote engine or shared backup is involved.
+
 ## Upgrade from 3.10.0 to 3.11.0
 
 Use matching SDK, CLI and adapter versions. Public interfaces, SGF,
