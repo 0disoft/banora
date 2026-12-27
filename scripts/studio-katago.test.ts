@@ -157,3 +157,55 @@ test('an identity retry cannot consume the delayed reply from a timed-out socket
     await server.stop(true);
   }
 }, 15000);
+
+test('a cancelled Studio probe never starts identity work on a shared connection', async () => {
+  let requests = 0;
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch(request, listener) {
+      if (!listener.upgrade(request)) return new Response(null, { status: 400 });
+    },
+    websocket: {
+      message(socket) {
+        requests++;
+        socket.send(
+          JSON.stringify({ type: 'banora.review-engine/v1', engine: null, profile: 'Active' }),
+        );
+      },
+    },
+  });
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  const connection = new StudioKataGoConnection();
+  const controller = new RecordController({ sgf: '(;SZ[9])' });
+  const probe = (signal: AbortSignal) =>
+    connection.probe(controller.getState(), { profile: 'japanese-territory' }, signal);
+  try {
+    Object.defineProperty(globalThis, 'location', { configurable: true, value: server.url });
+    await probe(AbortSignal.abort());
+    expect(connection.state).toBe('idle');
+    const task = new AbortController();
+    const pending = probe(task.signal);
+    expect(connection.state).toBe('connecting');
+    const shared = connection.connect();
+    task.abort();
+    await pending;
+    const provider = await shared;
+    expect(requests).toBe(0);
+    expect(connection.profile).toBeUndefined();
+    const next = new AbortController();
+    const stale = connection.identify(next.signal);
+    next.abort();
+    await expect(stale).rejects.toBe(next.signal.reason);
+    await connection.identify();
+    expect(requests).toBe(1);
+    expect(connection.profile).toBe('Active');
+    expect(await connection.connect()).toBe(provider);
+  } finally {
+    connection.disconnect();
+    controller.dispose();
+    if (original) Object.defineProperty(globalThis, 'location', original);
+    else Reflect.deleteProperty(globalThis, 'location');
+    await server.stop(true);
+  }
+});

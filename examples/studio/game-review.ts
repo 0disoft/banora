@@ -762,7 +762,7 @@ export function mountGameReview(
       void withFile(async (task) => {
         const provider = await local.connect();
         if (!task.current() || source !== review) return;
-        const engine = await local.identify();
+        const engine = await local.identify(task.signal);
         if (!task.current() || source !== review) return;
         if (!engine) {
           announce('unverified');
@@ -1084,7 +1084,7 @@ export function mountGameReview(
       render();
       try {
         const provider = await local.connect();
-        const engine = await local.identify();
+        const engine = await local.identify(task.signal);
         if (!task.current() || review !== source) return;
         if (!engine || JSON.stringify(engine) !== JSON.stringify(source.engine)) {
           announce('mismatch');
@@ -1092,7 +1092,7 @@ export function mountGameReview(
         }
         const estimate = await source.measureMove(index, provider, engine, task.signal);
         if (!task.current()) return;
-        const verified = await local.identify();
+        const verified = await local.identify(task.signal);
         if (!task.current() || review !== source) return;
         if (
           (await local.connect()) !== provider ||

@@ -135,8 +135,11 @@ export class StudioKataGoConnection {
     this.#close('idle');
   }
 
-  async identify(): Promise<AnalysisEngineIdentity | undefined> {
+  async identify(signal?: AbortSignal): Promise<AnalysisEngineIdentity | undefined> {
+    signal?.throwIfAborted();
     const provider = await this.connect();
+    // The socket and any in-flight identity request may belong to another task too.
+    signal?.throwIfAborted();
     const session = this.#session;
     if (!session || session.provider !== provider) throw Error('Local KataGo connection closed');
     return (session.identity ??= new Promise<AnalysisEngineIdentity | undefined>(
@@ -189,8 +192,9 @@ export class StudioKataGoConnection {
     if (!context.ok) return 'unsupported';
     let provider: KataGoProvider;
     try {
+      cancellation.throwIfAborted();
       provider = await this.connect();
-      if (!(await this.identify())) return 'launcher';
+      if (!(await this.identify(cancellation))) return 'launcher';
     } catch {
       return deadline.aborted ? 'timeout' : this.#failure;
     }

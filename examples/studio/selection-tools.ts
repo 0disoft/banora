@@ -325,7 +325,7 @@ export function mountSelectionTools(
           (await local
             .connect()
             .then(async (connected) => {
-              await local.identify();
+              await local.identify(task.signal);
               return connected;
             })
             .catch(() => undefined));

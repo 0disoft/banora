@@ -58,7 +58,7 @@ export async function executeReview(
 ) {
   const provider = await local.connect();
   if (!task.current()) return;
-  const engine = await local.identify();
+  const engine = await local.identify(task.signal);
   if (!task.current()) return;
   if (source.engine && JSON.stringify(source.engine) !== JSON.stringify(engine)) return 'mismatch';
   start(Boolean(engine));
