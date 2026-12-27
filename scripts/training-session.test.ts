@@ -18,7 +18,7 @@ function item(id: string, at?: number, tag = 'A'): TrainingSummary {
     ...(at === undefined ? {} : { progress: recordPracticeAttempt(undefined, 'incorrect', at) }),
   };
 }
-test('daily queues include the exact deadline, freeze revisions and respect type, tag and count', () => {
+test('daily queues include the exact deadline, freeze revisions and respect type, tag and count', async () => {
   const list = [
     item('later', now + 1),
     item('exact', now),
@@ -35,7 +35,8 @@ test('daily queues include the exact deadline, freeze revisions and respect type
   const session = new DailySession(list, options, now);
   list[2]!.revision = 'changed';
   expect(session.current?.revision).toBe('initial');
-  expect(session.skip(session.current!)).toBe(true);
+  expect(await session.record(session.current!, () => Promise.resolve(), 'skip')).toBe(true);
+  expect(session.skipped).toBe(1);
   expect(session.current?.id).toBe('earlier');
   expect(session.completed).toBe(0);
 });
@@ -53,14 +54,15 @@ test('only the first terminal result commits, then a wrong answer is due in the 
   };
   const saving = session.record(entry, commit);
   expect(await session.record(entry, commit)).toBe(false);
-  expect(session.skip(entry)).toBe(false);
+  expect(await session.record(entry, commit, 'skip')).toBe(false);
   expect(session.current).toBe(entry);
   pending.resolve();
   expect(await saving).toBe(true);
   expect(session.current?.id).toBe('b');
   expect(await session.record(entry, commit)).toBe(false);
   expect(writes).toBe(1);
-  session.skip(session.current!);
+  expect(await session.record(session.current!, () => Promise.resolve(), 'skip')).toBe(true);
+  expect(session.skipped).toBe(1);
   expect(session.current).toBeUndefined();
   expect(new DailySession([first], { ...options, untried: false }, now).current?.id).toBe('a');
 });

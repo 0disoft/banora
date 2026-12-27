@@ -381,7 +381,11 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-:is(#training-lines, .training-candidates) label {
+.training-answer label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.training-answer {
   display: flex;
   align-items: center;
   gap: 0.5rem;

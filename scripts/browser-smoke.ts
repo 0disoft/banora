@@ -468,6 +468,8 @@ async function localStudioScenario(name: string, expected: string): Promise<void
       address.searchParams.set('deleteActive', '1');
     if ((name === 'review-practice' || name === 'training-batch') && supports('>=3.17.0'))
       address.searchParams.set('resumeDaily', '1');
+    if (name === 'training-batch' && supports('>=3.19.0'))
+      address.searchParams.set('dailyStorage', '1');
     if (name === 'review-practice' && supports('>=3.19.0'))
       address.searchParams.set('pairedReview', '1');
     if (name === 'review-practice' && supports('>=3.18.0'))

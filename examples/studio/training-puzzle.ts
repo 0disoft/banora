@@ -1,5 +1,5 @@
 import { RecordController } from '@0disoft/banora/controller';
-import { verifySource } from './training-database.js';
+import { InvalidTrainingSource, verifySource } from './training-database.js';
 import { createPracticePuzzle, PuzzleSession } from '@0disoft/banora/puzzle';
 import type { PuzzleDefinition } from '@0disoft/banora/puzzle';
 import type { Position } from '@0disoft/banora/core';
@@ -124,7 +124,10 @@ export async function teachingPuzzles({
     let source: string;
     try {
       source = await verifySource({ digest, sourceBytes: blob.size }, blob);
-    } catch {
+    } catch (error) {
+      if (!(error instanceof InvalidTrainingSource))
+        for (const indices of policies.values())
+          for (const index of indices) results[index] = { kind: 'failed' };
       continue;
     }
     for (const indices of policies.values()) {

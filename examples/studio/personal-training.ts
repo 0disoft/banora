@@ -1,10 +1,17 @@
-import { mountBatch, showLines, readLines, type BatchMove } from './training-batch.js';
+import {
+  mountBatch,
+  answerLength,
+  showLines,
+  readLines,
+  type BatchMove,
+} from './training-batch.js';
 import { mountTeaching } from './training-teaching.js';
 import type { TeachingTarget } from './training-teaching.js';
 import { matchApproval } from './training-approval.js';
 import { summary } from './training-database.js';
 import { dailyLibrary, claimDaily, skipDaily } from './training-checkpoint.js';
 import {
+  DailyConflict,
   DailySession,
   dailyPlan,
   resumeEntries,
@@ -160,7 +167,7 @@ export function mountTraining(
         for (const box of lines.querySelectorAll<HTMLInputElement>('input')) {
           const depth = selected.get(Number(box.value));
           box.checked = !!depth;
-          box.parentElement!.querySelector('select')!.value = String(depth ?? 1);
+          answerLength(box).value = String(depth ?? 1);
         }
         notice();
       } catch {
@@ -341,9 +348,15 @@ export function mountTraining(
       notice();
       daily = session;
       if (session) await advance(session, task);
-    } catch {
+    } catch (error) {
       if (valid()) {
-        notice('staleDaily');
+        notice(
+          error instanceof DailyConflict
+            ? 'staleDaily'
+            : error instanceof DOMException && error.name === 'BlockedError'
+              ? 'blocked'
+              : 'retryTransfer',
+        );
         await refresh();
       }
     } finally {

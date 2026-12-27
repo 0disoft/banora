@@ -1,5 +1,5 @@
 import { result, transaction, trainingLimits, type TrainingSummary } from './training-database.js';
-import { resumeEntries, type DailyCheckpoint } from './training-session.js';
+import { DailyConflict, resumeEntries, type DailyCheckpoint } from './training-session.js';
 
 const key = 'daily-v1';
 
@@ -52,7 +52,8 @@ export function dailyLibrary() {
 
 async function compare(tx: IDBTransaction, expected: DailyCheckpoint | null | undefined) {
   const actual = await read(tx);
-  if (JSON.stringify(actual) !== JSON.stringify(expected)) throw Error('Daily session changed');
+  if (JSON.stringify(actual) !== JSON.stringify(expected))
+    throw new DailyConflict('Daily session changed');
 }
 
 export function claimDaily(
@@ -81,7 +82,7 @@ export async function advanceDaily(
   await compare(tx, expected);
   const [head, ...remaining] = expected.remaining;
   if (!current() || head?.id !== entry.id || head.revision !== entry.revision)
-    throw Error('Daily exercise changed');
+    throw new DailyConflict('Daily exercise changed');
   const store = tx.objectStore('metadata');
   if (!remaining.length) store.delete(key);
   else
@@ -105,7 +106,7 @@ export function skipDaily(
     const latest = await result<TrainingSummary | undefined>(
       tx.objectStore('summaries').get(entry.id),
     );
-    if (latest?.revision !== entry.revision) throw Error('Daily exercise changed');
+    if (latest?.revision !== entry.revision) throw new DailyConflict('Daily exercise changed');
     await advanceDaily(tx, expected, entry, true, current);
   });
 }

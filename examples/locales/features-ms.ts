@@ -528,6 +528,7 @@ export const features = {
     practicePrefix: 'Latihan · ',
   },
   followup: {
+    manualSuggestions: 'Kosongkan perbandingan dan tunjukkan semua cadangan',
     priorAssignment: 'Tugasan terdahulu',
     pairHelp:
       'Hanya label sama yang menjawab kedua-dua tugasan. Satu jawapan betul memadai. Identiti dan kesan pengajaran tidak terbukti. Pilih kegagalan untuk menapis latihan.',

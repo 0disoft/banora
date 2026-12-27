@@ -223,14 +223,11 @@ export function mountFollowup(
     mountPairs(panel, report, assignment, (chosen) => {
       pairs = chosen;
       reset();
-      if (chosen) {
+      if (chosen?.size) {
         el<HTMLDetailsElement>('supplements').open = true;
       }
     });
-  assignment.addEventListener('change', () => {
-    pairs = undefined;
-    reset();
-  });
+  else assignment.addEventListener('change', reset);
   el('supplement-queue').onclick = () => {
     const source = data.assignments[assignment.selectedIndex]!,
       plan = plans[target.selectedIndex];

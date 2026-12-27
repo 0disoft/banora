@@ -22,7 +22,8 @@ export function showLines(data: Evidence, caption: HTMLElement, lines: HTMLEleme
     vertex(data.candidates.find((c) => c.scoreLoss === 0)!.move);
   data.candidates.forEach((candidate, i) => {
     if (!candidate.visits) return;
-    const row = document.createElement('label'),
+    const row = document.createElement('div'),
+      label = document.createElement('label'),
       box = document.createElement('input');
     box.type = 'checkbox';
     box.value = String(i);
@@ -33,7 +34,7 @@ export function showLines(data: Evidence, caption: HTMLElement, lines: HTMLEleme
     depth.setAttribute('aria-label', t('approvedLength') + ' ' + vertex(candidate.move));
     for (let n = 1; n <= pv.length; n++)
       depth.add(new Option(pv.slice(0, n).map(vertex).join(' → '), String(n)));
-    row.append(
+    label.append(
       box,
       ' ' +
         vertex(candidate.move) +
@@ -46,15 +47,19 @@ export function showLines(data: Evidence, caption: HTMLElement, lines: HTMLEleme
         t('blackLead') +
         candidate.scoreLeadBlack.toFixed(2) +
         ' ',
-      depth,
     );
+    row.className = 'training-answer';
+    row.append(label, depth);
     lines.append(row);
   });
+}
+export function answerLength(box: HTMLInputElement) {
+  return box.closest('.training-answer')!.querySelector('select')!;
 }
 export function readLines(data: Evidence, lines: HTMLElement) {
   return Array.from(lines.querySelectorAll<HTMLInputElement>('input:checked')).map((box) => {
     const candidate = data.candidates[Number(box.value)]!;
-    const depth = Number(box.parentElement!.querySelector('select')!.value);
+    const depth = Number(answerLength(box).value);
     return {
       ...candidate,
       principalVariation: candidate.principalVariation.length

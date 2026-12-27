@@ -33,11 +33,13 @@ export function dailyPlan(items: readonly TrainingSummary[], options: DailyOptio
   };
 }
 
+export class DailyConflict extends Error {}
+
 export function resumeEntries(items: readonly TrainingSummary[], saved: DailyCheckpoint) {
   const byId = new Map(items.map((i) => [i.id, i]));
   return saved.remaining.map(({ id, revision }) => {
     const entry = byId.get(id);
-    if (!entry || entry.revision !== revision) throw Error('Daily practice changed');
+    if (!entry || entry.revision !== revision) throw new DailyConflict('Daily practice changed');
     return { ...entry };
   });
 }
@@ -81,12 +83,6 @@ export class DailySession {
   }
   stop() {
     this.state = 'stopped';
-  }
-  skip(entry: TrainingSummary) {
-    if (this.state !== 'ready' || this.current !== entry) return false;
-    this.skipped++;
-    this.index++;
-    return true;
   }
   async record(
     entry: TrainingSummary,

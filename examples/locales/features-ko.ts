@@ -517,6 +517,7 @@ export const koreanFeatures = {
     practicePrefix: '보충 · ',
   },
   followup: {
+    manualSuggestions: '비교 필터 해제 · 전체 추천',
     priorAssignment: '이전 과제',
     pairHelp:
       '양쪽에서 채점된 시도가 있는 같은 라벨만 비교합니다. 한 번이라도 맞히면 해결로 봅니다. 동일인이나 수업 효과를 입증하지 않습니다. 재실패·계속 미해결을 선택하면 보충 대상이 좁혀집니다.',

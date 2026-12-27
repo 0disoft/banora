@@ -509,6 +509,7 @@ export const features = {
     practicePrefix: '练习 · ',
   },
   followup: {
+    manualSuggestions: '清除比较并显示所有推荐',
     priorAssignment: '之前的作业',
     pairHelp:
       '仅比较两次均作答的相同标签。答对过即为解决。不能证明身份或教学效果。选择再次失败或仍未解决以筛选补充作业。',

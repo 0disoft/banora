@@ -524,6 +524,7 @@ export const features = {
     practicePrefix: 'Latihan · ',
   },
   followup: {
+    manualSuggestions: 'Hapus perbandingan dan tampilkan semua saran',
     priorAssignment: 'Tugas sebelumnya',
     pairHelp:
       'Hanya label sama yang menjawab kedua tugas. Satu jawaban benar sudah cukup. Identitas dan efek pengajaran tidak terbukti. Pilih kegagalan untuk menyaring latihan.',

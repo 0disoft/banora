@@ -519,6 +519,7 @@ export const englishFeatures = {
     practicePrefix: 'Practice · ',
   },
   followup: {
+    manualSuggestions: 'Clear comparison and show all recommendations',
     priorAssignment: 'Earlier assignment',
     pairHelp:
       'Same labels with graded attempts in both assignments. A solve means at least one correct answer. Labels do not verify identity or prove teaching impact. Select setbacks to filter supplements.',

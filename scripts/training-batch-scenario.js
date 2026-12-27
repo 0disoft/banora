@@ -33,6 +33,15 @@ Object.freeze(async (rootPage, _studioControl, url) => {
       const answers = row.locator('.training-candidates');
       await answers.waitFor();
       assert(await save.isDisabled(), 'Missing approval accepted');
+      if (new URL(url).searchParams.has('dailyStorage')) {
+        assert((await answers.locator('label select').count()) === 0, 'Nested approval controls');
+        await answers.locator('select').first().selectOption('2');
+        assert(
+          (await save.isDisabled()) && !(await answers.locator('input').first().isChecked()),
+          'Changing depth approved an answer',
+        );
+        await answers.locator('select').first().selectOption('1');
+      }
       await answers.locator('input').first().check();
       if (i % 2) await answers.locator('select').first().selectOption('2');
       else await row.locator(':scope > div > label input').check();
@@ -201,6 +210,24 @@ Object.freeze(async (rootPage, _studioControl, url) => {
       const graded = async () => (await inspect()).items.filter((i) => i.progress);
       await loc('training-limit').fill('3');
       await loc('training-plan').filter({ hasText: 'Over limit 5' }).waitFor();
+      if (new URL(url).searchParams.has('dailyStorage')) {
+        await page.evaluate(() => {
+          const put = IDBObjectStore.prototype.put;
+          IDBObjectStore.prototype.put = function (...args) {
+            if (this.name === 'metadata' && args[1] === 'daily-v1') {
+              IDBObjectStore.prototype.put = put;
+              throw new DOMException('Out of storage', 'QuotaExceededError');
+            }
+            return put.apply(this, args);
+          };
+        });
+        await loc('training-start').click();
+        await loc('training-notice').filter({ hasText: 'Check available space' }).waitFor();
+        assert(
+          (await loc('training-resume').isHidden()) && (await loc('training-dialog').isHidden()),
+          'Failed start exposed an uncommitted queue',
+        );
+      }
       await loc('training-start').click();
       await counter(page, 1);
       const first = await loc('training-counter').textContent();

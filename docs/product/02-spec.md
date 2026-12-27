@@ -15,8 +15,9 @@ Select relapsed or still unsolved for specific puzzles. This filters existing
 individual recommendations to the selected learner/puzzle pairs. Group mode
 combines only identical nonempty puzzle sets. Review reasons, recipients,
 excluded learners and the selected problems before queueing and publishing.
-Changing the comparison or audience clears pending drafts. Clear the filter
-to use the ordinary manual recommendations. Teacher receipts use public
+Choosing or changing the comparison starts with no selected recipients.
+Changing the comparison or audience clears pending drafts. Use Clear comparison
+and show all recommendations to return to manual recommendations. Teacher receipts use public
 puzzle IDs. Do not store a mapping to personal training IDs.
 
 ## 3.18 Teaching diagnostics and student preview
@@ -25,8 +26,9 @@ In Personal training, choose Prepare teaching puzzles. Select the problems,
 enter public IDs, titles and questions, then check the selection. Changing
 membership cancels the pending check. Each confirmed batch reads the latest
 revisions in one transaction, verifies each distinct SGF once and replays
-each rule policy separately. A missing source, changed approval, lost rule
-history or worker failure blocks the entire attachment. Resolve or deselect
+each rule policy separately. A missing or mismatched source, changed approval, lost rule
+history or worker failure blocks the entire attachment. Interrupted reads
+are retryable conversion failures. Resolve or deselect
 the affected problems and check again.
 
 Use Preview as learner before adding to study. The player uses the exact
@@ -47,7 +49,8 @@ Pause or close to keep the queue. Resume saved review restarts the unfinished
 question from its initial position, ignoring the new plan filters. Only one
 queue is saved per local library. Resuming in another tab takes ownership.
 A grade and its cursor advance commit together. Skip advances without grading.
-Finishing removes the queue. Discarding or starting over requires confirmation
+Finishing removes the queue. If saving the queue fails, check available
+storage and retry. A failed start does not replace the saved queue. Discarding or starting over requires confirmation
 and keeps prior grades. If a remaining problem changed or disappeared, refresh
 and discard the saved queue or start a new one. No silent substitutions.
 
@@ -1008,7 +1011,7 @@ training section. The current position and saved exercises appear side by side
 on wide screens. Select a positive-loss position
 with an identified engine, including a move with a verified restricted
 estimate. Compare the SGF coordinates, loss, visits and black lead of
-the analyzed candidates. Choose at least one answer explicitly. The
+the analyzed candidates. Choosing a line length does not approve an answer. Choose at least one answer explicitly. The
 default is one move. Approving a longer displayed principal variation
 also approves its scripted opponent replies. The recorded move is graded
 incorrect only when the separate option is selected. A move cannot be

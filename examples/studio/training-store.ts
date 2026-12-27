@@ -6,6 +6,7 @@ import {
   transaction,
   result,
   summary,
+  InvalidTrainingSource,
   verifySource,
   trainingLimits,
 } from './training-database.js';
@@ -20,7 +21,6 @@ export function listTraining() {
   );
 }
 class ChangedApproval extends Error {}
-class MissingSource extends Error {}
 async function latest(tx: IDBTransaction, entry: TrainingSummary) {
   const item = await result<TrainingItem | undefined>(tx.objectStore('items').get(entry.id));
   if (!item || item.revision !== entry.revision || item.digest !== entry.digest)
@@ -35,7 +35,7 @@ async function original(tx: IDBTransaction, item: TrainingSummary) {
   if (!source && (await usage(tx)).legacy)
     source = await result<Blob>(tx.objectStore('sources').get(item.id));
   if (!source || source.size !== item.sourceBytes)
-    throw new MissingSource('Missing training source');
+    throw new InvalidTrainingSource('Missing training source');
   return source;
 }
 export async function readTrainingSource(entry: TrainingSummary) {
@@ -218,7 +218,7 @@ export function teachingSelection(selection: TrainingSummary[]) {
       try {
         blobs.set(digest, await original(tx, item));
       } catch (error) {
-        if (!(error instanceof MissingSource)) throw error;
+        if (!(error instanceof InvalidTrainingSource)) throw error;
       }
     }
     return { items, blobs };
@@ -231,7 +231,7 @@ export async function selectedTraining(selection: TrainingSummary[]): Promise<Tr
     items: items.map((item) => {
       if (!item) throw new ChangedApproval('Stale training item');
       if (blobs.get(item.digest)?.size !== item.sourceBytes)
-        throw new MissingSource('Missing training source');
+        throw new InvalidTrainingSource('Missing training source');
       return item;
     }),
     blobs,

@@ -534,6 +534,7 @@ export const features = {
     practicePrefix: 'Práctica · ',
   },
   followup: {
+    manualSuggestions: 'Quitar comparación y mostrar todas las recomendaciones',
     priorAssignment: 'Tarea anterior',
     pairHelp:
       'Solo etiquetas con intentos calificados en ambas tareas. Basta un acierto. No se verifica la identidad ni el efecto docente. Selecciona fallos para filtrar el refuerzo.',

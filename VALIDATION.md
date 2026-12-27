@@ -1,5 +1,29 @@
 # Validation
 
+## 3.19.0 release review · 3.15–3.19
+
+Compare against f6d6635. For the local compatibility check, use the 3.14
+training writer and a 132,233-byte synthetic SGF with 128 distinct positions
+and 1,024-character node comments. Pass the resulting 293,560-byte v1 file
+through the Studio codecs at 9fcb1e2, 45e68eb, 98fb339, dc3d343 and current,
+reopening after each save. The 3.15–3.18 codecs used the current SDK source
+for unchanged puzzle and analysis dependencies. Compare every tree and all
+bytes, then open the final file with the 3.14 reader. Also compare paired
+outcomes on an old assignment report against a fresh report from the
+resaved course with duplicate legacy submissions.
+
+Windows Bun, one warm-up and five measured runs. Local median decode was
+589 ms on 3.14 and 30 ms on 3.19. Encode with self-validation was 626 ms
+and 35 ms, respectively. The baseline loaded archived SDK sources and
+the current run used workspace packages. Timing varies with environment.
+Use the replay counts and byte equality as deterministic regression checks.
+
+Run check and build:examples, then review, study and course browser scopes
+on Chrome and Firefox. Exercise independent depth selection, abort the first
+daily checkpoint write, verify source mismatch versus interrupted read, and
+switch assignments with a queued supplement. The new comparison must have
+zero recipients until selected. Clearing it restores manual suggestions.
+
 ## 3.19.0 paired growth and targeted supplements
 
 Run bun run check and bun run build:examples. Run scripts/browser-smoke.ts

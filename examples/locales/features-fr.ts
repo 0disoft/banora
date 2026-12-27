@@ -536,6 +536,7 @@ export const features = {
     practicePrefix: 'Entraînement · ',
   },
   followup: {
+    manualSuggestions: 'Effacer la comparaison et afficher toutes les recommandations',
     priorAssignment: 'Devoir précédent',
     pairHelp:
       'Seuls les mêmes libellés avec deux tentatives notées sont comparés. Une bonne réponse suffit. Ni identité ni effet pédagogique prouvés. Cochez les échecs pour filtrer les exercices.',

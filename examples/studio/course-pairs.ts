@@ -45,7 +45,7 @@ export function mountPairs(
   host.id = 'assignment-pairs';
   host.innerHTML = `<div class="course-actions"><label>${t('priorAssignment')} <select id="pair-before"></select></label>
  <span id="pair-after"></span></div><p>${t('pairHelp')}</p>
- <ol id="pair-rows"></ol><button class="button" type="button" id="pair-clear">${featureText('classroom')('all')}</button>`;
+ <ol id="pair-rows"></ol><button class="button" type="button" id="pair-clear">${t('manualSuggestions')}</button>`;
   panel.prepend(host);
   const before = host.querySelector('select')!,
     list = host.querySelector('ol')!,
@@ -56,7 +56,7 @@ export function mountPairs(
   });
   function draw() {
     list.replaceChildren();
-    clear.hidden = true;
+    clear.hidden = !before.value;
     const target = report.assignments[after.selectedIndex]!;
     host.querySelector('span')!.textContent = '→ ' + after.selectedOptions[0]!.text;
     list.onchange = null;
@@ -118,19 +118,27 @@ export function mountPairs(
     };
   }
   function reset() {
+    const prior = before.value;
     before.replaceChildren(new Option('—', ''));
     for (const option of after.options)
       if (option.index !== after.selectedIndex) before.add(new Option(option.text, option.value));
+    if (prior && prior !== after.value) before.value = prior;
     draw();
   }
   clear.onclick = () => {
+    before.value = '';
     draw();
     select(undefined);
   };
   before.onchange = () => {
     draw();
-    select(undefined);
+    select(before.value ? new Map() : undefined);
   };
-  after.addEventListener('change', reset);
+  after.addEventListener('change', () => {
+    const paired = !clear.hidden;
+    reset();
+    if (paired) clear.hidden = false;
+    select(paired ? new Map() : undefined);
+  });
   reset();
 }

@@ -817,6 +817,25 @@ async (rootPage, _studioControl, launcherUrl) => {
                 .filter({ hasText: 'Improved 2 / 6' })
                 .filter({ hasText: 'No submission 4' })
                 .waitFor();
+              assert(
+                (await ui('supplement-target').locator('option').count()) === 0,
+                'Comparison included unselected learners',
+              );
+              await row.locator('[data-status=stalled]').check();
+              await ui('supplement-queue').click();
+              await ui('course-class-assignment').selectOption('0');
+              assert(
+                (await ui('supplement-publish').isDisabled()) &&
+                  (await ui('supplement-target').locator('option').count()) === 0,
+                'Switching assignments broadened the comparison or kept a stale queue',
+              );
+              await ui('pair-clear').click();
+              assert(
+                (await ui('supplement-target').locator('option').count()) > 0,
+                'Manual recommendations did not return',
+              );
+              await ui('course-class-assignment').selectOption('1');
+              await ui('pair-before').selectOption('0');
               await row.locator('[data-status=relapsed]').check();
               await ui('supplement-mode').selectOption('group');
               await ui('supplement-excluded').filter({ hasText: 'Excluded learners 8' }).waitFor();

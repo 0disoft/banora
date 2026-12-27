@@ -397,3 +397,18 @@ test('teaching separates missing records, stale revisions, changed grading and l
   });
   expect(result.map((r) => r.kind)).toEqual(['ready', 'changed', 'source', 'changed', 'history']);
 });
+
+test('teaching distinguishes a failed read from a digest mismatch', async () => {
+  const saved = (await decodeTraining(await file([item]))).items[0]!;
+  const source = new Blob([sgf.replace('other', 'alter')]);
+  const bundle = { items: [saved], blobs: new Map([[digest, source]]) };
+  expect(await teachingPuzzles(bundle)).toEqual([{ kind: 'source' }]);
+  const read = spyOn(source, 'text').mockRejectedValue(
+    new DOMException('Interrupted', 'NotReadableError'),
+  );
+  try {
+    expect(await teachingPuzzles(bundle)).toEqual([{ kind: 'failed' }]);
+  } finally {
+    read.mockRestore();
+  }
+});

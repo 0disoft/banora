@@ -50,6 +50,7 @@ export async function sourceDigest(sgf: string) {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sgf));
   return Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('');
 }
+export class InvalidTrainingSource extends Error {}
 export async function verifySource(
   item: Pick<TrainingSummary, 'digest' | 'sourceBytes'>,
   blob: Blob,
@@ -60,9 +61,10 @@ export async function verifySource(
     blob.size > trainingLimits.bytes ||
     blob.size !== item.sourceBytes
   )
-    throw Error('Missing training source');
+    throw new InvalidTrainingSource('Missing training source');
   const text = await blob.text();
-  if ((await sourceDigest(text)) !== item.digest) throw Error('Training source changed');
+  if ((await sourceDigest(text)) !== item.digest)
+    throw new InvalidTrainingSource('Training source changed');
   return text;
 }
 
