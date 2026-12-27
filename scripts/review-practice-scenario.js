@@ -450,6 +450,16 @@ async (rootPage, _studioControl, launcherUrl) => {
           await saved.filter({ hasText: 'Latest failure' }).waitFor();
           assert((await rows.count()) === 2, 'Missing restored mistakes');
           if (new URL(launcherUrl).searchParams.has('teaching')) {
+            const backupItems = JSON.parse(
+              Buffer.from(backup)
+                .subarray(102, 102 + parseInt(backup.split('\n')[1], 16))
+                .toString('utf8'),
+            ).items;
+            const privateId = backupItems[0].id;
+            const restoredId = backupItems.find((item) => item.tag === 'pass mistake').id;
+            target.once('dialog', (d) => d.accept());
+            await saved.getByRole('button', { name: 'Delete', exact: true }).click();
+            await saved.waitFor({ state: 'detached' });
             const teacher = await fresh.newPage();
             await teacher.goto(launcherUrl);
             const ui = (id) => teacher.locator('#' + id);
@@ -460,9 +470,27 @@ async (rootPage, _studioControl, launcherUrl) => {
             await ui('language').selectOption('en');
             await menu('review');
             await teacher.locator('#personal-training > summary').click();
-            await ui('training-list').locator('li').nth(1).waitFor();
+            await ui('training-list').locator('li').filter({ hasText: 'opening' }).waitFor();
             await ui('training-teach').click();
             const picks = ui('training-picks').locator(':scope > div');
+            await picks.locator('input[type=checkbox]').check();
+            await picks
+              .locator('input:not([type=checkbox])')
+              .first()
+              .fill(restoredId.toUpperCase());
+            await load(backup, 'New 1');
+            await get('apply').click();
+            await get('transfer-status').filter({ hasText: 'Restored 1' }).waitFor();
+            await ui('training-attach').click();
+            await ui('training-capacity').filter({ hasText: 'personal ID' }).waitFor();
+            assert(
+              await ui('training-attach').isDisabled(),
+              'Reused a private ID restored in another tab',
+            );
+            await ui('training-exit').click();
+            await ui('training-refresh').click();
+            await ui('training-list').locator('li').nth(1).waitFor();
+            await ui('training-teach').click();
             for (const [index, tag] of ['pass mistake', 'opening'].entries()) {
               const row = picks.filter({ hasText: tag });
               await row.locator('input[type=checkbox]').check();
@@ -478,11 +506,6 @@ async (rootPage, _studioControl, launcherUrl) => {
               .locator('input:not([type=checkbox])')
               .first()
               .fill('lesson-b');
-            const privateId = JSON.parse(
-              Buffer.from(backup)
-                .subarray(102, 102 + parseInt(backup.split('\n')[1], 16))
-                .toString('utf8'),
-            ).items[0].id;
             const lessonId = picks
               .filter({ hasText: 'opening' })
               .locator('input:not([type=checkbox])')

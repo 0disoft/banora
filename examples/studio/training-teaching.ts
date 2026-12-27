@@ -79,7 +79,9 @@ export function mountTeaching(
     }
     const token = generation;
     const valid = () => generation === token && task.current() && current() && dialog.open;
-    const privateIds = new Set(items().map((i) => i.id.toLowerCase()));
+    const personalIds = (entries: TrainingSummary[]) =>
+      new Set(entries.map((i) => i.id.toLowerCase()));
+    let privateIds = personalIds(items());
     const existing = study.puzzleInventory(task.target.board);
     const available = remaining(existing);
     const selected = new Map<
@@ -88,9 +90,9 @@ export function mountTeaching(
     >();
     let pending: TrainingSummary | undefined,
       busy = false;
-    let texts: string[] = [];
+    let batch: Attachment[] = [];
     function render() {
-      const batch: Attachment[] = [];
+      batch = [];
       let problem = '';
       for (const { fields, result, failed } of selected.values()) {
         const [id = '', title = '', prompt = ''] = fields.map((input) => input.value.trim());
@@ -117,7 +119,6 @@ export function mountTeaching(
         .filter(Boolean)
         .join(' · ');
       apply.disabled = busy || !!problem || !batch.length;
-      texts = batch.map((entry) => entry.text);
     }
     const notes = new Map<TrainingSummary, HTMLElement>();
     function processNext() {
@@ -203,20 +204,33 @@ export function mountTeaching(
       apply.disabled = true;
       for (const input of picks.querySelectorAll('input')) input.disabled = true;
       status.textContent = t('checking');
-      const outcome = await study.addReviewPuzzles(task, texts, async () => {
-        if (!valid()) return false;
-        const latest = new Map((await listTraining()).map((entry) => [entry.id, entry.revision]));
-        return (
-          valid() && [...selected.keys()].every((entry) => latest.get(entry.id) === entry.revision)
-        );
-      });
+      const submitted = batch;
+      let collision = false;
+      const outcome = await study.addReviewPuzzles(
+        task,
+        submitted.map(({ text }) => text),
+        async () => {
+          if (!valid()) return false;
+          const entries = await listTraining();
+          if (!valid()) return false;
+          privateIds = personalIds(entries);
+          collision = submitted.some(({ id }) => privateIds.has(id.toLowerCase()));
+          if (collision) return false;
+          const latest = new Map(entries.map((entry) => [entry.id, entry.revision]));
+          return (
+            valid() &&
+            [...selected.keys()].every((entry) => latest.get(entry.id) === entry.revision)
+          );
+        },
+      );
       if (!valid()) return;
       if (outcome === 'added') {
         reset();
         added.textContent = practice('added');
       } else {
-        status.textContent = practice(outcome);
         busy = false;
+        if (collision) render();
+        else status.textContent = practice(outcome);
         for (const input of picks.querySelectorAll('input')) input.disabled = false;
       }
     };
