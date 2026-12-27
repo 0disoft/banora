@@ -455,6 +455,10 @@ export async function showLesson(
       else if (!current && button.hasAttribute('aria-current'))
         button.removeAttribute('aria-current');
       if (cursor === li) cursor = cursor.nextElementSibling;
+      // When a solved puzzle drops in rank, leave its successors in place.
+      // The skipped row moves at its own turn, unless it holds keyboard focus.
+      else if (cursor?.nextElementSibling === li && !cursor.contains(focused))
+        cursor = li.nextElementSibling;
       else list.insertBefore(li, cursor);
     }
     if (focused instanceof HTMLElement && list.contains(focused) && !focused.matches(':focus'))
