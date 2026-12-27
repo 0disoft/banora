@@ -160,3 +160,41 @@ test('failed review writes replay only matching queue advances and keep concurre
     expect(open().pending).toEqual(local.pending);
   }
 });
+
+test('retry advances a partially consumed queue only when the entire remaining sequence matches', () => {
+  for (const changedTail of [false, true]) {
+    const storage = store();
+    const open = () => new CourseReviewSession('overlap', keys, storage);
+    const other = open();
+    const initial = other.start('today', 5, new Map(), 100);
+    const local = new CourseReviewSession('overlap', keys, {
+      getItem: storage.getItem,
+      setItem() {
+        throw Error('Unavailable');
+      },
+    });
+    const solved = (index: number) =>
+      progressEvent(keys[index]!, undefined, 'a'.repeat(32), correct, 100 + index);
+    local.record(keys[0]!, correct, undefined, solved(0));
+    local.record(keys[1]!, correct, undefined, solved(1));
+    expect(local.persistent).toBe(false);
+    expect(local.pending).toEqual(initial.slice(2));
+
+    if (changedTail) {
+      const items = new Map([[progressKey(keys[4]!), solved(4)]]);
+      other.start('today', 5, items, 105);
+    }
+    other.record(keys[0]!, correct, undefined, solved(0));
+    const remaining = changedTail
+      ? [...initial.slice(1, 4), progressKey(keys[5]!)]
+      : initial.slice(1);
+    expect(open().pending).toEqual(remaining);
+
+    local.retryStorage(storage);
+    for (const review of [local, open()]) {
+      expect(review.persistent).toBe(true);
+      expect(review.pending).toEqual(changedTail ? remaining : initial.slice(2));
+      expect(review.mastery(keys[1]!, solved(1)).streak).toBe(1);
+    }
+  }
+});
