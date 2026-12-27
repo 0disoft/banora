@@ -7,6 +7,19 @@ async (rootPage, _studioControl, launcherUrl) => {
   const assert = (condition, message) => {
     if (!condition) throw Error(message);
   };
+  // Abort only the summary read following the committed grade.
+  const abortNextSummaryRead = () =>
+    page.evaluate(() => {
+      const getAll = IDBObjectStore.prototype.getAll;
+      IDBObjectStore.prototype.getAll = function (...args) {
+        const request = getAll.apply(this, args);
+        if (this.name === 'summaries' && this.transaction.mode === 'readonly') {
+          IDBObjectStore.prototype.getAll = getAll;
+          this.transaction.abort();
+        }
+        return request;
+      };
+    });
   const open = async (name) => {
     await loc('app-menu').click();
     await page.locator(`[data-board-menu-section="${name}"]`).click();
@@ -288,18 +301,7 @@ async (rootPage, _studioControl, launcherUrl) => {
         await loc('training-new').uncheck();
         await loc('training-start').click();
         await expectText('training-counter', '1 / 1');
-        // Abort only the summary read following the committed grade.
-        await page.evaluate(() => {
-          const getAll = IDBObjectStore.prototype.getAll;
-          IDBObjectStore.prototype.getAll = function (...args) {
-            const request = getAll.apply(this, args);
-            if (this.name === 'summaries' && this.transaction.mode === 'readonly') {
-              IDBObjectStore.prototype.getAll = getAll;
-              this.transaction.abort();
-            }
-            return request;
-          };
-        });
+        await abortNextSummaryRead();
         await page.locator('#training-dialog [data-puzzle-pass]').click();
         await expectText('training-notice', 'Recorded 1 / 1');
         await expectText('training-notice', 'Could not refresh the training list');
@@ -919,23 +921,58 @@ async (rootPage, _studioControl, launcherUrl) => {
         'Migration lost originals or duplicated shared source',
       );
       const original = page.locator('#training-list li').filter({ hasText: 'original' });
-      await original.getByRole('button', { name: 'Practice', exact: true }).click();
-      const svg = loc('training-dialog').locator('[data-puzzle-board] svg');
-      await svg.scrollIntoViewIfNeeded();
-      const point = await svg.evaluate((board) => {
-        const p = board.createSVGPoint();
-        p.x = p.y = 1.25;
-        const screen = p.matrixTransform(board.getScreenCTM());
-        return { x: screen.x, y: screen.y };
-      });
-      await page.mouse.click(point.x, point.y);
-      await expectText('training-result', 'Attempt recorded');
-      await loc('training-close').click();
+      const solveOriginal = async (beforeAnswer) => {
+        await original.getByRole('button', { name: 'Practice', exact: true }).click();
+        const svg = loc('training-dialog').locator('[data-puzzle-board] svg');
+        await svg.scrollIntoViewIfNeeded();
+        const point = await svg.evaluate((board) => {
+          const p = board.createSVGPoint();
+          p.x = p.y = 1.25;
+          const screen = p.matrixTransform(board.getScreenCTM());
+          return { x: screen.x, y: screen.y };
+        });
+        if (beforeAnswer) await beforeAnswer();
+        await page.mouse.click(point.x, point.y);
+        await expectText('training-result', 'Attempt recorded');
+        await loc('training-close').click();
+      };
+      await solveOriginal();
       await expectText('training-list', 'Stage 2');
       assert(
         await retained.evaluate((el) => el.isConnected),
         'Progress update replaced an unrelated row',
       );
+      await solveOriginal(abortNextSummaryRead);
+      await expectText('training-notice', 'Could not refresh the training list');
+      const dueDate = await page.evaluate(async () => {
+        const request = (req) =>
+          new Promise((resolve, reject) => {
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+        const db = await request(indexedDB.open('banora.studio.personal-training'));
+        try {
+          const tx = db.transaction(['items', 'summaries']);
+          const [item, summary] = await Promise.all(
+            ['items', 'summaries'].map((name) => request(tx.objectStore(name).get('original'))),
+          );
+          for (const row of [item, summary]) {
+            const { stage, streak, due, lastAttempt } = row.progress;
+            if (stage !== 3 || streak !== 3 || due - lastAttempt !== 14 * 86400000)
+              throw Error('Committed practice did not advance exactly once');
+          }
+          if (item.revision !== summary.revision || item.progress.due !== summary.progress.due)
+            throw Error('Practice summary differs from the saved grade');
+          return new Intl.DateTimeFormat('en').format(item.progress.due);
+        } finally {
+          db.close();
+        }
+      });
+      await original.filter({ hasText: 'Stage 3' }).filter({ hasText: dueDate }).waitFor();
+      await original.getByRole('button', { name: 'Practice', exact: true }).click();
+      await loc('training-dialog').waitFor();
+      await loc('training-close').click();
+      assert(await retained.evaluate((el) => el.isConnected), 'Recovery replaced an unrelated row');
       for (const tag of ['original', 'another']) {
         const row = page.locator('#training-list li').filter({ hasText: tag });
         page.once('dialog', (d) => d.accept());
