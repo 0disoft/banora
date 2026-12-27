@@ -258,6 +258,7 @@ export const features = {
     saveTag: 'บันทึกแท็ก',
     previousBackup: 'ดาวน์โหลดคำตอบเดิมและความคืบหน้า',
     currentApproval: 'คำตอบที่อนุมัติอยู่',
+    gradeRefreshFailed: 'บันทึกผลแล้ว แต่รีเฟรชรายการฝึกไม่ได้',
     changedTraining: 'แบบฝึกเปลี่ยนแล้ว รีเฟรชแล้วเปิดไฟล์สำรองอีกครั้ง',
     privateId: 'ใช้ ID บทเรียนที่ต่างจาก ID ส่วนตัว',
     teach: 'เตรียมโจทย์สำหรับสอน',

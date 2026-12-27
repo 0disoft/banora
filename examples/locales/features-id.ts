@@ -268,6 +268,7 @@ export const features = {
     saveTag: 'Simpan tag',
     previousBackup: 'Unduh persetujuan dan progres sebelumnya',
     currentApproval: 'Persetujuan saat ini',
+    gradeRefreshFailed: 'Hasil tersimpan, tetapi daftar latihan tidak dapat disegarkan.',
     changedTraining: 'Latihan berubah. Segarkan dan buka kembali cadangan.',
     privateId: 'Gunakan ID pelajaran yang berbeda dari ID pribadi.',
     teach: 'Siapkan soal pengajaran',

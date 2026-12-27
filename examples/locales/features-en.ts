@@ -264,6 +264,7 @@ export const englishFeatures = {
     saveTag: 'Save tag',
     previousBackup: 'Download previous approval and progress',
     currentApproval: 'Current approval',
+    gradeRefreshFailed: 'Attempt saved. Could not refresh the training list.',
     changedTraining: 'Training changed in another tab. Refresh and retry with the file.',
     privateId: 'The lesson ID must differ from the personal ID.',
     teach: 'Prepare teaching puzzles',

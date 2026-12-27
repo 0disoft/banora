@@ -258,6 +258,7 @@ export const features = {
     saveTag: '保存标签',
     previousBackup: '备份原答案和进度',
     currentApproval: '当前批准内容',
+    gradeRefreshFailed: '已保存答题结果，但未能刷新训练列表。',
     changedTraining: '训练内容已更改。请刷新并重新打开备份。',
     privateId: '教学 ID 必须与个人 ID 不同。',
     teach: '制作教学题目',

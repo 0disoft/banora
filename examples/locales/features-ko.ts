@@ -265,6 +265,7 @@ export const koreanFeatures = {
     saveTag: '태그 저장',
     previousBackup: '이전 승인과 진도 백업',
     currentApproval: '기존 승인',
+    gradeRefreshFailed: '채점 결과를 저장했지만 훈련 목록을 새로고침하지 못했습니다.',
     changedTraining: '훈련 목록이 변경됐습니다. 새로고침 후 백업 파일을 다시 열어 주세요.',
     privateId: '개인 문제와 다른 수업용 ID를 입력하세요.',
     teach: '수업용 문제 만들기',

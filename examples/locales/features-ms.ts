@@ -271,6 +271,7 @@ export const features = {
     saveTag: 'Simpan tag',
     previousBackup: 'Muat turun kelulusan dan kemajuan terdahulu',
     currentApproval: 'Kelulusan semasa',
+    gradeRefreshFailed: 'Keputusan disimpan, tetapi senarai latihan gagal dimuat semula.',
     changedTraining: 'Latihan berubah. Muat semula dan buka sandaran sekali lagi.',
     privateId: 'Gunakan ID pelajaran yang berbeza daripada ID peribadi.',
     teach: 'Sediakan soalan pengajaran',

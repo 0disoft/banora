@@ -276,6 +276,8 @@ export const features = {
     saveTag: 'Guardar etiqueta',
     previousBackup: 'Descargar aprobación y progreso anteriores',
     currentApproval: 'Aprobación actual',
+    gradeRefreshFailed:
+      'Se guardó el resultado, pero no se pudo actualizar la lista de ejercicios.',
     changedTraining: 'El entrenamiento cambió. Actualiza y vuelve a abrir la copia.',
     privateId: 'Usa un ID de clase distinto del personal.',
     teach: 'Preparar ejercicios',

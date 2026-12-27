@@ -264,6 +264,7 @@ export const features = {
     saveTag: 'Lưu thẻ',
     previousBackup: 'Tải phê duyệt và tiến độ cũ',
     currentApproval: 'Phê duyệt hiện tại',
+    gradeRefreshFailed: 'Đã lưu kết quả nhưng không thể tải lại danh sách bài tập.',
     changedTraining: 'Bài tập đã thay đổi. Tải lại và mở lại bản sao.',
     privateId: 'Dùng ID bài giảng khác ID cá nhân.',
     teach: 'Tạo bài giảng',

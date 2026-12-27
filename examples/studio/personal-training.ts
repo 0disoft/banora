@@ -1,6 +1,7 @@
 import { mountTeaching } from './training-teaching.js';
 import type { TeachingTarget } from './training-teaching.js';
 import { matchApproval } from './training-approval.js';
+import { summary } from './training-database.js';
 import { DailySession } from './training-session.js';
 import { mountTransfer } from './training-transfer.js';
 import type { AnalysisReview, AnalysisReviewMeasurement } from '@0disoft/banora/analysis';
@@ -212,7 +213,12 @@ export function mountTraining(
     const entry = session.current;
     if (!entry) {
       endSession();
-      find('notice').textContent =
+      const status = find('notice');
+      const warning =
+        status.dataset.notice === 'gradeRefreshFailed' || status.dataset.notice === 'blocked'
+          ? status.textContent
+          : '';
+      status.textContent =
         t('finished') +
         ' ' +
         session.completed +
@@ -221,7 +227,8 @@ export function mountTraining(
         ' · ' +
         t('skip') +
         ' ' +
-        session.skipped;
+        session.skipped +
+        (warning ? ' · ' + warning : '');
       return;
     }
     try {
@@ -472,7 +479,7 @@ export function mountTraining(
     if (focused?.isConnected && document.activeElement !== focused)
       focused.focus({ preventScroll: true });
   }
-  async function refresh() {
+  async function refresh(grade?: { before: TrainingItem; saved: TrainingItem }) {
     const token = ++read,
       task = owner;
     if (!task?.current() || !current()) return;
@@ -486,10 +493,19 @@ export function mountTraining(
       if (editing && !stillListed(editing)) void prepare();
       renderList();
     } catch (error) {
-      if (task.current() && read === token)
-        notice(
-          error instanceof DOMException && error.name === 'BlockedError' ? 'blocked' : 'error',
-        );
+      if (!task.current() || !current() || read !== token) return;
+      // A failed read cannot undo a committed grade. Only replace its original revision.
+      if (grade && stillListed(grade.before)) {
+        items = items.map((row) => (row.id === grade.before.id ? summary(grade.saved) : row));
+        renderList();
+      }
+      notice(
+        error instanceof DOMException && error.name === 'BlockedError'
+          ? 'blocked'
+          : grade
+            ? 'gradeRefreshFailed'
+            : 'error',
+      );
     }
   }
   function play(item: TrainingItem, saved: string, task: StudioTabTask, session?: DailySession) {
@@ -522,14 +538,21 @@ export function mountTraining(
         const outcome = event.state.status;
         if (session && entry) {
           skip.disabled = true;
+          let saved: TrainingItem | undefined;
           void session
-            .record(entry, () =>
-              changeTraining(item, outcome, () => session === daily && task.current() && current()),
-            )
+            .record(entry, async () => {
+              saved = await changeTraining(
+                item,
+                outcome,
+                () => session === daily && task.current() && current(),
+              );
+            })
             .then(
               (ok) => {
                 if (!ok || daily !== session || !task.current()) return;
-                void refresh().then(() => advance(session, task));
+                void refresh(saved ? { before: item, saved } : undefined).then(() =>
+                  advance(session, task),
+                );
               },
               () => {
                 if (session === daily) {
@@ -541,10 +564,10 @@ export function mountTraining(
           return;
         }
         void changeTraining(item, outcome, () => task.current() && !signal.aborted).then(
-          () => {
+          (saved) => {
             if (!task.current()) return;
             if (active === view) message.textContent = t('attempt');
-            void refresh();
+            void refresh(saved ? { before: item, saved } : undefined);
           },
           () => {
             if (task.current()) {

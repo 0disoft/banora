@@ -264,6 +264,7 @@ export const features = {
     saveTag: 'टैग सहेजें',
     previousBackup: 'पिछली स्वीकृति और प्रगति डाउनलोड करें',
     currentApproval: 'वर्तमान स्वीकृति',
+    gradeRefreshFailed: 'परिणाम सहेजा गया, लेकिन अभ्यास सूची रीफ़्रेश नहीं हो सकी।',
     changedTraining: 'अभ्यास बदल गया। रीफ़्रेश करके बैकअप फिर खोलें।',
     privateId: 'पाठ और निजी ID अलग रखें।',
     teach: 'पाठ के प्रश्न बनाएँ',

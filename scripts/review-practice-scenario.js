@@ -288,8 +288,21 @@ async (rootPage, _studioControl, launcherUrl) => {
         await loc('training-new').uncheck();
         await loc('training-start').click();
         await expectText('training-counter', '1 / 1');
+        // Abort only the summary read following the committed grade.
+        await page.evaluate(() => {
+          const getAll = IDBObjectStore.prototype.getAll;
+          IDBObjectStore.prototype.getAll = function (...args) {
+            const request = getAll.apply(this, args);
+            if (this.name === 'summaries' && this.transaction.mode === 'readonly') {
+              IDBObjectStore.prototype.getAll = getAll;
+              this.transaction.abort();
+            }
+            return request;
+          };
+        });
         await page.locator('#training-dialog [data-puzzle-pass]').click();
         await expectText('training-notice', 'Recorded 1 / 1');
+        await expectText('training-notice', 'Could not refresh the training list');
         await loc('training-start').click();
         await expectText('training-counter', '1 / 1');
         await loc('training-close').click();

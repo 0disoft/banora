@@ -268,6 +268,7 @@ export const features = {
     saveTag: 'タグを保存',
     previousBackup: '以前の承認と進捗を保存',
     currentApproval: '現在の承認',
+    gradeRefreshFailed: '採点結果を保存しましたが、練習一覧を更新できませんでした。',
     changedTraining: '練習内容が変更されました。更新してファイルを開き直してください。',
     privateId: '個人用とは異なる授業用IDを入力してください。',
     teach: '授業用の問題を作成',
