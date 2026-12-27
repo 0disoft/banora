@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { link, open, realpath, rename, unlink } from 'node:fs/promises';
+import { link, open, realpath, rename, stat, unlink } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { resolve, dirname, join, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -90,7 +90,16 @@ export async function saveOutput(
   const temporary = join(dirname(output), `.banora-${io.createId()}.tmp`);
   let owned = false;
   try {
-    const file = await io.open(temporary, 'wx', overrides.ownerOnly ? 0o600 : undefined);
+    let mode = overrides.ownerOnly ? 0o600 : 0o666;
+    if (force && process.platform !== 'win32') {
+      // rename publishes the temporary inode, so restrict it before any data is written.
+      try {
+        mode &= (await stat(output)).mode;
+      } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+      }
+    }
+    const file = await io.open(temporary, 'wx', mode);
     owned = true;
     try {
       await file.writeFile(text);

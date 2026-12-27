@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { mkdtemp, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { saveOutput } from '../packages/cli/src/io.js';
@@ -115,4 +115,36 @@ test('private reports restrict access before writing and retain it on publicatio
     expect(await readFile(output, 'utf8')).toBe(text);
     expect(await readdir(root)).toEqual(['results.json']);
   }
+});
+
+test('forced replacement never widens private output permissions before or after publication', async () => {
+  const output = join(root, 'review.sgf');
+  await writeFile(output, 'original');
+  for (const mode of [0o600, 0o640, 0o400]) {
+    if (process.platform !== 'win32') await chmod(output, mode);
+    let temporaryMode = 0;
+    await saveOutput(output, 'updated', [], true, {
+      open: async (path, flags, requested) => {
+        const file = await open(path, flags, requested);
+        temporaryMode = (await file.stat()).mode & 0o777;
+        return file;
+      },
+    });
+    if (process.platform !== 'win32') {
+      expect(temporaryMode).toBe(mode & ~process.umask());
+      expect((await stat(output)).mode & 0o777).toBe(temporaryMode);
+    }
+    expect(await readFile(output, 'utf8')).toBe('updated');
+  }
+});
+
+test('force still creates a missing output and private reports remain restricted', async () => {
+  const output = join(root, 'report.json');
+  await saveOutput(output, 'new', [], true);
+  expect(await readFile(output, 'utf8')).toBe('new');
+  if (process.platform !== 'win32') await chmod(output, 0o644);
+  await saveOutput(output, 'private', [], true, { ownerOnly: true });
+  if (process.platform !== 'win32')
+    expect((await stat(output)).mode & 0o777).toBe(0o600 & ~process.umask());
+  expect(await readFile(output, 'utf8')).toBe('private');
 });
