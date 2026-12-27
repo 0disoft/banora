@@ -1,3 +1,4 @@
+import { mountBatch, showLines, readLines, type BatchMove } from './training-batch.js';
 import { mountTeaching } from './training-teaching.js';
 import type { TeachingTarget } from './training-teaching.js';
 import { matchApproval } from './training-approval.js';
@@ -46,7 +47,7 @@ export function mountTraining(
   host.innerHTML = `<summary data-training="title"></summary>
  <p data-training="help"></p>
  <p role="status" id="training-notice"></p>
- <div class="training-workspace"><div class="training-selection">
+ <div id="training-batch"></div><div class="training-workspace"><div class="training-selection">
  <div id="training-evidence"></div><div id="training-lines"></div>
  <div class="review-actions">
  <label><input type="checkbox" id="training-wrong"> <span data-training="wrong"></span></label>
@@ -289,7 +290,9 @@ export function mountTraining(
     },
     listener,
   );
+  const batch = mountBatch(find('batch'), current, () => items, refresh);
   function close() {
+    batch.reset();
     teaching.reset();
     transfer.reset();
     endSession();
@@ -490,6 +493,7 @@ export function mountTraining(
       items = entries;
       sgf = text;
       digest = hash;
+      batch.sync();
       if (editing && !stillListed(editing)) void prepare();
       renderList();
     } catch (error) {
@@ -597,47 +601,7 @@ export function mountTraining(
       const data = await review.practiceSource(index, measurement);
       if (token !== version || !current()) return;
       evidence = data;
-      find('evidence').textContent =
-        t('recordedMove') +
-        ' ' +
-        vertex(data.played.move) +
-        ' · −' +
-        data.loss.toFixed(2) +
-        ' · ' +
-        data.engine.engine +
-        ' · ' +
-        t('recommendation') +
-        vertex(data.candidates.find((c) => c.scoreLoss === 0)!.move);
-      data.candidates.forEach((candidate, i) => {
-        if (!candidate.visits) return;
-        const row = document.createElement('label'),
-          box = document.createElement('input');
-        box.type = 'checkbox';
-        box.value = String(i);
-        const pv = candidate.principalVariation.length
-          ? candidate.principalVariation.slice(0, 31)
-          : [candidate.move];
-        const depth = document.createElement('select');
-        depth.setAttribute('aria-label', t('approvedLength') + ' ' + vertex(candidate.move));
-        for (let n = 1; n <= pv.length; n++)
-          depth.add(new Option(pv.slice(0, n).map(vertex).join(' → '), String(n)));
-        row.append(
-          box,
-          ' ' +
-            vertex(candidate.move) +
-            ' · −' +
-            candidate.scoreLoss.toFixed(2) +
-            ' · ' +
-            candidate.visits +
-            t('visits') +
-            ' · ' +
-            t('blackLead') +
-            candidate.scoreLeadBlack.toFixed(2) +
-            ' ',
-          depth,
-        );
-        lines.append(row);
-      });
+      showLines(data, find('evidence'), lines);
       enable();
     } catch {
       if (token === version) notice('error');
@@ -721,16 +685,7 @@ export function mountTraining(
     try {
       const text = sgf || serializeSgf(task.target.board.controller.getState().record);
       const source = new Blob([text]);
-      const candidates = checked().map((box) => {
-        const candidate = data.candidates[Number(box.value)]!;
-        const depth = Number(box.parentElement!.querySelector('select')!.value);
-        return {
-          ...candidate,
-          principalVariation: candidate.principalVariation.length
-            ? candidate.principalVariation.slice(0, depth)
-            : [candidate.move],
-        };
-      });
+      const candidates = readLines(data, lines);
       const puzzle = createPracticePuzzle(
         {
           id: data.id,
@@ -780,6 +735,7 @@ export function mountTraining(
     position: number,
     estimate: AnalysisReviewMeasurement | undefined,
     blocked: boolean,
+    choices: BatchMove[],
   ) {
     const translated = locale !== getUiLocale();
     if (translated) {
@@ -801,6 +757,7 @@ export function mountTraining(
       if (current()) void refresh();
     }
     const next = blocked ? undefined : source;
+    batch.update(task, next, choices);
     if (
       changed ||
       translated ||

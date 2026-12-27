@@ -261,6 +261,9 @@ export const englishFeatures = {
     ready: 'Ready',
   },
   training: {
+    unverifiedBatch: 'Analysis could not be verified. Run the review again.',
+    batch: 'Choose filtered mistakes for personal training',
+    needsAnswer: 'Approve 1–32 answers.',
     saveTag: 'Save tag',
     previousBackup: 'Download previous approval and progress',
     currentApproval: 'Current approval',

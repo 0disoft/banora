@@ -1,5 +1,15 @@
 # Validation
 
+## 3.16.0 personal training registration
+
+Run bun run check and bun run build:examples, then run
+bun scripts/browser-smoke.ts --review-only --browser=chrome and repeat with
+--browser=firefox. scripts/training-batch-scenario.js uses the local KataGo
+fixture and real IndexedDB. Verify the color filter, explicit answers, different
+lengths and grading flags, eight items in one write with one source, duplicate
+rejection, overlapping single insertion, capacity refusal, interrupted writes
+and switching boards while hashing. Keep the single-item and teaching scenarios.
+
 ## 3.15.0 shared practice compilation
 
 Run bun run check and bun run build:examples. Run the review scope in Chrome

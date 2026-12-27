@@ -273,6 +273,9 @@ export const features = {
     ready: 'Listo',
   },
   training: {
+    unverifiedBatch: 'No se pudo verificar el análisis. Vuelve a revisar la partida.',
+    batch: 'Elegir errores filtrados para práctica personal',
+    needsAnswer: 'Aprueba de 1 a 32 respuestas.',
     saveTag: 'Guardar etiqueta',
     previousBackup: 'Descargar aprobación y progreso anteriores',
     currentApproval: 'Aprobación actual',

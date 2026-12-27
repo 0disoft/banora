@@ -265,6 +265,9 @@ export const features = {
     ready: 'Siap',
   },
   training: {
+    unverifiedBatch: 'Analisis belum terverifikasi. Ulangi ulasan.',
+    batch: 'Pilih kesalahan tersaring untuk latihan pribadi',
+    needsAnswer: 'Setujui 1–32 jawaban.',
     saveTag: 'Simpan tag',
     previousBackup: 'Unduh persetujuan dan progres sebelumnya',
     currentApproval: 'Persetujuan saat ini',

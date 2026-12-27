@@ -255,6 +255,9 @@ export const features = {
     ready: 'พร้อม',
   },
   training: {
+    unverifiedBatch: 'ยืนยันผลวิเคราะห์ไม่ได้ โปรดทบทวนอีกครั้ง',
+    batch: 'เลือกข้อผิดพลาดที่กรองไว้เพื่อฝึกส่วนตัว',
+    needsAnswer: 'ยืนยันคำตอบ 1–32 ข้อ',
     saveTag: 'บันทึกแท็ก',
     previousBackup: 'ดาวน์โหลดคำตอบเดิมและความคืบหน้า',
     currentApproval: 'คำตอบที่อนุมัติอยู่',

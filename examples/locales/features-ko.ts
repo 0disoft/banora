@@ -262,6 +262,9 @@ export const koreanFeatures = {
     ready: '완료',
   },
   training: {
+    unverifiedBatch: '분석을 검증할 수 없습니다. 복기를 다시 실행하세요.',
+    batch: '필터에 맞는 실수 여러 건을 개인 훈련으로 등록',
+    needsAnswer: '정답을 1~32개 승인하세요.',
     saveTag: '태그 저장',
     previousBackup: '이전 승인과 진도 백업',
     currentApproval: '기존 승인',

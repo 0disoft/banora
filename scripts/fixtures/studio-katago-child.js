@@ -30,7 +30,7 @@ function reply(query) {
             scoreLead: move === 'pass' ? -3 : 2,
             pv: [move],
           }))
-        : query.komi === 10.5 && query.id.startsWith('review-')
+        : [10.5, 11.5].includes(query.komi) && query.id.startsWith('review-')
           ? [
               {
                 move: 'C7',
@@ -40,14 +40,19 @@ function reply(query) {
                 scoreLead: 0,
                 pv: ['C7', 'pass', 'D6'],
               },
-              ...['A9', 'B8'].slice(query.moves.length, query.moves.length + 1).map((move) => ({
-                move,
-                order: 1,
-                visits: 2,
-                winrate: 0.3,
-                scoreLead: currentPlayer === 'B' ? -4 : 4,
-                pv: [move],
-              })),
+              ...(query.komi === 11.5
+                ? ['A9', 'B8', 'E5', 'F4', 'G3', 'H2', 'J1', 'A1']
+                : ['A9', 'B8']
+              )
+                .slice(query.moves.length, query.moves.length + 1)
+                .map((move) => ({
+                  move,
+                  order: 1,
+                  visits: 2,
+                  winrate: 0.3,
+                  scoreLead: currentPlayer === 'B' ? -4 : 4,
+                  pv: [move],
+                })),
             ]
           : query.id.startsWith('review-')
             ? [
@@ -75,7 +80,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   } else if (query.id.startsWith('measure-')) {
     if (++measurements > 2) held.set(query.id, query);
     else reply(query);
-  } else if (query.id.startsWith('review-') && query.komi === 10.5) {
+  } else if (query.id.startsWith('review-') && [10.5, 11.5].includes(query.komi)) {
     reply(query);
   } else if (query.id.startsWith('review-') && query.komi === 7.5) {
     if (recovering === undefined) {

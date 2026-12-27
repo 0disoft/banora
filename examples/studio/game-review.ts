@@ -1,3 +1,4 @@
+import type { BatchMove } from './training-batch.js';
 import { STUDIO_REVIEW_MAX_VISITS } from '../katago-cli/review-limit.js';
 import {
   AnalysisReview,
@@ -454,7 +455,20 @@ export function mountGameReview(
       ? `${label('unscored')} · ${reasons.join(' · ')}`
       : '';
     const estimate = measurements.get(previous);
-    training.update(tasks.owner, review, previous, estimate, busy);
+    const personalMoves: BatchMove[] = changes.map(
+      ({ positionIndex: index, moveNumber: number, scoreLoss: loss }) => ({ index, number, loss }),
+    );
+    for (const [index, estimate] of measurements) {
+      const move = byIndex.get(index);
+      if (
+        move &&
+        estimate.scoreLoss > 0 &&
+        estimate.scoreLoss >= minimum &&
+        (color === 'both' || color === move.color)
+      )
+        personalMoves.push({ index, number: move.moveNumber, loss: estimate.scoreLoss, estimate });
+    }
+    training.update(tasks.owner, review, previous, estimate, busy, personalMoves);
     find('review-selected-loss').textContent = estimate
       ? `${label('measured')} · ${format.format(estimate.scoreLoss ? -estimate.scoreLoss : 0)} · ${estimate.maxVisits} ${label('measureVisits')}`
       : currentMistake?.unavailable

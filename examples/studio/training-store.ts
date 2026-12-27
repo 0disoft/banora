@@ -1,8 +1,16 @@
-import { transaction, result, summary, verifySource, trainingLimits } from './training-database.js';
+import type { AnalysisReview } from '@0disoft/banora/analysis';
+import {
+  sourceDigest,
+  transaction,
+  result,
+  summary,
+  verifySource,
+  trainingLimits,
+} from './training-database.js';
 import type { TrainingItem, TrainingSummary, Usage } from './training-database.js';
 export { sourceDigest } from './training-database.js';
 export type { TrainingItem, TrainingSummary } from './training-database.js';
-import { recordPracticeAttempt } from '@0disoft/banora/puzzle';
+import { createPracticePuzzles, recordPracticeAttempt } from '@0disoft/banora/puzzle';
 const writeStores = ['items', 'summaries', 'sources', 'blobs', 'metadata'];
 export function listTraining() {
   return transaction(['summaries'], 'readonly', (tx) =>
@@ -66,29 +74,86 @@ export async function addTraining(item: TrainingItem, source: Blob, current: () 
   ensureCurrent(current);
   if (source.size > trainingLimits.bytes) return 'full';
   await verifySource(item, source);
+  return insertTraining([item], source, current);
+}
+
+export type Approval = {
+  evidence: Awaited<ReturnType<AnalysisReview['practiceSource']>>;
+  approved: TrainingItem['approved'];
+  incorrect: boolean;
+};
+
+export async function saveApprovals(
+  approvals: Approval[],
+  sgf: string,
+  filename: string,
+  current: () => boolean,
+) {
+  ensureCurrent(current);
+  const source = new Blob([sgf]);
+  if (source.size > trainingLimits.bytes || approvals.length > trainingLimits.items) return 'full';
+  const rules = approvals[0]?.evidence.rules;
+  if (!rules || approvals.some(({ evidence }) => canonical(evidence.rules) !== canonical(rules)))
+    throw Error('Expected one rule policy');
+  const puzzles = createPracticePuzzles(
+    { sgf, rules },
+    approvals.map(({ evidence, approved, incorrect }) => ({
+      id: evidence.id,
+      title: 'Practice',
+      prompt: '',
+      initial: evidence.locator,
+      approved: approved.map((c) => c.principalVariation),
+      ...(incorrect ? { incorrect: evidence.played.move } : {}),
+    })),
+  );
+  const digest = await sourceDigest(sgf);
+  const entries = approvals.map(({ evidence, approved }, i) => {
+    const { candidates, ...proof } = evidence;
+    const recommendation = candidates.find((c) => c.scoreLoss === 0);
+    if (!recommendation) throw Error('Missing recommendation');
+    return {
+      ...proof,
+      approved,
+      recommendation,
+      tree: puzzles[i]!.tree,
+      filename,
+      tag: '',
+      revision: crypto.randomUUID(),
+      digest,
+      sourceBytes: source.size,
+    };
+  });
+  return insertTraining(entries, source, current);
+}
+
+async function insertTraining(entries: TrainingItem[], source: Blob, current: () => boolean) {
+  ensureCurrent(current);
+  const digest = entries[0]!.digest;
+  const ids = new Set(entries.map((item) => item.id));
+  if (ids.size !== entries.length) return 'duplicate';
   return transaction<'saved' | 'duplicate' | 'full'>(writeStores, 'readwrite', async (tx) => {
     const items = tx.objectStore('items');
-    const [existing, count, info] = await Promise.all([
-      result(items.getKey(item.id)),
-      result(items.count()),
-      usage(tx),
-    ]);
+    const [keys, info] = await Promise.all([result(items.getAllKeys()), usage(tx)]);
     ensureCurrent(current);
-    if (existing !== undefined) return 'duplicate';
-    const refs = info.references[item.digest] ?? 0;
+    if (keys.some((key) => typeof key === 'string' && ids.has(key))) return 'duplicate';
+    const refs = info.references[digest] ?? 0;
     if (
-      count >= trainingLimits.items ||
+      keys.length + entries.length > trainingLimits.items ||
       info.bytes + (refs ? 0 : source.size) > trainingLimits.bytes
     )
       return 'full';
     if (!refs) {
-      tx.objectStore('blobs').add(source, item.digest);
+      tx.objectStore('blobs').add(source, digest);
       info.bytes += source.size;
     }
-    info.references[item.digest] = refs + 1;
-    items.add(item);
-    tx.objectStore('summaries').add(summary(item));
+    info.references[digest] = refs + entries.length;
+    const summaries = tx.objectStore('summaries');
+    for (const item of entries) {
+      items.add(item);
+      summaries.add(summary(item));
+    }
     await commitUsage(tx, info, current);
+    ensureCurrent(current);
     return 'saved';
   });
 }

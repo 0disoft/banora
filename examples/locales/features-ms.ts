@@ -268,6 +268,9 @@ export const features = {
     ready: 'Siap',
   },
   training: {
+    unverifiedBatch: 'Analisis tidak dapat disahkan. Ulangi semakan.',
+    batch: 'Pilih kesilapan ditapis untuk latihan peribadi',
+    needsAnswer: 'Luluskan 1–32 jawapan.',
     saveTag: 'Simpan tag',
     previousBackup: 'Muat turun kelulusan dan kemajuan terdahulu',
     currentApproval: 'Kelulusan semasa',

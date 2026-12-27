@@ -261,6 +261,9 @@ export const features = {
     ready: 'Sẵn sàng',
   },
   training: {
+    unverifiedBatch: 'Không thể xác minh phân tích. Hãy xem lại ván đấu.',
+    batch: 'Chọn lỗi đã lọc để luyện tập cá nhân',
+    needsAnswer: 'Duyệt 1–32 đáp án.',
     saveTag: 'Lưu thẻ',
     previousBackup: 'Tải phê duyệt và tiến độ cũ',
     currentApproval: 'Phê duyệt hiện tại',

@@ -255,6 +255,9 @@ export const features = {
     ready: '准备',
   },
   training: {
+    unverifiedBatch: '无法验证分析。请重新复盘。',
+    batch: '选择筛选后的失误加入个人训练',
+    needsAnswer: '请批准 1–32 个答案。',
     saveTag: '保存标签',
     previousBackup: '备份原答案和进度',
     currentApproval: '当前批准内容',

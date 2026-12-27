@@ -261,6 +261,9 @@ export const features = {
     ready: 'तैयार',
   },
   training: {
+    unverifiedBatch: 'विश्लेषण सत्यापित नहीं हुआ। फिर से समीक्षा करें।',
+    batch: 'निजी अभ्यास के लिए फ़िल्टर की गई गलतियाँ चुनें',
+    needsAnswer: '1–32 उत्तर स्वीकृत करें।',
     saveTag: 'टैग सहेजें',
     previousBackup: 'पिछली स्वीकृति और प्रगति डाउनलोड करें',
     currentApproval: 'वर्तमान स्वीकृति',

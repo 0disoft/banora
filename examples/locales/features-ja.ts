@@ -265,6 +265,9 @@ export const features = {
     ready: '準備',
   },
   training: {
+    unverifiedBatch: '解析を検証できません。再度解析してください。',
+    batch: '絞り込んだミスを個人練習に追加',
+    needsAnswer: '正解を1～32個承認してください。',
     saveTag: 'タグを保存',
     previousBackup: '以前の承認と進捗を保存',
     currentApproval: '現在の承認',

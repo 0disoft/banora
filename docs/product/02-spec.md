@@ -1,5 +1,21 @@
 # Product Specification
 
+## 3.16 Personal training from filtered mistakes
+
+In Review → Personal training, choose filtered mistakes. The list follows
+color and minimum loss and includes verified positive restricted measurements.
+Select a move to inspect the recorded move, recommendation and loss. Check
+at least one answer per selected move, choose its length and optionally mark
+the recorded move incorrect. The recorded move cannot be both correct and
+incorrect. No answers are preselected. Deselect saved or unverified entries.
+Changing the filtered set, review or active tab discards pending selections.
+
+Approve and save writes all selected new mistakes together. An existing ID,
+insufficient space or a failed transaction cancels the entire batch. Refresh
+and resolve the conflict before retrying. Keep existing progress. The library
+holds 128 problems and 32 MiB of unique SGFs, including comments and other
+games. The eight-draft study workflow and single-move approval remain separate.
+
 ## 3.15 Shared practice compilation
 
 Compile 1–128 approved exercises from one SGF and rule policy in input order.

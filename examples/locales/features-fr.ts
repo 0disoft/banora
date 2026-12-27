@@ -274,6 +274,9 @@ export const features = {
     ready: 'prêt',
   },
   training: {
+    unverifiedBatch: 'Analyse non vérifiée. Relancez la revue.',
+    batch: 'Choisir les erreurs filtrées pour l’entraînement personnel',
+    needsAnswer: 'Validez 1 à 32 réponses.',
     saveTag: 'Enregistrer le tag',
     previousBackup: 'Télécharger la validation et la progression précédentes',
     currentApproval: 'Validation actuelle',

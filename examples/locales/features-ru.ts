@@ -268,6 +268,9 @@ export const features = {
     ready: 'Готов',
   },
   training: {
+    unverifiedBatch: 'Анализ не подтверждён. Повторите разбор.',
+    batch: 'Выбрать ошибки по фильтру для личной тренировки',
+    needsAnswer: 'Подтвердите от 1 до 32 ответов.',
     saveTag: 'Сохранить метку',
     previousBackup: 'Скачать предыдущие ответы и прогресс',
     currentApproval: 'Текущие ответы',

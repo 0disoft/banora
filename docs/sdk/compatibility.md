@@ -1,5 +1,12 @@
 # SDK Compatibility
 
+## Upgrade from 3.15.0 to 3.16.0
+
+Install matching SDK, CLI and adapter packages. Studio uses the 3.15 practice
+batch API for new personal training entries. No SDK signature, training backup
+v1, IndexedDB v2, study or course format changes. Existing items are never
+replaced through batch registration.
+
 ## Upgrade from 3.14.0 to 3.15.0
 
 Use matching SDK, CLI and framework adapter versions. The batch practice API

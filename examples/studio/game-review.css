@@ -381,7 +381,7 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-#training-lines label {
+:is(#training-lines, .training-candidates) label {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -389,7 +389,7 @@
   padding-block: 8px;
   border-bottom: 1px solid var(--border);
 }
-#training-lines select {
+:is(#training-lines, .training-candidates) select {
   margin-inline-start: auto;
   width: 9em;
   max-width: 100%;
@@ -668,4 +668,26 @@
     font-size: 15px;
     padding-inline: 5px;
   }
+}
+
+#training-batch {
+  margin-block: 1rem;
+}
+.training-queue {
+  max-height: 52vh;
+  overflow: auto;
+}
+.training-queue > div {
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.training-queue > div > label {
+  font-weight: 600;
+}
+.training-queue span {
+  display: block;
+  color: var(--pine);
+}
+.training-queue label {
+  cursor: pointer;
 }
