@@ -1,7 +1,7 @@
 import type { RulePolicy } from '@0disoft/banora/core';
 import { teachingPuzzle, teachingPuzzles } from '../examples/studio/training-puzzle.js';
 import { remaining } from '../examples/studio/training-teaching.js';
-import { PuzzleSession } from '@0disoft/banora/puzzle';
+import { PuzzleSession, recordPracticeAttempt } from '@0disoft/banora/puzzle';
 import { matchApproval } from '../examples/studio/training-approval.js';
 import { RecordController } from '@0disoft/banora/controller';
 import { expect, spyOn, test } from 'bun:test';
@@ -65,6 +65,19 @@ test('training transfer preserves approval, grading, progress and whole collecti
   expect(await copy.blobs.get(digest)?.text()).toBe(sgf);
   expect(await encoded.text()).toEqual(await (await file([item])).text());
 });
+test('v1 training files retain streaks beyond the last review stage and reject inconsistent stages', async () => {
+  let progress = recordPracticeAttempt(undefined, 'correct', 1);
+  for (let at = 2; at <= 5; at++) progress = recordPracticeAttempt(progress, 'correct', at);
+  expect(progress).toMatchObject({ streak: 5, stage: 4, due: 5 + 30 * 86400000 });
+  const restored = await decodeTraining(await file([{ ...item, progress }]));
+  expect(restored.items[0]?.progress).toEqual(progress);
+  const invalid = { ...progress, stage: 5 };
+  expect(() => recordPracticeAttempt(invalid, 'correct', 6)).toThrow('Invalid practice attempt');
+  await expect(decodeTraining(await file([{ ...item, progress: invalid }]))).rejects.toThrow(
+    'Invalid personal training file',
+  );
+});
+
 test('training files count the candidate in addition to the SDK continuation limit', async () => {
   const line = Array.from({ length: 32 }, (_, i) => ({ x: 1 + (i % 7), y: 1 + Math.floor(i / 7) }));
   for (const maxPvLength of [0, 1, 16, 31]) {

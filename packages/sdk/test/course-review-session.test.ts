@@ -198,3 +198,24 @@ test('retry advances a partially consumed queue only when the entire remaining s
     }
   }
 });
+
+test('review storage accepts capped stages and discards mismatched mastery', () => {
+  const storage = store();
+  const key = keys[0]!;
+  const open = () => new CourseReviewSession('capped', [key], storage, 'adaptive');
+  const session = open();
+  let progress: PuzzleProgress | undefined;
+  for (let at = 1; at <= 5; at++) {
+    const before = progress;
+    progress = progressEvent(key, before, 'a'.repeat(32), correct, at);
+    session.record(key, correct, before, progress);
+  }
+  const restored = open();
+  expect(restored.mastery(key, progress)).toEqual({ streak: 5, stage: 4, independentAt: 5 });
+  expect(restored.schedule(key, progress).due).toBe(5 + 30 * 86400000);
+  const invalid = new CourseReviewSession('capped', [key], {
+    ...storage,
+    getItem: (name) => storage.getItem(name)?.replace('"stage":4', '"stage":5') ?? null,
+  });
+  expect(invalid.mastery(key, progress).streak).toBe(0);
+});

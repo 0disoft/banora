@@ -1,4 +1,4 @@
-import { advanceMastery, reviewDue } from './review-policy.js';
+import { advanceMastery, hasValidMasteryStage, reviewDue } from './review-policy.js';
 import { CourseLearningHistory, readEvents } from './course-learning-history.js';
 import { progressKey, progressSummary, readCourseProgress } from './course-progress.js';
 import type { PuzzleProgress, PuzzleProgressKey, ProgressEvent } from './course-progress.js';
@@ -85,9 +85,7 @@ function readState(raw: string | null | undefined, ids: ReadonlySet<string>): Sn
         const [id, m] = pair;
         if (
           ids.has(id) &&
-          Number.isSafeInteger(m?.streak) &&
-          m.streak >= 0 &&
-          m.stage === Math.min(4, m.streak) &&
+          hasValidMasteryStage(m) &&
           typeof m.stamp === 'string' &&
           m.stamp.length < 256 &&
           (m.independentAt === undefined

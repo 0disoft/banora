@@ -1,5 +1,5 @@
 import { RecordController } from './controller.js';
-import { advanceMastery, reviewDue } from './review-policy.js';
+import { advanceMastery, hasValidMasteryStage, reviewDue } from './review-policy.js';
 import type { MasteryState } from './review-policy.js';
 import { pass, play } from './core.js';
 import type { Point } from './core.js';
@@ -32,11 +32,7 @@ export function recordPracticeAttempt(
     at < 0 ||
     at > 8640000000000000 ||
     (outcome !== 'correct' && outcome !== 'incorrect') ||
-    (before &&
-      (!Number.isSafeInteger(before.streak) ||
-        before.streak < 0 ||
-        before.stage !== Math.min(4, before.streak) ||
-        at < before.lastAttempt))
+    (before && (!hasValidMasteryStage(before) || at < before.lastAttempt))
   )
     throw new RangeError('Invalid practice attempt');
   const mastery = advanceMastery(
