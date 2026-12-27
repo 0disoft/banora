@@ -1,3 +1,4 @@
+import { CourseLearningHistory } from '@0disoft/banora/course-player';
 import { pairedPlans } from '../examples/studio/course-pairs.js';
 import { expect, test } from 'bun:test';
 import {
@@ -282,4 +283,36 @@ test('paired supplement grouping never broadens a selection to other people or p
   expect(
     pairedPlans(matrix([[solved, cell, cell]]), 0, new Map([[0, new Set(['L1'])]]), false),
   ).toEqual([]);
+});
+
+test('retained learning events round-trip through teacher summaries at the v1 limit', () => {
+  const data = matrix([[counts(1001), cell, cell]]);
+  const assigned = data.assignments[0]!.publication!;
+  const key = 'ch/p/' + 'a'.repeat(64);
+  const history = new CourseLearningHistory(courseId, new Set([key]));
+  history.configure(true, 365, 1000);
+  const at = Date.now();
+  const events = Array.from({ length: 1001 }, (_, i) => ({
+    key,
+    at,
+    type: 'correct' as const,
+    assisted: false,
+    id: i.toString(16).padStart(32, '0'),
+  }));
+  history.merge(events.slice(0, 1000));
+  const summary = learningSummary(assigned, history.entries());
+  expect(courseGrowth(data, 'L1', [summary]).rows[0]?.observed).toEqual({
+    correct: 1000,
+    independent: 1000,
+    incorrect: 0,
+    hints: 0,
+  });
+  expect(() => history.merge(events)).toThrow('Invalid learning history');
+  expect(() => learningSummary(assigned, events)).toThrow('Expected assigned lesson events');
+  const oversized = JSON.stringify({
+    schemaVersion: 'banora.learning-summary/v1',
+    publication: assigned,
+    items: [{ key, ...counts(1001), independent: 1000 }],
+  });
+  expect(() => courseGrowth(data, 'L1', [oversized])).toThrow('Too many events');
 });

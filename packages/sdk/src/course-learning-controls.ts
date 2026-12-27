@@ -1,3 +1,4 @@
+import { maxLearningEvents, maxRetentionDays } from './course-learning-limits.js';
 import type { BanoraLocale } from './locale-codes.js';
 import type { courseText } from './course-messages.js';
 import { summarizeLearningEvents } from './course-learning-history.js';
@@ -31,8 +32,8 @@ export function mountLearningControls(
  <input type="file" id="lesson-backup-file" hidden accept=".json,application/json"></div>
  <p>${html('Event history is optional. Backups include retained events. Turning recording off keeps earlier events until expiry or deletion.')}</p>
  <div><label><input type="checkbox" id="lesson-events"> ${html('Record events')}</label>
- <label>${html('Days')} <input type="number" min="1" max="365" id="lesson-days"></label>
- <label>${html('Event limit')} <input type="number" min="1" max="1000" id="lesson-limit"></label>
+ <label>${html('Days')} <input type="number" min="1" max="${maxRetentionDays}" id="lesson-days"></label>
+ <label>${html('Event limit')} <input type="number" min="1" max="${maxLearningEvents}" id="lesson-limit"></label>
  <button id="lesson-clear-events">${html('Delete history')}</button></div>
  <p id="lesson-statistics"></p><button id="lesson-share-counts" hidden></button>
  <button id="lesson-recover">${html('Retry storage and merge progress')}</button>
@@ -198,7 +199,7 @@ export function mountLearningControls(
         notice.textContent = '';
       } catch {
         sync();
-        notice.textContent = t('Use 1–365 days and 1–1000 events.');
+        notice.textContent = t(`Use 1–${maxRetentionDays} days and 1–${maxLearningEvents} events.`);
       }
       refresh();
     };

@@ -1,3 +1,4 @@
+import { maxLearningEvents, maxRetentionDays } from './course-learning-limits.js';
 import type { ProgressEvent } from './course-progress.js';
 import type { ReviewStorage } from './course-review-session.js';
 
@@ -16,15 +17,16 @@ function valid(settings: Settings) {
     typeof settings.enabled === 'boolean' &&
     Number.isSafeInteger(settings.days) &&
     settings.days >= 1 &&
-    settings.days <= 365 &&
+    settings.days <= maxRetentionDays &&
     Number.isSafeInteger(settings.limit) &&
     settings.limit >= 1 &&
-    settings.limit <= 1000
+    settings.limit <= maxLearningEvents
   );
 }
 
 export function readEvents(raw: unknown, ids: ReadonlySet<string>): LearningEvent[] {
-  if (!Array.isArray(raw) || raw.length > 1000) throw new TypeError('Invalid learning history');
+  if (!Array.isArray(raw) || raw.length > maxLearningEvents)
+    throw new TypeError('Invalid learning history');
   const result = new Map<string, LearningEvent>();
   for (const row of raw) {
     if (

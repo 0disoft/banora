@@ -1,3 +1,4 @@
+import { maxLearningEvents } from './course-learning-limits.js';
 import type { CourseAssignmentReport } from './course-assignment-results.js';
 import { isCourseLearnerId } from './course-results.js';
 import type { CourseClassReport } from './course-class.js';
@@ -19,7 +20,11 @@ const schema = 'banora.learning-summary/v1';
 
 /** Only aggregate counts leave the player. No event identifiers, times or learner labels. */
 export function learningSummary(publication: CoursePublication, events: readonly Event[]) {
-  if (!isCoursePublication(publication) || !publication.assignmentId || events.length > 1000)
+  if (
+    !isCoursePublication(publication) ||
+    !publication.assignmentId ||
+    events.length > maxLearningEvents
+  )
     throw new TypeError('Expected assigned lesson events');
   const cells = new Map<string, Observation>();
   for (const e of events) {
@@ -83,7 +88,7 @@ function observations(data: CourseClassReport, learner: number, files: readonly 
       )
         throw new TypeError('Unmatched event counts');
       total += item.correct + item.incorrect + item.hints;
-      if (total > 1000) throw new RangeError('Too many events');
+      if (total > maxLearningEvents) throw new RangeError('Too many events');
       cells.set(item.key, item);
     }
     result.set(index, cells);
