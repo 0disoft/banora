@@ -273,6 +273,8 @@ export const features = {
     ready: 'Listo',
   },
   training: {
+    blocked:
+      'Cierra las otras pestañas de Studio y pulsa Actualizar para actualizar el almacenamiento de práctica personal.',
     title: 'Entrenamiento personal',
     help: 'Seleccione un error en la línea de tiempo. Aprobe cada línea correcta en las coordenadas de SGF. Salvar mantiene una copia local de todo el SGF, incluidos los comentarios.',
     tag: 'Etiqueta',

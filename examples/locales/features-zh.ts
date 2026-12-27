@@ -255,6 +255,7 @@ export const features = {
     ready: '准备',
   },
   training: {
+    blocked: '请关闭其他 Studio 标签页并选择刷新以更新个人训练存储。',
     title: '个人训练',
     help: '选择时间线上的错误 批准 SGF 坐标中的每个正确行 保存保留包括评论在内的整个 SGF 的本地副本。',
     tag: '标签',

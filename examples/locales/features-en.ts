@@ -261,6 +261,7 @@ export const englishFeatures = {
     ready: 'Ready',
   },
   training: {
+    blocked: 'Close other Studio tabs and select Refresh to update personal training storage.',
     title: 'Personal training',
     help: 'Select a mistake on the timeline. Approve each correct line in SGF coordinates. Saving keeps a local copy of the whole SGF, including comments.',
     tag: 'Tag',

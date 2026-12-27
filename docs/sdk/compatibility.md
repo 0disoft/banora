@@ -1,5 +1,23 @@
 # SDK Compatibility
 
+## Upgrade from 3.10.0 to 3.11.0
+
+Use matching SDK, CLI and adapter versions. Public interfaces, SGF,
+review archives and course formats are unchanged. Only Studio's private
+banora.studio.personal-training database upgrades from version 1 to 2.
+Close other Studio tabs before opening Personal training. Allow temporary
+space for the verified unique SGFs (up to 32 MiB) plus metadata. The first
+open reads and checks the previous sources. A blocked upgrade can be retried
+with Refresh. A missing or changed source, concurrent edit or failed upgrade
+must not overwrite the old database. Do not clear site data to retry.
+
+The upgrade keeps the original item records and retains v1 sources as a
+read fallback until the first committed edit, addition or deletion. An
+aborted upgrade leaves v1 readable. After upgrade, 3.10 cannot open a v2
+database. Use a v2-capable reader or restore a complete pre-upgrade profile
+in isolation. Do not downgrade in place or discard later progress. Personal
+history is still separate from SGF, study, course and review files.
+
 ## Upgrade from 3.9.0 to 3.10.0
 
 Use matching SDK, CLI and adapter versions. Existing AnalysisView

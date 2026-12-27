@@ -393,7 +393,10 @@
   max-width: 100%;
 }
 #training-list li {
-  margin-block: 1em;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 5rem;
+  padding: 6px;
+  margin-block: 0.5em;
 }
 #training-list .review-actions {
   margin-top: 0.45rem;

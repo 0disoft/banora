@@ -466,6 +466,8 @@ async function localStudioScenario(name: string, expected: string): Promise<void
     if (name === 'game-review' && supports('>=2.8.0')) address.searchParams.set('forecast', '1');
     if (name === 'review-library' && supports('>=3.9.0'))
       address.searchParams.set('deleteActive', '1');
+    if (name === 'review-practice' && supports('>=3.11.0'))
+      address.searchParams.set('pooledTraining', '1');
     if (name === 'review-practice' && supports('>=1.12.0'))
       address.searchParams.set('personal', '1');
     if (name === 'review-practice' && supports('>=1.5.0'))

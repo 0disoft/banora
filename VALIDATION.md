@@ -1,5 +1,36 @@
 # Validation
 
+## 3.11.0 Personal training
+
+Run bun run build:examples and bun scripts/browser-smoke.ts --review-only
+with --browser=chrome and --browser=firefox. In an isolated profile,
+exercise approval, duplicate handling, lazy evidence, sort identity,
+failed v1 migration, repaired migration, practice and deletion down to
+the last reference. Also test concurrent edits during migration, blocked
+version changes, transaction abort, 128/129 items and a 32 MiB boundary.
+Use 20 distinct mistakes backed by one 2 MiB SGF, then add a different
+30 MiB SGF. A further distinct source must be refused.
+
+Local Windows comparison against 809ca8b, 1360 × 880, isolated browser
+contexts. Populate a v1 database with 128 synthetic rows sharing an SGF
+with an 8 KiB comment, 8 lines of 15 moves per row and ascending losses.
+Exclude the one-time migration. Reload Studio, open Review, time opening
+Personal training through population and forced layout. Scroll the list
+into view and wait two frames. Reverse the order via loss sort, measure
+the change handler through forced layout and verify the visible first
+item. Four warm-ups, then 20 samples per case. Values are milliseconds
+(median / nearest-rank p95), not an end-to-end paint benchmark.
+
+| Browser     |    Open 3.10 |   Open 3.11 |   Sort 3.10 | Sort 3.11 |
+| ----------- | -----------: | ----------: | ----------: | --------: |
+| Chrome 159  | 98.9 / 124.2 | 42.1 / 49.3 | 46.4 / 52.3 | 8.9 / 9.7 |
+| Firefox 162 |     86 / 129 |    53 / 127 |     40 / 74 |   14 / 45 |
+
+Opening created 1,024 → 896 elements. Sorting created 1,024 → 0.
+Neither steady-state list read fetched SGF blobs. Firefox open p95 is
+within normal timing noise. Count logical unique SGF bytes separately
+from physical browser storage and temporary v1 fallback copies.
+
 ## Studio workspace renewal
 
 Use the menu smoke to check direct desktop actions and focus return to

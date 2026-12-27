@@ -274,6 +274,8 @@ export const features = {
     ready: 'prêt',
   },
   training: {
+    blocked:
+      'Fermez les autres onglets Studio et actualisez pour mettre à jour le stockage des exercices personnels.',
     title: 'Entraînement personnel',
     help: "Sélectionnez une erreur sur la ligne de temps. Approuvez chaque ligne correcte dans les coordonnées SGF. Enregistrer conserve une copie locale de l'ensemble du SGF, y compris les commentaires.",
     tag: 'Étiquette',

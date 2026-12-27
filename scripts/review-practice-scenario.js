@@ -41,6 +41,7 @@ async (rootPage, _studioControl, launcherUrl) => {
     }),
   );
   const personal = new URL(launcherUrl).searchParams.has('personal');
+  const pooled = new URL(launcherUrl).searchParams.has('pooledTraining');
   const checks = page.locator('#review-changes input[type=checkbox]');
   const edit = page.locator('#review-practice-list [data-edit]');
   try {
@@ -235,7 +236,24 @@ async (rootPage, _studioControl, launcherUrl) => {
         (await page.locator('#training-list li').count()) === 2,
         'Missing cross-game exercise',
       );
+      const retained = pooled
+        ? await loc('training-list').locator('li').filter({ hasText: 'opening' }).elementHandle()
+        : null;
       await loc('training-sort').selectOption('failure');
+      if (pooled) {
+        assert(
+          await retained.evaluate((el) => el.isConnected),
+          'Sort replaced the saved training row',
+        );
+        const info = page
+          .locator('#training-list li')
+          .filter({ hasText: 'opening' })
+          .locator('details');
+        assert((await info.locator('p').count()) === 0, 'Approval details loaded before expansion');
+        await info.locator('summary').click();
+        await info.locator('p').filter({ hasText: 'SHA-256' }).waitFor();
+        await info.locator('summary').click();
+      }
       assert(
         (await page.locator('#training-list li').first().textContent()).includes('pass mistake'),
         'Recent failure not retained',
@@ -300,6 +318,124 @@ async (rootPage, _studioControl, launcherUrl) => {
         (await loc('game-name').textContent()) === 'Second source',
         'Wrong saved source opened',
       );
+    }
+    if (pooled) {
+      // Recreate the v1 layout in this scenario's isolated profile using a real approved answer.
+      await page.evaluate(async () => {
+        const name = 'banora.studio.personal-training';
+        const request = (req) =>
+          new Promise((resolve, reject) => {
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+        const db = await request(indexedDB.open(name));
+        const tx = db.transaction(['items', 'blobs']);
+        const [items, blobs] = await Promise.all([
+          request(tx.objectStore('items').getAll()),
+          request(tx.objectStore('blobs').getAll()),
+        ]);
+        db.close();
+        if (items.length !== 1 || blobs.length !== 1) throw Error('Deleted item left an orphan');
+        const original = new Blob([await blobs[0].arrayBuffer()]);
+        await request(indexedDB.deleteDatabase(name));
+        const open = indexedDB.open(name, 1);
+        open.onupgradeneeded = () => {
+          const entries = open.result.createObjectStore('items', { keyPath: 'id' });
+          const sources = open.result.createObjectStore('sources');
+          for (const id of ['original', 'another']) {
+            entries.add({
+              ...items[0],
+              id,
+              tag: id,
+              progress: { stage: 1, streak: 1, lastAttempt: 0, due: 259200000, independentAt: 0 },
+            });
+            sources.add(id === 'original' ? original : new Blob(['damaged']), id);
+          }
+        };
+        (await request(open)).close();
+      });
+      await page.reload();
+      await open('review');
+      await page.locator('#personal-training > summary').click();
+      await expectText('training-notice', 'Could not verify');
+      await page.evaluate(async () => {
+        const req = indexedDB.open('banora.studio.personal-training');
+        const db = await new Promise((resolve, reject) => {
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        if (db.version !== 1 || db.objectStoreNames.length !== 2)
+          throw Error('Failed migration altered legacy database');
+        const tx = db.transaction('sources', 'readwrite');
+        const sources = tx.objectStore('sources');
+        const read = sources.get('original');
+        read.onsuccess = () => sources.put(read.result, 'another');
+        await new Promise((resolve, reject) => {
+          tx.oncomplete = resolve;
+          tx.onabort = () => reject(tx.error);
+        });
+        db.close();
+      });
+      await loc('training-refresh').click();
+      await expectText('training-list', 'another');
+      const retained = await page
+        .locator('#training-list li')
+        .filter({ hasText: 'another' })
+        .elementHandle();
+      const counts = () =>
+        page.evaluate(async () => {
+          const db = await new Promise((resolve, reject) => {
+            const r = indexedDB.open('banora.studio.personal-training');
+            r.onsuccess = () => resolve(r.result);
+            r.onerror = () => reject(r.error);
+          });
+          const stores = ['items', 'summaries', 'blobs', 'sources'];
+          const tx = db.transaction(stores);
+          const sizes = await Promise.all(
+            stores.map(
+              (name) =>
+                new Promise((resolve, reject) => {
+                  const r = tx.objectStore(name).count();
+                  r.onsuccess = () => resolve(r.result);
+                  r.onerror = () => reject(r.error);
+                }),
+            ),
+          );
+          db.close();
+          return sizes.join();
+        });
+      assert(
+        (await counts()) === '2,2,1,2',
+        'Migration lost originals or duplicated shared source',
+      );
+      const original = page.locator('#training-list li').filter({ hasText: 'original' });
+      await original.getByRole('button', { name: 'Practice', exact: true }).click();
+      const svg = loc('training-dialog').locator('[data-puzzle-board] svg');
+      await svg.scrollIntoViewIfNeeded();
+      const point = await svg.evaluate((board) => {
+        const p = board.createSVGPoint();
+        p.x = p.y = 1.25;
+        const screen = p.matrixTransform(board.getScreenCTM());
+        return { x: screen.x, y: screen.y };
+      });
+      await page.mouse.click(point.x, point.y);
+      await expectText('training-result', 'Attempt recorded');
+      await loc('training-close').click();
+      await expectText('training-list', 'Stage 2');
+      assert(
+        await retained.evaluate((el) => el.isConnected),
+        'Progress update replaced an unrelated row',
+      );
+      for (const tag of ['original', 'another']) {
+        const row = page.locator('#training-list li').filter({ hasText: tag });
+        page.once('dialog', (d) => d.accept());
+        await row.getByRole('button', { name: 'Delete' }).click();
+        await row.waitFor({ state: 'detached' });
+        assert(
+          (await counts()) === (tag === 'original' ? '1,1,1,0' : '0,0,0,0'),
+          'Incorrect shared source lifetime',
+        );
+      }
     }
     assert(!errors.length, errors.join(', '));
     return 'banora-review-practice-complete';

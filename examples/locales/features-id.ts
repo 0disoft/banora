@@ -265,6 +265,8 @@ export const features = {
     ready: 'Siap',
   },
   training: {
+    blocked:
+      'Tutup tab Studio lain dan pilih Segarkan untuk memperbarui penyimpanan latihan pribadi.',
     title: 'Latihan pribadi',
     help: 'Pilih kesalahan pada garis waktu. Setujui setiap baris yang benar dalam koordinat SGF. Menyimpan akan membuat salinan lokal dari seluruh SGF, termasuk komentar.',
     tag: 'Label',

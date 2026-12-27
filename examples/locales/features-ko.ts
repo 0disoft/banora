@@ -262,6 +262,7 @@ export const koreanFeatures = {
     ready: '완료',
   },
   training: {
+    blocked: '다른 Studio 탭을 닫은 뒤 새로고침을 눌러 개인 훈련 저장소를 업데이트하세요.',
     title: '개인 훈련',
     help: '복기 목록에서 실수를 선택한 뒤 SGF 좌표로 표시된 정답 수순을 각각 승인하세요. 저장하면 주석을 포함한 전체 SGF 사본을 이 브라우저에 보관합니다.',
     tag: '태그',

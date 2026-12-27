@@ -1,116 +1,109 @@
-import type { AnalysisReview } from '@0disoft/banora/analysis';
+import { transaction, result, summary, verifySource, trainingLimits } from './training-database.js';
+import type { TrainingItem, TrainingSummary, Usage } from './training-database.js';
+export { sourceDigest } from './training-database.js';
+export type { TrainingItem, TrainingSummary } from './training-database.js';
 import { recordPracticeAttempt } from '@0disoft/banora/puzzle';
-import type { PracticeProgress, PuzzleDefinition } from '@0disoft/banora/puzzle';
-
-type Evidence = Awaited<ReturnType<AnalysisReview['practiceSource']>>;
-export interface TrainingItem extends Omit<Evidence, 'candidates'> {
-  filename: string;
-  digest: string;
-  tag: string;
-  approved: Evidence['candidates'];
-  recommendation: Evidence['candidates'][number];
-  tree: PuzzleDefinition['tree'];
-  sourceBytes: number;
-  revision: string;
-  progress?: PracticeProgress;
-}
-export async function sourceDigest(sgf: string) {
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sgf));
-  return Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('');
-}
-function transaction<T>(
-  mode: IDBTransactionMode,
-  run: (tx: IDBTransaction, finish: (value: T) => void) => void,
-): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open('banora.studio.personal-training', 1);
-    open.onupgradeneeded = () => {
-      open.result.createObjectStore('items', { keyPath: 'id' });
-      open.result.createObjectStore('sources');
-    };
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const db = open.result;
-      try {
-        const tx = db.transaction(['items', 'sources'], mode);
-        let output: T;
-        tx.onabort = () => reject(tx.error ?? Error('Training write failed'));
-        tx.oncomplete = () => resolve(output);
-        run(tx, (value) => {
-          output = value;
-        });
-      } catch (e) {
-        reject(e);
-      } finally {
-        db.close();
-      }
-    };
-  });
-}
+const writeStores = ['items', 'summaries', 'sources', 'blobs', 'metadata'];
 export function listTraining() {
-  return transaction<TrainingItem[]>('readonly', (tx, finish) => {
-    const request = tx.objectStore('items').getAll();
-    request.onsuccess = () => finish(request.result);
-  });
+  return transaction(['summaries'], 'readonly', (tx) =>
+    result<TrainingSummary[]>(tx.objectStore('summaries').getAll()),
+  );
 }
-export async function readTrainingSource(item: TrainingItem) {
-  const source = await transaction<Blob>('readonly', (tx, finish) => {
-    const request = tx.objectStore('sources').get(item.id);
-    request.onsuccess = () => finish(request.result);
-  });
-  if (!source || source.size !== item.sourceBytes) throw Error('Missing training source');
-  const sgf = await source.text();
-  if ((await sourceDigest(sgf)) !== item.digest) throw Error('Source changed');
-  return sgf;
+async function latest(tx: IDBTransaction, entry: TrainingSummary) {
+  const item = await result<TrainingItem | undefined>(tx.objectStore('items').get(entry.id));
+  if (!item || item.revision !== entry.revision || item.digest !== entry.digest)
+    throw Error('Stale training item');
+  return item;
 }
-export function addTraining(item: TrainingItem, source: Blob, current: () => boolean) {
-  return transaction<'saved' | 'duplicate' | 'full'>('readwrite', (tx, finish) => {
-    const store = tx.objectStore('items');
-    const request = store.getAll();
-    request.onsuccess = () => {
-      if (!current()) return tx.abort();
-      const items: TrainingItem[] = request.result;
-      if (items.some((entry) => entry.id === item.id)) return finish('duplicate');
-      if (
-        items.length >= 128 ||
-        items.reduce((n, x) => n + x.sourceBytes, source.size) > 32 * 1024 * 1024
-      )
-        return finish('full');
-      store.add(item);
-      tx.objectStore('sources').add(source, item.id);
-      finish('saved');
-    };
+export function readTrainingItem(entry: TrainingSummary) {
+  return transaction(['items'], 'readonly', (tx) => latest(tx, entry));
+}
+export async function readTrainingSource(entry: TrainingSummary) {
+  const { item, source } = await transaction(writeStores, 'readonly', async (tx) => {
+    const item = await latest(tx, entry);
+    let source = await result<Blob | undefined>(tx.objectStore('blobs').get(item.digest));
+    if (!source && (await usage(tx)).legacy)
+      source = await result<Blob>(tx.objectStore('sources').get(item.id));
+    if (!source) throw Error('Missing training source');
+    return { item, source };
+  });
+  return { item, sgf: await verifySource(item, source) };
+}
+
+function usage(tx: IDBTransaction) {
+  return result<Usage>(tx.objectStore('metadata').get('usage'));
+}
+function commitUsage(tx: IDBTransaction, info: Usage) {
+  // Keep the original v1 sources until the first successful mutation.
+  if (info.legacy) {
+    tx.objectStore('sources').clear();
+    info.legacy = false;
+  }
+  tx.objectStore('metadata').put(info, 'usage');
+}
+function ensureCurrent(current: () => boolean) {
+  if (!current()) throw Error('Training task no longer active');
+}
+
+export async function addTraining(item: TrainingItem, source: Blob, current: () => boolean) {
+  ensureCurrent(current);
+  if (source.size > trainingLimits.bytes) return 'full';
+  await verifySource(item, source);
+  return transaction<'saved' | 'duplicate' | 'full'>(writeStores, 'readwrite', async (tx) => {
+    const items = tx.objectStore('items');
+    const [existing, count, info] = await Promise.all([
+      result(items.getKey(item.id)),
+      result(items.count()),
+      usage(tx),
+    ]);
+    ensureCurrent(current);
+    if (existing !== undefined) return 'duplicate';
+    const refs = info.references[item.digest] ?? 0;
+    if (
+      count >= trainingLimits.items ||
+      info.bytes + (refs ? 0 : source.size) > trainingLimits.bytes
+    )
+      return 'full';
+    if (!refs) {
+      tx.objectStore('blobs').add(source, item.digest);
+      info.bytes += source.size;
+    }
+    info.references[item.digest] = refs + 1;
+    items.add(item);
+    tx.objectStore('summaries').add(summary(item));
+    commitUsage(tx, info);
+    return 'saved';
   });
 }
 export function changeTraining(
-  item: TrainingItem,
+  entry: TrainingSummary,
   action: 'delete' | 'correct' | 'incorrect',
   current: () => boolean,
 ) {
   const revision = crypto.randomUUID();
   const now = Date.now();
-  return transaction<TrainingItem | undefined>('readwrite', (tx, finish) => {
-    const store = tx.objectStore('items');
-    const request = store.get(item.id);
-    request.onsuccess = () => {
-      const latest: TrainingItem | undefined = request.result;
-      if (!current() || !latest || latest.revision !== item.revision) return tx.abort();
-      if (action === 'delete') {
-        store.delete(item.id);
-        tx.objectStore('sources').delete(item.id);
-        return finish(undefined);
-      }
-      try {
-        const next = {
-          ...latest,
-          revision,
-          progress: recordPracticeAttempt(latest.progress, action, now),
-        };
-        store.put(next);
-        finish(next);
-      } catch {
-        tx.abort();
-      }
-    };
+  return transaction(writeStores, 'readwrite', async (tx) => {
+    const [item, info] = await Promise.all([latest(tx, entry), usage(tx)]);
+    ensureCurrent(current);
+    const items = tx.objectStore('items'),
+      summaries = tx.objectStore('summaries');
+    const refs = info.references[item.digest];
+    if (!refs) throw Error('Missing training source reference');
+    if (action === 'delete') {
+      items.delete(item.id);
+      summaries.delete(item.id);
+      if (refs === 1) {
+        tx.objectStore('blobs').delete(item.digest);
+        delete info.references[item.digest];
+        info.bytes -= item.sourceBytes;
+      } else info.references[item.digest] = refs - 1;
+      commitUsage(tx, info);
+      return;
+    }
+    const next = { ...item, revision, progress: recordPracticeAttempt(item.progress, action, now) };
+    items.put(next);
+    summaries.put(summary(next));
+    if (info.legacy) commitUsage(tx, info);
+    return next;
   });
 }

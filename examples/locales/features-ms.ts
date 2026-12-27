@@ -268,6 +268,8 @@ export const features = {
     ready: 'Siap',
   },
   training: {
+    blocked:
+      'Tutup tab Studio lain dan pilih Muat semula untuk mengemas kini storan latihan peribadi.',
     title: 'Latihan peribadi',
     help: 'Pilih kesilapan pada garis masa. Setujui setiap baris yang betul dalam koordinat SGF. Simpan menyimpan salinan tempatan keseluruhan SGF, termasuk komen.',
     tag: 'Label',

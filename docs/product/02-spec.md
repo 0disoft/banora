@@ -1,5 +1,18 @@
 # Product Specification
 
+## 3.11 Personal training storage
+
+Keep the first approval for each mistake. Different mistakes from the same
+whole SGF share one source. The 128-item cap is independent of the 32 MiB
+unique SGF budget. Removing a mistake removes its own progress and releases
+the original only after the last reference. Compare the item revision on
+every edit or delete. Store the item, list projection, source reference and
+usage in the same IndexedDB transaction.
+
+Show tag, loss, stage, due date, last failure when present and source mismatch
+without expansion. Load the approved lines and engine evidence on demand.
+Keep unaffected rows and preserve focus and disclosure state across sorting.
+
 ## 3.10 Analysis preview and review navigation
 
 Follow the SDK preview state from Studio. The board, table and external
@@ -892,8 +905,8 @@ Save a tagged mistake to retain the approved tree, played move, analysis
 identity, limits, loss and a snapshot of the **entire SGF**, including
 other games and comments. The browser-local IndexedDB database
 `banora.studio.personal-training` stores up to 128 items and 32 MiB
-of SGF snapshots. Repeated mistakes keep the first approval. Delete an
-entry to replace its answers. Deletion removes its local copy and history.
+of unique SGF snapshots. Repeated mistakes keep the first approval. Delete an
+entry to replace its answers. Deletion removes its history and releases its source reference.
 This storage is independent of workspace autosave and course progress.
 
 Sort by due date, loss, latest failure or tag. Practice uses a separate

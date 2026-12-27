@@ -261,6 +261,7 @@ export const features = {
     ready: 'Sẵn sàng',
   },
   training: {
+    blocked: 'Đóng các thẻ Studio khác và chọn Làm mới để cập nhật kho luyện tập cá nhân.',
     title: 'Luyện tập cá nhân',
     help: 'Chọn một lỗi trên dòng thời gian. Xác nhận từng dòng chính xác trong tọa độ SGF. Lưu giữ một bản sao địa phương của toàn bộ SGF, bao gồm các nhận xét.',
     tag: 'Nhãn',

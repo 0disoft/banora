@@ -12,9 +12,10 @@ import {
   changeTraining,
   listTraining,
   readTrainingSource,
+  readTrainingItem,
   sourceDigest,
 } from './training-store.js';
-import type { TrainingItem } from './training-store.js';
+import type { TrainingItem, TrainingSummary } from './training-store.js';
 
 const t = featureText('training');
 const vertex = (point: Point | null) => (point ? pointToSgf(point) : t('pass'));
@@ -62,7 +63,7 @@ export function mountTraining(
     index = -1,
     measurement: AnalysisReviewMeasurement | undefined;
   let evidence: Evidence | undefined,
-    items: TrainingItem[] = [],
+    items: TrainingSummary[] = [],
     view: PuzzleView | undefined;
   let version = 0,
     read = 0,
@@ -110,88 +111,153 @@ export function mountTraining(
     });
     return button;
   }
+
+  function describe(item: TrainingItem) {
+    return [
+      t('played') + vertex(item.played.move),
+      t('recommendation') + vertex(item.recommendation.move),
+      item.measured ? t('remeasured') : t('candidateLoss'),
+      t('approved') +
+        item.approved
+          .map(
+            (c) =>
+              c.principalVariation.map(vertex).join(' → ') + ' (−' + c.scoreLoss.toFixed(2) + ')',
+          )
+          .join(', '),
+      item.providerId,
+      item.engine.engine,
+      item.visits + ' / ' + item.limits.maxVisits + t('visits'),
+      'SHA-256 · ' +
+        [item.engine.executableSha256, item.engine.modelSha256, item.engine.configSha256].join(
+          ' / ',
+        ),
+    ].join(' · ');
+  }
+  function createRow(item: TrainingSummary) {
+    const li = document.createElement('li');
+    const info = document.createElement('details');
+    const summary = document.createElement('summary');
+    const mismatch = item.filename === owner?.target.board.filename && item.digest !== digest;
+    info.append(summary);
+    li.append(info);
+    if (mismatch) {
+      const note = document.createElement('p');
+      note.textContent = t('mismatch');
+      li.append(note);
+    }
+    let loading = false;
+    info.addEventListener('toggle', async () => {
+      if (!info.open || info.childElementCount > 1 || loading) return;
+      const task = owner;
+      loading = true;
+      try {
+        const full = await readTrainingItem(item);
+        if (!task?.current() || !current() || !li.isConnected || !info.open) return;
+        const detail = document.createElement('p');
+        detail.textContent = describe(full);
+        info.append(detail);
+      } catch {
+        if (task?.current() && li.isConnected) notice('error');
+      } finally {
+        loading = false;
+      }
+    });
+    const actions = document.createElement('div');
+    actions.className = 'review-actions';
+    actions.append(
+      action(t('practice'), async () => {
+        const task = owner;
+        const { item: full, sgf: saved } = await readTrainingSource(item);
+        if (task?.current() && current() && !dialog.open) play(full, saved, task);
+      }),
+      action(t('openSource'), async () => {
+        const task = owner;
+        const { item: full, sgf: saved } = await readTrainingSource(item);
+        if (!task?.current() || !current()) return;
+        const controller = task.target.board.controller;
+        if (item.digest === digest) {
+          const node = recordNodeAt(controller.getState().record, full.locator);
+          if (!node || !controller.goTo(node.id).ok) throw Error('Unavailable position');
+        } else if (!mismatch || window.confirm(t('mismatch') + ' ' + t('openCopy')))
+          await open(saved, item.filename, { locator: full.locator, signal: task.signal });
+      }),
+      action(t('delete'), async () => {
+        if (!window.confirm(t('confirmDelete'))) return;
+        const task = owner;
+        await changeTraining(item, 'delete', () => !!task?.current() && current());
+        if (task?.current()) await refresh();
+      }),
+    );
+    li.append(actions);
+
+    return { li, summary, mismatch, info, revision: item.revision, locale: getUiLocale() };
+  }
+  const rows = new Map<string, ReturnType<typeof createRow>>();
   function renderList() {
-    list.replaceChildren();
+    const lang = getUiLocale();
+    const date = new Intl.DateTimeFormat(lang);
+    const collator = sort.value === 'tags' ? new Intl.Collator(lang) : undefined;
+    const now = Date.now();
     const sorted = items.slice().sort((a, b) => {
       if (sort.value === 'failure')
         return (b.progress?.lastFailure ?? -1) - (a.progress?.lastFailure ?? -1);
-      if (sort.value === 'tags') return a.tag.localeCompare(b.tag);
+      if (collator) return collator.compare(a.tag, b.tag);
       if (sort.value === 'loss') return b.loss - a.loss;
       return (a.progress?.due ?? 0) - (b.progress?.due ?? 0);
     });
-    if (!sorted.length) list.textContent = t('empty');
+    const ids = new Set(items.map((item) => item.id));
+    for (const [id, row] of rows)
+      if (!ids.has(id)) {
+        row.li.remove();
+        rows.delete(id);
+      }
+    if (!sorted.length) {
+      list.textContent = t('empty');
+      return;
+    }
+    if (!rows.size) list.replaceChildren();
+    const focus = document.activeElement;
+    const focused = focus instanceof HTMLElement && list.contains(focus) ? focus : undefined;
+    let cursor = list.firstElementChild;
     for (const item of sorted) {
-      const li = document.createElement('li');
-      const info = document.createElement('details'),
-        summary = document.createElement('summary');
+      let row = rows.get(item.id);
+      const mismatch = item.filename === owner?.target.board.filename && item.digest !== digest;
+      if (
+        !row ||
+        row.revision !== item.revision ||
+        row.locale !== lang ||
+        row.mismatch !== mismatch
+      ) {
+        const old = row;
+        row = createRow(item);
+        if (old) {
+          if (cursor === old.li) cursor = row.li;
+          old.li.replaceWith(row.li);
+          row.info.open = old.info.open;
+        }
+        rows.set(item.id, row);
+      }
       const due = item.progress?.due;
-      summary.textContent = [
+      const failure = item.progress?.lastFailure;
+      const caption = [
         item.filename,
         '#' + item.moveNumber,
         '−' + item.loss.toFixed(2),
         item.tag,
         t('stage') + (item.progress?.stage ?? 0),
-        due && due > Date.now() ? new Date(due).toLocaleDateString(getUiLocale()) : t('dueNow'),
+        due && due > now ? date.format(due) : t('dueNow'),
+        failure !== undefined ? t('failure') + ' ' + date.format(failure) : '',
       ]
         .filter(Boolean)
         .join(' · ');
-      const detail = document.createElement('p');
-      detail.textContent = [
-        t('played') + vertex(item.played.move),
-        t('recommendation') + vertex(item.recommendation.move),
-        item.measured ? t('remeasured') : t('candidateLoss'),
-        t('approved') +
-          item.approved
-            .map(
-              (c) =>
-                c.principalVariation.map(vertex).join(' → ') + ' (−' + c.scoreLoss.toFixed(2) + ')',
-            )
-            .join(', '),
-        item.providerId,
-        item.engine.engine,
-        item.visits + ' / ' + item.limits.maxVisits + t('visits'),
-        'SHA-256 · ' +
-          [item.engine.executableSha256, item.engine.modelSha256, item.engine.configSha256].join(
-            ' / ',
-          ),
-      ].join(' · ');
-      info.append(summary, detail);
-      li.append(info);
-      const mismatch = item.filename === owner?.target.board.filename && item.digest !== digest;
-      if (mismatch) {
-        const note = document.createElement('p');
-        note.textContent = t('mismatch');
-        li.append(note);
-      }
-      const actions = document.createElement('div');
-      actions.className = 'review-actions';
-      actions.append(
-        action(t('practice'), async () => {
-          const task = owner;
-          const saved = await readTrainingSource(item);
-          if (task?.current() && current() && !dialog.open) play(item, saved, task);
-        }),
-        action(t('openSource'), async () => {
-          const task = owner;
-          const saved = await readTrainingSource(item);
-          if (!task?.current() || !current()) return;
-          const controller = task.target.board.controller;
-          if (item.digest === digest) {
-            const node = recordNodeAt(controller.getState().record, item.locator);
-            if (!node || !controller.goTo(node.id).ok) throw Error('Unavailable position');
-          } else if (!mismatch || window.confirm(t('mismatch') + ' ' + t('openCopy')))
-            await open(saved, item.filename, { locator: item.locator, signal: task.signal });
-        }),
-        action(t('delete'), async () => {
-          if (!window.confirm(t('confirmDelete'))) return;
-          const task = owner;
-          await changeTraining(item, 'delete', () => !!task?.current() && current());
-          if (task?.current()) await refresh();
-        }),
-      );
-      li.append(actions);
-      list.append(li);
+      if (row.summary.textContent !== caption) row.summary.textContent = caption;
+      if (row.li === cursor) cursor = cursor.nextElementSibling;
+      else if (row.li.parentElement === list && typeof list.moveBefore === 'function')
+        list.moveBefore(row.li, cursor);
+      else list.insertBefore(row.li, cursor);
     }
+    if (focused?.isConnected && document.activeElement !== focused)
+      focused.focus({ preventScroll: true });
   }
   async function refresh() {
     const token = ++read,
@@ -205,8 +271,11 @@ export function mountTraining(
       sgf = text;
       digest = hash;
       renderList();
-    } catch {
-      if (task.current() && read === token) notice('error');
+    } catch (error) {
+      if (task.current() && read === token)
+        notice(
+          error instanceof DOMException && error.name === 'BlockedError' ? 'blocked' : 'error',
+        );
     }
   }
   function play(item: TrainingItem, saved: string, task: StudioTabTask) {
@@ -393,6 +462,7 @@ export function mountTraining(
       owner = task;
       read++;
       items = [];
+      rows.clear();
       list.replaceChildren();
       digest = sgf = '';
       if (current()) void refresh();
@@ -423,7 +493,14 @@ export function mountTraining(
   );
   lines.addEventListener('change', enable, listener);
   sort.addEventListener('change', renderList, listener);
-  find('refresh').addEventListener('click', () => void refresh(), listener);
+  find('refresh').addEventListener(
+    'click',
+    () => {
+      notice();
+      void refresh();
+    },
+    listener,
+  );
   find('close').addEventListener('click', close, listener);
   dialog.addEventListener('cancel', close, listener);
   add.addEventListener('click', () => void save(), listener);
