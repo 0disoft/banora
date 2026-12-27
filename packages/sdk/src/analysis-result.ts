@@ -9,7 +9,8 @@ import type {
   AnalysisRequest,
   AnalysisResult,
 } from './analysis-types.js';
-import { analysisFailure, isAnalysisContext } from './analysis-context.js';
+import { isAnalysisRequestValid } from './analysis-request.js';
+import { analysisFailure } from './analysis-context.js';
 
 interface DecodedResult {
   readonly result: AnalysisResult;
@@ -110,24 +111,7 @@ export function normalizeAnalysisResult(
   input: unknown,
 ): AnalysisCompletion {
   try {
-    if (
-      !request ||
-      typeof request.id !== 'string' ||
-      !request.id.length ||
-      request.id.length > 128 ||
-      typeof request.providerId !== 'string' ||
-      !/^[A-Za-z0-9_-]{1,64}$/.test(request.providerId) ||
-      !isAnalysisContext(request.context) ||
-      !request.limits ||
-      !Number.isInteger(request.limits.maxVisits) ||
-      request.limits.maxVisits < 1 ||
-      request.limits.maxVisits > 1e6 ||
-      typeof request.limits.includeOwnership !== 'boolean' ||
-      !Number.isInteger(request.limits.maxPvLength) ||
-      request.limits.maxPvLength < 0 ||
-      request.limits.maxPvLength > 256
-    )
-      fail('Invalid analysis request context or limits.');
+    if (!isAnalysisRequestValid(request)) fail('Invalid analysis request context or limits.');
     const value = object(input);
     const decoded = decodedResults.get(request.context)?.get(value);
     if (

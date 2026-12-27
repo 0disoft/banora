@@ -1,3 +1,4 @@
+import { isAnalysisProviderId } from './analysis-request.js';
 import { AnalysisError } from './analysis-types.js';
 import type {
   AnalysisActionResult,
@@ -57,8 +58,7 @@ export class KataGoProvider implements AnalysisProvider {
     this.id = options.id ?? 'katago';
     this.#maxPending = options.maxPending ?? 8;
     if (
-      typeof this.id !== 'string' ||
-      !/^[A-Za-z0-9_-]{1,64}$/.test(this.id) ||
+      !isAnalysisProviderId(this.id) ||
       !Number.isInteger(this.#maxPending) ||
       this.#maxPending < 1 ||
       this.#maxPending > 64 ||

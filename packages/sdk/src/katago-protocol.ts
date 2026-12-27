@@ -1,3 +1,4 @@
+import { isAnalysisRequestValid } from './analysis-request.js';
 import type { Color, Point, Position } from './core.js';
 import { play } from './core.js';
 import { AnalysisError } from './analysis-types.js';
@@ -124,13 +125,8 @@ export function snapshotKataGoRequest(request: AnalysisRequest): AnalysisRequest
 }
 function validRequest(request: AnalysisRequest): AnalysisRequest {
   const snapshot = snapshotKataGoRequest(request);
-  const result = normalizeAnalysisResult(snapshot, {
-    requestId: snapshot.id,
-    contextKey: snapshot.context?.key,
-    root: { visits: 0, scoreLeadBlack: 0, winProbabilityBlack: 0.5 },
-    candidates: [],
-  });
-  if (!result.ok) throw new AnalysisError('invalid-request', 'Invalid KataGo analysis request.');
+  if (!isAnalysisRequestValid(snapshot))
+    throw new AnalysisError('invalid-request', 'Invalid KataGo analysis request.');
   return snapshot;
 }
 /** Encode actual setup/history. Throws instead of silently changing unsupported rules. */

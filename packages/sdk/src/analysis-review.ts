@@ -5,7 +5,7 @@ import type { ControllerState, RecordController } from './controller.js';
 import type { Color, Point } from './core.js';
 import { cachedAnalysisContext } from './analysis-context.js';
 import { providerSnapshot, settingsSnapshot } from './analysis-provider.js';
-import { analysisRequestLimits } from './analysis-request.js';
+import { analysisRequestLimits, isAnalysisProviderId } from './analysis-request.js';
 import { normalizeAnalysisResult } from './analysis-result.js';
 import { AnalysisWork, completeAnalysis } from './analysis-work.js';
 import type {
@@ -1322,8 +1322,7 @@ export class AnalysisReview {
       !Array.isArray(data.branch?.path) ||
       (!saved && !Array.isArray(data.rows)) ||
       rowCount > ANALYSIS_REVIEW_LIMITS.positions ||
-      typeof data.providerId !== 'string' ||
-      !/^[A-Za-z0-9_-]{1,64}$/.test(data.providerId)
+      !isAnalysisProviderId(data.providerId)
     )
       throw Error('Invalid review file');
     const engine = parseAnalysisEngineIdentity(data.engine);

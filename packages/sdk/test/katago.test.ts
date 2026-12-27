@@ -244,6 +244,43 @@ test('query encoding reuses proven legality without replaying moves or passes', 
   }
 });
 
+test('KataGo and result validation share request bounds but preserve their failure contracts', () => {
+  const controller = new RecordController({ size: 5 });
+  try {
+    const current = request(controller);
+    const valid = {
+      ...current,
+      id: 'q'.repeat(128),
+      providerId: 'K_9-' + 'x'.repeat(60),
+      limits: { ...current.limits, maxVisits: 1e6, maxPvLength: 256 },
+    };
+    const reply = report(valid.id);
+    const decoded = decodeKataGoResult(valid, reply, options);
+    expect(createKataGoQuery(valid, options).maxVisits).toBe(1e6);
+    expect(normalizeAnalysisResult(valid, decoded).ok).toBe(true);
+    for (const invalid of [
+      { ...valid, id: valid.id + 'x' },
+      { ...valid, providerId: valid.providerId + 'x' },
+      { ...valid, providerId: 'bad id' },
+      { ...valid, context: { ...current.context } },
+      { ...valid, limits: { ...valid.limits, maxVisits: 1e6 + 1 } },
+      { ...valid, limits: { ...valid.limits, maxPvLength: 257 } },
+    ]) {
+      expect(() => createKataGoQuery(invalid, options)).toThrow('Invalid KataGo analysis request.');
+      expect(() => decodeKataGoResult(invalid, reply, options)).toThrow(
+        'Invalid KataGo analysis request.',
+      );
+      expect(normalizeAnalysisResult(invalid, decoded)).toMatchObject({
+        ok: false,
+        reason: 'invalid-result',
+        message: 'Invalid analysis request context or limits.',
+      });
+    }
+  } finally {
+    controller.dispose();
+  }
+});
+
 test('query validation and encoding consume the same single-read request snapshot', () => {
   const controller = new RecordController({ size: 5 });
   const current = request(controller);

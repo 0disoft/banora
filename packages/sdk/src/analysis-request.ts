@@ -1,5 +1,36 @@
+import { isAnalysisContext } from './analysis-context.js';
 import { AnalysisError } from './analysis-types.js';
 import type { AnalysisRequest, AnalysisRequestOptions } from './analysis-types.js';
+
+export function isAnalysisProviderId(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value);
+}
+
+function validLimits(limits: AnalysisRequest['limits']): boolean {
+  return (
+    Boolean(limits) &&
+    Number.isInteger(limits.maxVisits) &&
+    limits.maxVisits >= 1 &&
+    limits.maxVisits <= 1e6 &&
+    typeof limits.includeOwnership === 'boolean' &&
+    Number.isInteger(limits.maxPvLength) &&
+    limits.maxPvLength >= 0 &&
+    limits.maxPvLength <= 256
+  );
+}
+
+export function isAnalysisRequestValid(request: AnalysisRequest): boolean {
+  return (
+    Boolean(request) &&
+    typeof request.id === 'string' &&
+    request.id.length > 0 &&
+    request.id.length <= 128 &&
+    isAnalysisProviderId(request.providerId) &&
+    isAnalysisContext(request.context) &&
+    validLimits(request.limits)
+  );
+}
+
 export function analysisRequestLimits(options: AnalysisRequestOptions): AnalysisRequest['limits'] {
   if (
     !options ||
@@ -13,15 +44,8 @@ export function analysisRequestLimits(options: AnalysisRequestOptions): Analysis
   const maxVisits = options.maxVisits === undefined ? 1000 : options.maxVisits,
     maxPvLength = options.maxPvLength === undefined ? 16 : options.maxPvLength,
     includeOwnership = options.includeOwnership === undefined ? false : options.includeOwnership;
-  if (
-    !Number.isInteger(maxVisits) ||
-    maxVisits < 1 ||
-    maxVisits > 1e6 ||
-    !Number.isInteger(maxPvLength) ||
-    maxPvLength < 0 ||
-    maxPvLength > 256 ||
-    typeof includeOwnership !== 'boolean'
-  )
+  const limits = { maxVisits, maxPvLength, includeOwnership };
+  if (!validLimits(limits))
     throw new AnalysisError('invalid-request', 'Analysis request limits are invalid.');
-  return Object.freeze({ maxVisits, maxPvLength, includeOwnership });
+  return Object.freeze(limits);
 }
