@@ -113,6 +113,12 @@ export function mountTraining(
     discard = find<HTMLButtonElement>('discard'),
     comparison = find('comparison');
   let editing: TrainingItem | undefined;
+  function stillListed(entry: TrainingItem) {
+    return items.some(
+      (item) =>
+        item.id === entry.id && item.revision === entry.revision && item.digest === entry.digest,
+    );
+  }
   function invalidate() {
     comparison.replaceChildren();
   }
@@ -134,7 +140,7 @@ export function mountTraining(
       enable();
       try {
         const full = await readTrainingItem(entry);
-        if (token !== version || !current()) return;
+        if (token !== version || !current() || !stillListed(full)) return;
         const selected = matchApproval(full, data, digest);
         if (!selected) {
           notice('differentProof');
@@ -477,6 +483,7 @@ export function mountTraining(
       items = entries;
       sgf = text;
       digest = hash;
+      if (editing && !stillListed(editing)) void prepare();
       renderList();
     } catch (error) {
       if (task.current() && read === token)

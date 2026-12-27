@@ -137,6 +137,33 @@ async (rootPage, _studioControl, launcherUrl) => {
       await loc('training-add').click();
       await expectText('training-notice', 'Already saved');
       assert((await page.locator('#training-list li').count()) === 1, 'Duplicate mistake');
+      if (daily) {
+        await loc('training-edit').click();
+        await loc('training-compare').waitFor();
+        await loc('training-tag').fill('unsaved edit');
+        await loc('training-compare').click();
+        await loc('training-confirm').waitFor();
+        page.once('dialog', (d) => d.accept());
+        await loc('training-list').getByRole('button', { name: 'Delete', exact: true }).click();
+        await page.locator('#training-list li').waitFor({ state: 'detached' });
+        assert(
+          (await loc('training-confirm').count()) === 0,
+          'Deleted approval remained actionable',
+        );
+        assert(await loc('training-compare').isHidden(), 'Still editing a deleted exercise');
+        assert(
+          (await loc('training-tag').inputValue()) === '',
+          'Deleted exercise retained its edit',
+        );
+        await candidates.first().waitFor();
+        assert(await loc('training-add').isDisabled(), 'Previous approval survived deletion');
+        await candidates.first().check();
+        await loc('training-wrong').check();
+        await loc('training-tag').fill('pass mistake');
+        await loc('training-add').click();
+        await expectText('training-notice', 'Saved for practice');
+        await expectText('training-list', 'pass mistake');
+      }
       await loc('training-list')
         .getByRole('button', { name: 'Practice', exact: true })
         .first()
