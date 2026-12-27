@@ -516,6 +516,8 @@ async (rootPage, _studioControl, launcherUrl) => {
               const point = await board.evaluate((svg, n) => {
                 const p = svg.createSVGPoint();
                 p.x = p.y = n + 1.25;
+                const target = p.matrixTransform(svg.getScreenCTM());
+                window.scrollBy({ top: target.y - window.innerHeight / 2, behavior: 'instant' });
                 const screen = p.matrixTransform(svg.getScreenCTM()),
                   rect = svg.getBoundingClientRect();
                 return { x: screen.x - rect.left, y: screen.y - rect.top };
@@ -692,6 +694,11 @@ async (rootPage, _studioControl, launcherUrl) => {
               }
             };
             await ui('course-preview').click();
+            const frame = ui('course-preview-frame');
+            await frame.waitFor({ state: 'visible' });
+            await frame.evaluate((el) =>
+              el.scrollIntoView({ block: 'center', behavior: 'instant' }),
+            );
             await solve(teacher.frameLocator('#course-preview-frame'));
             await ui('course-close-preview').click();
             const pending = teacher.waitForEvent('download');
