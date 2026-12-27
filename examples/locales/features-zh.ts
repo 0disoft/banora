@@ -255,6 +255,12 @@ export const features = {
     ready: '准备',
   },
   training: {
+    pauseDaily: '暂停',
+    resumeDaily: '继续已保存的复习',
+    discardDaily: '删除队列',
+    excludedLimit: '超出上限',
+    staleDaily: '复习或题目已更改。请刷新并开始新复习。',
+    replaceDaily: '删除保存的队列？保留评分记录。',
     unverifiedBatch: '无法验证分析。请重新复盘。',
     batch: '选择筛选后的失误加入个人训练',
     needsAnswer: '请批准 1–32 个答案。',

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { recordPracticeAttempt } from '@0disoft/banora/puzzle';
-import { DailySession } from '../examples/studio/training-session.js';
+import { DailySession, dailyPlan } from '../examples/studio/training-session.js';
 import type { TrainingSummary } from '../examples/studio/training-store.js';
 
 const now = 1900000000000;
@@ -96,4 +96,51 @@ test('daily practice uses the existing 3, 7, 14, 30 day intervals', () => {
     expect(new DailySession([entry], options, at - 1).current).toBeUndefined();
     expect(new DailySession([entry], options, at).current?.id).toBe('a');
   }
+});
+
+test('preview and start agree for the selected tag at the inclusive boundary and both limits', () => {
+  const items = [
+    item('due', now),
+    item('future', now + 1),
+    item('other', now, 'B'),
+    ...Array.from({ length: 127 }, (_, i) => item('new' + i)),
+  ];
+  for (const limit of [1, 128]) {
+    const selected = { ...options, limit, tag: 'A' };
+    const plan = dailyPlan(items, selected, now);
+    expect(plan).toMatchObject({ due: 1, untried: 127, excluded: 128 - limit });
+    const session = new DailySession(items, selected, now);
+    expect(session.entries).toEqual(plan.entries);
+    expect(session.current?.id).toBe('new0');
+    expect(session.checkpoint?.remaining).toHaveLength(limit);
+    expect(session.total).toBe(limit);
+  }
+});
+test('resume preserves order and counts, changes generation and refuses deleted or replaced entries', async () => {
+  const items = [item('a'), item('b'), item('c'), item('d')];
+  const session = new DailySession(items, options, now);
+  await session.record(session.current!, async () => {}, 'skip');
+  await session.record(session.current!, async () => {});
+  const state = session.checkpoint!;
+  expect(state).toEqual({
+    generation: session.generation,
+    completed: 1,
+    skipped: 1,
+    remaining: [
+      { id: 'c', revision: 'initial' },
+      { id: 'd', revision: 'initial' },
+    ],
+  });
+  const resumed = new DailySession(
+    items.slice().reverse(),
+    { ...options, limit: 1 },
+    now + 1,
+    state,
+  );
+  expect(resumed.generation).not.toBe(state.generation);
+  expect(resumed.current?.id).toBe('c');
+  expect(resumed.total).toBe(4);
+  expect(() => new DailySession(items.slice(0, 3), options, now, state)).toThrow();
+  items[3]!.revision = 'restored';
+  expect(() => new DailySession(items, options, now, state)).toThrow();
 });

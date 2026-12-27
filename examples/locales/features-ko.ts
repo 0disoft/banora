@@ -262,6 +262,12 @@ export const koreanFeatures = {
     ready: '완료',
   },
   training: {
+    pauseDaily: '일시 중지',
+    resumeDaily: '저장한 복습 이어 풀기',
+    discardDaily: '대기열 삭제',
+    excludedLimit: '한도 초과로 제외',
+    staleDaily: '복습이나 문제가 변경됐습니다. 새로고침 후 새 복습을 시작하세요.',
+    replaceDaily: '저장한 대기열을 삭제할까요? 채점 기록은 유지됩니다.',
     unverifiedBatch: '분석을 검증할 수 없습니다. 복기를 다시 실행하세요.',
     batch: '필터에 맞는 실수 여러 건을 개인 훈련으로 등록',
     needsAnswer: '정답을 1~32개 승인하세요.',

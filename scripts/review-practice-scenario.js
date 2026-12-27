@@ -54,6 +54,7 @@ async (rootPage, _studioControl, launcherUrl) => {
     }),
   );
   const personal = new URL(launcherUrl).searchParams.has('personal');
+  const resumeDaily = new URL(launcherUrl).searchParams.has('resumeDaily');
   const daily = new URL(launcherUrl).searchParams.has('dailyTraining');
   const pooled = new URL(launcherUrl).searchParams.has('pooledTraining');
   const checks = page.locator('#review-changes input[type=checkbox]');
@@ -286,17 +287,34 @@ async (rootPage, _studioControl, launcherUrl) => {
         await loc('training-start').click();
         await expectText('training-notice', 'No matching questions');
         await loc('training-new').check();
+        if (resumeDaily) {
+          await loc('training-paused').waitFor();
+          assert(await loc('training-resume').isDisabled(), 'Stale revision resumed');
+          page.once('dialog', (d) => d.accept());
+        }
         await loc('training-start').click();
         await expectText('training-counter', '1 / 1');
         await page.locator('#training-dialog [data-puzzle-pass]').click();
         assert(await loc('training-dialog').isVisible(), 'Unlisted pass was graded');
         await loc('training-skip').click();
         await expectText('training-notice', 'Recorded 0 / 1');
+        if (resumeDaily) {
+          await loc('training-start').click();
+          await expectText('training-counter', '1 / 1');
+          await loc('training-close').click();
+          await loc('training-resume').waitFor();
+          assert(await loc('training-resume').isEnabled(), 'Unable to resume before restore');
+        }
         await upload('training-file', 'previous.banora-training', old);
         await expectText('training-transfer-status', 'Conflicts 1');
         await page.locator('#training-options select').selectOption('replace');
         await loc('training-apply').click();
         await expectText('training-list', 'Latest failure');
+        if (resumeDaily) {
+          await expectText('training-saved-plan', 'Review or problems changed');
+          assert(await loc('training-resume').isDisabled(), 'Restored revision resumed');
+          page.once('dialog', (d) => d.accept());
+        }
         await loc('training-filter').selectOption('pass mistake edited');
         await loc('training-new').uncheck();
         await loc('training-start').click();
@@ -419,6 +437,10 @@ async (rootPage, _studioControl, launcherUrl) => {
         'Missing cross-game exercise',
       );
       if (daily) {
+        if (resumeDaily) {
+          await loc('training-paused').waitFor();
+          page.once('dialog', (d) => d.accept());
+        }
         await loc('training-start').click();
         await expectText('training-counter', '1 / 2');
         await loc('training-skip').click();

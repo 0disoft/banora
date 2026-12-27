@@ -255,6 +255,12 @@ export const features = {
     ready: 'พร้อม',
   },
   training: {
+    pauseDaily: 'หยุดชั่วคราว',
+    resumeDaily: 'ทบทวนต่อ',
+    discardDaily: 'ลบคิว',
+    excludedLimit: 'เกินขีดจำกัด',
+    staleDaily: 'ชุดทบทวนหรือโจทย์เปลี่ยนแล้ว รีเฟรชแล้วเริ่มใหม่',
+    replaceDaily: 'ลบคิวที่บันทึกไว้หรือไม่ คะแนนจะยังคงอยู่',
     unverifiedBatch: 'ยืนยันผลวิเคราะห์ไม่ได้ โปรดทบทวนอีกครั้ง',
     batch: 'เลือกข้อผิดพลาดที่กรองไว้เพื่อฝึกส่วนตัว',
     needsAnswer: 'ยืนยันคำตอบ 1–32 ข้อ',

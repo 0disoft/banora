@@ -1,5 +1,14 @@
 # SDK Compatibility
 
+## Upgrade from 3.16.0 to 3.17.0
+
+Use matching packages. Public SDK signatures and backup formats are unchanged.
+Studio adds one optional daily-v1 key to the existing IndexedDB v2 metadata
+store. It contains a generation, ordered remaining ID/revision pairs and
+completed/skipped counts. Older clients ignore it. Training v1 files omit
+the queue. Replacing an entry on restore invalidates its old revision.
+Discarding a stale queue removes only that key.
+
 ## Upgrade from 3.15.0 to 3.16.0
 
 Install matching SDK, CLI and adapter packages. Studio uses the 3.15 practice

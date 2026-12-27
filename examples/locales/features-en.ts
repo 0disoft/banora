@@ -261,6 +261,12 @@ export const englishFeatures = {
     ready: 'Ready',
   },
   training: {
+    pauseDaily: 'Pause',
+    resumeDaily: 'Resume saved review',
+    discardDaily: 'Discard queue',
+    excludedLimit: 'Over limit',
+    staleDaily: 'Review or problems changed. Refresh and start a new review.',
+    replaceDaily: 'Discard the saved queue? Recorded grades will be kept.',
     unverifiedBatch: 'Analysis could not be verified. Run the review again.',
     batch: 'Choose filtered mistakes for personal training',
     needsAnswer: 'Approve 1–32 answers.',

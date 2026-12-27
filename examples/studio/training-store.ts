@@ -1,3 +1,5 @@
+import { advanceDaily } from './training-checkpoint.js';
+import type { DailyCheckpoint } from './training-session.js';
 import type { AnalysisReview } from '@0disoft/banora/analysis';
 import {
   sourceDigest,
@@ -161,6 +163,7 @@ export function changeTraining(
   entry: TrainingSummary,
   action: 'delete' | 'correct' | 'incorrect',
   current: () => boolean,
+  checkpoint?: DailyCheckpoint,
 ) {
   const revision = crypto.randomUUID();
   const now = Date.now();
@@ -182,6 +185,7 @@ export function changeTraining(
       await commitUsage(tx, info, current);
       return;
     }
+    if (checkpoint) await advanceDaily(tx, checkpoint, item, false, current);
     const next = { ...item, revision, progress: recordPracticeAttempt(item.progress, action, now) };
     items.put(next);
     summaries.put(summary(next));

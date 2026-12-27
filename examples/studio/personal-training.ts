@@ -3,7 +3,13 @@ import { mountTeaching } from './training-teaching.js';
 import type { TeachingTarget } from './training-teaching.js';
 import { matchApproval } from './training-approval.js';
 import { summary } from './training-database.js';
-import { DailySession } from './training-session.js';
+import { dailyLibrary, claimDaily, skipDaily } from './training-checkpoint.js';
+import {
+  DailySession,
+  dailyPlan,
+  resumeEntries,
+  type DailyCheckpoint,
+} from './training-session.js';
 import { mountTransfer } from './training-transfer.js';
 import type { AnalysisReview, AnalysisReviewMeasurement } from '@0disoft/banora/analysis';
 import { createPracticePuzzle } from '@0disoft/banora/puzzle';
@@ -19,7 +25,6 @@ import {
   reviseTraining,
   addTraining,
   changeTraining,
-  listTraining,
   readTrainingSource,
   readTrainingItem,
   sourceDigest,
@@ -58,12 +63,13 @@ export function mountTraining(
  <button class="button" type="button" id="training-discard" data-training="cancel" hidden></button></div>
  <div id="training-comparison"></div>
  </div><div class="training-library">
+ <div id="training-paused" hidden><p id="training-saved-plan"></p><div class="review-actions"><button class="button primary" type="button" id="training-resume" data-training="resumeDaily"></button><button class="button" type="button" id="training-discard-daily" data-training="discardDaily"></button></div></div>
  <div class="review-actions" id="training-daily">
  <label><input type="checkbox" id="training-due" checked> <span data-training="dueNow"></span></label>
  <label><input type="checkbox" id="training-new" checked> <span data-training="untried"></span></label>
  <label><span data-training="tag"></span> <select id="training-filter"></select></label>
  <label><span data-training="limit"></span> <input type="number" id="training-limit" min="1" max="128" value="10"></label>
- <button type="button" class="button primary" id="training-start" data-training="daily"></button></div>
+ <div id="training-plan" aria-live="polite"></div><button type="button" class="button primary" id="training-start" data-training="daily"></button></div>
 
  <div class="review-actions"><label><span data-training="sort"></span>
  <select id="training-sort">${['due', 'loss', 'failure', 'tags'].map((key) => '<option value="' + key + '" data-training="' + key + '"></option>').join('')}</select></label>
@@ -191,12 +197,58 @@ export function mountTraining(
   const limit = find<HTMLInputElement>('limit'),
     due = find<HTMLInputElement>('due'),
     untried = find<HTMLInputElement>('new');
+  let savedDaily: DailyCheckpoint | null | undefined;
+  let asOf = Date.now(),
+    pending = false,
+    epoch = 0;
+  const resume = find<HTMLButtonElement>('resume'),
+    discardDaily = find<HTMLButtonElement>('discard-daily');
+  const options = () => ({
+    due: due.checked,
+    untried: untried.checked,
+    tag: filter.value,
+    limit: limit.valueAsNumber,
+  });
   function dailyOptions() {
-    start.disabled =
-      !limit.value || !limit.validity.valid || (!due.checked && !untried.checked) || !!daily;
+    const invalid = !limit.value || !limit.validity.valid || (!due.checked && !untried.checked);
+    start.disabled = invalid || !!daily || pending;
+    asOf = Date.now();
+    const plan = invalid ? undefined : dailyPlan(items, options(), asOf);
+    find('plan').textContent = plan
+      ? [
+          new Date(asOf).toLocaleString(getUiLocale()),
+          t('dueNow') + ' ' + plan.due,
+          t('untried') + ' ' + plan.untried,
+          t('excludedLimit') + ' ' + plan.excluded,
+          t('daily') + ' ' + plan.entries.length,
+        ].join(' · ')
+      : '';
+    find('paused').hidden = savedDaily === undefined || !!daily;
+    let changed = !savedDaily;
+    if (savedDaily) {
+      try {
+        resumeEntries(items, savedDaily);
+      } catch {
+        changed = true;
+      }
+    }
+    resume.disabled = changed || pending;
+    discardDaily.disabled = pending;
+    find('saved-plan').textContent = changed
+      ? t('staleDaily')
+      : savedDaily
+        ? [
+            t('remaining') + ' ' + savedDaily.remaining.length,
+            t('finished') + ' ' + savedDaily.completed,
+            t('skip') + ' ' + savedDaily.skipped,
+          ].join(' · ')
+        : '';
+    find('close').textContent = t(daily ? 'pauseDaily' : 'close');
   }
   find('daily').addEventListener('input', dailyOptions, listener);
   function endSession() {
+    epoch++;
+    pending = false;
     daily?.stop();
     daily = undefined;
     skip.hidden = true;
@@ -224,7 +276,7 @@ export function mountTraining(
         ' ' +
         session.completed +
         ' / ' +
-        session.entries.length +
+        session.total +
         ' · ' +
         t('skip') +
         ' ' +
@@ -240,7 +292,7 @@ export function mountTraining(
         session.skipped +
         1 +
         ' / ' +
-        session.entries.length +
+        session.total +
         ' · ' +
         item.filename +
         ' #' +
@@ -254,48 +306,97 @@ export function mountTraining(
       if (session === daily) {
         endSession();
         notice('error');
+        void refresh();
       }
     }
   }
-  start.addEventListener(
-    'click',
-    () => {
-      const task = owner;
-      if (!task?.current() || !current() || start.disabled || dialog.open) return;
-      const session = new DailySession(items, {
-        due: due.checked,
-        untried: untried.checked,
-        tag: filter.value,
-        limit: limit.valueAsNumber,
-      });
-      if (!session.current) {
+  async function begin(mode: 'new' | 'resume' | 'discard') {
+    const task = owner;
+    if (!task?.current() || !current() || daily || pending || dialog.open) return;
+    const expected = savedDaily;
+    const token = ++epoch;
+    const valid = () => epoch === token && task.current() && current();
+    try {
+      const session =
+        mode === 'discard'
+          ? undefined
+          : new DailySession(
+              items,
+              options(),
+              asOf,
+              mode === 'resume' && expected ? expected : undefined,
+            );
+      if (session && !session.current) {
         notice('noneDue');
         return;
       }
+      if (mode !== 'resume' && expected !== undefined && !window.confirm(t('replaceDaily'))) return;
+      pending = true;
+      dailyOptions();
+      const next = session?.checkpoint;
+      await claimDaily(expected, next, valid);
+      if (!valid()) return;
+      read++;
+      savedDaily = next;
       notice();
       daily = session;
-      dailyOptions();
-      void advance(session, task);
-    },
-    listener,
-  );
+      if (session) await advance(session, task);
+    } catch {
+      if (valid()) {
+        notice('staleDaily');
+        await refresh();
+      }
+    } finally {
+      if (valid()) {
+        pending = false;
+        dailyOptions();
+      }
+    }
+  }
+  start.addEventListener('click', () => void begin('new'), listener);
+  resume.addEventListener('click', () => void begin('resume'), listener);
+  discardDaily.addEventListener('click', () => void begin('discard'), listener);
   skip.addEventListener(
     'click',
-    () => {
+    async () => {
       const session = daily,
         task = owner,
         entry = session?.current;
-      if (task && session && entry && !skip.disabled && session.skip(entry))
-        void advance(session, task);
+      if (!task || !session || !entry || skip.disabled) return;
+      skip.disabled = true;
+      try {
+        const ok = await session.record(
+          entry,
+          () =>
+            skipDaily(
+              session.checkpoint!,
+              entry,
+              () => session === daily && task.current() && current(),
+            ),
+          'skip',
+        );
+        if (ok && session === daily) {
+          savedDaily = session.checkpoint;
+          await advance(session, task);
+        }
+      } catch {
+        if (session === daily) {
+          endSession();
+          notice('error');
+          void refresh();
+        }
+      }
     },
     listener,
   );
   const batch = mountBatch(find('batch'), current, () => items, refresh);
   function close() {
+    const paused = !!daily;
     batch.reset();
     teaching.reset();
     transfer.reset();
     endSession();
+    if (paused && current()) void refresh();
     if (editing) {
       resetEdit();
       tag.value = '';
@@ -379,7 +480,8 @@ export function mountTraining(
       action(t('practice'), async () => {
         const task = owner;
         const { item: full, sgf: saved } = await readTrainingSource(item);
-        if (task?.current() && current() && !dialog.open && !daily) play(full, saved, task);
+        if (task?.current() && current() && !dialog.open && !daily && !pending)
+          play(full, saved, task);
       }),
       action(t('openSource'), async () => {
         const task = owner;
@@ -417,6 +519,7 @@ export function mountTraining(
       );
     }
     if (tags.includes(selectedTag)) filter.value = selectedTag;
+    dailyOptions();
     const lang = getUiLocale();
     const date = new Intl.DateTimeFormat(lang);
     const collator = sort.value === 'tags' ? new Intl.Collator(lang) : undefined;
@@ -488,9 +591,13 @@ export function mountTraining(
     if (!task?.current() || !current()) return;
     try {
       const text = sgf || serializeSgf(task.target.board.controller.getState().record);
-      const [entries, hash] = await Promise.all([listTraining(), digest || sourceDigest(text)]);
+      const [{ entries, saved }, hash] = await Promise.all([
+        dailyLibrary(),
+        digest || sourceDigest(text),
+      ]);
       if (!task.current() || !current() || read !== token) return;
       items = entries;
+      savedDaily = saved;
       sgf = text;
       digest = hash;
       batch.sync();
@@ -549,11 +656,13 @@ export function mountTraining(
                 item,
                 outcome,
                 () => session === daily && task.current() && current(),
+                session.checkpoint,
               );
             })
             .then(
               (ok) => {
                 if (!ok || daily !== session || !task.current()) return;
+                savedDaily = session.checkpoint;
                 void refresh(saved ? { before: item, saved } : undefined).then(() =>
                   advance(session, task),
                 );
@@ -562,6 +671,7 @@ export function mountTraining(
                 if (session === daily) {
                   endSession();
                   notice('error');
+                  void refresh();
                 }
               },
             );
@@ -751,6 +861,8 @@ export function mountTraining(
       owner = task;
       read++;
       items = [];
+      savedDaily = undefined;
+      dailyOptions();
       rows.clear();
       list.replaceChildren();
       digest = sgf = '';

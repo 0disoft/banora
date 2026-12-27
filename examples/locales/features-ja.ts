@@ -265,6 +265,12 @@ export const features = {
     ready: '準備',
   },
   training: {
+    pauseDaily: '一時停止',
+    resumeDaily: '保存した復習を再開',
+    discardDaily: 'キューを削除',
+    excludedLimit: '上限超過',
+    staleDaily: '復習か問題が変更されました。更新して新しい復習を開始してください。',
+    replaceDaily: '保存したキューを削除しますか？採点結果は残ります。',
     unverifiedBatch: '解析を検証できません。再度解析してください。',
     batch: '絞り込んだミスを個人練習に追加',
     needsAnswer: '正解を1～32個承認してください。',

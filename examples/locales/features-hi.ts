@@ -261,6 +261,12 @@ export const features = {
     ready: 'तैयार',
   },
   training: {
+    pauseDaily: 'विराम',
+    resumeDaily: 'समीक्षा जारी रखें',
+    discardDaily: 'कतार हटाएँ',
+    excludedLimit: 'सीमा से बाहर',
+    staleDaily: 'समीक्षा या प्रश्न बदल गए हैं। रीफ़्रेश करके दोबारा शुरू करें।',
+    replaceDaily: 'सहेजी गई कतार हटाएँ? अंक रखे जाएँगे।',
     unverifiedBatch: 'विश्लेषण सत्यापित नहीं हुआ। फिर से समीक्षा करें।',
     batch: 'निजी अभ्यास के लिए फ़िल्टर की गई गलतियाँ चुनें',
     needsAnswer: '1–32 उत्तर स्वीकृत करें।',

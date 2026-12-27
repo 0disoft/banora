@@ -274,6 +274,12 @@ export const features = {
     ready: 'prêt',
   },
   training: {
+    pauseDaily: 'Mettre en pause',
+    resumeDaily: 'Reprendre la révision',
+    discardDaily: 'Supprimer la file',
+    excludedLimit: 'Hors limite',
+    staleDaily: 'Révision ou problèmes modifiés. Actualisez et recommencez.',
+    replaceDaily: 'Supprimer la file enregistrée ? Les notes seront conservées.',
     unverifiedBatch: 'Analyse non vérifiée. Relancez la revue.',
     batch: 'Choisir les erreurs filtrées pour l’entraînement personnel',
     needsAnswer: 'Validez 1 à 32 réponses.',

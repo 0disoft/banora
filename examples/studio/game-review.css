@@ -691,3 +691,17 @@
 .training-queue label {
   cursor: pointer;
 }
+
+#training-plan {
+  flex-basis: 100%;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+#training-paused {
+  border-block: 1px solid var(--border);
+  padding-block: 0.8rem;
+  margin-bottom: 1rem;
+}
+#training-saved-plan {
+  margin: 0 0 0.5rem;
+}

@@ -261,6 +261,12 @@ export const features = {
     ready: 'Sẵn sàng',
   },
   training: {
+    pauseDaily: 'Tạm dừng',
+    resumeDaily: 'Tiếp tục ôn tập',
+    discardDaily: 'Xóa hàng đợi',
+    excludedLimit: 'Vượt giới hạn',
+    staleDaily: 'Bài tập hoặc lượt ôn đã thay đổi. Hãy tải lại và bắt đầu lượt mới.',
+    replaceDaily: 'Xóa hàng đợi đã lưu? Điểm vẫn được giữ.',
     unverifiedBatch: 'Không thể xác minh phân tích. Hãy xem lại ván đấu.',
     batch: 'Chọn lỗi đã lọc để luyện tập cá nhân',
     needsAnswer: 'Duyệt 1–32 đáp án.',

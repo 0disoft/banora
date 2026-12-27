@@ -265,6 +265,12 @@ export const features = {
     ready: 'Siap',
   },
   training: {
+    pauseDaily: 'Jeda',
+    resumeDaily: 'Lanjutkan tinjauan',
+    discardDaily: 'Hapus antrean',
+    excludedLimit: 'Melebihi batas',
+    staleDaily: 'Tinjauan atau soal berubah. Segarkan dan mulai lagi.',
+    replaceDaily: 'Hapus antrean tersimpan? Nilai tetap disimpan.',
     unverifiedBatch: 'Analisis belum terverifikasi. Ulangi ulasan.',
     batch: 'Pilih kesalahan tersaring untuk latihan pribadi',
     needsAnswer: 'Setujui 1–32 jawaban.',

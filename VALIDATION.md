@@ -1,5 +1,15 @@
 # Validation
 
+## 3.17.0 daily review recovery
+
+Run bun run check and bun run build:examples. Run
+bun scripts/browser-smoke.ts --review-only --browser=chrome and repeat with
+--browser=firefox. The 3.17 review scenarios exercise pause, confirmed
+replacement, canceled replacement, discard, restore conflicts, two tabs,
+skip, reload before grading, transaction abort and reload on grade commit.
+Check scripts/training-session.test.ts for the exact deadline, limits 1
+and 128, saved order and counts. Keep training-file and ui-language checks.
+
 ## 3.16.0 personal training registration
 
 Run bun run check and bun run build:examples, then run

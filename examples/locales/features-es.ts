@@ -273,6 +273,12 @@ export const features = {
     ready: 'Listo',
   },
   training: {
+    pauseDaily: 'Pausar',
+    resumeDaily: 'Reanudar repaso guardado',
+    discardDaily: 'Descartar cola',
+    excludedLimit: 'Fuera del límite',
+    staleDaily: 'Cambió el repaso o los problemas. Actualiza e inicia otro repaso.',
+    replaceDaily: '¿Descartar la cola guardada? Se conservarán los resultados.',
     unverifiedBatch: 'No se pudo verificar el análisis. Vuelve a revisar la partida.',
     batch: 'Elegir errores filtrados para práctica personal',
     needsAnswer: 'Aprueba de 1 a 32 respuestas.',

@@ -268,6 +268,12 @@ export const features = {
     ready: 'Siap',
   },
   training: {
+    pauseDaily: 'Jeda',
+    resumeDaily: 'Sambung ulang kaji',
+    discardDaily: 'Padam giliran',
+    excludedLimit: 'Melebihi had',
+    staleDaily: 'Soalan atau giliran berubah. Muat semula dan mula semula.',
+    replaceDaily: 'Padam giliran tersimpan? Markah dikekalkan.',
     unverifiedBatch: 'Analisis tidak dapat disahkan. Ulangi semakan.',
     batch: 'Pilih kesilapan ditapis untuk latihan peribadi',
     needsAnswer: 'Luluskan 1–32 jawapan.',

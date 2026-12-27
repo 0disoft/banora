@@ -1,5 +1,20 @@
 # Product Specification
 
+## 3.17 Daily review plans and recovery
+
+Review → Personal training shows counts for the selected tag, the number
+excluded by the limit and the plan time. Refresh to recalculate. Start uses
+that same snapshot, with untried questions first and due questions ordered
+by deadline. The 1–128 limit and 3, 7, 14 and 30 day intervals still apply.
+
+Pause or close to keep the queue. Resume saved review restarts the unfinished
+question from its initial position, ignoring the new plan filters. Only one
+queue is saved per local library. Resuming in another tab takes ownership.
+A grade and its cursor advance commit together. Skip advances without grading.
+Finishing removes the queue. Discarding or starting over requires confirmation
+and keeps prior grades. If a remaining problem changed or disappeared, refresh
+and discard the saved queue or start a new one. No silent substitutions.
+
 ## 3.16 Personal training from filtered mistakes
 
 In Review → Personal training, choose filtered mistakes. The list follows

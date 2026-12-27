@@ -173,6 +173,111 @@ Object.freeze(async (rootPage, _studioControl, url) => {
     await rows.first().locator(':scope > label input').check();
     await rows.first().filter({ hasText: 'Already saved' }).waitFor();
     assert(await save.isDisabled(), 'Existing ID allowed');
+    if (new URL(url).searchParams.has('resumeDaily')) {
+      const openDaily = async (target) => {
+        await target.goto(url);
+        await target.locator('#language').selectOption('en');
+        await target.locator('#app-menu').click();
+        await target.locator('[data-board-menu-section="review"]').click();
+        await target.locator('#personal-training > summary').click();
+        await target.locator('#training-resume').waitFor();
+      };
+      const answer = async (target) => {
+        const svg = target.locator('#training-dialog [data-puzzle-board] svg');
+        await svg.scrollIntoViewIfNeeded();
+        const screen = await svg.evaluate((board) => {
+          const point = board.createSVGPoint();
+          point.x = point.y = 3.25;
+          const p = point.matrixTransform(board.getScreenCTM());
+          return { x: p.x, y: p.y };
+        });
+        await target.mouse.click(screen.x, screen.y);
+      };
+      const counter = async (target, n) =>
+        target
+          .locator('#training-counter')
+          .filter({ hasText: n + ' / 3' })
+          .waitFor();
+      const graded = async () => (await inspect()).items.filter((i) => i.progress);
+      await loc('training-limit').fill('3');
+      await loc('training-plan').filter({ hasText: 'Over limit 5' }).waitFor();
+      await loc('training-start').click();
+      await counter(page, 1);
+      const first = await loc('training-counter').textContent();
+      await page.reload();
+      await openDaily(page);
+      assert(!(await graded()).length, 'Graded an unfinished question');
+      await loc('training-resume').click();
+      await counter(page, 1);
+      assert(first === (await loc('training-counter').textContent()), 'Lost first question');
+      const other = await context.newPage();
+      await openDaily(other);
+      await other.locator('#training-resume').click();
+      await counter(other, 1);
+      await answer(page);
+      await loc('training-notice').filter({ hasText: 'Could not verify' }).waitFor();
+      assert(!(await graded()).length, 'Stale tab committed');
+      await other.locator('#training-skip').click();
+      await counter(other, 2);
+      await other.close();
+      await openDaily(page);
+      await loc('training-resume').click();
+      await counter(page, 2);
+      await page.evaluate(() => {
+        const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function (...args) {
+          const req = put.apply(this, args);
+          if (this.name === 'items') {
+            IDBObjectStore.prototype.put = put;
+            this.transaction.abort();
+          }
+          return req;
+        };
+      });
+      await answer(page);
+      await loc('training-notice').filter({ hasText: 'Could not verify' }).waitFor();
+      await openDaily(page);
+      assert(!(await graded()).length, 'Grade survived rollback');
+      await loc('training-resume').click();
+      await counter(page, 2);
+      await page.evaluate(() => {
+        const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function (...args) {
+          const req = put.apply(this, args);
+          if (this.name === 'items') {
+            IDBObjectStore.prototype.put = put;
+            this.transaction.addEventListener('complete', () => location.reload());
+          }
+          return req;
+        };
+      });
+      await Promise.all([page.waitForEvent('domcontentloaded'), answer(page)]);
+      await openDaily(page);
+      await loc('training-saved-plan')
+        .filter({ hasText: 'Recorded 1' })
+        .filter({ hasText: 'Skip 1' })
+        .waitFor();
+      await loc('training-resume').click();
+      await counter(page, 3);
+      await loc('training-close').click();
+      await loc('training-resume').waitFor();
+      page.once('dialog', (d) => d.dismiss());
+      await loc('training-start').click();
+      await loc('training-resume').click();
+      await counter(page, 3);
+      await loc('training-skip').click();
+      await loc('training-notice').filter({ hasText: 'Recorded 1 / 3' }).waitFor();
+      assert(
+        (await loc('training-resume').isHidden()) && (await graded()).length === 1,
+        'Finished queue or duplicate grade',
+      );
+      await loc('training-start').click();
+      await loc('training-close').click();
+      page.once('dialog', (d) => d.accept());
+      await loc('training-discard-daily').click();
+      await loc('training-resume').waitFor({ state: 'hidden' });
+      assert((await graded()).length === 1, 'Queue deletion lost grades');
+    }
     return 'banora-training-batch-complete';
   } catch (e) {
     throw Error(
