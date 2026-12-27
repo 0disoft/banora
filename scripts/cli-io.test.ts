@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { mkdtemp, open, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { saveOutput } from '../packages/cli/src/io.js';
@@ -96,4 +96,23 @@ test('input protection runs before any temporary file is created', async () => {
   expect(creations).toBe(0);
   expect(await readFile(input, 'utf8')).toBe('source content');
   expect(await readdir(root)).toEqual(['input.sgf']);
+});
+
+test('private reports restrict access before writing and retain it on publication and replacement', async () => {
+  const output = join(root, 'results.json');
+  for (const force of [false, true]) {
+    let requested: number | undefined;
+    const text = JSON.stringify({ revision: Number(force) });
+    await saveOutput(output, text, [], force, {
+      ownerOnly: true,
+      open: async (path, flags, mode) => {
+        requested = mode;
+        return open(path, flags, mode);
+      },
+    });
+    expect(requested).toBe(0o600);
+    if (process.platform !== 'win32') expect((await stat(output)).mode & 0o077).toBe(0);
+    expect(await readFile(output, 'utf8')).toBe(text);
+    expect(await readdir(root)).toEqual(['results.json']);
+  }
 });

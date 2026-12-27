@@ -49,7 +49,7 @@ export function json(bytes: Buffer): unknown {
 }
 interface OutputIO {
   realpath(path: string): Promise<string>;
-  open(path: string, flags: 'wx'): Promise<Pick<FileHandle, 'writeFile' | 'close'>>;
+  open(path: string, flags: 'wx', mode?: number): Promise<Pick<FileHandle, 'writeFile' | 'close'>>;
   link(source: string, destination: string): Promise<void>;
   rename(source: string, destination: string): Promise<void>;
   unlink(path: string): Promise<void>;
@@ -75,7 +75,7 @@ export async function saveOutput(
   text: string | Uint8Array,
   inputs: readonly string[],
   force: boolean,
-  overrides: Partial<OutputIO> = {},
+  overrides: Partial<OutputIO> & { ownerOnly?: boolean } = {},
 ): Promise<string> {
   const io = { ...outputIO, ...overrides };
   const output = resolve(path);
@@ -90,7 +90,7 @@ export async function saveOutput(
   const temporary = join(dirname(output), `.banora-${io.createId()}.tmp`);
   let owned = false;
   try {
-    const file = await io.open(temporary, 'wx');
+    const file = await io.open(temporary, 'wx', overrides.ownerOnly ? 0o600 : undefined);
     owned = true;
     try {
       await file.writeFile(text);

@@ -476,6 +476,7 @@ export async function courseResultsCommand(
       JSON.stringify(report) + '\n',
       [path, ...courses.map(({ path }) => path), ...learners.flatMap(({ files }) => files)],
       flags.force === true,
+      { ownerOnly: true },
     );
     return { ...reply, output: saved };
   }
