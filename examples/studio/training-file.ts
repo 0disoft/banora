@@ -65,7 +65,11 @@ function candidate(
     position = next.position;
   }
 }
-function validate(entry: Entry, sgf: string): TrainingItem {
+function validate(
+  entry: Entry,
+  sgf: string,
+  modelFor: (rules: Entry['rules']) => RecordController,
+): TrainingItem {
   fields(
     entry,
     'id filename digest tag sourceBytes locator played loss moveNumber engine providerId limits visits rules origin measured approved recommendation progress incorrect',
@@ -132,40 +136,36 @@ function validate(entry: Entry, sgf: string): TrainingItem {
       item.approved.length > 0 &&
       item.approved.length <= 32,
   );
-  const model = new RecordController({ sgf, rules: item.rules });
-  try {
-    const node = recordNodeAt(model.getState().record, item.locator);
-    check(node);
-    const pos = model.inspectNode(node.id)!.position;
-    check(item.played.color === pos.toPlay);
-    const property = pos.toPlay === 'black' ? 'B' : 'W';
-    const move = point(item.played.move);
-    const stack = [...node.children];
-    let found = false;
-    while (stack.length) {
-      const child = stack.pop()!;
-      const props = child.properties;
-      if (props.AB || props.AW || props.AE || props.PL) continue;
-      if (!props.B && !props.W) {
-        stack.push(...child.children);
-        continue;
-      }
-      const raw = props[property]?.[0];
-      if (
-        (move === 'pass' ? isSgfPass(raw, pos.width, pos.height) : raw === move) &&
-        model.inspectNode(child.id)?.position.moveNumber === item.moveNumber
-      ) {
-        found = true;
-        break;
-      }
+  const model = modelFor(item.rules);
+  const node = recordNodeAt(model.getState().record, item.locator);
+  check(node);
+  const pos = model.inspectNode(node.id)!.position;
+  check(item.played.color === pos.toPlay);
+  const property = pos.toPlay === 'black' ? 'B' : 'W';
+  const move = point(item.played.move);
+  const stack = [...node.children];
+  let found = false;
+  while (stack.length) {
+    const child = stack.pop()!;
+    const props = child.properties;
+    if (props.AB || props.AW || props.AE || props.PL) continue;
+    if (!props.B && !props.W) {
+      stack.push(...child.children);
+      continue;
     }
-    check(found);
-    for (const c of item.approved) candidate(c, pos, true, maxPvLength);
-    candidate(item.recommendation, pos, false, maxPvLength);
-    check(item.recommendation.scoreLoss === 0);
-  } finally {
-    model.dispose();
+    const raw = props[property]?.[0];
+    if (
+      (move === 'pass' ? isSgfPass(raw, pos.width, pos.height) : raw === move) &&
+      model.inspectNode(child.id)?.position.moveNumber === item.moveNumber
+    ) {
+      found = true;
+      break;
+    }
   }
+  check(found);
+  for (const c of item.approved) candidate(c, pos, true, maxPvLength);
+  candidate(item.recommendation, pos, false, maxPvLength);
+  check(item.recommendation.scoreLoss === 0);
   const { tree } = createPracticePuzzle(
     { sgf, initial: item.locator, id: item.id, rules: item.rules, title: 'Practice', prompt: '' },
     item.approved.map((c) => c.principalVariation),
@@ -243,10 +243,30 @@ export async function decodeTraining(file: Blob): Promise<TrainingBundle> {
     const sgf = decoder.decode(raw);
     check(!sgf.startsWith('\uFEFF') && (await sourceDigest(sgf)) === digest);
     blobs.set(digest, new Blob([raw]));
-    for (const entry of entries) {
-      check(!ids.has(entry.id) && entry.sourceBytes === bytes);
-      ids.add(entry.id);
-      verified.push(validate(entry, sgf));
+    // Keep at most one replay index per source, even with interleaved rule sets.
+    let model: RecordController | undefined;
+    const modelFor = (rules: Entry['rules']) => {
+      const previous = model?.getState().position.rules;
+      if (
+        !model ||
+        previous?.ko !== rules.ko ||
+        previous.suicide !== rules.suicide ||
+        previous.passStones !== rules.passStones
+      ) {
+        model?.dispose();
+        model = undefined;
+        model = new RecordController({ sgf, rules });
+      }
+      return model;
+    };
+    try {
+      for (const entry of entries) {
+        check(!ids.has(entry.id) && entry.sourceBytes === bytes);
+        ids.add(entry.id);
+        verified.push(validate(entry, sgf, modelFor));
+      }
+    } finally {
+      model?.dispose();
     }
   }
   check(offset === file.size && ids.size === items.length);

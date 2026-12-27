@@ -1,8 +1,10 @@
+import type { RulePolicy } from '@0disoft/banora/core';
 import { teachingPuzzle } from '../examples/studio/training-puzzle.js';
 import { remaining } from '../examples/studio/training-teaching.js';
 import { PuzzleSession } from '@0disoft/banora/puzzle';
 import { matchApproval } from '../examples/studio/training-approval.js';
-import { expect, test } from 'bun:test';
+import { RecordController } from '@0disoft/banora/controller';
+import { expect, spyOn, test } from 'bun:test';
 import { decodeTraining, encodeTraining } from '../examples/studio/training-file.js';
 import { sourceDigest } from '../examples/studio/training-database.js';
 import { projected } from '../examples/studio/training-store.js';
@@ -35,7 +37,7 @@ const item = {
   limits: { maxVisits: 1, maxPvLength: 1, includeOwnership: false },
   visits: 1,
   providerId: 'test',
-  rules: { ko: 'simple', suicide: 'forbid', passStones: false },
+  rules: { ko: 'simple', suicide: 'forbid', passStones: false } satisfies RulePolicy,
   approved: [candidate],
   recommendation: candidate,
   progress: { stage: 1, streak: 1, lastAttempt: 0, due: 259200000, independentAt: 0 },
@@ -153,6 +155,27 @@ test('training reader rejects oversized input before reading and bounds metadata
   await expect(decodeTraining(new HugeMetadata())).rejects.toThrow(
     'Invalid personal training file',
   );
+});
+test('training replay reuses a source only under matching rules and releases it on failure', async () => {
+  const entries = Array.from({ length: 8 }, (_, i) => ({
+    ...item,
+    id: 'mistake-' + i.toString(16).padStart(48, '0'),
+    rules: { ...item.rules, passStones: i >= 4 },
+  }));
+  const dispose = spyOn(RecordController.prototype, 'dispose');
+  try {
+    const restored = await decodeTraining(await file(entries));
+    expect(restored.items.map((entry) => entry.rules)).toEqual(entries.map((entry) => entry.rules));
+    // Each puzzle still compiles independently, plus one replay controller per rule set.
+    expect(dispose).toHaveBeenCalledTimes(entries.length + 2);
+    dispose.mockClear();
+    await expect(
+      decodeTraining(await file([entries[0], { ...entries[1], moveNumber: 3 }])),
+    ).rejects.toThrow();
+    expect(dispose).toHaveBeenCalledTimes(2);
+  } finally {
+    dispose.mockRestore();
+  }
 });
 test('training transfer retains one SGF across 128 entries and refuses an additional local entry', async () => {
   const data = Array.from({ length: 128 }, (_, i) => ({
