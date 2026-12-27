@@ -1,18 +1,17 @@
 import type { AnalysisCandidate } from '@0disoft/banora/analysis';
-import { pointToSgf } from '@0disoft/banora/sgf';
-import { reviewCoordinate } from './review-coordinate.js';
+import { analysisCoordinate, type InteractiveAnalysisView } from '@0disoft/banora/analysis-view';
 import { featureText } from '../ui-language.js';
 
 const text = featureText('training');
 
 // Reuse the analysis view's candidate preview, including its pass and PV handling.
-export function reviewPair(host: HTMLElement, detail: HTMLElement, signal: AbortSignal) {
+export function reviewPair(host: HTMLElement, signal: AbortSignal) {
   const buttons = host.querySelectorAll('button');
   let pair: AnalysisCandidate[] = [];
   let height = 0;
   function localize() {
     pair.forEach(({ move, scoreLoss }, i) => {
-      const coordinate = move ? reviewCoordinate(move, height) : text('pass');
+      const coordinate = move ? analysisCoordinate(move, height) : text('pass');
       buttons[i]!.textContent =
         (i ? text('recommendation') : text('played')) +
         ' ' +
@@ -20,24 +19,13 @@ export function reviewPair(host: HTMLElement, detail: HTMLElement, signal: Abort
         (i ? '' : ' · −' + scoreLoss.toFixed(1));
     });
   }
-  function candidate(rank: number) {
-    return detail.querySelector<HTMLButtonElement>(`[data-analysis-select="${rank}"]`);
-  }
-  const observer = new MutationObserver(() => {
-    pair.forEach(({ rank }, i) => {
-      const target = candidate(rank);
-      buttons[i]!.disabled = !target;
-      buttons[i]!.setAttribute(
-        'aria-pressed',
-        String(target?.getAttribute('aria-pressed') === 'true'),
-      );
-      detail
-        .querySelector(`[data-analysis-rank="${rank}"]`)
-        ?.classList.add(i ? 'recommended' : 'played');
-    });
-  });
+
+  let view: InteractiveAnalysisView | undefined;
+  let unsubscribe: (() => void) | undefined;
   function clear() {
-    observer.disconnect();
+    unsubscribe?.();
+    unsubscribe = undefined;
+    view = undefined;
     pair = [];
     host.hidden = true;
   }
@@ -46,11 +34,10 @@ export function reviewPair(host: HTMLElement, detail: HTMLElement, signal: Abort
     button.addEventListener(
       'click',
       () => {
-        const move = pair[i];
-        if (!move) return;
-        if (button.getAttribute('aria-pressed') === 'true')
-          detail.querySelector<HTMLButtonElement>('[data-analysis-return]')?.click();
-        else candidate(move.rank)?.click();
+        const candidate = pair[i];
+        if (!candidate || !view) return;
+        if (button.getAttribute('aria-pressed') === 'true') view.returnToRoot();
+        else view.previewCandidate(candidate.rank);
       },
       { signal },
     ),
@@ -58,16 +45,24 @@ export function reviewPair(host: HTMLElement, detail: HTMLElement, signal: Abort
   return {
     clear,
     localize,
-    show(candidates: readonly AnalysisCandidate[], sgf: string | undefined, size: number) {
+    show(
+      target: InteractiveAnalysisView,
+      played: AnalysisCandidate,
+      recommended: AnalysisCandidate,
+      size: number,
+    ) {
       clear();
-      const actual = candidates.find((c) => (c.move ? pointToSgf(c.move) : '') === sgf);
-      const best = candidates.find((c) => c.scoreLoss === 0);
-      if (!actual?.scoreLoss || !best) return;
+      view = target;
+      pair = [played, recommended];
       height = size;
-      pair = [actual, best];
       localize();
+      unsubscribe = target.subscribePreview(({ selectedRank, availableRanks }) => {
+        pair.forEach(({ rank }, i) => {
+          buttons[i]!.disabled = !availableRanks.includes(rank);
+          buttons[i]!.setAttribute('aria-pressed', String(rank === selectedRank));
+        });
+      });
       host.hidden = false;
-      observer.observe(detail, { childList: true, subtree: true });
     },
   };
 }

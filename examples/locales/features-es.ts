@@ -194,6 +194,7 @@ export const features = {
     hints: 'Pistas',
   },
   review: {
+    beforeMove: 'Antes de la jugada {number}',
     title: 'Revisar partida',
     help: 'La revisión sigue la variante seleccionada, luego su continuación de primer hijo. Con autosave en, este navegador mantiene hasta cuatro revisiones locales.',
     run: 'Analizar / reintentar pendientes',

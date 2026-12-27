@@ -100,6 +100,29 @@ async (rootPage, _studioControl, launcherUrl) => {
       (await loc('review-metrics').textContent()).includes('6.7'),
       'Wrong saved result selected',
     );
+    if (new URL(launcherUrl).searchParams.has('previewControls')) {
+      const seek = loc('review-seek');
+      verify(
+        (await seek.inputValue()) === '2' &&
+          (await seek.getAttribute('aria-valuetext')).includes('Before move 3'),
+        'Missing pre-move context',
+      );
+      const path = await page.locator('#review-win path').elementHandle();
+      const point = await page.locator('#review-win circle[data-index="2"]').elementHandle();
+      await seek.press('ArrowLeft');
+      verify(
+        (await loc('review-position').inputValue()) === '1',
+        'Keyboard missed preceding position',
+      );
+      await seek.press('ArrowRight');
+      verify(
+        (await loc('review-position').inputValue()) === '2' &&
+          (await point.evaluate((e) => e.isConnected && e.getAttribute('r') === '4')) &&
+          (await path.evaluate((e) => e.isConnected)),
+        'Selection rebuilt the graph or lost the active mark',
+      );
+      await page.locator('#review-detail [data-analysis-candidates] tbody tr').first().waitFor();
+    }
     if (new URL(launcherUrl).searchParams.has('passInputs')) {
       const candidates = page.locator('#review-detail [data-analysis-candidates] tbody tr');
       const original = await candidates.allTextContents();

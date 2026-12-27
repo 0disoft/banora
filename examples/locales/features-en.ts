@@ -183,6 +183,7 @@ export const englishFeatures = {
     hints: 'Hints',
   },
   review: {
+    beforeMove: 'Before move {number}',
     title: 'Review game',
     help: 'Review follows the selected variation, then its first-child continuation. With autosave on, this browser keeps up to four local reviews.',
     run: 'Analyze / retry unfinished',

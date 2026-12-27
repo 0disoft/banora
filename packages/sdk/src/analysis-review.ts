@@ -122,6 +122,12 @@ export interface AnalysisReviewPosition {
   readonly origin?: 'live' | 'cache' | 'file';
 }
 
+export interface AnalysisReviewComparison {
+  readonly move: AnalysisReviewMove;
+  readonly played: AnalysisResult['candidates'][number] | null;
+  readonly recommended: AnalysisResult['candidates'][number] | null;
+}
+
 export interface AnalysisReviewMove {
   readonly positionIndex: number | null;
   readonly moveNumber: number;
@@ -287,7 +293,7 @@ export class AnalysisReview {
   readonly #ruleText: readonly string[];
   readonly #contexts: (AnalysisContext | null)[] = [];
   readonly #rows: AnalysisReviewPosition[] = [];
-  readonly #moveAtRow: (AnalysisReviewMove | undefined)[] = [];
+  readonly #moveAtRow: (AnalysisReviewComparison | undefined)[] = [];
   #moves?: readonly AnalysisReviewMove[];
   readonly #played: (Color | undefined)[] = [];
   #engine?: AnalysisEngineIdentity;
@@ -561,7 +567,22 @@ export class AnalysisReview {
     return (this.#moves = Object.freeze(moves));
   }
 
+  /** Compare the next recorded move against the analysis at this zero-based position. */
+  comparisonAt(positionIndex: number): AnalysisReviewComparison | null {
+    if (
+      !Number.isSafeInteger(positionIndex) ||
+      positionIndex < 0 ||
+      !this.#played[positionIndex + 1]
+    )
+      return null;
+    return this.#comparison(positionIndex + 1);
+  }
+
   #move(i: number): AnalysisReviewMove {
+    return this.#comparison(i).move;
+  }
+
+  #comparison(i: number): AnalysisReviewComparison {
     const cached = this.#moveAtRow[i];
     if (cached) return cached;
     const row = this.#rows[i]!;
@@ -597,8 +618,13 @@ export class AnalysisReview {
       }),
       ...(alternative && { alternative: alternative.principalVariation }),
     });
-    this.#moveAtRow[i] = move;
-    return move;
+    const comparison = Object.freeze({
+      move,
+      played: actual ?? null,
+      recommended: alternative ?? null,
+    });
+    this.#moveAtRow[i] = comparison;
+    return comparison;
   }
 
   /** Identify a playable review position without display text or engine results. */

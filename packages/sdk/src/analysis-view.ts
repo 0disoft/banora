@@ -27,6 +27,19 @@ export type AnalysisBoardOptions = Pick<
   BoardOptions,
   'theme' | 'coordinates' | 'crop' | 'transform' | 'touch' | 'stoneTextures'
 >;
+export { analysisCoordinate } from './analysis-display.js';
+
+export interface AnalysisPreviewState {
+  readonly selectedRank: number | null;
+  readonly pvStep: number;
+  readonly availableRanks: readonly number[];
+}
+export interface InteractiveAnalysisView extends AnalysisView {
+  previewCandidate(rank: number): boolean;
+  returnToRoot(): void;
+  /** Immediately delivers the snapshot and then only changes to the preview. */
+  subscribePreview(listener: (state: AnalysisPreviewState) => void): () => void;
+}
 export interface AnalysisViewOptions extends AnalysisLocaleOptions {
   readonly session?: AnalysisSession;
   readonly controller?: RecordController;
@@ -35,6 +48,7 @@ export interface AnalysisViewOptions extends AnalysisLocaleOptions {
   readonly board?: AnalysisBoardOptions;
   readonly request?: AnalysisRequestOptions;
   readonly showOwnership?: boolean;
+  readonly highlights?: { readonly playedRank: number; readonly recommendedRank: number };
   readonly onComplete?: (completion: AnalysisCompletion) => void;
 }
 export interface AnalysisView {
@@ -51,6 +65,7 @@ interface Options {
   board: AnalysisBoardOptions;
   request: Required<AnalysisRequestOptions>;
   showOwnership: boolean;
+  highlights: AnalysisViewOptions['highlights'];
   onComplete: AnalysisViewOptions['onComplete'];
   locale: AnalysisViewOptions['locale'];
   messages: AnalysisViewOptions['messages'];
@@ -58,7 +73,7 @@ interface Options {
 }
 type PresentationInput = Pick<
   AnalysisViewOptions,
-  'board' | 'request' | 'showOwnership' | 'onComplete' | 'locale' | 'messages'
+  'board' | 'request' | 'showOwnership' | 'highlights' | 'onComplete' | 'locale' | 'messages'
 >;
 function validateInput(input: PresentationInput): void {
   for (const value of [input.board, input.request])
@@ -71,6 +86,15 @@ function snapshot(input: PresentationInput): Options {
     throw TypeError('Analysis ownership visibility must be boolean');
   if (input.onComplete !== undefined && typeof input.onComplete !== 'function')
     throw TypeError('Analysis completion callback must be a function');
+  if (
+    input.highlights !== undefined &&
+    (!input.highlights ||
+      ![input.highlights.playedRank, input.highlights.recommendedRank].every(
+        (rank) => Number.isSafeInteger(rank) && rank >= 0,
+      ) ||
+      input.highlights.playedRank === input.highlights.recommendedRank)
+  )
+    throw TypeError('Expected distinct candidate ranks');
   const text = createAnalysisMessages(input);
   return {
     locale: input.locale,
@@ -86,6 +110,7 @@ function snapshot(input: PresentationInput): Options {
         : input.board?.stoneTextures,
     },
     request: analysisRequestLimits({ includeOwnership: true, ...input.request }),
+    highlights: input.highlights && { ...input.highlights },
     showOwnership: input.showOwnership ?? true,
     onComplete: input.onComplete,
   };
@@ -97,7 +122,10 @@ const stylesheet = `
 const signed = (number: number) => `${number >= 0 ? '+' : ''}${number.toFixed(1)}`;
 const probability = (number: number) => `${(number * 100).toFixed(1)}%`;
 /** SSR-safe import; browser creation and analysis submission are explicit. */
-export function mountAnalysis(container: HTMLElement, initial: AnalysisViewOptions): AnalysisView {
+export function mountAnalysis(
+  container: HTMLElement,
+  initial: AnalysisViewOptions,
+): InteractiveAnalysisView {
   if (!initial || typeof initial !== 'object')
     throw TypeError('Analysis view options are required');
   const borrowed = initial.session !== undefined;
@@ -149,15 +177,60 @@ export function mountAnalysis(container: HTMLElement, initial: AnalysisViewOptio
   const live = () => {
     if (disposed) throw Error('Analysis view is disposed');
   };
+  let tableResult: AnalysisState['result'] | undefined;
+  let tableText: AnalysisMessages | undefined;
+  let previewState: AnalysisPreviewState = Object.freeze({
+    selectedRank: null,
+    pvStep: 0,
+    availableRanks: Object.freeze([]),
+  });
+  const listeners = new Set<(state: AnalysisPreviewState) => void>();
+  function publishPreview(resultChanged: boolean) {
+    const ranks = previewState.availableRanks;
+    const candidates = state.result?.candidates ?? [];
+    const sameRanks =
+      !resultChanged ||
+      (ranks.length === candidates.length && candidates.every((c, i) => c.rank === ranks[i]));
+    if (sameRanks && selectedRank === previewState.selectedRank && pvStep === previewState.pvStep)
+      return;
+    const next = Object.freeze({
+      selectedRank,
+      pvStep,
+      availableRanks: sameRanks ? ranks : Object.freeze(candidates.map((c) => c.rank)),
+    });
+    previewState = next;
+    for (const listener of [...listeners]) {
+      if (disposed || next !== previewState) break;
+      if (!listeners.has(listener)) continue;
+      try {
+        listener(next);
+      } catch {
+        console.error('Banora analysis preview listener failed');
+      }
+    }
+  }
+  function returnToRoot() {
+    live();
+    selectedRank = null;
+    pvStep = 0;
+    inspected = null;
+    render(session.getState());
+  }
   function select(rank: number) {
-    if (disposed) return;
+    live();
     const current = session.getState();
-    if (!current.result?.candidates.some((candidate) => candidate.rank === rank)) return;
+    if (
+      !Number.isSafeInteger(rank) ||
+      rank < 0 ||
+      !current.result?.candidates.some((candidate) => candidate.rank === rank)
+    )
+      return false;
     state = current;
     selectedRank = rank;
     pvStep = 1;
     inspected = null;
     render(current);
+    return true;
   }
   function inspect(point: Point) {
     if (disposed || pvStep !== 0) return;
@@ -220,6 +293,7 @@ export function mountAnalysis(container: HTMLElement, initial: AnalysisViewOptio
     drawAnalysisOverlay(overlay, position, pvStep === 0 ? result : null, {
       crop: options.board.crop,
       transform: options.board.transform,
+      highlights: options.highlights,
       ownership: options.showOwnership,
       selectedRank,
     });
@@ -287,39 +361,51 @@ export function mountAnalysis(container: HTMLElement, initial: AnalysisViewOptio
     find('loss').textContent = formatUiMessage(text.loss, { color: text[position.toPlay] });
     const body = find<HTMLTableElement>('candidates').tBodies[0]!,
       focus = document.activeElement;
-    const focusedRank =
-      focus && body.contains(focus) ? focus.getAttribute('data-analysis-select') : null;
-    body.replaceChildren();
-    for (const move of result?.candidates ?? []) {
-      const row = document.createElement('tr'),
-        cell = document.createElement('td'),
-        button = document.createElement('button');
-      button.type = 'button';
-      button.dataset.analysisSelect = String(move.rank);
-      button.textContent = `${move.rank + 1}. ${coordinate(move.move)}`;
-      button.setAttribute(
-        'aria-label',
-        formatUiMessage(text.preview, { coordinate: coordinate(move.move) }),
-      );
-      button.setAttribute('aria-pressed', String(move.rank === selectedRank));
-      cell.append(button);
-      row.append(cell);
-      for (const text of [
-        probability(move.winProbabilityBlack),
-        signed(move.scoreLeadBlack),
-        move.scoreLoss.toFixed(1),
-        String(move.visits),
-      ]) {
-        const value = document.createElement('td');
-        value.textContent = text;
-        row.append(value);
+    const resultChanged = result !== tableResult;
+    if (resultChanged || tableText !== text) {
+      tableResult = result;
+      tableText = text;
+      const focusedRank =
+        focus && body.contains(focus) ? focus.getAttribute('data-analysis-select') : null;
+      body.replaceChildren();
+      for (const move of result?.candidates ?? []) {
+        const row = document.createElement('tr'),
+          cell = document.createElement('td'),
+          button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.analysisSelect = String(move.rank);
+        button.textContent = `${move.rank + 1}. ${coordinate(move.move)}`;
+        button.setAttribute(
+          'aria-label',
+          formatUiMessage(text.preview, { coordinate: coordinate(move.move) }),
+        );
+        button.setAttribute('aria-pressed', String(move.rank === selectedRank));
+        cell.append(button);
+        row.append(cell);
+        for (const text of [
+          probability(move.winProbabilityBlack),
+          signed(move.scoreLeadBlack),
+          move.scoreLoss.toFixed(1),
+          String(move.visits),
+        ]) {
+          const value = document.createElement('td');
+          value.textContent = text;
+          row.append(value);
+        }
+        body.append(row);
       }
-      body.append(row);
+      if (focusedRank !== null)
+        body
+          .querySelector<HTMLButtonElement>(`[data-analysis-select="${focusedRank}"]`)
+          ?.focus({ preventScroll: true });
+    } else if (previewState.selectedRank !== selectedRank) {
+      for (const rank of [previewState.selectedRank, selectedRank]) {
+        if (rank !== null)
+          body
+            .querySelector('[data-analysis-select="' + rank + '"]')
+            ?.setAttribute('aria-pressed', String(rank === selectedRank));
+      }
     }
-    if (focusedRank !== null)
-      body
-        .querySelector<HTMLButtonElement>(`[data-analysis-select="${focusedRank}"]`)
-        ?.focus({ preventScroll: true });
     find('candidates').hidden = !result?.candidates.length;
     find('empty').textContent = result && !result.candidates.length ? text.empty : '';
     find<HTMLButtonElement>('return').disabled = selectedRank === null;
@@ -340,6 +426,7 @@ export function mountAnalysis(container: HTMLElement, initial: AnalysisViewOptio
               .join(' → ') || text.analyzed,
         })
       : text.viewing;
+    publishPreview(resultChanged);
   }
   try {
     board = mountBoard(find('board'), { controller: display, ...boardOptions() });
@@ -409,16 +496,7 @@ export function mountAnalysis(container: HTMLElement, initial: AnalysisViewOptio
       },
       { signal: abort.signal },
     );
-    find('return').addEventListener(
-      'click',
-      () => {
-        selectedRank = null;
-        pvStep = 0;
-        inspected = null;
-        render(session.getState());
-      },
-      { signal: abort.signal },
-    );
+    find('return').addEventListener('click', returnToRoot, { signal: abort.signal });
     find('previous').addEventListener(
       'click',
       () => {
@@ -452,6 +530,21 @@ export function mountAnalysis(container: HTMLElement, initial: AnalysisViewOptio
   }
   return Object.freeze({
     session,
+    previewCandidate: select,
+    returnToRoot,
+    subscribePreview(listener: (state: AnalysisPreviewState) => void) {
+      live();
+      listeners.add(listener);
+      try {
+        listener(previewState);
+      } catch (e) {
+        listeners.delete(listener);
+        throw e;
+      }
+      return () => {
+        listeners.delete(listener);
+      };
+    },
     update(next: Omit<AnalysisViewOptions, 'session' | 'controller' | 'provider' | 'settings'>) {
       live();
       if (['session', 'controller', 'provider', 'settings'].some((key) => Object.hasOwn(next, key)))
@@ -484,6 +577,9 @@ export function mountAnalysis(container: HTMLElement, initial: AnalysisViewOptio
     dispose() {
       if (disposed) return;
       disposed = true;
+      listeners.clear();
+      tableResult = undefined;
+      tableText = undefined;
       abort.abort();
       unsubscribe?.();
       unsubscribeSource?.();

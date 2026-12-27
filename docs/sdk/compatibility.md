@@ -1,5 +1,26 @@
 # SDK Compatibility
 
+## Upgrade from 3.9.0 to 3.10.0
+
+Use matching SDK, CLI and adapter versions. Existing AnalysisView
+implementations need no new methods. mountAnalysis returns an
+InteractiveAnalysisView with previewCandidate(rank), returnToRoot()
+and subscribePreview(listener). Preview uses zero-based ranks, starts
+at step one and returns false for absent or invalid ranks. The listener
+receives an immediate immutable snapshot and then changes to selectedRank,
+pvStep or availableRanks. Call its returned function to unsubscribe.
+Disposal clears subscriptions. Mount or update with highlights containing
+distinct playedRank and recommendedRank values, or clear with undefined.
+The analysis-view entry also exports analysisCoordinate(move, height).
+
+AnalysisReview.comparisonAt(index) takes the zero-based position before
+the move. Missing next moves return null. Otherwise the move contains
+the existing loss or unavailable reason, and played and recommended
+contain candidates or null. A candidate whose move is null is a pass.
+For equal scores the first zero-loss candidate remains the recommendation.
+No review or progress schema changes. Reopen existing files with 3.9
+and remove calls to these additional APIs when rolling back.
+
 ## Upgrade from 3.8.0 to 3.9.0
 
 The course check is additive. Existing refresh APIs still reject on the

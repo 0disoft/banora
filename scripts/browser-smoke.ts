@@ -230,7 +230,9 @@ async function puzzleSmoke(): Promise<void> {
     throw new Error('Puzzle diagram lost final stones or retained interactive cursor');
 }
 async function analysisSmoke(): Promise<void> {
-  await scenario('analysis', 'banora-analysis-complete');
+  await scenario('analysis', 'banora-analysis-complete', {
+    input: supports('>=3.10.0') ? 'preview' : undefined,
+  });
   await scenario('analysis-locale', 'banora-analysis-locale-complete');
   if (engine === 'chromium')
     await scenario('analysis-disposal', 'banora-analysis-disposal-complete');
@@ -458,6 +460,8 @@ async function localStudioScenario(name: string, expected: string): Promise<void
   try {
     const address = new URL(launcher.url);
     if (name === 'game-review' && supports('>=1.11.0')) address.searchParams.set('testPlan', '1');
+    if (name === 'game-review' && supports('>=3.10.0'))
+      address.searchParams.set('previewControls', '1');
     if (name === 'game-review' && supports('>=3.9.0')) address.searchParams.set('passInputs', '1');
     if (name === 'game-review' && supports('>=2.8.0')) address.searchParams.set('forecast', '1');
     if (name === 'review-library' && supports('>=3.9.0'))

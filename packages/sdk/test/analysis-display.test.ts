@@ -9,7 +9,7 @@ import {
   analysisPreview,
   createAnalysisPreview,
 } from '../src/analysis-display.js';
-import { mountAnalysis } from '../src/analysis-view.js';
+import { analysisCoordinate as publicCoordinate, mountAnalysis } from '../src/analysis-view.js';
 const candidate = (moves: AnalysisCandidate['principalVariation']): AnalysisCandidate => ({
   move: moves[0] ?? null,
   rank: 0,
@@ -167,4 +167,16 @@ test('analysis view imports without browser globals and exposes the session borr
   expect(() => session.controller).toThrow('disposed');
   expect(source.play({ x: 0, y: 0 }).ok).toBe(true);
   source.dispose();
+});
+
+test('public analysis coordinates follow board height, skip I and preserve passes', () => {
+  expect(publicCoordinate).toBe(analysisCoordinate);
+  expect([9, 13, 19].map((size) => publicCoordinate({ x: 8, y: 0 }, size))).toEqual([
+    'J9',
+    'J13',
+    'J19',
+  ]);
+  expect(publicCoordinate({ x: 15, y: 8 }, 19)).toBe('Q11');
+  expect(publicCoordinate({ x: 16, y: 8 }, 19)).toBe('R11');
+  expect(publicCoordinate(null, 19)).toBe('Pass');
 });

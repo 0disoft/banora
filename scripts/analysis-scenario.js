@@ -1,5 +1,5 @@
 // oxlint-disable-next-line eslint/no-unused-expressions -- Playwright CLI evaluates this callback expression.
-async (page) => {
+async (page, _studioControl, feature) => {
   const origin = new URL(page.url()).origin,
     errors = [],
     external = [];
@@ -513,6 +513,80 @@ async (page) => {
       `Analysis errors/remote requests: ${[...errors, ...external].join('; ')}`,
     );
     await page.screenshot({ path: 'output/playwright/analysis-desktop.png', fullPage: true });
+    if (feature === 'preview')
+      await page.evaluate(async () => {
+        const { RecordController } = await import('/sdk/controller.js');
+        const { mountAnalysis } = await import('/sdk/analysis-view.js');
+        const fixture = document.createElement('div');
+        document.body.append(fixture);
+        const controller = new RecordController({ sgf: '(;SZ[9]KM[6.5])' });
+        const view = mountAnalysis(fixture, {
+          controller,
+          settings: { profile: 'japanese-territory' },
+          highlights: { playedRank: 1, recommendedRank: 0 },
+          provider: {
+            id: 'preview-contract',
+            analyze(request) {
+              const root = { winProbabilityBlack: 0.5, scoreLeadBlack: 0, visits: 32 };
+              const move = { x: 2, y: 2 };
+              return {
+                requestId: request.id,
+                contextKey: request.context.key,
+                root,
+                candidates: [
+                  { ...root, rank: 0, move: null, principalVariation: [null, move] },
+                  { ...root, rank: 1, move, principalVariation: [move], scoreLeadBlack: -2 },
+                ],
+              };
+            },
+          },
+        });
+        const states = [];
+        const stop = view.subscribePreview((value) => states.push(value));
+        const button = (name) => fixture.querySelector('[data-analysis-' + name + ']');
+        if (view.previewCandidate(0) || !(await view.session.request()).ok)
+          throw Error('Preview availability mismatch');
+        const first = fixture.querySelector('[data-analysis-select="0"]');
+        if (!first || states.length !== 2 || states[1].availableRanks.join() !== '0,1')
+          throw Error('Unexpected preview events');
+        for (const rank of [-1, 0.5, 2, NaN, Infinity])
+          if (view.previewCandidate(rank)) throw Error('Invalid rank');
+        if (!view.previewCandidate(0) || first.getAttribute('aria-pressed') !== 'true')
+          throw Error('Pass preview missing');
+        view.previewCandidate(0);
+        button('next').click();
+        button('previous').click();
+        view.returnToRoot();
+        fixture.querySelector('[data-analysis-select="1"]').click();
+        if (!first.isConnected) throw Error('Candidate table rebuilt during preview');
+        view.update({ locale: 'ko' });
+        button('return').click();
+        const events = states.map((s) => [s.selectedRank, s.pvStep]);
+        if (
+          JSON.stringify(events) !==
+          JSON.stringify([
+            [null, 0],
+            [null, 0],
+            [0, 1],
+            [0, 2],
+            [0, 1],
+            [null, 0],
+            [1, 1],
+            [null, 0],
+          ])
+        )
+          throw Error('Unexpected selection events ' + JSON.stringify(events));
+        stop();
+        view.previewCandidate(0);
+        if (states.length !== 8) throw Error('Preview unsubscribe failed');
+        view.subscribePreview((value) => states.push(value));
+        view.dispose();
+        controller.play({ x: 1, y: 1 });
+        if (states.length !== 9 || fixture.childElementCount)
+          throw Error('Disposed view still active');
+        controller.dispose();
+        fixture.remove();
+      });
     return 'banora-analysis-complete';
   } finally {
     await mobileContext?.close();

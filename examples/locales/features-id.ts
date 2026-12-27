@@ -186,6 +186,7 @@ export const features = {
     hints: 'Petunjuk',
   },
   review: {
+    beforeMove: 'Sebelum langkah {number}',
     title: 'Tinjau permainan',
     help: 'Review mengikuti variasi yang dipilih, kemudian melanjutkan anak pertama. dengan autosave di, browser ini menyimpan hingga empat ulasan lokal.',
     run: 'Analisis / coba lagi posisi tersisa',

@@ -177,6 +177,7 @@ export const features = {
     hints: '提示',
   },
   review: {
+    beforeMove: '第{number}手之前',
     title: '复盘',
     help: '评论跟随所选的变体,然后是其第一个孩子的续集. 随着自动保存,这个浏览器可以保存多达四个本地评论。',
     run: '分析／重试未完成的局面',

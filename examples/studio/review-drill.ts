@@ -4,7 +4,7 @@ import type { ControlledBoardView } from '@0disoft/banora/controlled-board';
 import { pass, play } from '@0disoft/banora/core';
 import type { Point, Position } from '@0disoft/banora/core';
 import { createBoardLabels } from '@0disoft/banora/locale';
-import { reviewCoordinate } from './review-coordinate.js';
+import { analysisCoordinate } from '@0disoft/banora/analysis-view';
 import { featureText, getUiLocale } from '../ui-language.js';
 import type { StudioTabTask } from './workspace.js';
 import type { mountReviewPractice } from './review-practice.js';
@@ -136,7 +136,7 @@ export function mountReviewDrill(
     draw(original, null);
   }
   const vertex = (point: Point | null) =>
-    point ? reviewCoordinate(point, original!.height) : t('pass');
+    point ? analysisCoordinate(point, original!.height) : t('pass');
   function tryMove(point: Point | null) {
     if (!original || !task?.current() || shown || attempt !== undefined) return;
     const result = point ? play(original, point) : pass(original);

@@ -187,6 +187,7 @@ export const features = {
     hints: 'ヒント',
   },
   review: {
+    beforeMove: '第{number}手の直前',
     title: '対局を検討',
     help: '選んだ変化から最初の子へ進みます。自動保存を有効にすると、このブラウザーに検討結果を最大4件保存します。',
     run: '解析／未完了の局面を再試行',

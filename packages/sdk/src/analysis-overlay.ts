@@ -13,6 +13,7 @@ export function drawAnalysisOverlay(
     transform?: BoardTransform;
     ownership: boolean;
     selectedRank: number | null;
+    highlights?: { playedRank: number; recommendedRank: number };
   },
 ): void {
   const crop = config.crop ?? { x: 0, y: 0, width: position.width, height: position.height },
@@ -63,14 +64,17 @@ export function drawAnalysisOverlay(
         'data-analysis-candidate': `${move.x},${move.y}`,
         'data-analysis-rank': candidate.rank,
       });
+      const played = candidate.rank === config.highlights?.playedRank;
+      const recommended = candidate.rank === config.highlights?.recommendedRank;
+      const filled = candidate.rank === config.selectedRank || recommended;
       group.append(
         element('circle', {
           cx: x,
           cy: y,
           r: 0.31,
-          fill: candidate.rank === config.selectedRank ? '#254f42' : '#f7fbf5',
-          stroke: '#254f42',
-          'stroke-width': 0.055,
+          fill: recommended ? '#096457' : filled ? '#254f42' : '#f7fbf5',
+          stroke: played ? '#bb4628' : '#254f42',
+          'stroke-width': played ? 0.1 : 0.055,
         }),
         element(
           'text',
@@ -81,7 +85,7 @@ export function drawAnalysisOverlay(
             'font-family': 'system-ui',
             'font-size': 0.29,
             'font-weight': 650,
-            fill: candidate.rank === config.selectedRank ? '#fff' : '#254f42',
+            fill: filled ? '#fff' : '#254f42',
           },
           String(candidate.rank + 1),
         ),

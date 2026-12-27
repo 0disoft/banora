@@ -452,6 +452,17 @@ test('mistakes use the recorded move and the preceding player perspective across
     ['black', null, undefined],
     ['white', null, undefined],
   ]);
+  expect(review.comparisonAt(0)?.move).toBe(review.moves[0]);
+  expect(review.comparisonAt(0)?.played?.rank).toBe(1);
+  expect(review.comparisonAt(0)?.recommended).toMatchObject({ rank: 0, move: null });
+  expect(review.comparisonAt(2)).toMatchObject({
+    played: null,
+    recommended: null,
+    move: { unavailable: 'candidate-missing' },
+  });
+  expect(review.comparisonAt(3)).toBeNull();
+  expect(review.comparisonAt(4)?.move).toBe(review.moves[3]);
+  for (const index of [-1, 0.5, NaN, Infinity, 5]) expect(review.comparisonAt(index)).toBeNull();
   expect(review.mistakes(3)).toEqual([1, 0]);
   expect(review.mistakes(4)).toEqual([1]);
   const rootMove = new RecordController({ sgf: '(;SZ[9]B[aa])' });
@@ -740,4 +751,44 @@ test('a fully disputed merge queues a fresh request and cannot export either ans
   const different = await AnalysisReview.rebaseMerge(merged, id, a, await other.save());
   expect(different.left).toEqual([0]);
   expect(different.conflicts).toEqual([]);
+});
+
+test('comparison follows the next row, keeps ties and never changes the v1 archive', async () => {
+  const controller = new RecordController({ sgf: '(;SZ[19]KM[6.5];B[pi];W[])' });
+  const review = new AnalysisReview(controller, settings);
+  const initial = review.comparisonAt(0);
+  expect(initial?.move.unavailable).toBe('incomplete');
+  await review.run(
+    {
+      id: 'pair',
+      async analyze(request) {
+        const result = answer(request, 0);
+        const candidate = result.candidates[0]!;
+        const move = { x: 15, y: 8 };
+        const best = { x: 16, y: 8 };
+        return {
+          ...result,
+          candidates: request.context.moves.length
+            ? [candidate]
+            : [
+                { ...candidate, move: best, principalVariation: [best] },
+                { ...candidate, rank: 1, move, principalVariation: [move] },
+              ],
+        };
+      },
+    },
+    engine,
+  );
+  const saved = await review.save();
+  const pair = review.comparisonAt(0)!;
+  expect(pair).not.toBe(initial);
+  expect(review.comparisonAt(0)).toBe(pair);
+  expect(pair.played).toMatchObject({ rank: 1, scoreLoss: 0 });
+  expect(pair.recommended?.rank).toBe(0);
+  expect(review.comparisonAt(1)?.played?.move).toBeNull();
+  expect(review.comparisonAt(2)).toBeNull();
+  expect(await review.save()).toBe(saved);
+  const restored = await AnalysisReview.open(controller, settings, saved);
+  expect(restored.comparisonAt(0)).toEqual(pair);
+  controller.dispose();
 });

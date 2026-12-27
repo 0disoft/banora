@@ -183,6 +183,7 @@ export const features = {
     hints: 'Gợi ý',
   },
   review: {
+    beforeMove: 'Trước nước {number}',
     title: 'Phân tích ván cờ',
     help: 'Đánh giá theo biến thể được chọn, sau đó là phần tiếp theo của đứa trẻ đầu tiên. Với autosave bật, trình duyệt này giữ cho đến bốn đánh giá địa phương.',
     run: 'Phân tích / thử lại phần chưa xong',

@@ -193,6 +193,7 @@ export const features = {
     hints: 'Indices',
   },
   review: {
+    beforeMove: 'Avant le coup {number}',
     title: 'Analyser la partie',
     help: "L'examen suit la variante sélectionnée, puis sa continuation de premier enfant.Avec autosave, ce navigateur conserve jusqu'à quatre avis locaux.",
     run: 'Analyser / réessayer les positions restantes',

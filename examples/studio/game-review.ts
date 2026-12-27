@@ -126,20 +126,24 @@ export function mountGameReview(
     </div>
     <div id="review-timeline" hidden>
       <div class="review-stage">
+        <div id="review-navigation" hidden>
+          <label for="review-seek" id="review-cursor"></label>
+          <input type="range" id="review-seek" step="1" aria-labelledby="review-position-label" aria-describedby="review-metrics">
+        </div>
         <div id="review-detail" hidden></div>
         <div class="review-plots">
           <figure><figcaption data-review="win"></figcaption><svg viewBox="0 0 356 102" id="review-win" aria-hidden="true"></svg></figure>
           <figure><figcaption data-review="lead"></figcaption><svg viewBox="0 0 356 102" id="review-lead" aria-hidden="true"></svg></figure>
-      </div>
+        </div>
       </div>
       <div class="review-rail">
         <div id="review-pair" hidden>
           <button type="button" class="button"></button>
           <button type="button" class="button"></button>
         </div>
-        <label><span data-review="position"></span> <select id="review-position"></select></label>
+        <label><span id="review-position-label" data-review="position"></span> <select id="review-position"></select></label>
         <button type="button" class="button" id="review-pin" data-review="pin"></button>
-        <p id="review-metrics"></p>
+        <p id="review-metrics" role="status"></p>
         <h3 data-review="changes"></h3>
         <div class="review-actions">
           <label><span data-review="color"></span>
@@ -168,8 +172,9 @@ export function mountGameReview(
   const listener = { signal: abort.signal };
   const connectNotice = find('review-status');
   const choices = find<HTMLSelectElement>('review-position');
+  const seek = find<HTMLInputElement>('review-seek');
   const detail = find('review-detail');
-  const pair = reviewPair(find('review-pair'), detail, abort.signal);
+  const pair = reviewPair(find('review-pair'), abort.signal);
   const timeline = find('review-timeline');
   const setup = find('review-setup');
   const progress = find<HTMLProgressElement>('review-progress');
@@ -378,7 +383,7 @@ export function mountGameReview(
         continue;
       const state = row.status === 'running' ? 'working' : row.status;
       const reason = byIndex.get(index)?.unavailable;
-      const caption = `#${index + 1} · ${format.format(row.moveNumber)} · ${label(state)}${reason ? ' · ' + reasonLabel(reason) : ''}`;
+      const caption = `#${index + 1} · ${translateUi('Move ' + row.moveNumber)} · ${label(state)}${reason ? ' · ' + reasonLabel(reason) : ''}`;
       const option = choices.options[index + 1];
       if (!option) choices.add(new Option(caption, String(index)));
       else if (option.textContent !== caption) option.textContent = caption;
@@ -388,7 +393,27 @@ export function mountGameReview(
     lastLocale = locale;
     win(rows, previous, label('position'));
     lead(rows, previous, label('position'));
-    const result = rows[previous]?.result?.root;
+    const row = rows[previous];
+    const result = row?.result?.root;
+    find('review-navigation').hidden = !ready;
+    seek.min = previous < 0 ? '-1' : '0';
+    seek.max = String(rows.length - 1);
+    seek.value = String(previous);
+    const currentMove = byIndex.get(previous);
+    const description = row
+      ? [
+          label('position') + ' #' + (previous + 1) + ' / ' + rows.length,
+          translateUi('Move ' + row.moveNumber),
+          currentMove && currentMove.unavailable !== 'unsupported'
+            ? label('beforeMove', { number: String(currentMove.moveNumber) })
+            : '',
+          label(row.status === 'running' ? 'working' : row.status),
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : label('position');
+    seek.setAttribute('aria-valuetext', description);
+    find('review-cursor').textContent = description;
     syncDetail();
     find('review-metrics').textContent = result
       ? `${label('win')} ${format.format(100 * result.winProbabilityBlack)}% · ${label('lead')} ${format.format(result.scoreLeadBlack)} · ${result.visits} ${label('visits')} · ${label(rows[previous]?.origin ?? 'live')}`
@@ -491,24 +516,25 @@ export function mountGameReview(
     }
     if (view) return;
     detail.hidden = false;
-    const next = review.rows[selected + 1];
-    const move = byIndex.get(selected);
-    if (next && move && move.scoreLoss !== null) {
-      const node = controller.inspectNode(next.nodeId)?.node;
-      pair.show(
-        row.result.candidates,
-        node?.properties[move.color === 'black' ? 'B' : 'W']?.[0],
-        controller.getState().position.height,
-      );
-    }
-    view = mountAnalysis(detail, {
+    const comparison = review.comparisonAt(selected);
+    const played = comparison?.played;
+    const recommended = comparison?.recommended;
+    const highlights =
+      played?.scoreLoss && recommended
+        ? { playedRank: played.rank, recommendedRank: recommended.rank }
+        : undefined;
+    const mounted = mountAnalysis(detail, {
+      highlights,
       controller,
       provider: review.providerFor(selected),
       settings,
       request: review.limits,
       locale: getUiLocale(),
     });
-    void view.session.request(review.limits);
+    view = mounted;
+    if (highlights && played && recommended)
+      pair.show(mounted, played, recommended, controller.getState().position.height);
+    void mounted.session.request(review.limits);
   }
   function disposeDetail() {
     pair.clear();
@@ -1109,6 +1135,7 @@ export function mountGameReview(
     },
     listener,
   );
+  seek.addEventListener('input', () => select(seek.valueAsNumber), listener);
   choices.addEventListener('change', () => select(Number(choices.value)), listener);
   colorFilter.addEventListener('change', render, listener);
   lossInput.addEventListener('input', render, listener);

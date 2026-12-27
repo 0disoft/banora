@@ -99,15 +99,21 @@
 #review-detail :is(nav, p) {
   margin-block: 6px;
 }
-#review-detail .played circle {
-  stroke: #bb4628;
-  stroke-width: 0.1;
+#review-seek {
+  width: 100%;
+  min-height: 36px;
+  accent-color: var(--accent);
+  margin: 0;
+  cursor: pointer;
 }
-#review-detail .recommended circle {
-  fill: var(--accent);
+#review-cursor {
+  font-size: 14px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
-#review-detail .recommended text {
-  fill: white;
+#review-navigation {
+  width: 100%;
+  order: -2;
 }
 #review-pair:not([hidden]) {
   display: flex;

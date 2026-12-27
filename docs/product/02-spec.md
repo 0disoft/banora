@@ -1,5 +1,17 @@
 # Product Specification
 
+## 3.10 Analysis preview and review navigation
+
+Follow the SDK preview state from Studio. The board, table and external
+controls select candidates by zero-based rank and share the same PV.
+Return to the root without moving the source record. Offer a played
+versus recommended pair only for a verified positive loss. Keep ties,
+unscored moves and missing positions distinct. Opening the pair never
+requests a new engine evaluation. The review chart and keyboard slider
+address the same rows. Announce the one-based row number, SGF move
+number, pre-move context when available and Black metrics. Keep SGF
+coordinates for training approvals and board coordinates for previews.
+
 ## 3.9 Review failed course sources
 
 Keep the original edition intact. After a failed batch, show each failed

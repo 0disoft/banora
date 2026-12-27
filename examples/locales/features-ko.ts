@@ -184,6 +184,7 @@ export const koreanFeatures = {
     hints: '힌트',
   },
   review: {
+    beforeMove: '{number}수 착수 전',
     title: '대국 복기',
     help: '선택한 분기까지 따라간 뒤 첫 번째 가지를 이어서 복기합니다. 자동 저장이 켜져 있으면 이 브라우저에 복기를 최대 네 건 보관합니다.',
     run: '분석 / 미완료 다시 시도',
