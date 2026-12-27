@@ -185,3 +185,55 @@ test('retrying unavailable event storage preserves pending and durable events', 
   local.retry(data);
   expect(disk.entries().map((e) => e.type)).toEqual(['correct', 'incorrect']);
 });
+
+test('storage recovery preserves failed history deletion and opt-out without losing later events', () => {
+  const disk = memory();
+  let blocked = false;
+  const session = new CourseReviewSession(course, [a], {
+    getItem: disk.getItem,
+    setItem(key, value) {
+      if (blocked) throw new DOMException('Storage full', 'QuotaExceededError');
+      disk.setItem(key, value);
+    },
+  });
+  const history = session.history;
+  history.configure(true);
+  history.record(id, good, now);
+  blocked = true;
+  history.clear();
+  history.configure(false, 7, 10);
+  expect(history.persistent).toBe(false);
+  const other = new CourseLearningHistory(course, new Set([id]), disk);
+  other.record(id, bad, now + 1);
+  session.retryStorage();
+  expect(history.persistent).toBe(false);
+  expect(history.entries()).toEqual([]);
+  expect(history.settings.enabled).toBe(false);
+  blocked = false;
+  session.retryStorage();
+  expect(history.persistent).toBe(true);
+  const reopened = new CourseReviewSession(course, [a], disk).history;
+  expect(reopened.settings).toEqual({ enabled: false, days: 7, limit: 10 });
+  reopened.record(id, good, now + 2);
+  expect(reopened.entries().map((entry) => entry.type)).toEqual(['incorrect']);
+});
+
+test('retry does not resurrect events cleared by another player or override its opt-out', () => {
+  const disk = memory();
+  const other = new CourseLearningHistory(course, new Set([id]), disk);
+  other.configure(true);
+  other.record(id, good, now);
+  const history = new CourseLearningHistory(course, new Set([id]), {
+    getItem: disk.getItem,
+    setItem() {
+      throw Error('Read-only');
+    },
+  });
+  history.record(id, bad, now + 1);
+  other.clear();
+  other.configure(false);
+  history.retry(disk);
+  expect(history.persistent).toBe(true);
+  expect(history.settings.enabled).toBe(false);
+  expect(other.entries().map((entry) => entry.type)).toEqual(['incorrect']);
+});

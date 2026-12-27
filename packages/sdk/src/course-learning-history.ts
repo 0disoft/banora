@@ -54,6 +54,8 @@ export class CourseLearningHistory {
   #settings: Settings = { enabled: false, days: 90, limit: 500 };
   #events: LearningEvent[] = [];
   #failed = false;
+  #settingsPending = false;
+  #storedIds = new Set<string>();
   constructor(
     scope: string,
     private readonly ids: ReadonlySet<string>,
@@ -62,16 +64,21 @@ export class CourseLearningHistory {
     this.#key = 'banora.learning-events/v1/' + scope;
     this.#load();
   }
-  #load() {
+  #load(recovering = false) {
     if (!this.storage || this.#failed) return;
     try {
       const raw = this.storage.getItem(this.#key);
-      if (!raw) return;
+      if (!raw) {
+        if (recovering) this.#events = [];
+        return;
+      }
       if (raw.length > 512 * 1024) throw Error();
       const data = JSON.parse(raw);
       if (!valid(data)) throw Error();
       this.#events = readEvents(data.events, this.ids);
       this.#settings = { enabled: data.enabled, days: data.days, limit: data.limit };
+      if (recovering) return;
+      this.#storedIds = new Set(this.#events.map((event) => event.id));
       const count = this.#events.length;
       this.#trim();
       if (count !== this.#events.length) this.#save();
@@ -89,6 +96,7 @@ export class CourseLearningHistory {
     if (!valid({ enabled, days, limit })) throw new RangeError('Invalid retention settings');
     this.#load();
     this.#settings = { enabled, days, limit };
+    this.#settingsPending = true;
     this.#trim();
     this.#save();
   }
@@ -106,7 +114,10 @@ export class CourseLearningHistory {
   }
   #save() {
     try {
-      this.storage?.setItem(this.#key, JSON.stringify({ ...this.#settings, events: this.#events }));
+      if (!this.storage) return;
+      this.storage.setItem(this.#key, JSON.stringify({ ...this.#settings, events: this.#events }));
+      this.#storedIds = new Set(this.#events.map((event) => event.id));
+      this.#settingsPending = false;
       this.#failed = false;
     } catch {
       this.#failed = true;
@@ -118,11 +129,18 @@ export class CourseLearningHistory {
     const pending = this.#events;
     const settings = this.#settings;
     this.#failed = false;
-    this.#load();
+    this.#load(true);
     if (this.#failed) return;
-    if (pending.length || settings.enabled) {
+    if (this.#settingsPending) this.#settings = settings;
+    // Keep deletions on either side, and merge only genuinely new events.
+    const retained = new Set(pending.map((event) => event.id));
+    this.#events = this.#events.filter(
+      (event) => !this.#storedIds.has(event.id) || retained.has(event.id),
+    );
+    this.#combine(pending.filter((event) => !this.#storedIds.has(event.id)));
+    if (this.#failed) {
+      this.#events = pending;
       this.#settings = settings;
-      this.#combine(pending);
     }
   }
   record(key: string, event: ProgressEvent, at: number) {
