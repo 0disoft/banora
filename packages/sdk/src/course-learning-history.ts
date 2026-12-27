@@ -203,35 +203,39 @@ export class CourseLearningHistory {
     this.#save();
   }
   summary(now = Date.now()) {
-    let attempts = 0,
-      independent = 0,
-      hints = 0,
-      repeat = 0,
-      followups = 0;
-    const failed = new Set<string>();
-    for (const event of this.entries()) {
-      if (event.at > now) continue;
-      const recent = event.at >= now - 7 * day;
-      if (event.type === 'hint') {
-        if (recent) hints++;
-        continue;
-      }
-      if (recent) {
-        attempts++;
-        if (event.type === 'correct' && !event.assisted) independent++;
-        if (failed.has(event.key)) {
-          followups++;
-          if (event.type === 'incorrect') repeat++;
-        }
-      }
-      if (event.type === 'incorrect') failed.add(event.key);
-      else failed.delete(event.key);
-    }
-    return {
-      attempts,
-      hints,
-      independentRate: attempts ? independent / attempts : null,
-      recurrenceRate: followups ? repeat / followups : null,
-    };
+    return summarizeLearningEvents(this.entries(), now);
   }
+}
+
+export function summarizeLearningEvents(events: readonly LearningEvent[], now: number) {
+  let attempts = 0,
+    independent = 0,
+    hints = 0,
+    repeat = 0,
+    followups = 0;
+  const failed = new Set<string>();
+  for (const event of events) {
+    if (event.at > now) continue;
+    const recent = event.at >= now - 7 * day;
+    if (event.type === 'hint') {
+      if (recent) hints++;
+      continue;
+    }
+    if (recent) {
+      attempts++;
+      if (event.type === 'correct' && !event.assisted) independent++;
+      if (failed.has(event.key)) {
+        followups++;
+        if (event.type === 'incorrect') repeat++;
+      }
+    }
+    if (event.type === 'incorrect') failed.add(event.key);
+    else failed.delete(event.key);
+  }
+  return {
+    attempts,
+    hints,
+    independentRate: attempts ? independent / attempts : null,
+    recurrenceRate: followups ? repeat / followups : null,
+  };
 }

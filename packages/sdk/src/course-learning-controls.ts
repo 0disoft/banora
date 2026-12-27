@@ -1,5 +1,6 @@
 import type { BanoraLocale } from './locale-codes.js';
 import type { courseText } from './course-messages.js';
+import { summarizeLearningEvents } from './course-learning-history.js';
 import { learningSummary } from './course-growth.js';
 import type { CoursePublication } from './course-publication.js';
 import { learningBackupBytes } from './course-review-session.js';
@@ -72,9 +73,11 @@ export function mountLearningControls(
   share.textContent = t('Download event counts for teacher (no dates or event IDs)');
   function render() {
     download.disabled = restore.disabled = busy;
-    const info = history.summary();
+    const now = Date.now();
+    const events = history.entries();
+    const info = summarizeLearningEvents(events, now);
     share.hidden = !publication?.assignmentId;
-    share.disabled = busy || !history.entries().length;
+    share.disabled = busy || !events.length;
     const current = history.settings;
     if (
       current.enabled !== shown.enabled ||
