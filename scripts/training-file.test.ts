@@ -63,6 +63,31 @@ test('training transfer preserves approval, grading, progress and whole collecti
   expect(await copy.blobs.get(digest)?.text()).toBe(sgf);
   expect(await encoded.text()).toEqual(await (await file([item])).text());
 });
+test('training files count the candidate in addition to the SDK continuation limit', async () => {
+  const line = Array.from({ length: 32 }, (_, i) => ({ x: 1 + (i % 7), y: 1 + Math.floor(i / 7) }));
+  for (const maxPvLength of [0, 1, 16, 31]) {
+    const limits = { ...item.limits, maxPvLength };
+    const recommendation = { ...candidate, principalVariation: line.slice(0, maxPvLength + 1) };
+    const approved = [
+      { ...candidate, principalVariation: line.slice(0, Math.min(31, maxPvLength + 1)) },
+    ];
+    const entry = { ...item, limits, approved, recommendation };
+    const bundle = await decodeTraining(await file([entry]));
+    const restored = await decodeTraining(await encodeTraining(bundle));
+    expect(restored.items[0]?.approved).toEqual(approved);
+    expect(restored.items[0]?.recommendation).toEqual(recommendation);
+
+    const tooLong = {
+      ...candidate,
+      principalVariation: line.slice(0, approved[0]!.principalVariation.length + 1),
+    };
+    await expect(decodeTraining(await file([{ ...entry, approved: [tooLong] }]))).rejects.toThrow();
+    if (maxPvLength < 31)
+      await expect(
+        decodeTraining(await file([{ ...entry, recommendation: tooLong }])),
+      ).rejects.toThrow();
+  }
+});
 test('training transfer rejects damaged data even with a recomputed metadata checksum', async () => {
   for (const entries of [
     [item, item],

@@ -54,8 +54,8 @@ function candidate(
   );
   check(
     Array.isArray(pv) &&
-      pv.length <= (approved ? Math.min(31, Math.max(1, maxPv)) : maxPv) &&
-      (!approved || (pv.length && c.visits)),
+      pv.length <= maxPv + 1 &&
+      (!approved || (pv.length > 0 && pv.length <= 31 && c.visits)),
   );
   if (pv.length) check(point(pv[0]!) === point(c.move));
   for (const move of pv.length ? pv : [c.move]) {
