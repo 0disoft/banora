@@ -79,7 +79,7 @@ function validate(entry: Entry, sgf: string): TrainingItem {
       typeof item.tag === 'string' &&
       item.tag.length <= 40 &&
       typeof item.providerId === 'string' &&
-      !!item.providerId &&
+      /^[A-Za-z0-9_-]{1,64}$/.test(item.providerId) &&
       typeof item.measured === 'boolean' &&
       [undefined, 'live', 'cache', 'file'].includes(item.origin),
   );

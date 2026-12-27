@@ -88,6 +88,16 @@ test('training files count the candidate in addition to the SDK continuation lim
       ).rejects.toThrow();
   }
 });
+test('training restore enforces review provider IDs before returning any entries', async () => {
+  for (const providerId of ['a', 'KataGo_9-' + 'x'.repeat(55)]) {
+    const restored = await decodeTraining(await file([{ ...item, providerId }]));
+    expect(restored.items[0]?.providerId).toBe(providerId);
+  }
+  const id = 'mistake-' + '0'.repeat(48);
+  for (const providerId of ['', 'two words', 'a'.repeat(65), 'engine.1', 42]) {
+    await expect(decodeTraining(await file([item, { ...item, id, providerId }]))).rejects.toThrow();
+  }
+});
 test('training transfer rejects damaged data even with a recomputed metadata checksum', async () => {
   for (const entries of [
     [item, item],
