@@ -378,3 +378,55 @@ test('deletion distinguishes unavailable reads from damaged data and retries fai
   expect(history.persistent).toBe(true);
   expect(JSON.parse(raw).events).toEqual([]);
 });
+
+test('retry preserves an explicit backup replacement across failed review writes', async () => {
+  const { scope, text } = await source(2);
+  const target = new CourseProgressStore(scope, true);
+  const disk = memory();
+  const open = () => new CourseReviewSession(scope, [a, b], disk);
+  try {
+    const prior = open();
+    await target.record(b, good, now);
+    const local = target.items().get(progressKey(b))!;
+    prior.record(b, good, undefined, local);
+    const original = prior.start('today', 5, target.items(), now);
+    expect(original).toContain(id);
+
+    const session = new CourseReviewSession(scope, [a, b], {
+      getItem: disk.getItem,
+      setItem() {
+        throw new DOMException('Storage full', 'QuotaExceededError');
+      },
+    });
+    // The local answer for b conflicts with the backup's pending row.
+    expect(await session.restoreBackup(text, target, { review: 'replace' })).toEqual({
+      skipped: 1,
+    });
+    const restored = target.items().get(id);
+    function checkReplacement(review: CourseReviewSession) {
+      expect(review.policy).toBe('adaptive');
+      expect(review.size).toBe(10);
+      expect(review.pending).toEqual([]);
+      expect(review.mastery(a, restored).streak).toBe(1);
+      expect(review.mastery(b, local).streak).toBe(0);
+    }
+    expect(session.persistent).toBe(false);
+    checkReplacement(session);
+    session.retryStorage();
+    expect(session.persistent).toBe(false);
+    checkReplacement(session);
+    const unchanged = open();
+    expect(unchanged.policy).toBe('classic');
+    expect(unchanged.pending).toEqual(original);
+    expect(unchanged.mastery(b, local).streak).toBe(1);
+
+    session.retryStorage(disk);
+    expect(session.persistent).toBe(true);
+    checkReplacement(session);
+    checkReplacement(open());
+    expect(progressSummary(target.items().get(id)).correct).toBe(1);
+    expect(target.items().get(progressKey(b))).toEqual(local);
+  } finally {
+    target.close();
+  }
+});
