@@ -1,5 +1,7 @@
+import { pairedPlans } from '../examples/studio/course-pairs.js';
 import { expect, test } from 'bun:test';
 import {
+  compareAssignmentGrowth,
   courseGrowth,
   learningSummary,
   recommendSupplements,
@@ -9,7 +11,7 @@ import {
   courseProgressFile,
   serializeCourseProgress,
 } from '@0disoft/banora/course';
-import type { CourseClassReport } from '@0disoft/banora/course';
+import type { CourseClassReport, CourseAssignmentReport } from '@0disoft/banora/course';
 import { createCourseJobs } from '../examples/studio/course-jobs.js';
 const courseId = crypto.randomUUID();
 const publication = () => ({
@@ -158,6 +160,18 @@ test('batch isolates stale grades and returns independent verified supplements w
   );
   const roster = [{ id: 'Alias', submissions: [submission, submission] }];
   const report = await session.update(roster);
+  const second = serializeCourseProgress(
+    courseProgressFile(empty.assignments[1]!.publication!, [
+      { ...key, replicas: [{ id: 'c'.repeat(32), ...counts(0, 4) }] },
+    ]),
+  );
+  const paired = await session.update([
+    { id: 'Alias', submissions: [submission, submission, second, second] },
+  ]);
+  expect(compareAssignmentGrowth(paired, 0, 1)[0]).toMatchObject({
+    paired: 1,
+    labels: { relapsed: ['Alias'] },
+  });
   const snapshot = structuredClone(report);
   Object.assign(report.learners[0]!.results[0]![0]!, { correct: 999 });
   Object.assign(report.assignments[0]!.puzzles[0]!, { fingerprint: 'mutated' });
@@ -179,4 +193,93 @@ test('batch isolates stale grades and returns independent verified supplements w
   expect(rows[2].record.publication.courseId).toBe(courseId);
   expect(await rows[0].html.text()).toContain(fingerprint);
   expect(await file.text()).toBe(original);
+});
+
+test('paired comparisons use six exact participants out of ten, not attempt counts or file counts', () => {
+  const assignments = matrix(Array.from({ length: 8 }, () => [cell])).assignments.map((a) => ({
+    ...a,
+    publication: a.publication!,
+  }));
+  const learners = Array.from({ length: 10 }, (_, i) => {
+    const submissions: CourseAssignmentReport['learners'][number]['submissions'][number][] = [
+      { status: 'accepted', assignment: 0 },
+      { status: 'accepted', assignment: 0 },
+    ];
+    if (i < 8) submissions.push({ status: 'accepted', assignment: 7 });
+    if (i === 9) submissions.push({ status: 'invalid' });
+    const results = assignments.map((_, n) => {
+      if (n === 0) return [{ puzzle: 0, ...counts(i >= 2 && i <= 4 ? 3 : 0, 10) }];
+      if (n === 7 && i < 6) return [{ puzzle: 0, ...counts(i <= 2 ? 5 : 0, 7) }];
+      if (n === 7 && i === 6) return [{ puzzle: 0, ...counts(0, 0, 2) }];
+      return [];
+    });
+    return { id: 'L' + i, submissions, results };
+  });
+  const report: CourseAssignmentReport = {
+    schemaVersion: 'banora.assignment-results/v1',
+    assignments,
+    learners,
+    comparisons: [],
+  };
+  const before = JSON.stringify(report);
+  const row = compareAssignmentGrowth(report, 0, 7)[0]!;
+  expect(row.paired).toBe(6);
+  expect(row.labels).toEqual({
+    improved: ['L0', 'L1'],
+    maintained: ['L2'],
+    relapsed: ['L3', 'L4'],
+    stalled: ['L5'],
+  });
+  expect(row.improvementRate).toBe(2 / 6);
+  expect(row.excluded).toEqual({ missing: 1, unidentified: 1, unattempted: 2, changed: 0 });
+  expect(compareAssignmentGrowth(report, 7, 0)[0]?.labels.improved).toEqual(['L3', 'L4']);
+  expect(compareAssignmentGrowth(report, 0, 6)[0]).toMatchObject({
+    status: 'changed',
+    paired: 0,
+    improvementRate: null,
+    excluded: { changed: 10 },
+  });
+  expect(compareAssignmentGrowth(report, 0, 1)[0]?.improvementRate).toBeNull();
+  expect(() => compareAssignmentGrowth(report, 0, 8)).toThrow();
+  expect(() => compareAssignmentGrowth(report, 0, 0)).toThrow();
+  expect(() =>
+    compareAssignmentGrowth({ ...report, learners: [learners[0]!, learners[0]!] }, 0, 7),
+  ).toThrow();
+  expect(JSON.stringify(report)).toBe(before);
+  const changed = {
+    ...assignments[7]!,
+    publication: { ...publication(), courseId: crypto.randomUUID() },
+  };
+  expect(
+    compareAssignmentGrowth(
+      { ...report, assignments: [...assignments.slice(0, 7), changed] },
+      0,
+      7,
+    )[0]?.excluded.unidentified,
+  ).toBe(10);
+});
+test('paired supplement grouping never broadens a selection to other people or puzzles', () => {
+  const data = matrix([[cell, counts(0, 3, 1), cell]]);
+  const first = data.assignments[0]!;
+  const expanded = {
+    ...data,
+    assignments: [
+      { ...first, puzzles: [first.puzzles[0]!, { ...first.puzzles[0]!, puzzle: 'q' }] },
+    ],
+  };
+  const selection = new Map([
+    [0, new Set(['L1', 'L2', 'L3'])],
+    [1, new Set(['L3'])],
+  ]);
+  const plans = pairedPlans(expanded, 0, selection, true);
+  expect(plans.map((p) => [p.learners, p.puzzles.map((q) => q.index)])).toEqual([
+    [['L1', 'L2'], [0]],
+    [['L3'], [0, 1]],
+  ]);
+  expect(plans[0]!.puzzles[0]!.reasons).toContain('hints');
+  expect(pairedPlans(expanded, 0, selection, false)).toHaveLength(3);
+  expect(pairedPlans(expanded, 0, new Map(), true)).toEqual([]);
+  expect(
+    pairedPlans(matrix([[solved, cell, cell]]), 0, new Map([[0, new Set(['L1'])]]), false),
+  ).toEqual([]);
 });

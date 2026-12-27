@@ -511,6 +511,12 @@ export const features = {
     practicePrefix: 'ฝึกฝน · ',
   },
   followup: {
+    priorAssignment: 'งานก่อนหน้า',
+    pairHelp:
+      'เปรียบเทียบป้ายชื่อเดียวกันที่ตอบทั้งสองงาน ถูกครั้งเดียวถือว่าผ่าน ไม่ยืนยันตัวตนหรือผลการสอน เลือกข้อผิดพลาดเพื่อกรองงานเสริม',
+    missing: 'ไม่ส่งงาน',
+    unidentified: 'ระบุไม่ได้',
+    excludedLabels: 'ผู้เรียนที่ถูกตัดออก',
     baseline: 'ระดับเริ่มต้น',
     improved: 'ดีขึ้น',
     maintained: 'ยังตอบถูก',

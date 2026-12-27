@@ -20,6 +20,12 @@ const supportsBackup =
     (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
     '>=1.13.0',
   );
+const supportsPairedGrowth =
+  !release ||
+  Bun.semver.satisfies(
+    (await Bun.file(resolve(release, 'manifest.json')).json()).packages[0].version,
+    '>=3.19.0',
+  );
 const supportsPracticeBatch =
   !release ||
   Bun.semver.satisfies(
@@ -379,6 +385,12 @@ puzzle.onEvent(event => puzzleEvents.push(event));puzzle.pass();
 if (puzzle.getState().status!=='correct' || puzzle.getState().position.passPrisoners.white!==1 || puzzleEvents[0]?.type!=='answer') throw Error('Packed headless puzzle transition failed');
 puzzle.restart();if (puzzle.getState().attempts!==0 || puzzle.getState().position.moveNumber!==0) throw Error('Packed puzzle restart failed');
 puzzle.dispose();
+${
+  supportsPairedGrowth
+    ? `import {compareAssignmentGrowth} from '@0disoft/banora/course';
+if(typeof compareAssignmentGrowth!=='function')throw Error('Missing assignment comparison');`
+    : ''
+}
 ${
   supportsPracticeBatch
     ? `import {createPracticePuzzles} from '@0disoft/banora/puzzle';

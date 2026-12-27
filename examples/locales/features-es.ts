@@ -534,6 +534,12 @@ export const features = {
     practicePrefix: 'Práctica · ',
   },
   followup: {
+    priorAssignment: 'Tarea anterior',
+    pairHelp:
+      'Solo etiquetas con intentos calificados en ambas tareas. Basta un acierto. No se verifica la identidad ni el efecto docente. Selecciona fallos para filtrar el refuerzo.',
+    missing: 'Sin entrega',
+    unidentified: 'Sin identificar',
+    excludedLabels: 'Estudiantes excluidos',
     baseline: 'Nivel inicial',
     improved: 'Mejora',
     maintained: 'Acierto mantenido',

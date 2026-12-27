@@ -1,5 +1,16 @@
 # Validation
 
+## 3.19.0 paired growth and targeted supplements
+
+Run bun run check and bun run build:examples. Run scripts/browser-smoke.ts
+with --review-only, --study-only and --course-only in Chrome and Firefox.
+scripts/course-growth.test.ts covers eight assignments, repeated attempts
+and files, missing or ambiguous evidence, exact-set grouping and reversing
+the pair. scripts/review-practice-scenario.js takes public training problems
+through publication, compares ten labels with six paired attempts and two
+improvements, then verifies a new assignment with exactly two recipients and
+one public puzzle. Check both the teacher receipt and learner HTML.
+
 ## 3.18.0 teaching conversion and student preview
 
 Run bun run check and bun run build:examples. Run scripts/browser-smoke.ts

@@ -88,8 +88,13 @@ export {
   serializeCourseProgress,
 } from './course-progress.js';
 export type { CourseProgressFile } from './course-progress.js';
-export { courseGrowth, learningSummary, recommendSupplements } from './course-growth.js';
-export type { GrowthStatus, Weakness } from './course-growth.js';
+export {
+  compareAssignmentGrowth,
+  courseGrowth,
+  learningSummary,
+  recommendSupplements,
+} from './course-growth.js';
+export type { AssignmentGrowthRow, GrowthStatus, Weakness } from './course-growth.js';
 export { summarizeCourseClass } from './course-class.js';
 export type { CourseClassReport } from './course-class.js';
 export { COURSE_RESULTS_LIMITS, isCourseLearnerId } from './course-results.js';

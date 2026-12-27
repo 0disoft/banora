@@ -522,6 +522,12 @@ export const features = {
     practicePrefix: '練習 · ',
   },
   followup: {
+    priorAssignment: '前の課題',
+    pairHelp:
+      '両方で解答した同じラベルのみ比較します。一度でも正解なら解決です。本人確認や授業効果の証明にはなりません。再失敗や未解決を選び補習を絞れます。',
+    missing: '未提出',
+    unidentified: '識別不能',
+    excludedLabels: '対象外の人数',
     baseline: '初回',
     improved: '改善',
     maintained: '維持',

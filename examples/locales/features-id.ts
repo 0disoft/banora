@@ -524,6 +524,12 @@ export const features = {
     practicePrefix: 'Latihan · ',
   },
   followup: {
+    priorAssignment: 'Tugas sebelumnya',
+    pairHelp:
+      'Hanya label sama yang menjawab kedua tugas. Satu jawaban benar sudah cukup. Identitas dan efek pengajaran tidak terbukti. Pilih kegagalan untuk menyaring latihan.',
+    missing: 'Tidak dikumpulkan',
+    unidentified: 'Tidak diketahui',
+    excludedLabels: 'Peserta dikecualikan',
     baseline: 'Titik awal',
     improved: 'Meningkat',
     maintained: 'Tetap benar',

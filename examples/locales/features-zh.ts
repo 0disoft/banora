@@ -509,6 +509,12 @@ export const features = {
     practicePrefix: '练习 · ',
   },
   followup: {
+    priorAssignment: '之前的作业',
+    pairHelp:
+      '仅比较两次均作答的相同标签。答对过即为解决。不能证明身份或教学效果。选择再次失败或仍未解决以筛选补充作业。',
+    missing: '未提交',
+    unidentified: '无法识别',
+    excludedLabels: '排除人数',
     baseline: '首次尝试',
     improved: '有进步',
     maintained: '保持正确',

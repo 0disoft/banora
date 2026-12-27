@@ -1,5 +1,12 @@
 # SDK Compatibility
 
+## Upgrade from 3.18.0 to 3.19.0
+
+Use matching packages. The course entry point adds compareAssignmentGrowth
+and AssignmentGrowthRow. Existing assignment-results v1 reports, submissions,
+course files, class summaries, supplement manifests and local stores retain
+their formats. Existing class correct rates continue to count attempts.
+
 ## Upgrade from 3.17.0 to 3.18.0
 
 Use matching packages. Studio now requires an explicit selection check before

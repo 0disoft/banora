@@ -30,9 +30,11 @@ export function mountCourseClass(
   batch: (selections: Supplement[], done: BatchDone) => void,
   saveJson: (name: string, value: unknown) => void,
 ) {
+  let assignments: CourseAssignmentReport | undefined;
   let summary: CourseClassReport | undefined;
   let locale = getUiLocale();
   function show(report?: CourseResultsReport | CourseAssignmentReport) {
+    assignments = report?.schemaVersion === 'banora.assignment-results/v1' ? report : undefined;
     summary = report && summarizeCourseClass(report);
     render();
   }
@@ -232,7 +234,7 @@ export function mountCourseClass(
           puzzles,
         });
     };
-    mountFollowup(host, data, assignment, batch, saveJson);
+    mountFollowup(host, data, assignment, batch, saveJson, assignments);
     draw();
   }
   return {

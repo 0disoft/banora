@@ -518,6 +518,12 @@ export const features = {
     practicePrefix: 'अभ्यास · ',
   },
   followup: {
+    priorAssignment: 'पिछला कार्य',
+    pairHelp:
+      'दोनों कार्यों में उत्तर देने वाले एक जैसे लेबल की तुलना है। एक सही उत्तर पर्याप्त है। पहचान या शिक्षण प्रभाव प्रमाणित नहीं है। अभ्यास छाँटने के लिए असफलताएँ चुनें।',
+    missing: 'जमा नहीं',
+    unidentified: 'अज्ञात',
+    excludedLabels: 'बाहर रखे विद्यार्थी',
     baseline: 'प्रारंभिक स्तर',
     improved: 'सुधार',
     maintained: 'सही बना रहा',

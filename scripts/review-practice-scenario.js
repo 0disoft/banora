@@ -673,6 +673,8 @@ async (rootPage, _studioControl, launcherUrl) => {
             await ui('course-current').click();
             await ui('course-chapter').locator('option').first().waitFor({ state: 'attached' });
             await ui('course-select').click();
+            const pairedReview = new URL(launcherUrl).searchParams.has('pairedReview');
+            if (pairedReview) await ui('course-issue-assignment').click();
             const solve = async (view) => {
               const select = view.locator('#lesson-item');
               for (const [i, title] of ['Example 1', 'Example 2'].entries()) {
@@ -740,6 +742,119 @@ async (rootPage, _studioControl, launcherUrl) => {
               await solve(learner);
             } finally {
               await offline.close();
+            }
+            if (pairedReview) {
+              const downloadFromTeacher = async (button) => {
+                const [file] = await Promise.all([
+                  teacher.waitForEvent('download'),
+                  button.click(),
+                ]);
+                const chunks = [];
+                for await (const chunk of await file.createReadStream()) chunks.push(chunk);
+                return Buffer.concat(chunks);
+              };
+              const material = await downloadFromTeacher(ui('course-save'));
+              const learning = JSON.parse(html.match(/id="lesson-learning">([^<]*)</)[1]);
+              const initial = learning.publication;
+              await ui('course-issue-assignment').click();
+              const later = {
+                ...initial,
+                assignmentId: await ui('course-assignment').inputValue(),
+              };
+              const handIn = (publication, solved) => ({
+                name: publication.assignmentId + '.json',
+                mimeType: 'application/json',
+                buffer: Buffer.from(
+                  JSON.stringify({
+                    schemaVersion: 'banora.lesson-progress/v3',
+                    course:
+                      'publication:' +
+                      publication.courseId +
+                      ':' +
+                      publication.editionId +
+                      ':' +
+                      publication.assignmentId,
+                    publication,
+                    items: [
+                      {
+                        chapter: payload.chapters[0].id,
+                        puzzle: 'lesson-a',
+                        fingerprint: learning.fingerprints[0][0],
+                        replicas: [
+                          { id: 'c'.repeat(32), correct: solved ? 2 : 0, incorrect: 1, hints: 0 },
+                        ],
+                      },
+                    ],
+                  }),
+                ),
+              });
+              await ui('course-results').locator('summary').first().click();
+              await ui('course-results-assignment-files').setInputFiles(
+                ['first', 'second'].map((name) => ({
+                  name: name + '.banora-course',
+                  mimeType: 'application/octet-stream',
+                  buffer: material,
+                })),
+              );
+              await ui('course-results-assignment-inputs')
+                .locator('input')
+                .nth(1)
+                .fill(later.assignmentId);
+              for (let i = 0; i < 10; i++) {
+                await ui('course-results-name').fill('Student ' + i);
+                await ui('course-results-add').click();
+                if (i < 6)
+                  await ui('course-results-files').setInputFiles([
+                    handIn(initial, i >= 2 && i <= 4),
+                    handIn(later, i <= 2),
+                  ]);
+              }
+              await ui('course-results-assignment-run').click();
+              await ui('course-class-assignment').selectOption('1');
+              await ui('pair-before').selectOption('0');
+              const row = ui('pair-rows').locator('li').filter({ hasText: 'lesson-a' });
+              await row
+                .filter({ hasText: 'Improved 2 / 6' })
+                .filter({ hasText: 'No submission 4' })
+                .waitFor();
+              await row.locator('[data-status=relapsed]').check();
+              await ui('supplement-mode').selectOption('group');
+              await ui('supplement-excluded').filter({ hasText: 'Excluded learners 8' }).waitFor();
+              await ui('supplement-queue').click();
+              await ui('supplement-pending')
+                .filter({ hasText: 'Student 3, Student 4' })
+                .filter({ hasText: 'Unsolved' })
+                .waitFor();
+              await ui('supplement-publish').click();
+              const receipt = JSON.parse(await downloadFromTeacher(ui('supplement-manifest')));
+              const [entry] = receipt.records;
+              assert(
+                receipt.records.length === 1 &&
+                  entry.status === 'ready' &&
+                  entry.source.assignmentId === later.assignmentId &&
+                  entry.publication.assignmentId !== later.assignmentId &&
+                  entry.recipients.join(',') === 'Student 3,Student 4' &&
+                  entry.puzzles.length === 1 &&
+                  entry.puzzles[0].puzzle === 'lesson-a',
+                'Wrong paired recipients or selection',
+              );
+              const followup = (
+                await downloadFromTeacher(ui('supplement-output').locator('p button'))
+              ).toString();
+              const publishedPuzzles = JSON.parse(
+                followup.match(/id="lesson-data">([^<]*)<\/script>/)[1],
+              ).chapters.flatMap((chapter) => chapter.puzzles);
+              assert(
+                publishedPuzzles.length === 1 && publishedPuzzles[0].id === 'lesson-a',
+                'Wrong published puzzle set',
+              );
+              assert(
+                !followup.includes('Student 3') &&
+                  !followup.includes('mistake-') &&
+                  !followup.includes('pass mistake') &&
+                  !followup.includes('"lesson-b"'),
+                'Supplement leaked private or excluded content',
+              );
             }
             await ui('course-close').click();
             await teacher.evaluate(() => document.querySelector('#new').click());

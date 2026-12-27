@@ -1,5 +1,24 @@
 # Product Specification
 
+## 3.19 Paired assignment comparisons and supplements
+
+Open results for two to eight assignments. Select the later assignment in the
+class dashboard and choose an earlier assignment in the comparison panel.
+The direction is explicit. Match only the same course, chapter, puzzle and
+grading fingerprint. Count each exact label once when both assignments have
+graded attempts. A correct answer at least once counts as solved. Show
+improved, maintained, relapsed and still unsolved separately from absent
+submissions, absent attempts, changed grading and unidentified cases.
+A label is not verified identity. The comparison cannot establish causality.
+
+Select relapsed or still unsolved for specific puzzles. This filters existing
+individual recommendations to the selected learner/puzzle pairs. Group mode
+combines only identical nonempty puzzle sets. Review reasons, recipients,
+excluded learners and the selected problems before queueing and publishing.
+Changing the comparison or audience clears pending drafts. Clear the filter
+to use the ordinary manual recommendations. Teacher receipts use public
+puzzle IDs. Do not store a mapping to personal training IDs.
+
 ## 3.18 Teaching diagnostics and student preview
 
 In Personal training, choose Prepare teaching puzzles. Select the problems,

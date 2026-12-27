@@ -1,5 +1,6 @@
+import { mountPairs, pairedPlans, type PairSelection } from './course-pairs.js';
 import { courseGrowth, recommendSupplements, COURSE_LIMITS } from '@0disoft/banora/course';
-import type { CourseClassReport } from '@0disoft/banora/course';
+import type { CourseClassReport, CourseAssignmentReport } from '@0disoft/banora/course';
 import type { BatchResult } from './course-jobs.js';
 import type { Supplement } from './course-class.js';
 import { featureText } from '../ui-language.js';
@@ -12,6 +13,7 @@ export function mountFollowup(
   assignment: HTMLSelectElement,
   batch: (selections: Supplement[], done: BatchDone) => void,
   saveJson: (name: string, value: unknown) => void,
+  report?: CourseAssignmentReport,
 ) {
   if (!data.learners.length) return;
   const panel = document.createElement('section');
@@ -120,8 +122,9 @@ export function mountFollowup(
   const selection = el('supplement-puzzles'),
     pending = el('supplement-pending'),
     output = el('supplement-output');
+  let pairs: PairSelection | undefined;
   let plans: ReturnType<typeof recommendSupplements> = [];
-  const queue = new Map<number, { draft: Supplement; recipients: string[] }>();
+  const queue = new Map<number, { draft: Supplement; recipients: string[]; reasons: string[] }>();
   function validate() {
     el('supplement-queue').disabled =
       !selection.querySelector('input:checked') ||
@@ -143,11 +146,26 @@ export function mountFollowup(
       li.append(
         entry.recipients.join(', ') +
           ' · ' +
-          entry.draft.puzzles.map((p) => p.chapter + '/' + p.puzzle).join(', ') +
+          entry.draft.puzzles
+            .map((p, i) => p.chapter + '/' + p.puzzle + ' (' + entry.reasons[i] + ')')
+            .join(', ') +
           ' ',
         remove,
       );
       pending.append(li);
+    }
+    if (pairs && queue.size) {
+      const count = new Set([...queue.values()].flatMap((entry) => entry.recipients)).size;
+      const summary = document.createElement('li');
+      summary.textContent =
+        t('recipients') +
+        ' ' +
+        count +
+        ' · ' +
+        t('excludedLabels') +
+        ' ' +
+        (data.learners.length - count);
+      pending.append(summary);
     }
     validate();
   }
@@ -158,6 +176,13 @@ export function mountFollowup(
     el('supplement-excluded').textContent = plan
       ? t('excluded') + (source.puzzles.length - plan.puzzles.length)
       : t('noRecipients');
+    if (pairs)
+      el('supplement-excluded').append(
+        ' · ' +
+          t('excludedLabels') +
+          ' ' +
+          (data.learners.length - new Set(plans.flatMap((p) => p.learners)).size),
+      );
     for (const row of plan?.puzzles ?? []) {
       const puzzle = source.puzzles[row.index]!;
       const label = document.createElement('label'),
@@ -181,32 +206,50 @@ export function mountFollowup(
   function reset() {
     queue.clear();
     showQueue();
-    plans = recommendSupplements(
-      data,
-      assignment.selectedIndex,
-      mode.value === 'group' ? 'group' : 'individual',
-    );
+    plans = pairs
+      ? pairedPlans(data, assignment.selectedIndex, pairs, mode.value === 'group')
+      : recommendSupplements(
+          data,
+          assignment.selectedIndex,
+          mode.value === 'group' ? 'group' : 'individual',
+        );
     target.replaceChildren(...plans.map((p) => new Option(p.learners.join(', '))));
     draft();
   }
   selection.onchange = validate;
   target.onchange = draft;
   mode.onchange = reset;
-  assignment.addEventListener('change', reset);
+  if (report && report.assignments.length > 1)
+    mountPairs(panel, report, assignment, (chosen) => {
+      pairs = chosen;
+      reset();
+      if (chosen) {
+        el<HTMLDetailsElement>('supplements').open = true;
+      }
+    });
+  assignment.addEventListener('change', () => {
+    pairs = undefined;
+    reset();
+  });
   el('supplement-queue').onclick = () => {
     const source = data.assignments[assignment.selectedIndex]!,
       plan = plans[target.selectedIndex];
     if (!plan) return;
-    const puzzles = Array.from(
-      selection.querySelectorAll<HTMLInputElement>('input:checked'),
-      (box) => {
-        const { chapter, puzzle, fingerprint } = source.puzzles[Number(box.value)]!;
-        return { chapter, puzzle, fingerprint };
-      },
+    const checked = new Set(
+      Array.from(selection.querySelectorAll<HTMLInputElement>('input:checked'), (box) =>
+        Number(box.value),
+      ),
     );
-    if (!puzzles.length) return;
+    const chosen = plan.puzzles.filter((row) => checked.has(row.index));
+    if (!chosen.length) return;
+    const puzzles = chosen.map((row) => {
+      const { chapter, puzzle, fingerprint } = source.puzzles[row.index]!;
+      return { chapter, puzzle, fingerprint };
+    });
+    const reasons = chosen.map((row) => row.reasons.map((reason) => t(reason)).join(', '));
     const title = (t('practicePrefix') + source.title).slice(0, COURSE_LIMITS.title);
     queue.set(target.selectedIndex, {
+      reasons,
       recipients: plan.learners,
       draft: {
         assignment: assignment.selectedIndex,

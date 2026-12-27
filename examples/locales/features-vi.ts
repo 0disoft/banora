@@ -519,6 +519,12 @@ export const features = {
     practicePrefix: 'Luyện tập · ',
   },
   followup: {
+    priorAssignment: 'Bài trước',
+    pairHelp:
+      'Chỉ so sánh cùng nhãn đã làm cả hai bài. Đúng một lần là đạt. Không xác minh danh tính hay hiệu quả giảng dạy. Chọn lỗi để lọc bài bổ sung.',
+    missing: 'Chưa nộp',
+    unidentified: 'Không xác định',
+    excludedLabels: 'Số người bị loại',
     baseline: 'Mốc ban đầu',
     improved: 'Tiến bộ',
     maintained: 'Duy trì',

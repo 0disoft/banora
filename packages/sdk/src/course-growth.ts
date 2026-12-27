@@ -1,3 +1,5 @@
+import type { CourseAssignmentReport } from './course-assignment-results.js';
+import { isCourseLearnerId } from './course-results.js';
 import type { CourseClassReport } from './course-class.js';
 import { coursePublicationScope, isCoursePublication } from './course-publication.js';
 import type { CoursePublication } from './course-publication.js';
@@ -100,6 +102,9 @@ export type GrowthStatus =
 function classify(current: Counts, prior?: Counts): GrowthStatus {
   if (!current.correct && !current.incorrect) return 'unattempted';
   if (!prior || (!prior.correct && !prior.incorrect)) return 'baseline';
+  return pairedStatus(prior, current);
+}
+function pairedStatus(prior: Counts, current: Counts): PairedStatus {
   if (current.correct) return prior.correct ? 'maintained' : 'improved';
   return prior.correct ? 'relapsed' : 'stalled';
 }
@@ -189,4 +194,108 @@ export function recommendSupplements(
     }
   }
   return [...groups.values()];
+}
+
+type PairedStatus = 'improved' | 'maintained' | 'relapsed' | 'stalled';
+export interface AssignmentGrowthRow {
+  readonly puzzle: number;
+  readonly previousPuzzle: number | null;
+  readonly status: 'comparable' | 'changed' | 'unidentified';
+  readonly paired: number;
+  readonly improvementRate: number | null;
+  readonly labels: Readonly<Record<PairedStatus, readonly string[]>>;
+  readonly excluded: Readonly<
+    Record<'missing' | 'unattempted' | 'changed' | 'unidentified', number>
+  >;
+}
+
+/** Compare two explicitly ordered publications, once per exact roster label and target puzzle. */
+export function compareAssignmentGrowth(
+  report: CourseAssignmentReport,
+  before: number,
+  after: number,
+): AssignmentGrowthRow[] {
+  const prior = report.assignments[before],
+    target = report.assignments[after];
+  if (
+    !Number.isInteger(before) ||
+    !Number.isInteger(after) ||
+    !prior ||
+    !target ||
+    before === after ||
+    !prior.publication.assignmentId ||
+    !target.publication.assignmentId ||
+    coursePublicationScope(prior.publication) === coursePublicationScope(target.publication)
+  )
+    throw new TypeError('Choose two distinct published assignments');
+  const key = (p: { chapter: string; puzzle: string }) => JSON.stringify([p.chapter, p.puzzle]);
+  const previous = new Map(prior.puzzles.map((p, i) => [key(p), i]));
+  const roster = new Set<string>();
+  const learners = report.learners.map(({ id, results, submissions }) => {
+    if (!isCourseLearnerId(id) || roster.has(id))
+      throw new TypeError('Invalid or duplicate learner label');
+    roster.add(id);
+    const accepted = new Set(
+      submissions.flatMap((s) => (s.status === 'accepted' ? [s.assignment] : [])),
+    );
+    return {
+      id,
+      first: new Map(results[before]!.map((c) => [c.puzzle, c])),
+      last: new Map(results[after]!.map((c) => [c.puzzle, c])),
+      submitted: accepted.has(before) && accepted.has(after),
+      ambiguous: submissions.some(
+        (s) => s.status === 'invalid' || s.status === 'limit' || s.status === 'historical',
+      ),
+    };
+  });
+  return target.puzzles.map((p, puzzle) => {
+    const previousPuzzle =
+      prior.publication.courseId === target.publication.courseId
+        ? (previous.get(key(p)) ?? null)
+        : null;
+    const labels: Record<PairedStatus, string[]> = {
+      improved: [],
+      maintained: [],
+      relapsed: [],
+      stalled: [],
+    };
+    const excluded = { missing: 0, unattempted: 0, changed: 0, unidentified: 0 };
+    const status =
+      previousPuzzle === null
+        ? 'unidentified'
+        : prior.puzzles[previousPuzzle]!.fingerprint !== p.fingerprint
+          ? 'changed'
+          : 'comparable';
+    if (status !== 'comparable') excluded[status] = learners.length;
+    else
+      for (const learner of learners) {
+        const first = learner.first.get(previousPuzzle!),
+          last = learner.last.get(puzzle);
+        if (!learner.submitted) {
+          if (learner.ambiguous) excluded.unidentified++;
+          else excluded.missing++;
+        } else if (
+          !first ||
+          !last ||
+          !(first.correct || first.incorrect) ||
+          !(last.correct || last.incorrect)
+        )
+          excluded.unattempted++;
+        else labels[pairedStatus(first, last)].push(learner.id);
+      }
+    const paired =
+      labels.improved.length +
+      labels.maintained.length +
+      labels.relapsed.length +
+      labels.stalled.length;
+    return {
+      puzzle,
+      previousPuzzle,
+      status,
+      paired,
+      labels,
+      excluded,
+      improvementRate: paired ? labels.improved.length / paired : null,
+    };
+  });
 }

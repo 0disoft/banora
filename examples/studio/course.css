@@ -326,3 +326,27 @@
 #course-track-panel {
   min-inline-size: 0;
 }
+
+#assignment-pairs {
+  border-block-start: 1px solid var(--line);
+  padding-block: 1rem;
+}
+#pair-rows {
+  max-height: 24rem;
+  overflow: auto;
+  padding-inline-start: 1.6rem;
+  font-variant-numeric: tabular-nums;
+}
+#pair-rows li {
+  padding-block: 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+#pair-rows label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+#pair-after {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

@@ -565,6 +565,21 @@ the same headless calculator, but do not yet include this panel.
 
 ### Assignment growth
 
+The course entry point exports `compareAssignmentGrowth(report, before, after)`.
+Pass a collected `CourseAssignmentReport` and two distinct zero-based assignment
+indices. The result contains one `AssignmentGrowthRow` per target puzzle in
+target order. `previousPuzzle` is the matching source index or null. Match
+course ID, chapter ID, puzzle ID and grading fingerprint, independent of title.
+A changed fingerprint excludes the full roster. A missing puzzle or different
+lineage is unidentified. Use merged graded attempts for each exact label.
+The four label lists are improved (no solve to solve), maintained (solved both),
+relapsed (solve to no solve) and stalled (neither solved). Improvement rate
+is improved labels divided by paired labels, or null for an empty denominator.
+Without two accepted submissions, invalid, oversized or historical files make
+the absence ambiguous. Otherwise missing submissions are counted separately.
+Two accepted submissions with no graded attempt on either side count as
+unattempted, including hints alone. Counts are mutually exclusive.
+
 The course entry point exports `courseGrowth(classReport, learner, summaries?)`
 for one teacher label in assignment order. Optional strings from
 `learningSummary(publication, events)` carry aggregate counts only
