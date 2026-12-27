@@ -104,3 +104,59 @@ test('stale players preserve unrelated review queue, mastery and policy updates'
   answer(first, 1);
   expect(open().pending).toEqual([]);
 });
+
+test('reconnecting a memory session merges pending mastery without wiping a saved review', () => {
+  const storage = store();
+  const open = () => new CourseReviewSession('recover', keys, storage);
+  const disk = open();
+  disk.policy = 'adaptive';
+  const pending = disk.start('today', 10, new Map());
+  const first = keys[15]!,
+    second = keys[16]!;
+  const actor = 'b'.repeat(32);
+  const prior = progressEvent(first, undefined, actor, correct, 100);
+  disk.record(first, correct, undefined, prior);
+  const local = new CourseReviewSession('recover', keys);
+  const incoming = progressEvent(second, undefined, actor, correct, 101);
+  local.record(second, correct, undefined, incoming);
+  local.retryStorage(storage);
+  for (const session of [local, open()]) {
+    expect(session.persistent).toBe(true);
+    expect(session.pending).toEqual(pending);
+    expect(session.size).toBe(10);
+    expect(session.policy).toBe('adaptive');
+    expect(session.mastery(first, prior).streak).toBe(1);
+    expect(session.mastery(second, incoming).streak).toBe(1);
+  }
+});
+
+test('failed review writes replay only matching queue advances and keep concurrent policy edits', () => {
+  for (const replaced of [false, true]) {
+    const storage = store();
+    const open = () => new CourseReviewSession('retry', keys, storage);
+    const disk = open();
+    const initial = disk.start('today', 10, new Map());
+    const local = new CourseReviewSession('retry', keys, {
+      getItem: storage.getItem,
+      setItem() {
+        throw Error('Unavailable');
+      },
+    });
+    for (const key of keys.slice(0, 2))
+      local.record(
+        key,
+        correct,
+        undefined,
+        progressEvent(key, undefined, 'a'.repeat(32), correct, 100),
+      );
+    disk.policy = 'adaptive';
+    if (replaced) disk.clear();
+    local.retryStorage();
+    expect(local.persistent).toBe(false);
+    expect(local.pending).toEqual(initial.slice(2));
+    local.retryStorage(storage);
+    expect(local.policy).toBe('adaptive');
+    expect(local.pending).toEqual(replaced ? [] : initial.slice(2));
+    expect(open().pending).toEqual(local.pending);
+  }
+});

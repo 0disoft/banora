@@ -160,7 +160,14 @@ export function mountLearningControls(
     void run(async () => {
       if (!store.persistent) await store.recover?.();
       signal.throwIfAborted();
-      if (!session.persistent || !history.persistent) session.retryStorage(storage());
+      const recoveringReview = !session.persistent;
+      if (recoveringReview || !history.persistent) {
+        session.retryStorage(storage());
+        if (!signal.aborted) {
+          sync();
+          if (recoveringReview && session.persistent) refresh(true);
+        }
+      }
       if (!store.persistent || !session.persistent || !history.persistent) throw Error();
       return t('Storage recovered.');
     });

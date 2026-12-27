@@ -128,6 +128,11 @@ export class CourseReviewSession {
   }
   #policy: ReviewPolicy = 'classic';
   #persistent = false;
+  #replacePending = false;
+  #policyPending = false;
+  #queuePending = false;
+  readonly #pendingMastery = new Set<string>();
+  readonly #consumed: string[] = [];
   constructor(
     scope: string,
     keys: readonly PuzzleProgressKey[],
@@ -157,6 +162,7 @@ export class CourseReviewSession {
       if (policy !== 'adaptive' && policy !== 'classic')
         throw new TypeError('Invalid review policy');
       this.#policy = policy;
+      this.#policyPending = !this.#persistent;
     }
   }
   get persistent() {
@@ -355,43 +361,39 @@ export class CourseReviewSession {
         }
         this.#mastery.set(id, state);
       }
-      this.#persist();
+      this.#replacePending = true;
+      this.#flush();
     }
     if (history) this.history.merge(events);
     return { skipped };
   }
   retryStorage(storage?: ReviewStorage) {
     if (storage) this.#storage = storage;
-    if (!this.persistent) this.#persist();
+    if (!this.persistent) this.#flush(true);
     if (!this.history.persistent) this.history.retry(storage);
-  }
-  #persist() {
-    if (!this.#storage) return;
-    try {
-      this.#storage.setItem(
-        this.#key,
-        JSON.stringify({
-          policy: this.policy,
-          mode: this.mode,
-          size: this.size,
-          queue: this.pending,
-          mastery: [...this.#mastery],
-        }),
-      );
-      this.#persistent = true;
-    } catch {
-      this.#persistent = false;
-    }
   }
   clear() {
     this.#queue = [];
     this.#save('queue');
   }
   #save(change: 'policy' | 'queue' | { id: string; consumed: boolean }) {
+    if (change === 'policy') this.#policyPending = true;
+    else if (change === 'queue') {
+      this.#queuePending = true;
+      this.#consumed.length = 0;
+    } else {
+      this.#pendingMastery.add(change.id);
+      if (change.consumed && !this.#queuePending) this.#consumed.push(change.id);
+    }
+    this.#flush();
+  }
+  #flush(recovering = false) {
     if (!this.#storage) return;
     try {
-      // Another player may have changed unrelated fields since we mounted.
-      const latest = readState(this.#storage.getItem(this.#key), this.#ids);
+      // Only an explicitly requested backup replacement owns the whole snapshot.
+      const latest = this.#replacePending
+        ? undefined
+        : readState(this.#storage.getItem(this.#key), this.#ids);
       const state = latest ?? {
         policy: this.#policy,
         mode: this.#mode,
@@ -399,25 +401,42 @@ export class CourseReviewSession {
         queue: this.#queue,
         mastery: this.#mastery,
       };
-      if (change === 'policy') state.policy = this.#policy;
-      else if (change === 'queue') {
-        state.mode = this.#mode;
-        state.size = this.#size;
-        state.queue = this.#queue;
-      } else {
-        state.mastery.set(change.id, this.#mastery.get(change.id)!);
-        if (
-          latest &&
-          change.consumed &&
+      if (latest) {
+        if (this.#policyPending) latest.policy = this.#policy;
+        if (this.#queuePending) {
+          latest.mode = this.#mode;
+          latest.size = this.#size;
+          latest.queue = this.#queue;
+        } else if (
+          this.#consumed.length &&
           latest.mode === this.#mode &&
-          latest.size === this.#size &&
-          latest.queue[0] === change.id &&
-          latest.queue.length === this.#queue.length + 1 &&
-          this.#queue.every((key, i) => key === latest.queue[i + 1])
-        )
-          latest.queue.shift();
+          latest.size === this.#size
+        ) {
+          // Another player may already have consumed part of the same queue.
+          const original = [...this.#consumed, ...this.#queue];
+          const offset = original.length - latest.queue.length;
+          if (
+            offset >= 0 &&
+            offset < this.#consumed.length &&
+            latest.queue.every((key, i) => key === original[offset + i])
+          )
+            latest.queue = this.#queue;
+        }
+        for (const id of this.#pendingMastery) latest.mastery.set(id, this.#mastery.get(id)!);
       }
       this.#storage.setItem(this.#key, JSON.stringify({ ...state, mastery: [...state.mastery] }));
+      if (recovering && latest) {
+        this.#policy = latest.policy;
+        this.#mode = latest.mode;
+        this.#size = latest.size;
+        this.#queue = latest.queue;
+        this.#mastery.clear();
+        for (const [id, value] of latest.mastery) this.#mastery.set(id, value);
+      }
+      if (recovering || this.#replacePending) this.#persistent = true;
+      this.#replacePending = this.#queuePending = this.#policyPending = false;
+      this.#pendingMastery.clear();
+      this.#consumed.length = 0;
     } catch {
       this.#persistent = false;
     }
