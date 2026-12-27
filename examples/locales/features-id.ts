@@ -286,8 +286,12 @@ export const features = {
     lessonTitle: 'Judul soal',
     lessonPrompt: 'Pertanyaan',
     remaining: 'Tersisa',
+    checkSelection: 'Periksa soal terpilih',
+    sourceFailed: 'Berkas SGF asal tidak dapat diverifikasi.',
+    approvalChanged: 'Persetujuan berubah. Pilih lagi.',
+    conversionFailed: 'Konversi gagal. Periksa lagi.',
     historyBlocked:
-      'Sumber, penilaian atau riwayat pengulangan tidak dapat diverifikasi. Batalkan pilihan soal.',
+      'Kondisi aturan atau riwayat pengulangan tidak dapat direproduksi. Batalkan pilihan.',
     publicFields: 'Masukkan judul, pertanyaan dan ID 1–64 karakter (huruf Latin, 0–9, _, -).',
     daily: 'Mulai tinjauan harian',
     untried: 'Belum dicoba',

@@ -1,8 +1,9 @@
 import { STUDY_PROJECT_LIMITS as limits } from '@0disoft/banora/study-project';
-import { featureText } from '../ui-language.js';
-import { listTraining, selectedTraining } from './training-store.js';
+import { mountPuzzle, type PuzzleView } from '@0disoft/banora/puzzle-view';
+import { featureText, getUiLocale } from '../ui-language.js';
+import { listTraining, teachingSelection } from './training-store.js';
 import type { TrainingSummary } from './training-store.js';
-import type { LessonPuzzle } from './training-puzzle.js';
+import type { TeachingResult } from './training-puzzle.js';
 import type { StudioTabTask, StudioBoard } from './workspace.js';
 
 type Attachment = { id: string; text: string };
@@ -16,6 +17,12 @@ export interface TeachingTarget {
 }
 const t = featureText('training'),
   practice = featureText('practice');
+const reasons = {
+  source: 'sourceFailed',
+  history: 'historyBlocked',
+  changed: 'approvalChanged',
+  failed: 'conversionFailed',
+} as const;
 const encoder = new TextEncoder();
 export function remaining(entries: readonly Attachment[]) {
   const ids = new Set(entries.map((entry) => entry.id.toLowerCase()));
@@ -37,8 +44,8 @@ export function mountTeaching(
  <h3 id="training-heading"></h3><p id="training-warning"></p>
  <div id="training-picks"></div>
  <p id="training-capacity" role="status"></p>
- <div class="review-actions"><button type="button" class="button" id="training-attach"></button>
- <button type="button" class="button" id="training-exit"></button></div></dialog>`;
+ <div class="review-actions"><button type="button" class="button" id="training-check"></button><button type="button" class="button primary" id="training-attach"></button>
+ <button type="button" class="button" id="training-exit"></button></div></dialog><dialog id="training-preview" aria-labelledby="training-preview-name"><button type="button" class="button" id="training-preview-close"></button><p id="training-preview-name"></p><div id="training-preview-board"></div></dialog>`;
   const find = <T extends HTMLElement = HTMLElement>(id: string) =>
     host.querySelector<T>('#training-' + id)!;
   const open = find('teach'),
@@ -48,10 +55,22 @@ export function mountTeaching(
     cancel = find('exit'),
     status = find('capacity'),
     added = find('added');
+  const check = find<HTMLButtonElement>('check'),
+    previewDialog = find<HTMLDialogElement>('preview');
+  let player: PuzzleView | undefined;
+  function closePreview() {
+    player?.dispose();
+    player = undefined;
+    if (previewDialog.open) previewDialog.close();
+  }
+  previewDialog.oncancel = closePreview;
+  find('preview-close').onclick = closePreview;
   let generation = 0,
     worker: Worker | undefined;
   function reset() {
     generation++;
+    closePreview();
+    check.onclick = null;
     worker?.terminate();
     worker = undefined;
     if (dialog.open) dialog.close();
@@ -64,6 +83,8 @@ export function mountTeaching(
     open.textContent = find('heading').textContent = t('teach');
     find('warning').textContent = t('checkpoint');
     apply.textContent = practice('add');
+    check.textContent = t('checkSelection');
+    find('preview-close').textContent = t('close');
     cancel.textContent = t('cancel');
   }
   translate();
@@ -86,21 +107,37 @@ export function mountTeaching(
     const available = remaining(existing);
     const selected = new Map<
       TrainingSummary,
-      { fields: HTMLInputElement[]; failed?: boolean; result?: LessonPuzzle | null }
+      {
+        fields: HTMLInputElement[];
+        result?: TeachingResult;
+        preview: HTMLButtonElement;
+        note: HTMLElement;
+      }
     >();
-    let pending: TrainingSummary | undefined,
-      busy = false;
+    let busy = false,
+      pending = false,
+      request = 0;
     let batch: Attachment[] = [];
     function render() {
       batch = [];
       let problem = '';
-      for (const { fields, result, failed } of selected.values()) {
+      for (const { fields, result, note } of selected.values()) {
         const [id = '', title = '', prompt = ''] = fields.map((input) => input.value.trim());
         if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id) || !title || !prompt) problem = t('publicFields');
         if (privateIds.has(id.toLowerCase())) problem = t('privateId');
-        if (!result && !problem)
-          problem = failed ? t('error') : result === null ? t('historyBlocked') : t('checking');
-        batch.push({ id, text: result ? JSON.stringify({ ...result, id, title, prompt }) : '' });
+        note.textContent = result
+          ? result.kind === 'ready'
+            ? practice('approved')
+            : t(reasons[result.kind])
+          : pending
+            ? t('checking')
+            : '';
+        if (result?.kind !== 'ready' && !problem) problem = note.textContent || t('checkSelection');
+        batch.push({
+          id,
+          text:
+            result?.kind === 'ready' ? JSON.stringify({ ...result.puzzle, id, title, prompt }) : '',
+        });
       }
       const free = remaining([...existing, ...batch]);
       if (free.duplicate) problem = practice('duplicate');
@@ -118,54 +155,59 @@ export function mountTeaching(
       ]
         .filter(Boolean)
         .join(' · ');
-      apply.disabled = busy || !!problem || !batch.length;
+      apply.disabled = busy || pending || !!problem || !batch.length;
+      check.disabled = busy || pending || !batch.length || batch.length > available.count;
+      for (const draft of selected.values()) {
+        draft.preview.hidden = draft.result?.kind !== 'ready';
+        draft.preview.disabled = apply.disabled;
+      }
     }
-    const notes = new Map<TrainingSummary, HTMLElement>();
-    function processNext() {
-      if (!valid() || pending || selected.size > available.count) return;
-      const next = [...selected].find(([, value]) => value.result === undefined);
-      if (!next) return;
-      const [entry, draft] = next;
-      pending = entry;
-      const finish = (result: LessonPuzzle | null, failed = false) => {
-        if (!valid()) return;
-        pending = undefined;
-        if (selected.get(entry) === draft) {
-          draft.failed = failed;
-          draft.result = result;
-          notes.get(entry)!.textContent = result
-            ? practice('approved')
-            : failed
-              ? t('error')
-              : t('historyBlocked');
-          render();
-        }
-        processNext();
+    function invalidate() {
+      request++;
+      worker?.terminate();
+      worker = undefined;
+      pending = false;
+      for (const draft of selected.values()) delete draft.result;
+      render();
+    }
+    check.onclick = async () => {
+      if (!valid() || check.disabled) return;
+      invalidate();
+      const serial = request;
+      const active = () => valid() && request === serial && pending;
+      const entries = [...selected.keys()];
+      pending = true;
+      render();
+      const finish = (results: TeachingResult[] = []) => {
+        if (!active()) return;
+        pending = false;
+        worker?.terminate();
+        worker = undefined;
+        entries.forEach((entry, i) => {
+          selected.get(entry)!.result = results[i] ?? { kind: 'failed' };
+        });
+        render();
       };
-      void selectedTraining([entry])
-        .then((bundle) => {
-          if (!valid()) return;
-          worker ??= new Worker(new URL('./training-puzzle-worker.ts', import.meta.url), {
-            type: 'module',
-          });
-          worker.onmessage = ({ data }: MessageEvent<LessonPuzzle | null | false>) =>
-            data === false ? finish(null, true) : finish(data);
-          worker.onerror = worker.onmessageerror = () => {
-            worker?.terminate();
-            worker = undefined;
-            finish(null, true);
-          };
-          worker.postMessage(bundle);
-        })
-        .catch(() => finish(null, true));
-    }
+      try {
+        const bundle = await teachingSelection(entries);
+        if (!active()) return;
+        worker = new Worker(new URL('./training-puzzle-worker.ts', import.meta.url), {
+          type: 'module',
+        });
+        worker.onmessage = ({ data }: MessageEvent<TeachingResult[]>) => finish(data);
+        worker.onerror = worker.onmessageerror = () => finish();
+        worker.postMessage(bundle);
+      } catch {
+        finish();
+      }
+    };
     for (const [index, entry] of items().entries()) {
       const row = document.createElement('div'),
         label = document.createElement('label'),
         box = document.createElement('input'),
         details = document.createElement('div'),
         note = document.createElement('span');
-      notes.set(entry, note);
+
       box.type = 'checkbox';
       label.append(
         box,
@@ -175,6 +217,7 @@ export function mountTeaching(
       picks.append(row);
       box.onchange = () => {
         details.replaceChildren();
+        row.querySelector('button')?.remove();
         note.textContent = '';
         if (box.checked) {
           const fields = [
@@ -191,21 +234,42 @@ export function mountTeaching(
             details.append(caption);
             return field;
           });
-          selected.set(entry, { fields });
-          note.textContent = t('checking');
+          const preview = document.createElement('button');
+          preview.type = 'button';
+          preview.className = 'button';
+          preview.textContent = featureText('course')('preview');
+          preview.onclick = () => {
+            if (!valid() || apply.disabled) return;
+            const attachment = batch[[...selected.keys()].indexOf(entry)];
+            if (!attachment) return;
+            closePreview();
+            try {
+              find('preview-name').textContent = attachment.id + ' · ' + status.textContent;
+              previewDialog.showModal();
+              player = mountPuzzle(find('preview-board'), {
+                definition: JSON.parse(attachment.text),
+                locale: getUiLocale(),
+              });
+            } catch {
+              closePreview();
+              status.textContent = t('conversionFailed');
+            }
+          };
+          row.append(preview);
+          selected.set(entry, { fields, note, preview });
         } else selected.delete(entry);
-        processNext();
-        render();
+        invalidate();
       };
     }
     apply.onclick = async () => {
       if (!valid() || apply.disabled || busy) return;
       busy = true;
-      apply.disabled = true;
+      render();
       for (const input of picks.querySelectorAll('input')) input.disabled = true;
       status.textContent = t('checking');
       const submitted = batch;
-      let collision = false;
+      let collision = false,
+        changed = false;
       const outcome = await study.addReviewPuzzles(
         task,
         submitted.map(({ text }) => text),
@@ -217,10 +281,8 @@ export function mountTeaching(
           collision = submitted.some(({ id }) => privateIds.has(id.toLowerCase()));
           if (collision) return false;
           const latest = new Map(entries.map((entry) => [entry.id, entry.revision]));
-          return (
-            valid() &&
-            [...selected.keys()].every((entry) => latest.get(entry.id) === entry.revision)
-          );
+          changed = [...selected.keys()].some((entry) => latest.get(entry.id) !== entry.revision);
+          return valid() && !changed;
         },
       );
       if (!valid()) return;
@@ -229,8 +291,13 @@ export function mountTeaching(
         added.textContent = practice('added');
       } else {
         busy = false;
-        if (collision) render();
-        else status.textContent = practice(outcome);
+        if (changed) {
+          invalidate();
+          status.textContent = t('approvalChanged');
+        } else {
+          render();
+          if (!collision) status.textContent = practice(outcome);
+        }
         for (const input of picks.querySelectorAll('input')) input.disabled = false;
       }
     };

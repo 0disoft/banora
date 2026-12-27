@@ -509,12 +509,65 @@ async (rootPage, _studioControl, launcherUrl) => {
             await teacher.locator('#personal-training > summary').click();
             await ui('training-list').locator('li').filter({ hasText: 'opening' }).waitFor();
             await ui('training-teach').click();
+            const studentPreview = new URL(launcherUrl).searchParams.has('studentPreview');
+            const moveAt = async (view, n) => {
+              const board = view.locator('[data-puzzle-board] svg');
+              await board.scrollIntoViewIfNeeded();
+              const point = await board.evaluate((svg, n) => {
+                const p = svg.createSVGPoint();
+                p.x = p.y = n + 1.25;
+                const screen = p.matrixTransform(svg.getScreenCTM()),
+                  rect = svg.getBoundingClientRect();
+                return { x: screen.x - rect.left, y: screen.y - rect.top };
+              }, n);
+              await board.click({ position: point });
+            };
+            const exerciseAlternatives = async (view) => {
+              await moveAt(view, 4);
+              await view
+                .locator('[data-puzzle-feedback]')
+                .filter({ hasText: 'outside the authored answer tree' })
+                .waitFor();
+              await view.locator('[data-puzzle-status=active]').waitFor();
+              await view.locator('[data-puzzle-pass]').click();
+              await view.locator('[data-puzzle-status=incorrect]').waitFor();
+              await view.locator('[data-puzzle-restart]').click();
+            };
             const picks = ui('training-picks').locator(':scope > div');
             await picks.locator('input[type=checkbox]').check();
             await picks
               .locator('input:not([type=checkbox])')
               .first()
               .fill(restoredId.toUpperCase());
+            if (studentPreview) {
+              await teacher.evaluate(() => {
+                const send = Worker.prototype.postMessage;
+                Worker.prototype.postMessage = function (message, ...args) {
+                  if (message?.blobs instanceof Map) {
+                    Worker.prototype.postMessage = send;
+                    const reply = this.onmessage;
+                    window.lateConversion = () => reply({ data: [{ kind: 'failed' }] });
+                    return;
+                  }
+                  return send.call(this, message, ...args);
+                };
+              });
+              await ui('training-check').click();
+              await teacher.waitForFunction(() => !!window.lateConversion);
+              await picks.locator('input[type=checkbox]').uncheck();
+              await picks.locator('input[type=checkbox]').check();
+              await picks
+                .locator('input:not([type=checkbox])')
+                .first()
+                .fill(restoredId.toUpperCase());
+              await ui('training-check').click();
+              await picks.filter({ hasText: 'Approved' }).waitFor();
+              await teacher.evaluate(() => window.lateConversion());
+              assert(
+                (await picks.textContent()).includes('Approved'),
+                'Old conversion replaced a newer selection',
+              );
+            }
             await load(backup, 'New 1');
             await get('apply').click();
             await get('transfer-status').filter({ hasText: 'Restored 1' }).waitFor();
@@ -551,6 +604,60 @@ async (rootPage, _studioControl, launcherUrl) => {
             await ui('training-capacity').filter({ hasText: 'personal ID' }).waitFor();
             assert(await ui('training-attach').isDisabled(), 'Private identifier reused');
             await lessonId.fill('lesson-b');
+            if (studentPreview) {
+              assert(await ui('training-attach').isDisabled(), 'Unchecked selection allowed');
+              await teacher.evaluate(() => {
+                const send = Worker.prototype.postMessage;
+                Worker.prototype.postMessage = function (message, ...args) {
+                  if (message?.blobs instanceof Map) {
+                    Worker.prototype.postMessage = send;
+                    message.blobs.delete(message.items[0].digest);
+                  }
+                  return send.call(this, message, ...args);
+                };
+              });
+              await ui('training-check').click();
+              await picks.filter({ hasText: 'Source verification failed' }).waitFor();
+              await picks.filter({ hasText: 'Approved' }).waitFor();
+              assert(await ui('training-attach').isDisabled(), 'Partial conversion allowed');
+              await ui('training-check').click();
+              const preview = ui('training-preview');
+              const revisions = () =>
+                teacher.evaluate(async () => {
+                  const read = (r) =>
+                    new Promise((resolve, reject) => {
+                      r.onsuccess = () => resolve(r.result);
+                      r.onerror = () => reject(r.error);
+                    });
+                  const db = await read(indexedDB.open('banora.studio.personal-training'));
+                  try {
+                    return JSON.stringify(
+                      await read(db.transaction('items').objectStore('items').getAll()),
+                    );
+                  } finally {
+                    db.close();
+                  }
+                });
+              const prior = await revisions();
+              for (const [i, tag] of ['pass mistake', 'opening'].entries()) {
+                await picks
+                  .filter({ hasText: tag })
+                  .getByRole('button', { name: 'Preview as learner' })
+                  .click();
+                await preview
+                  .filter({ hasText: i ? 'lesson-b' : 'lesson-a' })
+                  .filter({ hasText: 'Remaining' })
+                  .filter({ hasText: 'Example ' + (i + 1) })
+                  .filter({ hasText: 'Find the move' })
+                  .waitFor();
+                if (!i) await exerciseAlternatives(preview);
+                await moveAt(preview, i ? 0 : 2);
+                await preview.locator('[data-puzzle-status=correct]').waitFor();
+                await ui('training-preview-close').click();
+              }
+              assert(prior === (await revisions()), 'Preview changed private training');
+            }
+
             await ui('training-attach')
               .click({ timeout: 10000 })
               .catch(async (e) => {
@@ -576,19 +683,8 @@ async (rootPage, _studioControl, launcherUrl) => {
                 );
                 await select.selectOption({ index });
                 await view.locator('#lesson-score').filter({ hasText: 'Solved 0' }).waitFor();
-                const board = view.locator('[data-puzzle-board] svg');
-                await board.scrollIntoViewIfNeeded();
-                const point = await board.evaluate(
-                  (svg, n) => {
-                    const p = svg.createSVGPoint();
-                    p.x = p.y = n + 1.25;
-                    const screen = p.matrixTransform(svg.getScreenCTM()),
-                      rect = svg.getBoundingClientRect();
-                    return { x: screen.x - rect.left, y: screen.y - rect.top };
-                  },
-                  i ? 0 : 2,
-                );
-                await board.click({ position: point });
+                if (studentPreview && !i) await exerciseAlternatives(view);
+                await moveAt(view, i ? 0 : 2);
                 await view.locator('[data-puzzle-status=correct]').waitFor();
                 await view.locator('#lesson-score').filter({ hasText: 'Solved 1' }).waitFor();
               }
@@ -657,6 +753,7 @@ async (rootPage, _studioControl, launcherUrl) => {
               await ui('training-teach').click();
               await picks.first().locator('input[type=checkbox]').check();
               await picks.nth(1).locator('input[type=checkbox]').check();
+              if (studentPreview) await ui('training-check').click();
               await teacher.evaluate((action) => {
                 const send = Worker.prototype.postMessage;
                 Worker.prototype.postMessage = function (message, ...args) {

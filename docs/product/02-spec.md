@@ -1,5 +1,22 @@
 # Product Specification
 
+## 3.18 Teaching diagnostics and student preview
+
+In Personal training, choose Prepare teaching puzzles. Select the problems,
+enter public IDs, titles and questions, then check the selection. Changing
+membership cancels the pending check. Each confirmed batch reads the latest
+revisions in one transaction, verifies each distinct SGF once and replays
+each rule policy separately. A missing source, changed approval, lost rule
+history or worker failure blocks the entire attachment. Resolve or deselect
+the affected problems and check again.
+
+Use Preview as learner before adding to study. The player uses the exact
+public puzzle JSON, including only the minimal position, rules, grading tree
+and public fields. It shows the ID and remaining project capacity. Practice
+in this player never records personal progress. Recheck private IDs, selected
+revisions and the target study before committing. The target study still
+includes its own record. Use a clean teaching tab and inspect the final course.
+
 ## 3.17 Daily review plans and recovery
 
 Review → Personal training shows counts for the selected tag, the number

@@ -1,9 +1,11 @@
+import { RecordController } from '@0disoft/banora/controller';
+import { verifySource } from './training-database.js';
 import { createPracticePuzzle, PuzzleSession } from '@0disoft/banora/puzzle';
 import type { PuzzleDefinition } from '@0disoft/banora/puzzle';
 import type { Position } from '@0disoft/banora/core';
-import { pointToSgf } from '@0disoft/banora/sgf';
+import { pointToSgf, recordNodeAt } from '@0disoft/banora/sgf';
 import { canonical } from './training-store.js';
-import type { TrainingItem } from './training-store.js';
+import type { TrainingItem, teachingSelection } from './training-store.js';
 
 function position(definition: PuzzleDefinition) {
   const session = new PuzzleSession(definition);
@@ -51,29 +53,93 @@ function setup(pos: Position) {
 }
 
 export type LessonPuzzle = Omit<PuzzleDefinition, 'id' | 'title' | 'prompt'>;
-export function teachingPuzzle(item: TrainingItem, source: string): LessonPuzzle | undefined {
+export type TeachingResult =
+  | { kind: 'ready'; puzzle: LessonPuzzle }
+  | { kind: 'source' | 'history' | 'changed' | 'failed' };
+
+function convert(item: TrainingItem, model: RecordController): TeachingResult {
+  const node = recordNodeAt(model.getState().record, item.locator);
+  const original = node && model.inspectNode(node.id)?.position;
+  if (!original) return { kind: 'source' };
+  const minimal = setup(original);
+  if (!minimal) return { kind: 'history' };
   const { ko, suicide, passStones } = item.rules;
   const rules = { ko, suicide, passStones };
-  const identity = { id: 'lesson', title: '', prompt: '', rules };
-  const original = position({
-    ...identity,
-    sgf: source,
-    initial: item.locator,
-    tree: item.tree,
-    schemaVersion: 'banora.puzzle/v1',
-  });
-  const minimal = setup(original);
-  if (!minimal) return;
   const wrong = item.tree.children?.some((child) => child.id === 'played');
+  const played = item.played.move;
   const puzzle = createPracticePuzzle(
-    { ...identity, ...minimal },
+    { id: 'lesson', title: '', prompt: '', rules, ...minimal },
     item.approved.map((c) => c.principalVariation),
-    wrong ? item.played.move : undefined,
+    wrong ? (played ? { x: played.x, y: played.y } : null) : undefined,
   );
-  // Both trees were compiled from legal moves. Matching all starting rule
-  // state and every scripted branch preserves replies and unlisted outcomes.
-  const next = position(puzzle);
+  if (canonical(puzzle.tree) !== canonical(item.tree)) return { kind: 'changed' };
+  // The compiled minimal tree must start from the exact original rule state.
   const state = ({ moveNumber: _move, ...rest }: Position) => canonical(rest);
-  if (state(original) !== state(next) || canonical(puzzle.tree) !== canonical(item.tree)) return;
-  return { ...minimal, schemaVersion: 'banora.puzzle/v1', rules, tree: puzzle.tree };
+  if (state(original) !== state(position(puzzle))) return { kind: 'history' };
+  return {
+    kind: 'ready',
+    puzzle: { ...minimal, schemaVersion: 'banora.puzzle/v1', rules, tree: puzzle.tree },
+  };
+}
+
+function replay(source: string, group: TrainingItem[]): TeachingResult[] {
+  const model = new RecordController({ sgf: source, rules: group[0]!.rules });
+  try {
+    return group.map((item) => {
+      try {
+        return convert(item, model);
+      } catch (error) {
+        return {
+          kind: error instanceof TypeError || error instanceof RangeError ? 'changed' : 'failed',
+        };
+      }
+    });
+  } finally {
+    model.dispose();
+  }
+}
+
+export function teachingPuzzle(item: TrainingItem, source: string) {
+  const result = replay(source, [item])[0]!;
+  return result.kind === 'ready' ? result.puzzle : undefined;
+}
+
+export async function teachingPuzzles({
+  items,
+  blobs,
+}: Awaited<ReturnType<typeof teachingSelection>>): Promise<TeachingResult[]> {
+  const results: TeachingResult[] = items.map((item) => ({ kind: item ? 'source' : 'changed' }));
+  const groups = new Map<string, Map<string, number[]>>();
+  items.forEach((item, index) => {
+    if (!item || blobs.get(item.digest)?.size !== item.sourceBytes) return;
+    const policies = groups.get(item.digest) ?? new Map<string, number[]>();
+    groups.set(item.digest, policies);
+    const key = canonical(item.rules);
+    const group = policies.get(key) ?? [];
+    group.push(index);
+    policies.set(key, group);
+  });
+  for (const [digest, policies] of groups) {
+    const blob = blobs.get(digest)!;
+    let source: string;
+    try {
+      source = await verifySource({ digest, sourceBytes: blob.size }, blob);
+    } catch {
+      continue;
+    }
+    for (const indices of policies.values()) {
+      try {
+        const converted = replay(
+          source,
+          indices.map((i) => items[i]!),
+        );
+        indices.forEach((index, i) => {
+          results[index] = converted[i]!;
+        });
+      } catch {
+        for (const index of indices) results[index] = { kind: 'source' };
+      }
+    }
+  }
+  return results;
 }

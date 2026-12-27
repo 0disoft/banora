@@ -430,6 +430,7 @@
   margin-inline-end: 0.5rem;
 }
 
+#training-preview,
 #training-dialog {
   width: min(94vw, 540px);
   max-height: 94dvh;
@@ -437,6 +438,7 @@
   border: 1px solid currentColor;
   border-radius: 12px;
 }
+#training-preview::backdrop,
 #training-dialog::backdrop {
   background: rgb(0 0 0 / 45%);
 }
@@ -704,4 +706,13 @@
 }
 #training-saved-plan {
   margin: 0 0 0.5rem;
+}
+
+#training-preview-name {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+#training-picks span:not(:empty) {
+  display: block;
+  margin-block: 0.4rem;
 }

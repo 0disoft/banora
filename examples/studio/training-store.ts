@@ -19,10 +19,12 @@ export function listTraining() {
     result<TrainingSummary[]>(tx.objectStore('summaries').getAll()),
   );
 }
+class ChangedApproval extends Error {}
+class MissingSource extends Error {}
 async function latest(tx: IDBTransaction, entry: TrainingSummary) {
   const item = await result<TrainingItem | undefined>(tx.objectStore('items').get(entry.id));
   if (!item || item.revision !== entry.revision || item.digest !== entry.digest)
-    throw Error('Stale training item');
+    throw new ChangedApproval('Stale training item');
   return item;
 }
 export function readTrainingItem(entry: TrainingSummary) {
@@ -32,7 +34,8 @@ async function original(tx: IDBTransaction, item: TrainingSummary) {
   let source = await result<Blob | undefined>(tx.objectStore('blobs').get(item.digest));
   if (!source && (await usage(tx)).legacy)
     source = await result<Blob>(tx.objectStore('sources').get(item.id));
-  if (!source || source.size !== item.sourceBytes) throw Error('Missing training source');
+  if (!source || source.size !== item.sourceBytes)
+    throw new MissingSource('Missing training source');
   return source;
 }
 export async function readTrainingSource(entry: TrainingSummary) {
@@ -199,14 +202,40 @@ export interface TrainingBundle {
   blobs: Map<string, Blob>;
 }
 
-export function selectedTraining(selection: TrainingSummary[]): Promise<TrainingBundle> {
+export function teachingSelection(selection: TrainingSummary[]) {
   return transaction(writeStores, 'readonly', async (tx) => {
-    const items = await Promise.all(selection.map((entry) => latest(tx, entry)));
+    const items = await Promise.all(
+      selection.map((entry) =>
+        latest(tx, entry).catch((error: unknown) => {
+          if (error instanceof ChangedApproval) return undefined;
+          throw error;
+        }),
+      ),
+    );
     const blobs = new Map<string, Blob>();
-    for (const item of items)
-      if (!blobs.has(item.digest)) blobs.set(item.digest, await original(tx, item));
+    const sources = new Map(items.flatMap((item) => (item ? [[item.digest, item] as const] : [])));
+    for (const [digest, item] of sources) {
+      try {
+        blobs.set(digest, await original(tx, item));
+      } catch (error) {
+        if (!(error instanceof MissingSource)) throw error;
+      }
+    }
     return { items, blobs };
   });
+}
+
+export async function selectedTraining(selection: TrainingSummary[]): Promise<TrainingBundle> {
+  const { items, blobs } = await teachingSelection(selection);
+  return {
+    items: items.map((item) => {
+      if (!item) throw new ChangedApproval('Stale training item');
+      if (blobs.get(item.digest)?.size !== item.sourceBytes)
+        throw new MissingSource('Missing training source');
+      return item;
+    }),
+    blobs,
+  };
 }
 
 export function portable({ revision: _revision, tree, ...data }: TrainingItem) {

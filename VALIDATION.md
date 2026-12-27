@@ -1,5 +1,15 @@
 # Validation
 
+## 3.18.0 teaching conversion and student preview
+
+Run bun run check and bun run build:examples. Run scripts/browser-smoke.ts
+with --review-only, --study-only and --course-only in Chrome and Firefox.
+scripts/training-file.test.ts compares eight problems on one versus two
+sources, grading and history refusals. scripts/review-practice-scenario.js
+checks canceled selection, mixed failures, private IDs, unchanged personal
+items, remaining capacity, unlisted moves, a wrong pass and correct moves
+in the pre-attachment player, course preview and offline publication.
+
 ## 3.17.0 daily review recovery
 
 Run bun run check and bun run build:examples. Run

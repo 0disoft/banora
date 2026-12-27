@@ -282,8 +282,11 @@ export const englishFeatures = {
     lessonTitle: 'Puzzle title',
     lessonPrompt: 'Question',
     remaining: 'Remaining',
-    historyBlocked:
-      'Cannot verify the source, grading or repetition history. Deselect this puzzle.',
+    checkSelection: 'Check selected problems',
+    sourceFailed: 'Source verification failed. Check the saved SGF.',
+    approvalChanged: 'Approval changed. Reopen the selection.',
+    conversionFailed: 'Conversion failed. Check the selection again.',
+    historyBlocked: 'Cannot reproduce the rule state or repetition history. Deselect this problem.',
     publicFields: 'Enter a title, question and 1–64 character ID (A–Z, a–z, 0–9, _ or -).',
     daily: 'Start daily review',
     untried: 'Untried',

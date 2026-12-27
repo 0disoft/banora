@@ -295,7 +295,11 @@ export const features = {
     lessonTitle: 'Titre du problème',
     lessonPrompt: 'Énoncé',
     remaining: 'Disponible',
-    historyBlocked: 'Source, notation ou répétitions non vérifiables. Désélectionnez cet exercice.',
+    checkSelection: 'Vérifier la sélection',
+    sourceFailed: 'Impossible de vérifier le fichier SGF source.',
+    approvalChanged: 'Validation modifiée. Refaites la sélection.',
+    conversionFailed: 'Échec de conversion. Vérifiez à nouveau.',
+    historyBlocked: 'Règles ou répétitions non reproductibles. Désélectionnez ce problème.',
     publicFields:
       'Saisissez un titre, un énoncé et un ID de 1 à 64 caractères (lettres latines, 0–9, _, -).',
     daily: 'Révision du jour',

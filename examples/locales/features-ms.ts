@@ -289,8 +289,12 @@ export const features = {
     lessonTitle: 'Tajuk soalan',
     lessonPrompt: 'Soalan',
     remaining: 'Baki',
+    checkSelection: 'Semak pilihan',
+    sourceFailed: 'Fail SGF asal tidak dapat disahkan.',
+    approvalChanged: 'Kelulusan berubah. Pilih semula.',
+    conversionFailed: 'Penukaran gagal. Semak semula.',
     historyBlocked:
-      'Sumber, penilaian atau sejarah ulangan tidak dapat disahkan. Nyahpilih soalan.',
+      'Keadaan peraturan atau sejarah ulangan tidak dapat dihasilkan semula. Nyahpilih.',
     publicFields: 'Masukkan tajuk, soalan dan ID 1–64 aksara (huruf Latin, 0–9, _, -).',
     daily: 'Mulakan ulang kaji',
     untried: 'Belum dicuba',

@@ -1,5 +1,11 @@
 # SDK Compatibility
 
+## Upgrade from 3.17.0 to 3.18.0
+
+Use matching packages. Studio now requires an explicit selection check before
+adding personal problems to study. Preview is optional. No SDK signature,
+puzzle v1, personal training v1, local database, study or course format changes.
+
 ## Upgrade from 3.16.0 to 3.17.0
 
 Use matching packages. Public SDK signatures and backup formats are unchanged.

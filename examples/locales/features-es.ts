@@ -295,8 +295,11 @@ export const features = {
     lessonTitle: 'Título del ejercicio',
     lessonPrompt: 'Pregunta',
     remaining: 'Disponible',
-    historyBlocked:
-      'No se puede verificar el origen, la evaluación o las repeticiones. Desmarca el ejercicio.',
+    checkSelection: 'Verificar selección',
+    sourceFailed: 'No se pudo verificar el archivo SGF original.',
+    approvalChanged: 'La aprobación cambió. Vuelve a seleccionar.',
+    conversionFailed: 'Conversión fallida. Vuelve a verificar.',
+    historyBlocked: 'No se pueden reproducir las reglas o repeticiones. Desmarca el problema.',
     publicFields: 'Indica título, pregunta e ID de 1 a 64 caracteres (letras latinas, 0–9, _, -).',
     daily: 'Iniciar repaso diario',
     untried: 'Sin intentar',

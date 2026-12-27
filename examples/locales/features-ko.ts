@@ -283,8 +283,11 @@ export const koreanFeatures = {
     lessonTitle: '문제 제목',
     lessonPrompt: '질문',
     remaining: '남은 용량',
-    historyBlocked:
-      '원본·채점·패 또는 반복 이력을 검증할 수 없습니다. 이 문제의 선택을 해제하세요.',
+    checkSelection: '선택한 문제 검증',
+    sourceFailed: '원본을 확인할 수 없습니다. 저장된 기보를 확인하세요.',
+    approvalChanged: '승인 정보가 변경됐습니다. 목록을 새로고침하고 다시 선택하세요.',
+    conversionFailed: '문제 변환에 실패했습니다. 선택한 문제를 다시 검증하세요.',
+    historyBlocked: '규칙 상태나 패·반복 이력을 재현할 수 없습니다. 이 문제의 선택을 해제하세요.',
     publicFields: '제목과 질문, 1~64자의 ID를 입력하세요(영문, 0~9, _, -).',
     daily: '오늘의 복습 시작',
     untried: '미시도',

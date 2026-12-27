@@ -1,5 +1,5 @@
 import type { RulePolicy } from '@0disoft/banora/core';
-import { teachingPuzzle } from '../examples/studio/training-puzzle.js';
+import { teachingPuzzle, teachingPuzzles } from '../examples/studio/training-puzzle.js';
 import { remaining } from '../examples/studio/training-teaching.js';
 import { PuzzleSession } from '@0disoft/banora/puzzle';
 import { matchApproval } from '../examples/studio/training-approval.js';
@@ -340,4 +340,60 @@ test('teaching limits count existing IDs, UTF-8 bytes and the whole selected bat
     bytes: -1,
     full: true,
   });
+});
+
+test('teaching checks one blob per source and one replay per policy while preserving order', async () => {
+  const saved = (await decodeTraining(await file([item]))).items[0]!;
+  const entries = Array.from({ length: 8 }, (_, i) => ({ ...saved, id: 'private-' + i }));
+  const blob = new Blob([sgf]);
+  const read = spyOn(blob, 'text');
+  const dispose = spyOn(RecordController.prototype, 'dispose');
+  try {
+    const one = await teachingPuzzles({ items: entries, blobs: new Map([[digest, blob]]) });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(dispose).toHaveBeenCalledTimes(1 + 8 * 2);
+    expect(one.every((r) => r.kind === 'ready')).toBe(true);
+    expect(JSON.stringify(one)).not.toMatch(/private-|digest|test|visits|progress|복습/);
+    const source = sgf.replace('복습', '새글');
+    const second = new Blob([source]);
+    const other = await sourceDigest(source);
+    const results = await teachingPuzzles({
+      items: entries.map((entry, i) => (i % 2 ? { ...entry, digest: other } : entry)),
+      blobs: new Map([
+        [digest, blob],
+        [other, second],
+      ]),
+    });
+    expect(results).toEqual(one);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(dispose).toHaveBeenCalledTimes(1 + 8 * 2 + 2 + 8 * 2);
+  } finally {
+    read.mockRestore();
+    dispose.mockRestore();
+  }
+});
+test('teaching separates missing records, stale revisions, changed grading and lost history', async () => {
+  const saved = (await decodeTraining(await file([item]))).items[0]!;
+  const source = '(;SZ[9];B[cc];W[dd];B[aa])';
+  const key = await sourceDigest(source);
+  const result = await teachingPuzzles({
+    items: [
+      saved,
+      undefined,
+      { ...saved, digest: 'absent' },
+      { ...saved, approved: [{ ...candidate, principalVariation: [null] }] },
+      {
+        ...saved,
+        locator: { gameIndex: 0, path: [0, 0] },
+        rules: { ...saved.rules, ko: 'positional-superko' },
+        digest: key,
+        sourceBytes: source.length,
+      },
+    ],
+    blobs: new Map([
+      [digest, new Blob([sgf])],
+      [key, new Blob([source])],
+    ]),
+  });
+  expect(result.map((r) => r.kind)).toEqual(['ready', 'changed', 'source', 'changed', 'history']);
 });
