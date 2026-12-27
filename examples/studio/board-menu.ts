@@ -134,10 +134,7 @@ export function mountBoardMenu(): () => void {
   setUiText(textureRow.firstElementChild as HTMLElement, 'Stone textures');
   for (const color of ['black', 'white']) {
     const preview = document.createElement('img');
-    preview.src =
-      color === 'black'
-        ? new URL('./assets/black-stone.webp', import.meta.url).href
-        : new URL('./assets/white-stone.webp', import.meta.url).href;
+    preview.dataset.stonePreview = color;
     preview.alt = '';
     textureRow.querySelector('.board-menu-stone-previews')!.append(preview);
   }
@@ -299,6 +296,22 @@ export function mountBoardMenu(): () => void {
     'drafts',
   ])
     choices.append(buttons.get(id)!);
+  choices.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const actions = Array.from(choices.querySelectorAll<HTMLButtonElement>('button:enabled'));
+      const index = actions.findIndex((action) => action === event.target);
+      if (index < 0) return;
+      const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: actions.length - 1 }[
+        event.key
+      ];
+      if (typeof next !== 'number') return;
+      event.preventDefault();
+      actions[(next + actions.length) % actions.length]?.focus();
+    },
+    { signal },
+  );
   textureRow.append(buttons.get('textures')!);
   footer.append(buttons.get('support')!, buttons.get('preferences')!);
   for (const element of panel.querySelectorAll<HTMLElement>('[data-ui-text]'))
@@ -388,7 +401,14 @@ export function mountBoardMenu(): () => void {
   window.addEventListener('resize', position, { signal });
   window.visualViewport?.addEventListener('resize', position, { signal });
   window.visualViewport?.addEventListener('scroll', position, { signal });
-  document.addEventListener('scroll', position, { capture: true, signal });
+  document.addEventListener(
+    'scroll',
+    (event) => {
+      if (event.target instanceof Node && panel.contains(event.target)) return;
+      position();
+    },
+    { capture: true, signal },
+  );
   const observer = new ResizeObserver(position);
   observer.observe(panel);
   return () => {

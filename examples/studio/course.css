@@ -285,3 +285,44 @@
     padding: 0 8px;
   }
 }
+
+@media (min-width: 970px) {
+  #course-dialog[open] {
+    width: min(1160px, 95vw);
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    column-gap: 34px;
+    align-items: start;
+  }
+  #course-dialog > * {
+    grid-column: 1;
+    min-width: 0;
+  }
+  #course-dialog > :is(h2, #course-results, #course-preview-panel, #course-comparison) {
+    grid-column: 1/-1;
+  }
+  #course-dialog > .course-updates {
+    grid-column: 2;
+    grid-row: 2/5;
+  }
+  #course-dialog > .source-tracking {
+    grid-column: 2;
+    grid-row: 5/8;
+  }
+  #course-dialog > :is(.course-updates, .source-tracking) {
+    border: 0;
+    border-inline-start: 2px solid #b4cfc3;
+    padding: 0 0 0 20px;
+    margin: 12px 0;
+  }
+  #course-dialog > .course-actions:has(#course-save) {
+    grid-column: 1/-1;
+  }
+}
+#course-dialog #course-publish:enabled {
+  background: var(--accent);
+  color: white;
+}
+#course-track-panel {
+  min-inline-size: 0;
+}

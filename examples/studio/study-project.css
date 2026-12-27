@@ -1,9 +1,3 @@
-#study-panel {
-  padding: 1rem;
-  border: 1px solid var(--line, #ddd);
-  border-radius: 0.75rem;
-  margin-bottom: 1rem;
-}
 .study-heading,
 .study-actions,
 .study-field,
@@ -69,4 +63,48 @@
 #study-panel #study-status:not(:empty) {
   font-weight: 600;
   margin-top: 12px;
+}
+
+#study-panel .study-actions:has(#study-pin) {
+  padding-block: 14px;
+  border-block: 1px solid var(--border);
+}
+#study-panel #study-pin {
+  color: var(--accent);
+  background: var(--mint);
+  font-weight: 600;
+}
+@media (min-width: 940px) {
+  #study-panel:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 30px;
+    align-items: start;
+  }
+  #study-panel > * {
+    grid-column: 1/-1;
+    min-width: 0;
+  }
+  #study-panel > .study-field {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  #study-panel > .study-actions:has(#study-read) {
+    grid-column: 2;
+    grid-row: 3;
+    justify-content: end;
+    align-self: center;
+  }
+  #study-panel:has(#study-puzzles:not(:empty)):has(#study-positions:not(:empty))
+    > :is(h3:has(+ #study-positions), #study-positions) {
+    grid-column: 1;
+  }
+  #study-panel:has(#study-positions:not(:empty)) > h3:has(+ #study-puzzles) {
+    grid-column: 2;
+    grid-row: 5;
+  }
+  #study-panel:has(#study-positions:not(:empty)) > #study-puzzles {
+    grid-column: 2;
+    grid-row: 6;
+  }
 }

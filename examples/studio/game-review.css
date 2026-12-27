@@ -1,9 +1,3 @@
-#review-panel {
-  margin-block: 16px;
-  padding: 16px;
-  border: 1px solid var(--line, #c4cec0);
-  border-radius: 12px;
-}
 .review-heading,
 .review-actions,
 .review-progress {
@@ -29,8 +23,25 @@
 .review-plots svg {
   display: block;
   width: 100%;
-  max-height: 140px;
+  cursor: pointer;
   color: #268060;
+}
+.review-plots text {
+  font-size: 11px;
+  fill: var(--muted);
+}
+.review-plots circle[r='4'] {
+  fill: #af371c;
+  stroke: white;
+  stroke-width: 1;
+}
+.review-stage:has(#review-detail[hidden]) .review-plots {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+.review-plots figcaption {
+  font-weight: 650;
+  color: var(--pine);
 }
 .review-plots path {
   stroke: currentColor;
@@ -48,14 +59,173 @@
 #review-status {
   min-height: 1.5em;
 }
-#review-changes {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 28px;
-  row-gap: 6px;
+
+#review-timeline:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr);
+  gap: clamp(16px, 3vw, 44px);
+  align-items: start;
+  scroll-margin-top: 12px;
+  margin-block: 18px 28px;
 }
-#review-detail {
-  margin-top: 16px;
+.review-stage,
+.review-rail {
+  min-width: 0;
+}
+#review-detail .banora-analysis {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: none;
+  margin: 0;
+}
+#review-detail [data-analysis-stack] {
+  order: -1;
+  width: min(100%, 66vh);
+  margin-inline: auto;
+}
+#review-detail [data-analysis-title] {
+  margin-top: 18px;
+}
+#review-detail [data-analysis-candidates] {
+  display: block;
+  overflow: auto;
+}
+#review-detail [data-analysis-candidates] :is(td, th) {
+  width: 20%;
+}
+#review-detail :is(nav, p) {
+  margin-block: 6px;
+}
+#review-detail .played circle {
+  stroke: #bb4628;
+  stroke-width: 0.1;
+}
+#review-detail .recommended circle {
+  fill: var(--accent);
+}
+#review-detail .recommended text {
+  fill: white;
+}
+#review-pair:not([hidden]) {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+#review-pair button {
+  flex: 1 auto;
+  font-weight: 700;
+  color: var(--accent);
+  background: #e1eee7;
+}
+#review-pair button:first-child {
+  background: #fae9dc;
+  color: #93381b;
+}
+#review-pair button[aria-pressed='true'] {
+  box-shadow: inset 0 -3px currentColor;
+}
+#review-metrics {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+#review-drill {
+  margin-block: 12px;
+}
+#review-loss {
+  width: 6em;
+}
+#review-changes {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  max-height: min(52vh, 432px);
+  overflow: auto;
+}
+#review-changes li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+  padding: 3px 6px;
+}
+#review-changes li:has([aria-current]) {
+  background: #dceee6;
+}
+#review-changes .button {
+  flex: 1;
+  text-align: start;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#review-changes .button:after {
+  content: '';
+  height: 4px;
+  flex: 1;
+  background: linear-gradient(to right, #be5234 var(--loss), #d6dcd5 var(--loss));
+}
+#review-changes .button:hover {
+  background: #e5ede7;
+  color: var(--pine);
+}
+#review-changes input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+#review-setup {
+  padding-block: 12px;
+  border-top: 1px solid var(--border);
+}
+.review-progress {
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.review-progress progress {
+  accent-color: var(--accent);
+}
+@media (max-width: 800px) {
+  #review-timeline:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+  }
+  .review-stage,
+  .review-rail {
+    width: 100%;
+  }
+  .review-stage:has(#review-detail:not([hidden])) {
+    display: contents;
+  }
+  #review-detail:not([hidden]),
+  #review-detail .banora-analysis {
+    display: contents;
+  }
+  #review-pair:not([hidden]) {
+    justify-content: center;
+  }
+  #review-detail [data-analysis-stack] {
+    max-width: 100%;
+    width: min(100%, 50vh);
+  }
+  #review-timeline .review-plots {
+    width: 100%;
+  }
+  #review-detail [data-analysis-candidates] {
+    width: 100%;
+  }
+  #review-timeline:has(#review-detail:not([hidden])) .review-rail {
+    order: -1;
+  }
+  #review-timeline:has(#review-detail:not([hidden])) #review-changes {
+    max-height: 210px;
+  }
 }
 
 #review-drill-dialog {

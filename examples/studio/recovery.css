@@ -355,3 +355,36 @@
 #drafts-dialog .conflict-toolbar #conflict-counts {
   color: #84451e;
 }
+
+#drafts-dialog > .draft-selection {
+  display: grid;
+  gap: 8px;
+  font-weight: 650;
+  padding-block: 18px 0;
+  border-top: 1px solid var(--border);
+}
+#drafts-dialog #draft-list {
+  width: 100%;
+  height: 44px;
+}
+#drafts-dialog :is(.backup-actions, .history-actions) {
+  border-top: 1px solid var(--border);
+  padding-block-start: 16px;
+  gap: 10px;
+}
+#drafts-dialog #draft-delete {
+  margin-inline-start: auto;
+}
+#drafts-dialog #draft-delete:enabled {
+  color: #a43c21;
+  background: #fceadd;
+}
+#drafts-dialog .checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#drafts-dialog #revision-count {
+  color: var(--accent);
+  font-weight: 700;
+}

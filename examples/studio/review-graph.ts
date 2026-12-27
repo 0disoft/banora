@@ -13,7 +13,8 @@ export function createReviewGraph(
   baseline.setAttribute('y2', '42');
   baseline.setAttribute('class', 'review-guide');
   const line = document.createElementNS(ns, 'path');
-  svg.append(baseline, line);
+  const ticks = document.createElementNS(ns, 'g');
+  svg.append(baseline, line, ticks);
   const marks = new Map<number, SVGCircleElement>();
   let prior: readonly AnalysisReviewPosition[] = [];
   let active = -1,
@@ -27,13 +28,33 @@ export function createReviewGraph(
     }
     const changed = (row: AnalysisReviewPosition, i: number) =>
       row.result !== prior[i]?.result || row.breakBefore !== prior[i]?.breakBefore;
-    if (rows.length === prior.length && caption === position && !rows.some(changed)) return;
+    const intervals = Math.min(4, rows.length - 1);
+    const tickIndex = (i: number) =>
+      intervals ? Math.round((i * (rows.length - 1)) / intervals) : 0;
+    let updateTicks = rows.length !== prior.length;
+    for (let i = 0; i <= intervals && !updateTicks; i++) {
+      const index = tickIndex(i);
+      updateTicks = rows[index]?.moveNumber !== prior[index]?.moveNumber;
+    }
+    if (!updateTicks && caption === position && (rows === prior || !rows.some(changed))) return;
     const win = metric === 'winProbabilityBlack';
     const scale = win
       ? 1
       : Math.max(1, ...rows.map((row) => Math.abs(row.result?.root.scoreLeadBlack ?? 0)));
     const resize = limit !== scale || rows.length !== prior.length;
     const step = 340 / Math.max(rows.length - 1, 1);
+    if (updateTicks) {
+      ticks.replaceChildren();
+      for (let i = 0; i <= intervals; i++) {
+        const index = tickIndex(i);
+        const tick = document.createElementNS(ns, 'text');
+        tick.setAttribute('x', String(8 + index * step));
+        tick.setAttribute('y', '96');
+        tick.setAttribute('text-anchor', i === 0 ? 'start' : i === intervals ? 'end' : 'middle');
+        tick.textContent = String(rows[index]!.moveNumber);
+        ticks.append(tick);
+      }
+    }
     let path = '',
       continuous = false;
     for (const [i, mark] of marks)

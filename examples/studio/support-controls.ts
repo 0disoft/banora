@@ -196,6 +196,18 @@ export function mountSupportControls(
     { signal },
   );
   query.addEventListener('input', renderActions, { signal });
+  query.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key !== 'ArrowDown' || event.isComposing) return;
+      const first = find('support-actions').querySelector('button');
+      if (first) {
+        event.preventDefault();
+        first.focus();
+      }
+    },
+    { signal },
+  );
   toggle.addEventListener(
     'change',
     () => {

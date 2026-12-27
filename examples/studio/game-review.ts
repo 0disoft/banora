@@ -40,6 +40,7 @@ import { ReviewTasks, executeReview } from './review-tasks.js';
 import { reviewPlanner } from './review-planner.js';
 import { mountTraining } from './personal-training.js';
 import type { OpenTrainingRecord } from './personal-training.js';
+import { reviewPair } from './review-pair.js';
 import './game-review.css';
 
 type Label = FeatureKey<'review'>;
@@ -96,60 +97,71 @@ export function mountGameReview(
 ) {
   panel.innerHTML = `<div class="review-heading"><h2 id="review-title" tabindex="-1" data-review="title"></h2>
     <button type="button" class="button" id="review-close" data-review="close"></button></div>
-    <p data-review="help"></p><section id="review-plan"></section>
-    <output id="review-estimate"></output>
-    <output id="review-requests" aria-live="polite"></output>
-    <div class="review-actions review-execution">
-      <button type="button" class="button primary" id="review-run" data-review="run"></button>
-      <button type="button" class="button" id="review-cancel" data-review="cancel"></button>
-      <button type="button" class="button" id="review-reset" data-review="reset"></button>
-      <button type="button" class="button" id="review-disconnect" data-review="disconnect"></button>
-    </div>
-    <div class="review-actions review-files">
-      <button type="button" class="button" id="review-save" data-review="save"></button>
-      <button type="button" class="button" id="review-attach" data-review="attach"></button>
-      <button type="button" class="button" id="review-open-file" data-review="open"></button>
-      <button type="button" class="button" id="review-probe" data-review="probe"></button>
-      <input type="file" id="review-file" accept="application/json,.json" hidden>
-    </div>
-    <div class="review-actions">
-      <label><span data-review="savedReviews"></span> <select id="review-saved-jobs"></select></label>
-      <button type="button" class="button" id="review-restore" data-review="restore"></button>
-      <button type="button" class="button" id="review-remove" data-review="remove"></button>
-    </div>
     <div class="review-progress"><progress id="review-progress" aria-labelledby="review-title" hidden></progress>
       <span id="review-count"></span></div>
     <p id="review-engine-profile" hidden></p><p id="review-status" role="status"></p>
     <p id="review-storage-status" role="status"></p>
-    <details id="personal-training"></details>
-    <div id="review-timeline" hidden>
-      <div class="review-plots">
-        <figure><figcaption data-review="win"></figcaption><svg viewBox="0 0 356 84" id="review-win" aria-hidden="true"></svg></figure>
-        <figure><figcaption data-review="lead"></figcaption><svg viewBox="0 0 356 84" id="review-lead" aria-hidden="true"></svg></figure>
+    <div id="review-setup">
+      <p data-review="help"></p><section id="review-plan"></section>
+      <output id="review-estimate"></output>
+      <output id="review-requests" aria-live="polite"></output>
+      <div class="review-actions review-execution">
+        <button type="button" class="button primary" id="review-run" data-review="run"></button>
+        <button type="button" class="button" id="review-cancel" data-review="cancel"></button>
+        <button type="button" class="button" id="review-reset" data-review="reset"></button>
+        <button type="button" class="button" id="review-disconnect" data-review="disconnect"></button>
       </div>
-      <label><span data-review="position"></span> <select id="review-position"></select></label>
-      <button type="button" class="button" id="review-pin" data-review="pin"></button>
-      <p id="review-metrics"></p>
-      <h3 data-review="changes"></h3>
+      <div class="review-actions review-files">
+        <button type="button" class="button" id="review-save" data-review="save"></button>
+        <button type="button" class="button" id="review-attach" data-review="attach"></button>
+        <button type="button" class="button" id="review-open-file" data-review="open"></button>
+        <button type="button" class="button" id="review-probe" data-review="probe"></button>
+        <input type="file" id="review-file" accept="application/json,.json" hidden>
+      </div>
       <div class="review-actions">
-        <label><span data-review="color"></span>
-          <select id="review-color"><option value="both" data-review="both"></option><option value="black" data-review="black"></option><option value="white" data-review="white"></option></select>
-        </label>
-        <label><span data-review="loss"></span> <input type="number" id="review-loss" min="0" step="0.1" value="1"></label>
-      </div>
-      <div id="review-drill"></div><ol id="review-changes"></ol>
-      <p id="review-unscored"></p>
-      <button id="review-author" class="button" type="button" data-review="author"></button>
-      <div id="review-practice" hidden></div>
-      <p id="review-selected-loss" role="status"></p>
-      <div id="review-measurements" class="review-actions" hidden>
-        <button id="review-measure" class="button" type="button" data-review="measure"></button>
-        <button id="review-measures-save" class="button" type="button" data-review="saveMeasures"></button>
-        <button id="review-measures-open" class="button" type="button" data-review="openMeasures"></button>
-        <input id="review-measures-file" type="file" accept="application/json,.json" hidden>
+        <label><span data-review="savedReviews"></span> <select id="review-saved-jobs"></select></label>
+        <button type="button" class="button" id="review-restore" data-review="restore"></button>
+        <button type="button" class="button" id="review-remove" data-review="remove"></button>
       </div>
     </div>
-    <div id="review-detail" hidden></div>`;
+    <div id="review-timeline" hidden>
+      <div class="review-stage">
+        <div id="review-detail" hidden></div>
+        <div class="review-plots">
+          <figure><figcaption data-review="win"></figcaption><svg viewBox="0 0 356 102" id="review-win" aria-hidden="true"></svg></figure>
+          <figure><figcaption data-review="lead"></figcaption><svg viewBox="0 0 356 102" id="review-lead" aria-hidden="true"></svg></figure>
+      </div>
+      </div>
+      <div class="review-rail">
+        <div id="review-pair" hidden>
+          <button type="button" class="button"></button>
+          <button type="button" class="button"></button>
+        </div>
+        <label><span data-review="position"></span> <select id="review-position"></select></label>
+        <button type="button" class="button" id="review-pin" data-review="pin"></button>
+        <p id="review-metrics"></p>
+        <h3 data-review="changes"></h3>
+        <div class="review-actions">
+          <label><span data-review="color"></span>
+            <select id="review-color"><option value="both" data-review="both"></option><option value="black" data-review="black"></option><option value="white" data-review="white"></option></select>
+          </label>
+          <label><span data-review="loss"></span> <input type="number" id="review-loss" min="0" step="0.1" value="1"></label>
+        </div>
+        <div id="review-drill"></div><ol id="review-changes"></ol>
+        <p id="review-unscored"></p>
+        <button id="review-author" class="button" type="button" data-review="author"></button>
+        <div id="review-practice" hidden></div>
+        <p id="review-selected-loss" role="status"></p>
+        <div id="review-measurements" class="review-actions" hidden>
+          <button id="review-measure" class="button" type="button" data-review="measure"></button>
+          <button id="review-measures-save" class="button" type="button" data-review="saveMeasures"></button>
+          <button id="review-measures-open" class="button" type="button" data-review="openMeasures"></button>
+          <input id="review-measures-file" type="file" accept="application/json,.json" hidden>
+        </div>
+      </div>
+    </div>
+    <details id="personal-training"></details>
+`;
   const find = <T extends Element = HTMLElement>(id: string) => panel.querySelector<T>(`#${id}`)!;
   const opener = document.querySelector<HTMLButtonElement>('#review-open')!;
   const abort = new AbortController();
@@ -157,6 +169,9 @@ export function mountGameReview(
   const connectNotice = find('review-status');
   const choices = find<HTMLSelectElement>('review-position');
   const detail = find('review-detail');
+  const pair = reviewPair(find('review-pair'), detail, abort.signal);
+  const timeline = find('review-timeline');
+  const setup = find('review-setup');
   const progress = find<HTMLProgressElement>('review-progress');
   const colorFilter = find<HTMLSelectElement>('review-color');
   const lossInput = find<HTMLInputElement>('review-loss');
@@ -211,6 +226,8 @@ export function mountGameReview(
   const win = createReviewGraph(charts[0], 'winProbabilityBlack');
   const lead = createReviewGraph(charts[1], 'scoreLeadBlack');
   const changeList = find('review-changes');
+  let activeChange: Element | undefined;
+  let lastLargest = 0;
   const items = new WeakMap<
     AnalysisReviewMove,
     { item: HTMLLIElement; input?: HTMLInputElement }
@@ -348,7 +365,9 @@ export function mountGameReview(
     progress.max = rows.length || 1;
     progress.value = ready + failed;
     find('review-count').textContent = rows.length ? `${ready} / ${rows.length}` : '';
-    find('review-timeline').hidden = !rows.length;
+    timeline.hidden = !rows.length;
+    if (ready && !busy && setup.nextElementSibling === timeline) setup.before(timeline);
+    if (!ready && timeline.nextElementSibling === setup) setup.after(timeline);
     const previous = selected;
     const format = new Intl.NumberFormat(getUiLocale(), { maximumFractionDigits: 1 });
     while (choices.length > rows.length + 1) choices.remove(choices.length - 1);
@@ -415,6 +434,8 @@ export function mountGameReview(
     find<HTMLButtonElement>('review-author').disabled =
       !currentMistake?.alternative?.length || !currentMistake.scoreLoss;
     const visible = new Set<HTMLLIElement>();
+    const largest = sorted[0]?.scoreLoss ?? 1;
+    let nextActive: Element | undefined;
     for (const move of changes) {
       let entry = items.get(move);
       if (!entry || entry.item.lang !== locale) {
@@ -433,7 +454,16 @@ export function mountGameReview(
         entry = { item, input };
         items.set(move, entry);
       } else if (entry.input) practice.syncCheckbox(entry.input);
+      if (move.positionIndex === previous) nextActive = entry.item.firstElementChild!;
+      if (lastLargest !== largest || !entry.item.isConnected)
+        entry.item.style.setProperty('--loss', ((100 * move.scoreLoss) / largest).toFixed(2) + '%');
       visible.add(entry.item);
+    }
+    lastLargest = largest;
+    if (activeChange !== nextActive) {
+      activeChange?.removeAttribute('aria-current');
+      nextActive?.setAttribute('aria-current', 'true');
+      activeChange = nextActive;
     }
     for (const item of Array.from(changeList.children))
       if (!visible.has(item as HTMLLIElement)) item.remove();
@@ -461,6 +491,16 @@ export function mountGameReview(
     }
     if (view) return;
     detail.hidden = false;
+    const next = review.rows[selected + 1];
+    const move = byIndex.get(selected);
+    if (next && move && move.scoreLoss !== null) {
+      const node = controller.inspectNode(next.nodeId)?.node;
+      pair.show(
+        row.result.candidates,
+        node?.properties[move.color === 'black' ? 'B' : 'W']?.[0],
+        controller.getState().position.height,
+      );
+    }
     view = mountAnalysis(detail, {
       controller,
       provider: review.providerFor(selected),
@@ -471,6 +511,7 @@ export function mountGameReview(
     void view.session.request(review.limits);
   }
   function disposeDetail() {
+    pair.clear();
     view?.dispose();
     view = undefined;
     detail.hidden = true;
@@ -1103,7 +1144,10 @@ export function mountGameReview(
     ({ target }) => {
       if (!(target instanceof Element)) return;
       const index = target.closest<HTMLElement>('[data-index]')?.dataset.index;
-      if (index !== undefined) select(Number(index));
+      if (index !== undefined) {
+        select(Number(index));
+        if (!detail.hidden) timeline.scrollIntoView({ block: 'start' });
+      }
     },
     listener,
   );
@@ -1114,6 +1158,7 @@ export function mountGameReview(
     announce(notice);
     announceStorage(storageNotice);
     renderJobs();
+    pair.localize();
     view?.update({ locale: getUiLocale() });
     render();
   };

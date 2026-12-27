@@ -2166,3 +2166,96 @@ details[open] > summary::before {
     background: #ffffff0f;
   }
 }
+
+:is(
+  #course-dialog,
+  #search-dialog,
+  #support-dialog,
+  #drafts-dialog,
+  #puzzle-author-dialog,
+  #board-menu-panel,
+  #review-panel,
+  #study-panel
+) {
+  --mint: #deeee6;
+  --warm: #fff1dd;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  scroll-padding-block: 68px;
+  & :focus-visible {
+    outline: 3px solid #996017;
+    outline-offset: 2px;
+  }
+  & :is(input, select, textarea, button, summary) {
+    scroll-margin-block: 8px;
+  }
+  & :is(button, input, select, textarea) {
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+  & button:enabled:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  & [role='status']:not(:empty) {
+    font-weight: 600;
+    line-height: 1.6;
+  }
+  @media (max-width: 540px) {
+    & :is(input, select, textarea) {
+      font-size: 16px;
+    }
+  }
+}
+:is(
+  #course-dialog,
+  #search-dialog,
+  #support-dialog,
+  #drafts-dialog,
+  #puzzle-author-dialog,
+  #board-menu-panel
+) {
+  color: var(--ink);
+  background: var(--paper);
+  border: none;
+  border-radius: 14px;
+  box-shadow: 0 18px 64px #102d303d;
+  padding: clamp(16px, 2vw, 28px);
+  line-height: 1.55;
+  & :is(h2, h3) {
+    letter-spacing: -0.03em;
+    line-height: 1.28;
+    margin-top: 0;
+  }
+}
+:is(
+  #course-title,
+  #search-title,
+  #support-title,
+  #draft-title,
+  #puzzle-author-title,
+  .board-menu-heading
+) {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 18px;
+  background: var(--paper);
+}
+:is(#support-dialog, #search-dialog, #puzzle-author-dialog, #board-menu-panel) button:not(.icon) {
+  border: 0;
+  white-space: normal;
+  line-height: 1.4;
+  min-height: 40px;
+  font-family: inherit;
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 9px 13px;
+}
+
+@media (max-width: 540px) {
+  #board-menu-panel .board-menu-heading {
+    position: static;
+  }
+}

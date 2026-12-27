@@ -960,6 +960,7 @@ const disposeTextures = mountTextureControls(find('texture-host'), {
     view.update({ stoneTextures: next });
     comparison?.update({ board: { stoneTextures: next } });
     stoneTextures = next;
+    refreshStonePreviews();
   },
 });
 const disposeSharing = mountSharing(find('sharing-host'), controller, {
@@ -1031,7 +1032,25 @@ const puzzleAuthor = mountPuzzleAuthorControls(
   studyProject.addPuzzle,
 );
 const disposeSupport = mountSupportControls(find('support-host'), diagnostics);
+function refreshStonePreviews() {
+  for (const color of ['black', 'white'] as const) {
+    const tile = stoneTextures?.[color];
+    const image = document.querySelector<HTMLImageElement>(`[data-stone-preview="${color}"]`);
+    const legend = find('texture-host').querySelector<HTMLElement>(
+      `[data-texture-control="${color}"] legend`,
+    );
+    if (!image || !legend) continue;
+    if (tile) {
+      image.src = tile.dataUrl;
+      legend.style.setProperty('--stone', `url("${tile.dataUrl}")`);
+    } else {
+      image.removeAttribute('src');
+      legend.style.removeProperty('--stone');
+    }
+  }
+}
 const disposeBoardMenu = mountBoardMenu();
+refreshStonePreviews();
 
 const disposeLanguage = subscribeUiLanguage(() => {
   const locale = getUiLocale();
