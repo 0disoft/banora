@@ -1,7 +1,12 @@
 import { expect, test } from 'bun:test';
 import { CourseReviewSession } from '../src/course-review-session.js';
 import { CourseProgressStore } from '../src/course-progress-store.js';
-import { progressKey, progressSummary, parseCourseProgress } from '../src/course-progress.js';
+import {
+  COURSE_ARCHIVE_LIMITS,
+  progressKey,
+  progressSummary,
+  parseCourseProgress,
+} from '../src/course-progress.js';
 import { coursePublicationScope } from '../src/course-publication.js';
 import { CourseLearningHistory } from '../src/course-learning-history.js';
 
@@ -428,5 +433,54 @@ test('retry preserves an explicit backup replacement across failed review writes
     expect(target.items().get(progressKey(b))).toEqual(local);
   } finally {
     target.close();
+  }
+});
+
+test('backup restore commits at the replica limit and leaves all learning state intact on overflow', async () => {
+  const { scope, text } = await source(2);
+  const limit = COURSE_ARCHIVE_LIMITS.replicas;
+  for (const count of [limit - 1, limit]) {
+    const target = new CourseProgressStore(scope, true);
+    const disk = memory();
+    const open = () => new CourseReviewSession(scope, [a, b], disk);
+    const session = open();
+    try {
+      const replicas = Array.from({ length: count }, (_, index) => ({
+        id: 'legacy:' + index.toString(16).padStart(64, '0'),
+        correct: 1,
+        incorrect: 0,
+        hints: 0,
+      }));
+      await target.merge([{ ...a, replicas }]);
+      session.history.configure(true);
+      await target.record(b, bad, now);
+      session.record(b, bad, undefined, target.items().get(progressKey(b))!);
+      expect(session.start('mistakes', 5, target.items(), now)).toEqual([progressKey(b)]);
+      const initialProgress = await target.export();
+      const before = session.exportBackup(initialProgress);
+      const storedBefore = open().exportBackup(initialProgress);
+      expect(JSON.parse(storedBefore)).toStrictEqual(JSON.parse(before));
+      const restore = session.restoreBackup(text, target, { review: 'replace', history: true });
+      if (count < limit) {
+        await restore;
+        expect(target.items().get(id)?.replicas).toHaveLength(limit);
+        expect(progressSummary(target.items().get(id)).correct).toBe(limit);
+        const reopened = open();
+        expect(reopened.policy).toBe('adaptive');
+        expect(reopened.history.entries()).toHaveLength(2);
+      } else {
+        await expect(restore).rejects.toThrow('Too many lesson progress sources');
+        const progress = await target.export();
+        expect(session.exportBackup(progress)).toBe(before);
+        expect(open().exportBackup(progress)).toBe(storedBefore);
+        await target.record(b, good, now + 1);
+        expect(progressSummary(target.items().get(progressKey(b)))).toMatchObject({
+          correct: 1,
+          incorrect: 1,
+        });
+      }
+    } finally {
+      target.close();
+    }
   }
 });
