@@ -127,8 +127,8 @@ export function selectedTraining(selection: TrainingSummary[]): Promise<Training
 export function portable({ revision: _revision, tree, ...data }: TrainingItem) {
   return { ...data, incorrect: tree.children?.some((child) => child.id === 'played') ?? false };
 }
-function content(item: TrainingItem) {
-  return JSON.stringify(portable(item), (_key, value: unknown) => {
+export function canonical(value: unknown) {
+  return JSON.stringify(value, (_key, value: unknown) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
     return Object.fromEntries(
       Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
@@ -144,7 +144,7 @@ function plan(local: TrainingItem[], incoming: TrainingItem[]) {
   for (const entry of incoming) {
     const existing = old.get(entry.id);
     if (!existing) continue;
-    if (content(existing) === content(entry)) identical++;
+    if (canonical(portable(existing)) === canonical(portable(entry))) identical++;
     else conflicts.push(existing);
   }
   return { local, conflicts, identical, added: incoming.length - identical - conflicts.length };
@@ -214,5 +214,29 @@ export function restoreTraining(
     }
     commitUsage(tx, { ...next, legacy: previous.legacy });
     return writes.length;
+  });
+}
+
+export function reviseTraining(
+  entry: TrainingItem,
+  proposal: TrainingItem,
+  backedUp: boolean,
+  current: () => boolean,
+) {
+  return transaction(['items', 'summaries'], 'readwrite', async (tx) => {
+    const old = await latest(tx, entry);
+    if (old.id !== proposal.id || old.digest !== proposal.digest)
+      throw Error('Training source changed');
+    const changed = canonical(old.tree) !== canonical(proposal.tree);
+    if (changed && !backedUp) throw Error('Previous approval backup required');
+    ensureCurrent(current);
+    const next = { ...old, tag: proposal.tag, revision: crypto.randomUUID() };
+    if (changed) {
+      next.tree = proposal.tree;
+      next.approved = proposal.approved;
+      delete next.progress;
+    }
+    tx.objectStore('items').put(next);
+    tx.objectStore('summaries').put(summary(next));
   });
 }

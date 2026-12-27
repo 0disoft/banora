@@ -1,3 +1,5 @@
+import { matchApproval } from './training-approval.js';
+import { DailySession } from './training-session.js';
 import { mountTransfer } from './training-transfer.js';
 import type { AnalysisReview, AnalysisReviewMeasurement } from '@0disoft/banora/analysis';
 import { createPracticePuzzle } from '@0disoft/banora/puzzle';
@@ -9,6 +11,8 @@ import type { Point } from '@0disoft/banora/core';
 import { featureText, type FeatureKey, getUiLocale } from '../ui-language.js';
 import type { StudioTabTask } from './workspace.js';
 import {
+  canonical,
+  reviseTraining,
   addTraining,
   changeTraining,
   listTraining,
@@ -37,17 +41,29 @@ export function mountTraining(
 ) {
   host.innerHTML = `<summary data-training="title"></summary>
  <p data-training="help"></p>
+ <div class="review-actions" id="training-daily">
+ <label><input type="checkbox" id="training-due" checked> <span data-training="dueNow"></span></label>
+ <label><input type="checkbox" id="training-new" checked> <span data-training="untried"></span></label>
+ <label><span data-training="tag"></span> <select id="training-filter"></select></label>
+ <label><span data-training="limit"></span> <input type="number" id="training-limit" min="1" max="128" value="10"></label>
+ <button type="button" class="button" id="training-start" data-training="daily"></button></div>
  <div id="training-evidence"></div><div id="training-lines"></div>
  <div class="review-actions">
  <label><input type="checkbox" id="training-wrong"> <span data-training="wrong"></span></label>
  <label><span data-training="tag"></span> <input maxlength="40" id="training-tag"></label>
- <button class="button" type="button" id="training-add" data-training="add" disabled></button></div>
+ <button class="button" type="button" id="training-add" data-training="add" disabled></button>
+ <button class="button" type="button" id="training-edit" data-training="editApproval" hidden></button>
+ <button class="button" type="button" id="training-compare" data-training="compare" hidden></button>
+ <button class="button" type="button" id="training-discard" data-training="cancel" hidden></button></div>
+ <div id="training-comparison"></div>
  <p role="status" id="training-notice"></p>
  <div class="review-actions"><label><span data-training="sort"></span>
  <select id="training-sort">${['due', 'loss', 'failure', 'tags'].map((key) => '<option value="' + key + '" data-training="' + key + '"></option>').join('')}</select></label>
  <button class="button" type="button" id="training-refresh" data-training="refresh"></button></div>
  <div id="training-transfer"></div><ol id="training-list"></ol>
  <dialog id="training-dialog" aria-label="Personal training"><button type="button" class="button" id="training-close" data-training="close"></button>
+ <button type="button" class="button" id="training-skip" hidden data-training="skip"></button>
+ <p id="training-counter" aria-live="polite"></p>
  <div id="training-board"></div><p role="status" id="training-result"></p></dialog>`;
   const find = <T extends HTMLElement = HTMLElement>(id: string) =>
     host.querySelector<T>('#training-' + id)!;
@@ -77,6 +93,56 @@ export function mountTraining(
   const notice = (key?: Label) => {
     find('notice').textContent = key ? t(key) : '';
   };
+  const edit = find<HTMLButtonElement>('edit'),
+    compare = find<HTMLButtonElement>('compare'),
+    discard = find<HTMLButtonElement>('discard'),
+    comparison = find('comparison');
+  let editing: TrainingItem | undefined;
+  function invalidate() {
+    comparison.replaceChildren();
+  }
+  function resetEdit() {
+    editing = undefined;
+    invalidate();
+    enable();
+  }
+  for (const input of [lines, tag, wrong]) input.addEventListener('input', invalidate, listener);
+  discard.addEventListener('click', () => void prepare(), listener);
+  edit.addEventListener(
+    'click',
+    async () => {
+      const data = evidence,
+        entry = items.find((i) => i.id === data?.id),
+        token = version;
+      if (!entry || !data || !current() || busy) return;
+      busy = true;
+      enable();
+      try {
+        const full = await readTrainingItem(entry);
+        if (token !== version || !current()) return;
+        const selected = matchApproval(full, data, digest);
+        if (!selected) {
+          notice('differentProof');
+          return;
+        }
+        editing = full;
+        tag.value = full.tag;
+        wrong.checked = !!full.tree.children?.some((c) => c.id === 'played');
+        for (const box of lines.querySelectorAll<HTMLInputElement>('input')) {
+          const depth = selected.get(Number(box.value));
+          box.checked = !!depth;
+          box.parentElement!.querySelector('select')!.value = String(depth ?? 1);
+        }
+        notice();
+      } catch {
+        if (token === version) notice('error');
+      } finally {
+        busy = false;
+        enable();
+      }
+    },
+    listener,
+  );
   const checked = () => Array.from(lines.querySelectorAll<HTMLInputElement>('input:checked'));
   function enable() {
     const selected = checked();
@@ -89,12 +155,122 @@ export function mountTraining(
     if (conflict) wrong.checked = false;
     wrong.disabled = conflict;
     add.disabled = busy || !evidence || !selected.length || selected.length > 32;
+    add.hidden = !!editing;
+    edit.hidden = !!editing || !evidence || !items.some((i) => i.id === evidence?.id);
+    edit.disabled = busy;
+    compare.hidden = discard.hidden = !editing;
+    compare.disabled = add.disabled;
   }
-  function close() {
-    transfer.reset();
+  let daily: DailySession | undefined;
+  const skip = find<HTMLButtonElement>('skip'),
+    start = find<HTMLButtonElement>('start'),
+    filter = find<HTMLSelectElement>('filter');
+  const limit = find<HTMLInputElement>('limit'),
+    due = find<HTMLInputElement>('due'),
+    untried = find<HTMLInputElement>('new');
+  function dailyOptions() {
+    start.disabled =
+      !limit.value || !limit.validity.valid || (!due.checked && !untried.checked) || !!daily;
+  }
+  find('daily').addEventListener('input', dailyOptions, listener);
+  function endSession() {
+    daily?.stop();
+    daily = undefined;
+    skip.hidden = true;
+    find('counter').textContent = '';
     view?.dispose();
     view = undefined;
     if (dialog.open) dialog.close();
+    dailyOptions();
+  }
+  async function advance(session: DailySession, task: StudioTabTask) {
+    if (session !== daily || !task.current() || !current()) return;
+    skip.disabled = true;
+    view?.dispose();
+    view = undefined;
+    const entry = session.current;
+    if (!entry) {
+      endSession();
+      find('notice').textContent =
+        t('finished') +
+        ' ' +
+        session.completed +
+        ' / ' +
+        session.entries.length +
+        ' · ' +
+        t('skip') +
+        ' ' +
+        session.skipped;
+      return;
+    }
+    try {
+      const { item, sgf: saved } = await readTrainingSource(entry);
+      if (session !== daily || !task.current() || !current()) return;
+      find('counter').textContent =
+        session.completed +
+        session.skipped +
+        1 +
+        ' / ' +
+        session.entries.length +
+        ' · ' +
+        item.filename +
+        ' #' +
+        item.moveNumber +
+        ' ' +
+        item.tag;
+      skip.hidden = false;
+      play(item, saved, task, session);
+      skip.disabled = false;
+    } catch {
+      if (session === daily) {
+        endSession();
+        notice('error');
+      }
+    }
+  }
+  start.addEventListener(
+    'click',
+    () => {
+      const task = owner;
+      if (!task?.current() || !current() || start.disabled || dialog.open) return;
+      const session = new DailySession(items, {
+        due: due.checked,
+        untried: untried.checked,
+        tag: filter.value,
+        limit: limit.valueAsNumber,
+      });
+      if (!session.current) {
+        notice('noneDue');
+        return;
+      }
+      notice();
+      daily = session;
+      dailyOptions();
+      void advance(session, task);
+    },
+    listener,
+  );
+  skip.addEventListener(
+    'click',
+    () => {
+      const session = daily,
+        task = owner,
+        entry = session?.current;
+      if (task && session && entry && !skip.disabled && session.skip(entry))
+        void advance(session, task);
+    },
+    listener,
+  );
+  function close() {
+    transfer.reset();
+    endSession();
+    if (editing) {
+      resetEdit();
+      tag.value = '';
+      lines.querySelectorAll('input').forEach((box) => (box.checked = false));
+      wrong.checked = false;
+      enable();
+    }
   }
   function action(text: string, run: () => Promise<void>) {
     const button = document.createElement('button');
@@ -171,7 +347,7 @@ export function mountTraining(
       action(t('practice'), async () => {
         const task = owner;
         const { item: full, sgf: saved } = await readTrainingSource(item);
-        if (task?.current() && current() && !dialog.open) play(full, saved, task);
+        if (task?.current() && current() && !dialog.open && !daily) play(full, saved, task);
       }),
       action(t('openSource'), async () => {
         const task = owner;
@@ -197,6 +373,18 @@ export function mountTraining(
   }
   const rows = new Map<string, ReturnType<typeof createRow>>();
   function renderList() {
+    enable();
+    const selectedTag = filter.value;
+    const tags = [...new Set(items.map((i) => i.tag).filter(Boolean))].sort();
+    const options = JSON.stringify([t('allTags'), ...tags]);
+    if (filter.dataset.options !== options) {
+      filter.dataset.options = options;
+      filter.replaceChildren(
+        new Option(t('allTags'), ''),
+        ...tags.map((tag) => new Option(tag, tag)),
+      );
+    }
+    if (tags.includes(selectedTag)) filter.value = selectedTag;
     const lang = getUiLocale();
     const date = new Intl.DateTimeFormat(lang);
     const collator = sort.value === 'tags' ? new Intl.Collator(lang) : undefined;
@@ -281,7 +469,8 @@ export function mountTraining(
         );
     }
   }
-  function play(item: TrainingItem, saved: string, task: StudioTabTask) {
+  function play(item: TrainingItem, saved: string, task: StudioTabTask, session?: DailySession) {
+    const entry = session?.current;
     const message = find('result');
     message.textContent = '';
     let recorded = false;
@@ -307,7 +496,28 @@ export function mountTraining(
           return;
         recorded = true;
         const active = view;
-        void changeTraining(item, event.state.status, () => task.current() && !signal.aborted).then(
+        const outcome = event.state.status;
+        if (session && entry) {
+          skip.disabled = true;
+          void session
+            .record(entry, () =>
+              changeTraining(item, outcome, () => session === daily && task.current() && current()),
+            )
+            .then(
+              (ok) => {
+                if (!ok || daily !== session || !task.current()) return;
+                void refresh().then(() => advance(session, task));
+              },
+              () => {
+                if (session === daily) {
+                  endSession();
+                  notice('error');
+                }
+              },
+            );
+          return;
+        }
+        void changeTraining(item, outcome, () => task.current() && !signal.aborted).then(
           () => {
             if (!task.current()) return;
             if (active === view) message.textContent = t('attempt');
@@ -322,11 +532,12 @@ export function mountTraining(
         );
       },
     });
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
   }
   async function prepare() {
     const token = ++version;
     evidence = undefined;
+    resetEdit();
     lines.replaceChildren();
     wrong.checked = false;
     tag.value = '';
@@ -386,6 +597,73 @@ export function mountTraining(
       if (token === version) notice('error');
     }
   }
+  function showComparison(old: TrainingItem, next: TrainingItem, valid: () => boolean) {
+    invalidate();
+    const changed = canonical(old.tree) !== canonical(next.tree);
+    for (const [title, item] of [
+      [t('keep'), old],
+      [t('proposed'), next],
+    ] as const) {
+      const line = document.createElement('p');
+      line.textContent = [
+        title,
+        item.tag,
+        describe(item),
+        t('played') +
+          vertex(item.played.move) +
+          ' · ' +
+          (item.tree.children?.some((c) => c.id === 'played') ? t('wrong') : t('notWrong')),
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      comparison.append(line);
+    }
+    const apply = document.createElement('button');
+    apply.id = 'training-confirm';
+    apply.type = 'button';
+    apply.className = 'button';
+    apply.textContent = changed ? t('resetProgress') : t('apply');
+    const active = () => valid() && editing === old && apply.isConnected;
+    let backedUp = false;
+    if (changed) {
+      const info = document.createElement('p');
+      info.textContent = t('privacy') + ' · 1 SGF · ' + old.sourceBytes + ' B';
+      const backup = action(t('download'), async () =>
+        transfer.backupOne(old, active, () => {
+          backedUp = true;
+          apply.disabled = false;
+          apply.focus();
+        }),
+      );
+      backup.id = 'training-previous';
+      comparison.append(info, backup);
+    }
+    apply.disabled = changed || next.tag === old.tag;
+    apply.onclick = async () => {
+      if (!active() || busy || apply.disabled || (changed && !window.confirm(t('confirmReset'))))
+        return;
+      busy = true;
+      apply.disabled = true;
+      enable();
+      try {
+        await reviseTraining(old, next, backedUp, active);
+        if (active()) {
+          resetEdit();
+          notice('saved');
+          await refresh();
+        }
+      } catch {
+        if (active()) {
+          notice('error');
+          invalidate();
+        }
+      } finally {
+        busy = false;
+        enable();
+      }
+    };
+    comparison.append(apply);
+  }
   async function save() {
     const data = evidence,
       task = owner,
@@ -434,6 +712,10 @@ export function mountTraining(
         digest: digest || (await sourceDigest(text)),
       };
       if (!valid()) return;
+      if (editing) {
+        showComparison(editing, item, valid);
+        return;
+      }
       const status = await addTraining(item, source, valid);
       if (valid()) {
         notice(status);
@@ -507,6 +789,7 @@ export function mountTraining(
   );
   find('close').addEventListener('click', close, listener);
   dialog.addEventListener('cancel', close, listener);
+  compare.addEventListener('click', () => void save(), listener);
   add.addEventListener('click', () => void save(), listener);
   signal.addEventListener('abort', close, { once: true });
   return { update, close };

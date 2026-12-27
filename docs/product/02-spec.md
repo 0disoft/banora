@@ -1,5 +1,13 @@
 # Product Specification
 
+## 3.13 Daily practice and approval changes
+
+Freeze the selected due and/or untried IDs and revisions at session start.
+Use an inclusive deadline, optional exact tag and a 1–128 question limit.
+Skip and exit do not grade. Commit only the first terminal answer, then
+advance. Stop on a stale revision or failed save. Wrong answers return in
+the next session. Keep this independent from the temporary review drill.
+
 ## 3.12 Personal training transfer
 
 Only Personal training exports or restores selected mistakes. Show the whole
@@ -915,8 +923,11 @@ Save a tagged mistake to retain the approved tree, played move, analysis
 identity, limits, loss and a snapshot of the **entire SGF**, including
 other games and comments. The browser-local IndexedDB database
 `banora.studio.personal-training` stores up to 128 items and 32 MiB
-of unique SGF snapshots. Repeated mistakes keep the first approval. Delete an
-entry to replace its answers. Deletion removes its history and releases its source reference.
+of unique SGF snapshots. Repeated mistakes keep the first approval. For explicit edits,
+reopen the same source position and matching analysis evidence. Compare
+approved lines, replies and incorrect grading before applying. A tag-only
+edit preserves progress. A grading change requires a personal backup of
+the previous item and confirmation before starting with fresh progress. Deletion removes its history and releases its source reference.
 This storage is independent of workspace autosave and course progress.
 
 Sort by due date, loss, latest failure or tag. Practice uses a separate

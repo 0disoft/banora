@@ -1,5 +1,20 @@
 # SDK Compatibility
 
+## Upgrade from 3.12.0 to 3.13.0
+
+Use matching packages. No public SDK, SGF, IndexedDB v2 or personal file
+format change. In Review → Personal training, filter by tag and due or
+untried items, set a maximum and start. Skips do not count as attempts.
+Refresh and restart if another tab changes an item.
+
+To change an approval, reopen the same SGF and its matching analysis
+(including restricted estimates when used), select the mistake and edit
+its approval. Compare the old and proposed lines and recorded move grading.
+For a grading change, download the old item and verify the file was saved
+before confirming. It includes the entire SGF. To undo, restore that file
+and explicitly replace the local entry, including its progress. Ordinary
+duplicate saves still leave the original untouched.
+
 ## Upgrade from 3.11.0 to 3.12.0
 
 Use matching packages. SDK interfaces, IndexedDB v2, SGF, review, study and

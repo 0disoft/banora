@@ -173,15 +173,7 @@ export function mountTransfer(
         if (!valid()) return;
         run(bundle, valid, async (output) => {
           if (!(output instanceof Blob)) throw Error();
-          const url = URL.createObjectURL(output);
-          const link = el('a');
-          link.href = url;
-          link.download = 'personal.banora-training';
-          try {
-            link.click();
-          } finally {
-            setTimeout(() => URL.revokeObjectURL(url), 60000);
-          }
+          downloadFile(output);
           reset();
           backup.focus();
         });
@@ -283,5 +275,35 @@ export function mountTransfer(
       };
     });
   };
-  return { reset, translate };
+  function downloadFile(output: Blob) {
+    const url = URL.createObjectURL(output);
+    const link = el('a');
+    link.href = url;
+    link.download = 'personal.banora-training';
+    try {
+      link.click();
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+  }
+  async function backupOne(entry: TrainingSummary, active: () => boolean, done: () => void) {
+    const valid = start();
+    status.textContent = t('checking');
+    total.textContent = size(1, entry.sourceBytes);
+    try {
+      const bundle = await selectedTraining([entry]);
+      if (!valid()) return;
+      run(bundle, valid, async (output) => {
+        if (!(output instanceof Blob)) throw Error();
+        if (active()) {
+          downloadFile(output);
+          reset();
+          done();
+        } else reset();
+      });
+    } catch {
+      if (valid()) fail(t('retryTransfer'));
+    }
+  }
+  return { reset, translate, backupOne };
 }

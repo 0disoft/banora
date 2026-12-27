@@ -1,5 +1,15 @@
 # Validation
 
+## 3.13.0 Daily practice and approval changes
+
+Run bun test scripts/training-session.test.ts scripts/training-file.test.ts.
+Use fixed timestamps for exact deadlines, retries, double submission,
+failed writes, skips, cancellation and the existing review intervals.
+Build examples and run the 3.12 review smoke below on both browsers.
+Verify tag edits preserve progress, answer replacement requires a backup,
+unlisted moves do not finish a session, and restoring the old file recovers
+the original grading and progress. Use two tabs to test stale answers.
+
 ## 3.12.0 Personal training transfer
 
 Run bun test scripts/training-file.test.ts and bun run build:examples,

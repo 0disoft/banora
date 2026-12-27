@@ -1,3 +1,4 @@
+import { matchApproval } from '../examples/studio/training-approval.js';
 import { expect, test } from 'bun:test';
 import { decodeTraining, encodeTraining } from '../examples/studio/training-file.js';
 import { sourceDigest } from '../examples/studio/training-database.js';
@@ -128,4 +129,35 @@ test('training transfer retains one SGF across 128 entries and refuses an additi
   expect(
     projected({ ...empty, local: [{ ...bundle.items[0]!, id: 'other' }] }, bundle, new Map()).full,
   ).toBe(true);
+});
+
+test('approval editor uses only matching analysis and the saved PV prefix', async () => {
+  const saved = (await decodeTraining(await file([item]))).items[0]!;
+  const data = { ...saved, origin: 'file' as const, candidates: [saved.recommendation] };
+  expect(matchApproval(saved, data, digest)?.get(0)).toBe(1);
+  expect(matchApproval(saved, data, 'other')).toBeUndefined();
+  expect(matchApproval(saved, { ...data, measured: true }, digest)).toBeUndefined();
+  expect(
+    matchApproval(
+      saved,
+      { ...data, engine: { ...saved.engine, modelSha256: '0'.repeat(64) } },
+      digest,
+    ),
+  ).toBeUndefined();
+  expect(
+    matchApproval(saved, { ...data, limits: { ...saved.limits, maxVisits: 12 } }, digest),
+  ).toBeUndefined();
+  const missing = {
+    ...saved,
+    approved: [{ ...saved.recommendation, move: null, principalVariation: [null] }],
+  };
+  expect(matchApproval(missing, data, digest)).toBeUndefined();
+  const longer = { ...saved.recommendation, principalVariation: [move, null] };
+  expect(
+    matchApproval(
+      { ...saved, recommendation: longer },
+      { ...data, candidates: [longer] },
+      digest,
+    )?.get(0),
+  ).toBe(1);
 });

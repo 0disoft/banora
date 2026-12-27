@@ -41,6 +41,7 @@ async (rootPage, _studioControl, launcherUrl) => {
     }),
   );
   const personal = new URL(launcherUrl).searchParams.has('personal');
+  const daily = new URL(launcherUrl).searchParams.has('dailyTraining');
   const pooled = new URL(launcherUrl).searchParams.has('pooledTraining');
   const checks = page.locator('#review-changes input[type=checkbox]');
   const edit = page.locator('#review-practice-list [data-edit]');
@@ -143,6 +144,82 @@ async (rootPage, _studioControl, launcherUrl) => {
       await page.locator('#training-dialog [data-puzzle-pass]').click();
       await expectText('training-result', 'Attempt recorded');
       await loc('training-close').click();
+      if (daily) {
+        await expectText('training-list', 'Latest failure');
+        await loc('training-edit').click();
+        await loc('training-compare').waitFor();
+        assert(await loc('training-wrong').isChecked(), 'Old approval missing');
+        await loc('training-tag').fill('pass mistake edited');
+        await loc('training-compare').click();
+        await loc('training-confirm').click();
+        await expectText('training-list', 'pass mistake edited');
+        await expectText('training-list', 'Latest failure');
+        await loc('training-edit').click();
+        await loc('training-compare').waitFor();
+        await loc('training-wrong').uncheck();
+        await loc('training-compare').click();
+        await expectText('training-comparison', 'Not marked incorrect');
+        await expectText('training-comparison', 'SHA-256');
+        assert(await loc('training-confirm').isDisabled(), 'Reset without backup');
+        const stale = await context.newPage();
+        await stale.goto(launcherUrl);
+        await stale.locator('#language').selectOption('en');
+        await stale.locator('#app-menu').click();
+        await stale.locator('[data-board-menu-section="review"]').click();
+        await stale.locator('#personal-training > summary').click();
+        await stale
+          .locator('#training-list li')
+          .filter({ hasText: 'pass mistake edited' })
+          .waitFor();
+        await stale.locator('#training-start').click();
+        await stale.locator('#training-dialog [data-puzzle-pass]').waitFor();
+        const old = await download('training-previous');
+        page.once('dialog', (d) => d.accept());
+        await loc('training-confirm').click();
+        await page
+          .locator('#training-list li')
+          .filter({ hasText: 'Latest failure' })
+          .waitFor({ state: 'detached' });
+        await stale.locator('#training-dialog [data-puzzle-pass]').click();
+        await stale.locator('#training-notice').filter({ hasText: 'Could not verify' }).waitFor();
+        await stale.close();
+        await loc('training-refresh').click();
+        await loc('training-new').uncheck();
+        await loc('training-start').click();
+        await expectText('training-notice', 'No matching questions');
+        await loc('training-new').check();
+        await loc('training-start').click();
+        await expectText('training-counter', '1 / 1');
+        await page.locator('#training-dialog [data-puzzle-pass]').click();
+        assert(await loc('training-dialog').isVisible(), 'Unlisted pass was graded');
+        await loc('training-skip').click();
+        await expectText('training-notice', 'Recorded 0 / 1');
+        await upload('training-file', 'previous.banora-training', old);
+        await expectText('training-transfer-status', 'Conflicts 1');
+        await page.locator('#training-options select').selectOption('replace');
+        await loc('training-apply').click();
+        await expectText('training-list', 'Latest failure');
+        await loc('training-filter').selectOption('pass mistake edited');
+        await loc('training-new').uncheck();
+        await loc('training-start').click();
+        await expectText('training-counter', '1 / 1');
+        await page.locator('#training-dialog [data-puzzle-pass]').click();
+        await expectText('training-notice', 'Recorded 1 / 1');
+        await loc('training-start').click();
+        await expectText('training-counter', '1 / 1');
+        await loc('training-close').click();
+        await loc('training-edit').click();
+        await loc('training-compare').waitFor();
+        await loc('training-tag').fill('pass mistake');
+        await loc('training-compare').click();
+        await loc('training-confirm').click();
+        await page
+          .locator('#training-list li')
+          .filter({ hasText: 'edited' })
+          .waitFor({ state: 'detached' });
+        await loc('training-filter').selectOption('');
+        await loc('training-new').check();
+      }
       await loc('training-sort').selectOption('failure');
       await loc('training-list').getByRole('button', { name: 'Open source' }).first().click();
       await expectText('move', 'Move 2');
@@ -221,6 +298,11 @@ async (rootPage, _studioControl, launcherUrl) => {
       await page.locator('#training-lines input').first().check();
       await loc('training-add').click();
       await expectText('training-notice', 'Already saved');
+      if (daily) {
+        await loc('training-edit').click();
+        await expectText('training-notice', 'Reopen the original SGF');
+        assert(await loc('training-compare').isHidden(), 'Mismatched source allowed editing');
+      }
       await loc('review-position').selectOption('0');
       const boxes = page.locator('#training-lines input');
       await boxes.nth(1).waitFor();
@@ -236,6 +318,14 @@ async (rootPage, _studioControl, launcherUrl) => {
         (await page.locator('#training-list li').count()) === 2,
         'Missing cross-game exercise',
       );
+      if (daily) {
+        await loc('training-start').click();
+        await expectText('training-counter', '1 / 2');
+        await loc('training-skip').click();
+        await expectText('training-counter', '2 / 2');
+        await page.locator('#training-dialog [data-puzzle-pass]').click();
+        await expectText('training-notice', 'Recorded 1 / 2');
+      }
       if (new URL(launcherUrl).searchParams.has('trainingTransfer')) {
         await loc('training-backup').click();
         await page.locator('#training-options input').first().check();
@@ -557,9 +647,15 @@ async (rootPage, _studioControl, launcherUrl) => {
   } catch (error) {
     const snapshot = await page.evaluate(() =>
       Object.fromEntries(
-        ['review-status', 'review-practice-status', 'puzzle-author-status', 'course-status'].map(
-          (id) => [id, document.getElementById(id)?.textContent],
-        ),
+        [
+          'training-notice',
+          'training-counter',
+          'training-transfer-status',
+          'review-status',
+          'review-practice-status',
+          'puzzle-author-status',
+          'course-status',
+        ].map((id) => [id, document.getElementById(id)?.textContent]),
       ),
     );
     throw Error(error.message + ' · ' + JSON.stringify({ snapshot, commands, errors }), {

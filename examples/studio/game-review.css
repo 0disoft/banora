@@ -382,6 +382,27 @@
   cursor: pointer;
   font-weight: 600;
 }
+#training-daily {
+  margin-block: 0.7rem 1.25rem;
+  align-items: center;
+}
+#training-daily select {
+  max-width: min(14rem, 55vw);
+}
+#training-limit {
+  width: 5rem;
+}
+#training-comparison:not(:empty) {
+  padding-block: 0.5rem;
+  border-block: 1px solid var(--line);
+}
+#training-comparison button {
+  margin: 0.25rem;
+}
+#training-counter {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
 #training-lines label {
   display: flex;
   align-items: center;
