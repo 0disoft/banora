@@ -10,6 +10,7 @@ export interface LearningEvent {
 }
 const day = 86400000;
 type Settings = { enabled: boolean; days: number; limit: number };
+const defaults: Settings = { enabled: false, days: 90, limit: 500 };
 function valid(settings: Settings) {
   return (
     typeof settings.enabled === 'boolean' &&
@@ -51,7 +52,7 @@ export function readEvents(raw: unknown, ids: ReadonlySet<string>): LearningEven
 
 export class CourseLearningHistory {
   readonly #key: string;
-  #settings: Settings = { enabled: false, days: 90, limit: 500 };
+  #settings: Settings = defaults;
   #events: LearningEvent[] = [];
   #failed = false;
   #settingsPending = false;
@@ -68,8 +69,11 @@ export class CourseLearningHistory {
     if (!this.storage || this.#failed) return;
     try {
       const raw = this.storage.getItem(this.#key);
-      if (!raw) {
-        if (recovering) this.#events = [];
+      if (raw === null) {
+        // A removed storage key revokes the previous opt-in as well as its events.
+        this.#events = [];
+        this.#settings = defaults;
+        if (!recovering) this.#storedIds.clear();
         return;
       }
       if (raw.length > 512 * 1024) throw Error();

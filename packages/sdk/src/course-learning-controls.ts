@@ -49,10 +49,12 @@ export function mountLearningControls(
   const enabled = input('events'),
     days = input('days'),
     limit = input('limit');
+  let shown = history.settings;
   function sync() {
-    enabled.checked = history.settings.enabled;
-    days.value = String(history.settings.days);
-    limit.value = String(history.settings.limit);
+    shown = history.settings;
+    enabled.checked = shown.enabled;
+    days.value = String(shown.days);
+    limit.value = String(shown.limit);
   }
   sync();
   let url: string | undefined,
@@ -73,6 +75,13 @@ export function mountLearningControls(
     const info = history.summary();
     share.hidden = !publication?.assignmentId;
     share.disabled = busy || !history.entries().length;
+    const current = history.settings;
+    if (
+      current.enabled !== shown.enabled ||
+      current.days !== shown.days ||
+      current.limit !== shown.limit
+    )
+      sync();
     get('statistics').textContent =
       t('Last 7 days') +
       ' · ' +
@@ -174,7 +183,15 @@ export function mountLearningControls(
   for (const control of [enabled, days, limit])
     control.onchange = () => {
       try {
-        history.configure(enabled.checked, days.valueAsNumber, limit.valueAsNumber);
+        // An older checkbox must not opt the learner back in when changing a limit.
+        history.entries();
+        const current = history.settings;
+        history.configure(
+          control === enabled ? enabled.checked : current.enabled,
+          control === days ? days.valueAsNumber : current.days,
+          control === limit ? limit.valueAsNumber : current.limit,
+        );
+        sync();
         notice.textContent = '';
       } catch {
         sync();

@@ -473,6 +473,26 @@ async (studio, _control, mode) => {
         await expectText(recovery, 'lesson-backup-notice', 'Storage recovered');
         await recovery.reload();
         await score(recovery, 'Solved 2');
+        await locator(recovery, 'lesson-learning-tools').locator('summary').click();
+        const recording = locator(recovery, 'lesson-events');
+        await recording.check();
+        await recovery.evaluate(() => {
+          const key = Object.keys(localStorage).find((name) =>
+            name.startsWith('banora.learning-events/v1/'),
+          );
+          if (!key) throw Error('Missing saved recording preference');
+          localStorage.removeItem(key);
+        });
+        const days = locator(recovery, 'lesson-days');
+        await days.fill('7');
+        await days.press('Tab');
+        assert(
+          !(await recording.isChecked()),
+          'Retention edit restored a deleted recording preference',
+        );
+        await pass(recovery);
+        await score(recovery, 'Solved 3');
+        await expectText(recovery, 'lesson-statistics', 'Attempts 0');
       }
       await daily.reload();
       await expectText(daily, 'lesson-session', 'Remaining 1');

@@ -15,6 +15,7 @@ const now = Date.now();
 function memory() {
   const map = new Map<string, string>();
   return {
+    clear: () => map.clear(),
     getItem: (key: string) => map.get(key) ?? null,
     setItem: (key: string, value: string) => {
       map.set(key, value);
@@ -301,4 +302,23 @@ test('a readable opt-out stops recording even when recovery still cannot write',
   history.retry(disk);
   expect(other.entries().map((entry) => entry.type)).toEqual(['incorrect']);
   expect(other.settings.enabled).toBe(false);
+});
+
+test('removing site data revokes recording in an open lesson and excludes old events from backups', async () => {
+  const { scope, progress } = await source(1);
+  const data = memory();
+  const session = new CourseReviewSession(scope, [a, b], data);
+  const history = session.history;
+  history.configure(true, 7, 10);
+  history.record(id, good, now);
+  expect(history.entries()).toHaveLength(1);
+  data.clear();
+  expect(JSON.parse(session.exportBackup(progress)).events).toEqual([]);
+  expect(history.settings).toEqual({ enabled: false, days: 90, limit: 500 });
+  history.configure(true);
+  history.record(id, bad, now + 1);
+  data.clear();
+  history.record(id, good, now + 2);
+  expect(history.settings.enabled).toBe(false);
+  expect(new CourseReviewSession(scope, [a, b], data).history.entries()).toEqual([]);
 });
