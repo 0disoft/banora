@@ -7,14 +7,14 @@
   gap: 8px;
 }
 .review-heading {
-  justify-content: space-between;
+  gap: 12px;
 }
 .review-heading h2 {
   margin: 0;
 }
 .review-plots {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 .review-plots figure {
@@ -27,18 +27,16 @@
   color: #268060;
 }
 .review-plots text {
-  font-size: 11px;
+  font-size: 14px;
   fill: var(--muted);
 }
 .review-plots circle[r='4'] {
   fill: #af371c;
   stroke: white;
-  stroke-width: 1;
+  stroke-width: 1.5;
+  r: 5px;
 }
-.review-stage:has(#review-detail[hidden]) .review-plots {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 22px;
-}
+
 .review-plots figcaption {
   font-weight: 650;
   color: var(--pine);
@@ -62,7 +60,7 @@
 
 #review-timeline:not([hidden]) {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(370px, 1fr);
   gap: clamp(16px, 3vw, 44px);
   align-items: start;
   scroll-margin-top: 12px;
@@ -122,7 +120,9 @@
   flex-wrap: wrap;
 }
 #review-pair button {
-  flex: 1 auto;
+  flex: 1 1 10rem;
+  font-size: 17px;
+  min-height: 48px;
   font-weight: 700;
   color: var(--accent);
   background: #e1eee7;
@@ -139,9 +139,7 @@
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
-#review-drill {
-  margin-block: 12px;
-}
+
 #review-loss {
   width: 6em;
 }
@@ -149,7 +147,7 @@
   list-style: none;
   padding: 0;
   margin: 8px 0;
-  max-height: min(52vh, 432px);
+  max-height: clamp(195px, 34vh, 390px);
   overflow: auto;
 }
 #review-changes li {
@@ -166,15 +164,17 @@
   flex: 1;
   text-align: start;
   background: transparent;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(5em, auto) minmax(0, 1fr) 4em;
+  gap: 6px;
   align-items: center;
-  gap: 12px;
   font-variant-numeric: tabular-nums;
 }
 #review-changes .button:after {
   content: '';
-  height: 4px;
-  flex: 1;
+  height: 6px;
+  grid-column: 2;
+  grid-row: 1;
   background: linear-gradient(to right, #be5234 var(--loss), #d6dcd5 var(--loss));
 }
 #review-changes .button:hover {
@@ -256,34 +256,21 @@
 }
 #review-plan {
   padding-block: 14px;
-  border-block: 1px solid var(--border);
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: baseline;
-  gap: 12px;
+  border-top: 1px solid var(--border);
 }
 #review-plan h3 {
   margin: 0;
   font-size: 16px;
 }
-#review-plan details {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent);
+#review-plan p {
+  margin: 6px 0 14px;
   font-size: 14px;
-}
-#review-plan details[open] {
-  grid-column: 1/-1;
-}
-#review-plan details p {
-  margin: 6px 0 0;
   color: var(--muted);
+  text-wrap: pretty;
 }
 #review-plan fieldset {
   display: grid;
-  grid-column: 1/-1;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px 16px;
   min-inline-size: 0;
   padding: 0;
@@ -301,7 +288,6 @@
   display: flex;
   align-items: center;
   align-self: center;
-  grid-column: span 2;
 }
 #review-plan :is(select, input:not([type='checkbox'])) {
   width: 100%;
@@ -345,11 +331,7 @@
   margin: 16px 0 0;
   padding: 14px 0 0;
 }
-@media (max-width: 1050px) {
-  #review-plan fieldset {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
+
 @media (max-width: 600px) {
   #review-plan fieldset {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -372,10 +354,6 @@
 }
 
 #personal-training {
-  margin-block: 1rem;
-  padding: 12px;
-  border: 1px solid var(--line, #c4cec0);
-  border-radius: 10px;
   overflow-wrap: anywhere;
 }
 #personal-training summary {
@@ -408,16 +386,19 @@
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
-  margin-block: 0.65rem;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--border);
 }
 #training-lines select {
+  margin-inline-start: auto;
+  width: 9em;
   max-width: 100%;
 }
 #training-list li {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 5rem;
-  padding: 6px;
-  margin-block: 0.5em;
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
 }
 #training-list .review-actions {
   margin-top: 0.45rem;
@@ -506,6 +487,185 @@
 #training-capacity {
   font-variant-numeric: tabular-nums;
 }
+
+.review-heading .review-progress {
+  margin-inline-end: auto;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+#review-progress {
+  width: clamp(70px, 12vw, 170px);
+}
+#review-panel #review-training {
+  background: transparent;
+  color: var(--accent);
+}
+#review-panel #review-training:hover {
+  background: #dfede7;
+}
+#review-setup,
+.training-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  column-gap: clamp(20px, 3vw, 48px);
+  align-items: start;
+}
+#review-setup > p,
+#review-setup > .review-actions {
+  grid-column: 1/-1;
+}
+.review-budget {
+  border-top: 3px solid var(--accent);
+}
+#review-panel #review-estimate:not(:empty) {
+  color: var(--pine);
+  text-wrap: balance;
+  font-size: 18px;
+  line-height: 1.5;
+}
+#review-panel #review-run {
+  width: 100%;
+  min-height: 48px;
+  font-size: 16px;
+}
+.review-rail h3 {
+  border-top: 1px solid var(--border);
+  margin: 10px 0 0;
+  padding-top: 12px;
+}
+#review-panel .review-location {
+  justify-content: space-between;
+}
+#review-panel #review-metrics {
+  font-size: 16px;
+  margin: 8px 0;
+  color: var(--pine);
+}
+#review-selected-loss:not(:empty),
+#training-notice:not(:empty) {
+  padding: 8px 12px;
+  border-inline-start: 3px solid #b36c31;
+  background: #fff1d6;
+  color: #653518;
+}
+.review-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+#training-notice[data-notice='saved']:not(:empty) {
+  background: #e1eee7;
+  color: var(--pine);
+  border-color: var(--accent);
+}
+#review-changes strong {
+  grid-column: 3;
+  text-align: end;
+  color: #983917;
+}
+#review-changes li:has([aria-current]) {
+  box-shadow: inset 3px 0 var(--accent);
+}
+#review-panel #review-changes .button {
+  padding: 5px 8px;
+  min-height: 36px;
+}
+#review-panel #review-timeline.review-pending {
+  display: block;
+  margin: 0;
+}
+.review-pending .review-stage,
+.review-pending .review-rail > :is(h3, .review-filters, #review-changes, #review-author) {
+  display: none;
+}
+#review-panel .review-pending .review-location {
+  justify-content: start;
+}
+#personal-training {
+  scroll-margin-top: 16px;
+}
+#personal-training > summary {
+  color: var(--pine);
+  font-size: 20px;
+  width: fit-content;
+  margin-bottom: 10px;
+}
+.training-workspace {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr);
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-block: 16px;
+}
+#training-evidence {
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--pine);
+  margin-bottom: 8px;
+}
+#training-list {
+  list-style: none;
+  padding: 0;
+}
+#training-list details {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+#review-panel #training-daily {
+  margin-top: 0;
+  gap: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 14px;
+}
+#training-start {
+  flex: 1 0 auto;
+}
+#training-transfer,
 #training-teaching {
-  margin-block: 0.5rem;
+  display: inline-block;
+  margin-inline-end: 8px;
+  vertical-align: top;
+  max-width: 100%;
+}
+#training-teaching {
+  margin-top: 10px;
+}
+#training-filter {
+  min-width: min(7em, 45vw);
+}
+.review-stage .review-plots {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 900px) {
+  #review-setup,
+  .training-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .training-library {
+    margin-top: 22px;
+  }
+}
+@media (max-width: 600px) {
+  .review-heading {
+    gap: 6px;
+  }
+  .review-heading .review-progress {
+    order: 1;
+    width: 100%;
+  }
+  .review-heading #review-training {
+    margin-inline-start: auto;
+  }
+  .review-plots {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #review-plan label:has([type='checkbox']) {
+    grid-column: span 2;
+  }
+  #review-pair:not([hidden]) button {
+    flex-basis: 40%;
+    font-size: 15px;
+    padding-inline: 5px;
+  }
 }

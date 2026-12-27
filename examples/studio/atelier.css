@@ -1627,19 +1627,22 @@ details[open] > summary::before {
     grid-template-columns: clamp(278px, 24vw, 366px) minmax(0, 1fr) 186px;
   }
   .workspace-tabs {
-    padding: 20px 16px;
-    gap: 12px;
-    background: #f4f6f3;
+    padding: 18px 14px;
+    gap: 14px;
+    background: #edf2ed;
+    color: var(--ink);
+    --border: #cad6cf;
   }
   .workspace-tabs #board-tabs {
     min-height: 48px;
+    max-height: 32vh;
     padding: 0;
     gap: 4px;
   }
   .workspace-tabs .workspace-tab-actions {
-    margin-top: 4px;
-    padding-top: 18px;
-    border-top: 1px solid #ced9d5;
+    margin-top: 0;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
   }
 
   .workspace-tabs .workspace-tab-actions label,
@@ -1659,7 +1662,8 @@ details[open] > summary::before {
     background: #0a5047;
   }
   .workspace-tabs .diagram-actions .button {
-    background: #e1e9e5;
+    color: var(--pine);
+    background: #d7e5df;
     font-size: 13px;
     font-weight: 650;
   }
@@ -1910,6 +1914,9 @@ details[open] > summary::before {
   grid-row: 1;
   margin: 0;
   line-height: 1.35;
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .workspace .metadata .game-info-controls {
   grid-column: 2;
@@ -1963,50 +1970,24 @@ details[open] > summary::before {
   display: none;
 }
 @media (min-width: 1001px) {
-  .workspace-tabs {
-    background: var(--pine);
-    color: white;
-    border: 0;
-    gap: 13px;
-    padding: 18px 14px;
-    --border: #ffffff2e;
-  }
   .workspace-tabs .workspace-tab:has([aria-selected='true']) {
-    background: #ffffff15;
+    background: var(--pine);
     box-shadow: inset 3px 0 var(--honey);
-    color: var(--honey);
+    color: white;
   }
   .workspace-tabs .workspace-tab [role='tab'] {
     color: inherit;
     padding-left: 11px;
   }
-  .workspace-tabs .workspace-tab .close-board {
+  .workspace-tabs .workspace-tab:has([aria-selected='true']) :is(.close-board, .tab-dirty) {
     color: #c6dbd7;
   }
-  .workspace-tabs .workspace-tab:hover,
-  .workspace-tabs .workspace-tab button:hover {
-    background-color: #ffffff10;
+  .workspace-tabs .workspace-tab:not(:has([aria-selected='true'])):hover {
+    background: #dce8e1;
   }
-  .workspace-tabs #board-tabs {
-    max-height: 32vh;
-    min-height: 48px;
-  }
-  .workspace-tabs .workspace-tab-actions {
-    border-color: var(--border);
-    margin-top: 0;
-    padding-top: 16px;
-  }
-  .workspace-tabs :is(.board-size-control, .workspace-tab-actions) label,
-  .workspace-tabs .workspace-tab-status {
-    color: var(--sea);
-  }
-  .workspace-tabs select:not([multiple]) {
-    color: var(--ink);
-    background-color: #f2f6ef;
-  }
-  .workspace-tabs #new {
-    color: #fff;
-    background: #287163;
+  .workspace-tabs .workspace-tab:has([aria-selected='true']) button:hover {
+    color: var(--honey);
+    background: #ffffff12;
   }
   .workspace-tabs .file-toolbar {
     display: flex;
@@ -2038,30 +2019,27 @@ details[open] > summary::before {
     white-space: normal;
     overflow-wrap: anywhere;
     font-weight: 550;
-    color: #f6f6ea;
+    color: var(--pine);
     background: transparent;
     padding: 8px;
     line-height: 1.45;
   }
   .workspace-tabs .file-toolbar :is(#sample, #search-open, #drafts-open):hover {
-    background: #ffffff14;
-    color: var(--honey);
+    background: #dce8e1;
+    color: var(--accent);
   }
   .workspace-tabs #draft-status:not(:empty) {
-    color: #cae2db;
+    color: #456455;
     font-size: 12px;
     display: block;
     overflow-wrap: anywhere;
     padding: 0 8px 6px;
   }
-  .workspace-tabs .diagram-actions .button {
-    background: #ffffff14;
-    color: white;
-  }
+
   .workspace-tabs .diagram-actions .button:hover:not(:disabled) {
-    background: #ffffff28;
+    background: #c5dad1;
   }
-  .workspace-tabs :focus-visible {
+  .workspace-tabs .workspace-tab:has([aria-selected='true']) :focus-visible {
     outline-color: var(--honey);
     outline-offset: -2px;
   }
@@ -2091,7 +2069,7 @@ details[open] > summary::before {
   }
   .workspace-tabs footer #status:not(:empty) {
     background: none;
-    color: var(--honey);
+    color: var(--pine);
     box-shadow: none;
     padding: 6px 8px;
     line-height: 1.55;

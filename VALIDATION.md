@@ -7080,3 +7080,16 @@ gutter refinement and authored `GN[Success]` preservation across all four langua
 Game headings/options remain authored text even when their value is a UI key.
 Final root typecheck/lint, docs (111 documents / 353 links), file/permission signals
 and whitespace checks passed. No broader engine/device or hosted execution is inferred.
+
+## Studio review layout
+
+- Run the menu and review browser smoke scopes. Check that the budget conditions
+  are readable without a click and Enter on Personal training moves focus to
+  the open section.
+- At 320, 390, 768 and 1360 CSS pixels, open a game and its matching review.
+  Select a scored mistake and compare the board, both moves, loss, win rate and
+  lead. Seek to the final position and back. Confirm the graphs remain usable
+  and the panel has no horizontal overflow.
+- Approve a candidate with a tag in a temporary browser profile. Verify that
+  the saved exercise, approval controls and daily practice are reachable and
+  that storage warnings are visible above both groups.

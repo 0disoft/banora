@@ -112,6 +112,17 @@ async (page, _studioControl, releaseFeature) => {
     await page.locator('.studio-modes #review-open').click();
     for (const id of ['review-budget', 'review-list', 'review-forecast', 'review-estimate'])
       verify(await page.locator('#' + id).isVisible(), 'Review condition hidden ' + id);
+    await page.locator('#review-training').press('Enter');
+    verify(
+      await page.locator('#training-daily').isVisible(),
+      'Training shortcut did not open the practice controls',
+    );
+    verify(
+      await page
+        .locator('#personal-training > summary')
+        .evaluate((el) => el === document.activeElement),
+      'Training shortcut lost keyboard focus',
+    );
     await page.locator('#review-close').click();
   }
   for (const locale of ['en', 'ko', 'zh', 'ja', 'hi', 'es', 'fr', 'ru', 'id', 'vi', 'th', 'ms']) {

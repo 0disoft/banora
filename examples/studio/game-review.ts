@@ -92,20 +92,23 @@ export function mountGameReview(
   },
 ) {
   panel.innerHTML = `<div class="review-heading"><h2 id="review-title" tabindex="-1" data-review="title"></h2>
-    <button type="button" class="button" id="review-close" data-review="close"></button></div>
     <div class="review-progress"><progress id="review-progress" aria-labelledby="review-title" hidden></progress>
       <span id="review-count"></span></div>
+    <button type="button" id="review-training" class="button" aria-controls="personal-training"></button>
+    <button type="button" class="button" id="review-close" data-review="close"></button></div>
+
     <p id="review-engine-profile" hidden></p><p id="review-status" role="status"></p>
     <p id="review-storage-status" role="status"></p>
     <div id="review-setup">
       <p data-review="help"></p><section id="review-plan"></section>
-      <output id="review-estimate"></output>
+      <div class="review-budget"><output id="review-estimate"></output>
       <output id="review-requests" aria-live="polite"></output>
       <div class="review-actions review-execution">
         <button type="button" class="button primary" id="review-run" data-review="run"></button>
         <button type="button" class="button" id="review-cancel" data-review="cancel"></button>
         <button type="button" class="button" id="review-reset" data-review="reset"></button>
         <button type="button" class="button" id="review-disconnect" data-review="disconnect"></button>
+      </div>
       </div>
       <div class="review-actions review-files">
         <button type="button" class="button" id="review-save" data-review="save"></button>
@@ -137,21 +140,22 @@ export function mountGameReview(
           <button type="button" class="button"></button>
           <button type="button" class="button"></button>
         </div>
-        <label><span id="review-position-label" data-review="position"></span> <select id="review-position"></select></label>
-        <button type="button" class="button" id="review-pin" data-review="pin"></button>
+        <div class="review-actions review-location"><label><span id="review-position-label" data-review="position"></span> <select id="review-position"></select></label>
+        <button type="button" class="button" id="review-pin" data-review="pin"></button></div>
         <p id="review-metrics" role="status"></p>
+        <p id="review-selected-loss" role="status"></p>
         <h3 data-review="changes"></h3>
-        <div class="review-actions">
+        <div class="review-filters"><div class="review-actions">
           <label><span data-review="color"></span>
             <select id="review-color"><option value="both" data-review="both"></option><option value="black" data-review="black"></option><option value="white" data-review="white"></option></select>
           </label>
           <label><span data-review="loss"></span> <input type="number" id="review-loss" min="0" step="0.1" value="1"></label>
         </div>
-        <div id="review-drill"></div><ol id="review-changes"></ol>
+        <div id="review-drill"></div></div><ol id="review-changes"></ol>
         <p id="review-unscored"></p>
         <button id="review-author" class="button" type="button" data-review="author"></button>
         <div id="review-practice" hidden></div>
-        <p id="review-selected-loss" role="status"></p>
+
         <div id="review-measurements" class="review-actions" hidden>
           <button id="review-measure" class="button" type="button" data-review="measure"></button>
           <button id="review-measures-save" class="button" type="button" data-review="saveMeasures"></button>
@@ -166,6 +170,17 @@ export function mountGameReview(
   const opener = document.querySelector<HTMLButtonElement>('#review-open')!;
   const abort = new AbortController();
   const listener = { signal: abort.signal };
+  const trainingShortcut = find('review-training');
+  trainingShortcut.addEventListener(
+    'click',
+    () => {
+      const section = find<HTMLDetailsElement>('personal-training');
+      section.open = true;
+      section.querySelector('summary')?.focus({ preventScroll: true });
+      section.scrollIntoView({ block: 'start' });
+    },
+    listener,
+  );
   const connectNotice = find('review-status');
   const choices = find<HTMLSelectElement>('review-position');
   const seek = find<HTMLInputElement>('review-seek');
@@ -181,9 +196,8 @@ export function mountGameReview(
 
   const tasks = new ReviewTasks(workspace, render);
   let work: StudioTabTask | undefined;
-  const planHost = find('review-plan');
   const planner = reviewPlanner(
-    planHost,
+    find('review-plan'),
     find<HTMLOutputElement>('review-estimate'),
     find<HTMLOutputElement>('review-requests'),
     abort.signal,
@@ -225,6 +239,7 @@ export function mountGameReview(
     study,
   );
   const drill = mountReviewDrill(find('review-drill'), practice, abort.signal);
+  const plots = panel.querySelector<HTMLElement>('.review-plots')!;
   const win = createReviewGraph(charts[0], 'winProbabilityBlack');
   const lead = createReviewGraph(charts[1], 'scoreLeadBlack');
   const changeList = find('review-changes');
@@ -368,6 +383,7 @@ export function mountGameReview(
     progress.value = ready + failed;
     find('review-count').textContent = rows.length ? `${ready} / ${rows.length}` : '';
     timeline.hidden = !rows.length;
+    timeline.classList.toggle('review-pending', !ready && !failed);
     if (ready && !busy && setup.nextElementSibling === timeline) setup.before(timeline);
     if (!ready && timeline.nextElementSibling === setup) setup.after(timeline);
     const previous = selected;
@@ -467,7 +483,11 @@ export function mountGameReview(
         button.type = 'button';
         button.className = 'button';
         button.dataset.index = String(positionIndex);
-        button.textContent = `${label(color)} · ${format.format(moveNumber)} · −${format.format(scoreLoss)}`;
+        const loss = document.createElement('strong');
+        loss.textContent = '−' + format.format(scoreLoss);
+        const moveLabel = label(color) + ' · ' + format.format(moveNumber);
+        button.setAttribute('aria-label', moveLabel + ' · ' + loss.textContent);
+        button.append(moveLabel, loss);
         item.append(button);
 
         item.lang = locale;
@@ -513,6 +533,7 @@ export function mountGameReview(
     }
     if (view) return;
     detail.hidden = false;
+    find('review-selected-loss').after(plots);
     const comparison = review.comparisonAt(selected);
     const played = comparison?.played;
     const recommended = comparison?.recommended;
@@ -538,6 +559,7 @@ export function mountGameReview(
     view?.dispose();
     view = undefined;
     detail.hidden = true;
+    if (detail.nextElementSibling !== plots) detail.after(plots);
   }
   function clearResult() {
     stopFollowing?.();
@@ -563,7 +585,6 @@ export function mountGameReview(
   function ensureOwner() {
     return tasks.acquire(() => {
       reset();
-      planHost.querySelector('details')!.open = false;
       panel.hidden = true;
       opener.setAttribute('aria-expanded', 'false');
     });
@@ -1177,6 +1198,7 @@ export function mountGameReview(
   );
   const localize = () => {
     setUiText(opener, 'Review game');
+    trainingShortcut.textContent = featureText('training')('title');
     for (const element of panel.querySelectorAll<HTMLElement>('[data-review]'))
       element.textContent = label(element.dataset.review as Label);
     announce(notice);

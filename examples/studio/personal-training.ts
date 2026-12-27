@@ -44,26 +44,29 @@ export function mountTraining(
 ) {
   host.innerHTML = `<summary data-training="title"></summary>
  <p data-training="help"></p>
+ <p role="status" id="training-notice"></p>
+ <div class="training-workspace"><div class="training-selection">
+ <div id="training-evidence"></div><div id="training-lines"></div>
+ <div class="review-actions">
+ <label><input type="checkbox" id="training-wrong"> <span data-training="wrong"></span></label>
+ <label><span data-training="tag"></span> <input maxlength="40" id="training-tag"></label>
+ <button class="button primary" type="button" id="training-add" data-training="add" disabled></button>
+ <button class="button" type="button" id="training-edit" data-training="editApproval" hidden></button>
+ <button class="button" type="button" id="training-compare" data-training="compare" hidden></button>
+ <button class="button" type="button" id="training-discard" data-training="cancel" hidden></button></div>
+ <div id="training-comparison"></div>
+ </div><div class="training-library">
  <div class="review-actions" id="training-daily">
  <label><input type="checkbox" id="training-due" checked> <span data-training="dueNow"></span></label>
  <label><input type="checkbox" id="training-new" checked> <span data-training="untried"></span></label>
  <label><span data-training="tag"></span> <select id="training-filter"></select></label>
  <label><span data-training="limit"></span> <input type="number" id="training-limit" min="1" max="128" value="10"></label>
- <button type="button" class="button" id="training-start" data-training="daily"></button></div>
- <div id="training-evidence"></div><div id="training-lines"></div>
- <div class="review-actions">
- <label><input type="checkbox" id="training-wrong"> <span data-training="wrong"></span></label>
- <label><span data-training="tag"></span> <input maxlength="40" id="training-tag"></label>
- <button class="button" type="button" id="training-add" data-training="add" disabled></button>
- <button class="button" type="button" id="training-edit" data-training="editApproval" hidden></button>
- <button class="button" type="button" id="training-compare" data-training="compare" hidden></button>
- <button class="button" type="button" id="training-discard" data-training="cancel" hidden></button></div>
- <div id="training-comparison"></div>
- <p role="status" id="training-notice"></p>
+ <button type="button" class="button primary" id="training-start" data-training="daily"></button></div>
+
  <div class="review-actions"><label><span data-training="sort"></span>
  <select id="training-sort">${['due', 'loss', 'failure', 'tags'].map((key) => '<option value="' + key + '" data-training="' + key + '"></option>').join('')}</select></label>
  <button class="button" type="button" id="training-refresh" data-training="refresh"></button></div>
- <div id="training-transfer"></div><div id="training-teaching"></div><ol id="training-list"></ol>
+ <div id="training-transfer"></div><div id="training-teaching"></div><ol id="training-list"></ol></div></div>
  <dialog id="training-dialog" aria-label="Personal training"><button type="button" class="button" id="training-close" data-training="close"></button>
  <button type="button" class="button" id="training-skip" hidden data-training="skip"></button>
  <p id="training-counter" aria-live="polite"></p>
@@ -101,7 +104,9 @@ export function mountTraining(
   );
   const transfer = mountTransfer(find('transfer'), () => items, current, refresh);
   const notice = (key?: Label) => {
-    find('notice').textContent = key ? t(key) : '';
+    const status = find('notice');
+    status.dataset.notice = key ?? '';
+    status.textContent = key ? t(key) : '';
   };
   const edit = find<HTMLButtonElement>('edit'),
     compare = find<HTMLButtonElement>('compare'),

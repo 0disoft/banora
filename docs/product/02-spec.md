@@ -884,7 +884,8 @@ position diagnosis and recovery guidance.
 See [running Studio with local KataGo](../../examples/katago-cli/README.md#run-studio-with-local-katago).
 See [selected-position analysis](../sdk/analysis.md#selected-position-analysis).
 
-In **Review game**, expand **Analysis budget and selection** to choose
+In **Review game**, **Analysis budget and selection** shows the conditions
+and request estimate directly. Choose
 32 or 256 visits for a new review. Filter by the inclusive timeline numbers
 (starting at #1), side to play or an ordered comma-separated list. A visit
 cap applies to each run. The estimate shows scheduled positions, requested
@@ -908,7 +909,9 @@ Black win probability and score lead are charted separately. Setup boundaries
 and unsupported positions interrupt the graphs. The mistakes list uses the
 played move's loss from the preceding position. Filter it by player and
 minimum points lost. Missing candidates report unavailable loss. Selecting a
-mistake opens the preceding SGF position and its candidates. A recommended
+mistake opens the preceding SGF position and its candidates. The two
+graphs move beside the board with the played and recommended moves,
+or below the board on narrow displays. A recommended
 principal variation can seed an ungraded draft in the puzzle author.
 Practice the filtered mistakes in descending loss order on an isolated board.
 Show the saved recommendation after a legal trial or pass. Allow retries and
@@ -922,7 +925,9 @@ its tab. Approved puzzles use the ordinary study and offline course formats.
 
 ### Personal training across reviews
 
-Open **Personal training** in Review game. Select a positive-loss position
+Use **Personal training** in the Review game header to open and focus the
+training section. The current position and saved exercises appear side by side
+on wide screens. Select a positive-loss position
 with an identified engine, including a move with a verified restricted
 estimate. Compare the SGF coordinates, loss, visits and black lead of
 the analyzed candidates. Choose at least one answer explicitly. The

@@ -201,7 +201,10 @@ async (rootPage, _studioControl, launcherUrl) => {
       await loc('new').click();
       await upload('budget.sgf', '(;SZ[9]KM[10.5];B[aa];W[bb])');
       await open();
-      await page.locator('#review-plan summary').click();
+      verify(
+        await page.locator('#review-plan [data-plan="help"]').isVisible(),
+        'Review conditions must be visible before running',
+      );
       await loc('review-depth').selectOption('32');
       await loc('review-reuse').check();
       await loc('review-turn').selectOption('black');
